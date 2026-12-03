@@ -1,0 +1,30 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # workflow.yml runs these checks on the tagged commit before it builds
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
+        with:
+          version: "0.13.10"
+      # There is no code to test yet: the check is that the package builds
+      # and that the built wheel installs under its name and version.
+      - run: uv build
+      - name: The built wheel installs as precis-pcb
+        run: |
+          version="$(uv run --no-project python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+          uv run --no-project --with dist/*.whl python -c "import importlib.metadata as m, sys; v = m.version('precis-pcb'); print(v); sys.exit(0 if v == '${version}' else 1)"

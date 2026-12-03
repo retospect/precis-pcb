@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "precis-pcb"
+version = "0.0.1"
+description = "Printed circuit board design for an assistant: netlist, placement, routing, checks and fabrication output. A module of precis on mcp-dispatch; the code moves here from precis-mcp."
+readme = "README.md"
+requires-python = ">=3.12"
+# the code comes from precis-mcp, which is GPL-3.0-or-later
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
+authors = [{ name = "Reto Stamm", email = "reto@retostamm.com" }]
+keywords = ["mcp", "mcp-dispatch", "precis", "pcb", "electronics"]
+classifiers = [
+    "Development Status :: 1 - Planning",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+]
+
+[project.urls]
+Repository = "https://github.com/retospect/precis-pcb"
+Changelog = "https://github.com/retospect/precis-pcb/blob/main/CHANGELOG.md"
+
+# 0.0.1 holds no code: the wheel is its metadata, so that nothing in it can
+# shadow a package that precis-mcp still ships. The first module that moves
+# here replaces this with its package.
+[tool.hatch.build.targets.wheel]
+bypass-selection = true
