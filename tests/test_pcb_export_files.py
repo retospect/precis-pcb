@@ -1447,3 +1447,396 @@ def test_read_only_dsn_keeps_the_options_it_was_given() -> None:
     assert kept["options"] == (
         "-c statement_timeout=5s -c default_transaction_read_only=on"
     )
+
+
+# --- the reader over the documents, against the database -------------------------
+
+# Every difference in representation used below, and why. None excuses a
+# difference in an electrical or geometric fact or a finding's actual prose.
+_READER_DIFFERENCES = {
+    "ids": "ref/board, feature, measure and snapshot ids are local to a reader; compare by names or position, as _named_rows does",
+    "times": "JSON carries ISO 8601 text, not datetime objects",
+    "revision": "database row hashes and document hashes cannot be computed from each other; compare freshness, not the hash spelling",
+    "room_id": "it names a feature by its database id and a feature has no name in a batch; no engine reads room assignment (PCB ruling 1)",
+    "local_fp_lcsc,local_fp_diff": "a put's verdict comparing the local and catalogue footprints is omitted by board_batch; the reader does not recompute it. No checker reads it. Reported, not waived for graph parity, and tested separately below",
+    "graph.instance.label_spot,supply": "the kernel's instance includes these pcb_load facts as well as pcb_graph facts; compare them with pcb_load",
+    "graph.board.meta": "the kernel overlays ref/batch metadata and board metadata; compare with both, without the check recorder's bookkeeping or the order document",
+    "parts.json absent": "a design never in a database has no catalogue snapshot: description null, params absent, extended false; tested without a database",
+    "jobs": "files have no jobs, as ruled; these fixtures have none either",
+}
+# A further gap, not waived: feature_id operands in measures retain a DB id
+# in the batch but the reader numbers features from 1. No fixture below uses
+# one. The regression test in test_pcb_design_reader documents that gap; do
+# not change the checker or invent a name/identity mapping to conceal it.
+
+
+def _reader_fixture(pcb: PcbHandler, store: Any, case: str, slug: str) -> int:
+    if case == "routed":
+        return _full(pcb, store, slug)
+    if case == "facts":
+        return _with_every_fact(pcb, store, slug)
+    if case == "generator":
+        pcb.put(
+            id=slug,
+            args={
+                "generators": [
+                    {
+                        "name": "ARR1",
+                        "generator": "ewod_pad_array",
+                        "params": {"grid": [3, 3]},
+                    }
+                ]
+            },
+        )
+    else:
+        pcb.put(id=slug, args=_mini_design())
+    return int(store.get_ref(kind="pcb", id=slug).id)
+
+
+def _reader_named(rows: list[dict[str, Any]], identity: str | None = None) -> list[str]:
+    """The same row comparison as _named_rows, for a public reader's rows."""
+    return sorted(
+        canonical_json(
+            export_files._plain({k: v for k, v in row.items() if k != identity})
+        )
+        for row in rows
+    )
+
+
+def _reader_graph_expected(store: Any, ref_id: int) -> dict[str, Any]:
+    """Unify the two store surfaces the offline kernel combines, explicitly."""
+    graph = export_files._plain(store.pcb_graph(ref_id))
+    load = store.pcb_load(ref_id)
+    by_refdes = {i["refdes"]: i for i in load["instances"]}
+    for instance in graph["instances"]:
+        instance.pop("room_id", None)
+        for key in ("label_spot", "supply"):
+            if by_refdes[instance["refdes"]].get(key):
+                instance[key] = export_files._plain(by_refdes[instance["refdes"]][key])
+    board = graph["board"]
+    board["board_id"] = 1
+    meta = {
+        k: v
+        for k, v in board["meta"].items()
+        if k not in {"drc_runs_by_phase", "drc_revisions", "drc_scopes", "jlc_order"}
+    }
+    # The batch may encode a non-default stackup in meta for replay.
+    batch = board_batch(store, store.get_ref(kind="pcb", id=ref_id).slug)[0]
+    board["meta"] = {
+        **export_files._plain(batch.get("meta") or {}),
+        **meta,
+        "slug": store.get_ref(kind="pcb", id=ref_id).slug,
+    }
+    return graph
+
+
+@pytest.mark.parametrize("case", ["mini", "facts", "generator", "routed"])
+def test_design_reader_matches_every_store_read_and_check_phase(
+    pcb: PcbHandler, store: Any, case: str
+) -> None:
+    """The acceptance proof: export, load the documents alone, compare all
+    reading methods and ERC findings at netlist, placed and routed phases.
+    No archive participates in the reader or in its construction.
+    """
+    from precis_pcb.design_reader import DesignReader
+
+    slug = f"reader-{case}"
+    ref_id = _reader_fixture(pcb, store, case, slug)
+    board_id = int(store.pcb_load(ref_id)["board"]["board_id"])
+    documents = MemoryStore()
+    before = _state(store, ref_id)
+    export_design(store, documents, slug)
+    reader = DesignReader(load_design(documents, slug))
+    assert _READER_DIFFERENCES
+    assert canonical_json(reader.pcb_graph(1)) == canonical_json(
+        _reader_graph_expected(store, ref_id)
+    )
+    for method, identity in (
+        ("pcb_features_list", "feature_id"),
+        ("pcb_measures_list", "measure_id"),
+        ("pcb_planes_list", None),
+        ("pcb_route_status", None),
+    ):
+        assert _reader_named(getattr(reader, method)(1), identity) == _reader_named(
+            getattr(store, method)(ref_id), identity
+        ), method
+    # Copper is deliberately compared in canonical order, including fixed
+    # rows and their fixed:true flag (PCB ruling 4).
+    for method in ("pcb_copper_list", "pcb_fixed_copper_list"):
+        assert _reader_named(getattr(reader, method)(1)) == _reader_named(
+            getattr(store, method)(board_id)
+        ), method
+    for method in (
+        "pcb_generators_for",
+        "pcb_local_footprints_for",
+        "pcb_footprints_for",
+    ):
+        assert canonical_json(getattr(reader, method)(1)) == canonical_json(
+            export_files._plain(getattr(store, method)(ref_id))
+        ), method
+    snapshot = store.pcb_netlist_snapshot_latest(ref_id)
+    got = reader.pcb_netlist_snapshot_latest(1)
+    assert (snapshot is None) == (got is None)
+    if snapshot is not None:
+        assert {
+            k: v for k, v in got.items() if k != "snapshot_id"
+        } == export_files._plain(
+            {k: v for k, v in snapshot.items() if k != "snapshot_id"}
+        )
+    assert (
+        reader.pcb_board_ref_id(1) == 1 and store.pcb_board_ref_id(board_id) == ref_id
+    )
+    expected_ref, got_ref = (
+        store.get_ref(kind="pcb", id=ref_id),
+        reader.get_ref(kind="pcb", id=1),
+    )
+    assert (got_ref.slug, got_ref.title, got_ref.meta) == (
+        expected_ref.slug,
+        expected_ref.title,
+        export_files._plain(expected_ref.meta),
+    )
+    assert (
+        reader.recent_refs(["job"], parent_id=1, limit=50)
+        == store.recent_refs(["job"], parent_id=ref_id, limit=50)
+        == []
+    )
+    for phase in (None, "netlist", "placed", "routed"):
+        run, found = store.pcb_drc_previous_run(board_id, phase=phase)
+        assert reader.pcb_drc_previous_run(1, phase=phase) == (
+            run,
+            export_files._plain(found),
+        )
+        fresh = store.pcb_drc_run_freshness(ref_id, run)
+        got_fresh = reader.pcb_drc_run_freshness(1, run)
+        if fresh is None:
+            assert got_fresh is None
+        else:
+            assert {
+                k: v
+                for k, v in got_fresh.items()
+                if k not in ("recorded_revision", "current_revision")
+            } == export_files._plain(
+                {
+                    k: v
+                    for k, v in fresh.items()
+                    if k not in ("recorded_revision", "current_revision")
+                }
+            )
+
+    # A measure's surrogate id appears in its message. Replace that id by
+    # the row's position on both sides, rather than dropping the message.
+    def findings(
+        source: Any, identity: int, design: dict[str, Any], phase: str
+    ) -> list[tuple[str, str, str, str]]:
+        ran = check_run.run(source, identity, design, erc=True, eval_phase=phase)
+        assert ran is not None
+        measures = source.pcb_measures_list(identity)
+        names = {m["measure_id"]: f"measure-{i}" for i, m in enumerate(measures, 1)}
+        import re
+
+        return sorted(
+            (
+                f.rule,
+                f.severity,
+                f.to_row()["finding_key"],
+                re.sub(r"measure #(\d+)", lambda m: names[int(m[1])], f.detail),
+            )
+            for f in ran.findings
+        )
+
+    for phase in ("netlist", "placed", "routed"):
+        assert findings(reader, 1, reader.pcb_graph(1), phase) == findings(
+            store, ref_id, store.pcb_load(ref_id), phase
+        ), phase
+    assert _state(store, ref_id) == before
+
+
+def test_catalogue_facts_export_and_passive_checks(pcb: PcbHandler, store: Any) -> None:
+    """All three graph columns survive parts.json; unknown parts are
+    listed, and the same passive-rating error is visible without a DB.
+    """
+    from precis_pcb.design_reader import DesignReader
+    from precis_pcb.rows import export_footprint_row, normalize_footprint
+
+    params = {
+        "_category": "Capacitors / Multilayer Ceramic Capacitors MLCC - SMD/SMT",
+        "Capacitance": "100nF",
+        "Voltage Rating": "16V",
+        "Temperature Coefficient": "X7R",
+    }
+    with store.tx() as conn:
+        conn.execute(
+            "INSERT INTO parts (lcsc, package, description, params, basic) VALUES ('C9001', '0402', %s, %s, false)",
+            (
+                "100nF ±10% 16V X7R 0402 Multilayer Ceramic Capacitors MLCC",
+                Jsonb(params),
+            ),
+        )
+    _, footprint = normalize_footprint(
+        {
+            "name": "cap",
+            "pads": [
+                {"number": "1", "shape": "rect", "x": -1, "y": 0, "w": 0.6, "h": 0.6},
+                {"number": "2", "shape": "rect", "x": 1, "y": 0, "w": 0.6, "h": 0.6},
+            ],
+        }
+    )
+    store.part_footprint_put("C9001", footprint)
+    pcb.put(
+        id="reader-catalogue",
+        args={
+            "components": [
+                {
+                    "refdes": "C1",
+                    "part_lcsc": "C9001",
+                    "x": 0,
+                    "y": 0,
+                    "pins": [{"name": "1"}, {"name": "2"}],
+                },
+                {
+                    "refdes": "U1",
+                    "part_lcsc": "C99999999",
+                    "x": 20,
+                    "y": 0,
+                    "pins": [{"name": "1", "nc": True}],
+                },
+            ],
+            "nets": [{"name": "VCC", "voltage": 5.0}, {"name": "GND", "voltage": 0.0}],
+            "connections": [
+                {"net": "VCC", "refdes": "C1", "pin": "1"},
+                {"net": "GND", "refdes": "C1", "pin": "2"},
+            ],
+        },
+    )
+    ref_id = store.get_ref(kind="pcb", id="reader-catalogue").id
+    # Lower the rating after the judged put: the export must carry a
+    # catalogue fact that actually fails an electrical check.
+    params["Voltage Rating"] = "2V"
+    with store.tx() as conn:
+        conn.execute(
+            "UPDATE parts SET params = %s WHERE lcsc = 'C9001'", (Jsonb(params),)
+        )
+    assert store.pcb_catalog_parts_for(ref_id) == {
+        "C9001": {
+            "description": "100nF ±10% 16V X7R 0402 Multilayer Ceramic Capacitors MLCC",
+            "params": params,
+            "basic": False,
+        }
+    }
+    documents = MemoryStore()
+    export_design(store, documents, "reader-catalogue")
+    design = load_design(documents, "reader-catalogue")
+    assert design.parts == {
+        "parts": store.pcb_catalog_parts_for(ref_id),
+        "missing": ["C99999999"],
+    }
+    assert documents.read_json("reader-catalogue/parts.json")["form"] == 1
+    reader = DesignReader(design)
+    for key in ("part_description", "part_params", "extended_part"):
+        assert reader.pcb_graph(1)["instances"][0].get(key) == store.pcb_graph(ref_id)[
+            "instances"
+        ][0].get(key)
+    assert reader.pcb_footprints_for(1)["C9001"] == export_footprint_row(
+        "C9001", store.part_footprint_get("C9001")
+    )
+    for phase in ("netlist", "placed", "routed"):
+
+        def rated(
+            source: Any, identity: int, graph: dict[str, Any], phase: str = phase
+        ) -> list[tuple[str, str, str, str]]:
+            ran = check_run.run(source, identity, graph, erc=True, eval_phase=phase)
+            assert ran is not None
+            return sorted(
+                (f.rule, f.severity, f.to_row()["finding_key"], f.detail)
+                for f in ran.findings
+                if f.rule == "passive_rating"
+            )
+
+        expected = rated(store, ref_id, store.pcb_load(ref_id))
+        assert expected and any(row[1] == "error" for row in expected)
+        assert rated(reader, 1, reader.pcb_graph(1)) == expected
+
+
+def test_export_keeps_stored_generator_output_and_reports_behind(
+    pcb: PcbHandler,
+    store: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from precis_pcb import generators
+    from precis_pcb.design_reader import DesignReader
+
+    slug = "reader-behind"
+    ref_id = _reader_fixture(pcb, store, "generator", slug)
+    version = generators.VERSIONS["ewod_pad_array"]
+    with store.tx() as conn:
+        conn.execute(
+            "UPDATE pcb_generators SET version = %s WHERE ref_id = %s",
+            (version - 1, ref_id),
+        )
+        conn.execute(
+            "UPDATE pcb_features SET geom = geom || %s WHERE ref_id = %s AND note = 'generator:ARR1'",
+            (Jsonb({"stored_marker": True}), ref_id),
+        )
+    expected_features = store.pcb_features_list(ref_id)
+    expected_measures = store.pcb_measures_list(ref_id)
+    pcb_cli.run(_args(tmp_path, store.dsn, slug))
+    assert (
+        f"  generator behind: ARR1, stored version {version - 1}, code {version}"
+        in capsys.readouterr().out
+    )
+    design = load_design(DirectoryStore(tmp_path), slug)
+    assert design.generated["ARR1"]["version"] == version - 1
+    assert "features" not in design.board and "measures" not in design.board
+
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("a stored generator was expanded by today's code")
+
+    monkeypatch.setattr(generators, "expand", forbidden)
+    reader = DesignReader(design)
+    assert _reader_named(reader.pcb_features_list(1), "feature_id") == _reader_named(
+        expected_features, "feature_id"
+    )
+    assert _reader_named(reader.pcb_measures_list(1), "measure_id") == _reader_named(
+        expected_measures, "measure_id"
+    )
+    assert reader.pcb_generators_for(1) == store.pcb_generators_for(ref_id)
+
+
+@pytest.mark.parametrize("phase", ["netlist", "placed", "routed"])
+def test_export_stamps_routes_for_every_check_scope(
+    pcb: PcbHandler, store: Any, phase: str
+) -> None:
+    ref_id = _full(pcb, store)
+    ran = check_run.run(
+        store, ref_id, store.pcb_load(ref_id), erc=True, eval_phase=phase, record=True
+    )
+    assert ran is not None
+    documents = MemoryStore()
+    export_design(store, documents, SLUG)
+    design = load_design(documents, SLUG)
+    check = next(c for c in design.checks if c["run"] == ran.run_id)
+    assert check["for"] == design.revision()
+    assert check["routes"] == content_hash(design.routes_document())
+    assert check["scope"] == (phase if phase in ("netlist", "placed") else "full")
+
+
+def test_local_footprint_catalogue_verdict_is_an_additional_reported_gap(
+    pcb: PcbHandler, store: Any
+) -> None:
+    """Stop this part for PCB to rule: no new form key or recomputation.
+    The four acceptance fixtures have no local-plus-catalogue part.
+    """
+    from precis_pcb.design_reader import DesignReader
+
+    batch = _mini_design()
+    batch["components"][0]["part_lcsc"] = "C99999999"
+    pcb.put(id="reader-verdict", args=batch)
+    ref_id = store.get_ref(kind="pcb", id="reader-verdict").id
+    original = store.pcb_graph(ref_id)["instances"][0]
+    assert original["local_fp_lcsc"] == "uncached"
+    documents = MemoryStore()
+    export_design(store, documents, "reader-verdict")
+    reader = DesignReader(load_design(documents, "reader-verdict"))
+    assert "local_fp_lcsc" not in reader.pcb_graph(1)["instances"][0]

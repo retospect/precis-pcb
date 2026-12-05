@@ -14,6 +14,11 @@ design in this form, and `precis_pcb.design_ops` works on a design in this
 form without a database (see "Working on a design in files"). No command
 reads the form back into the database.
 
+Form 1 changes in place: nothing was published with it. The form now
+carries catalogue facts in optional `parts.json` and stored generator output
+in optional `board.json.generated`. Every check, at every scope, names the
+routes present when it ran, including null when there were none.
+
 ## The documents
 
 | Document | What it is | Who writes it |
@@ -22,8 +27,9 @@ reads the form back into the database.
 | `<slug>/placement.json` | The pose of each placed part, by refdes, the fixed copper, and the summary of the last placer run. | the author, the placer |
 | `<slug>/main.py` | Optional. The board script, when the design is authored as one; `board.json` is then what `build().to_batch()` gave. | the author |
 | `<slug>/footprints.json` | Optional. The catalogue footprints the design uses, so that it builds without a catalogue. | the export, the author |
+| `<slug>/parts.json` | Optional. The catalogue description, parameters and Basic flag of each catalogue part the design uses, when written. | the export, the author |
 | `<slug>/routes.json` | Optional, derived. The router's output and the revision it was computed for. | the router |
-| `<slug>/checks/<n>.json` | One check run each: its findings, the revision they judge and, when the check looked at routes, which routes. | the checker |
+| `<slug>/checks/<n>.json` | One check run each: its findings, the revision they judge and which routes were present when they ran. | the checker |
 | `<slug>/snapshots/<n>.json` | Resolved netlists. | the netlist resolver |
 | `<slug>/notes.jsonl` | Design notes, one JSON object per line. | people and agents |
 | `<slug>/log.jsonl` | One line per accepted change: the operation, the time, the revision before and after. | every writer |
@@ -62,7 +68,8 @@ Derived documents name what they belong to:
 
 - `routes.json` has `for`: the revision it was computed for.
 - A check has `for`, and `routes`: the SHA-256 of the canonical JSON of the
-  `routes.json` it judged, or null when it judged no routes.
+  `routes.json` present when it ran, or null when there were none, whatever
+  the scope of the check.
 
 A derived document is stale when what it names is not what is there now. A
 `for` of null is stale: unknown is not current. `Design.stale()` lists the
@@ -107,13 +114,24 @@ and which are allowed. In short:
   board folds along; absent when it has none) and `board_meta` (an object:
   what the board row says of the board beside the batch, such as the
   fabrication `process`, `placement_sides` and `stackup_preset`; absent
-  when there is nothing). The batch has `components`,
+  when there is nothing), and optionally `generated`: a map by generator
+  name to `{version, refdes, ledger, features, measures}`. These are the
+  stored output of the recipe: features whose `note` is `generator:<name>`
+  and measures whose `meta.generator` is the name, in batch row shape.
+  This output is in the revision. The batch has `components`,
   `nets`, `connections` and, when the design has them, `features`,
   `planes`, `footprints`, `net_classes`, `roles`, `generators`, `measures`,
   `meta`, `profile`. No other key is allowed. What is inside a component, a
   net or a feature is the contract of `put(kind='pcb')` and is not repeated
   in the schema. `put` takes every one of these sections; `planes` since
   the release after 0.1.0, which read the batch without it.
+- **`parts.json`**: `form`, `parts` (a map by part number to
+  `{description, params, basic}`), `missing` (the catalogue part numbers
+  the design uses that the catalogue did not have). Like `footprints.json`
+  it is not of the revision and has no `for`. The reader uses it for
+  `part_description`, `part_params` when present, and `extended_part` (not
+  `basic`). A design authored without this document gets null description,
+  no parameters and false extended status.
 - **`placement.json`**: `form`, `poses` (`{refdes: {x, y, rot, layer,
   fixed}}`, millimetres and degrees; `fixed` is the lock, for example
   `both`), `fixed_copper` (a list of copper rows), and optionally
@@ -171,7 +189,8 @@ a column that is added later is either exported or named there.
 
 Not in the archive, because they are not in `pcb_` tables: what precis keeps
 about the ref of a design in its own tables (tags, links to other refs,
-jobs), and the part catalogue. The events of the design are in `log.jsonl`.
+jobs), and the rest of the part catalogue (the facts the graph reads are in
+`parts.json`). The events of the design are in `log.jsonl`.
 
 ### A retired design
 
@@ -295,6 +314,8 @@ not of the form stay.
 | the fixed copper, each row with the name, the kind and the version of what made it, its envelope and its `meta` | `placement.json`, `fixed_copper` |
 | the summary of the last placer run (`meta.last_place`) | `placement.json`, `last_place` |
 | the catalogue footprints of the parts used | `footprints.json` |
+| catalogue description, parameters and Basic flag of the parts used | `parts.json` |
+| stored generator version, refdes and ledger, and its features and measures | `board.json`, `generated` |
 | the route sketch of each net the router touched, the router's copper, the planes it assigned (marked `source`), the summary of its last run (`meta.last_route`) | `routes.json` |
 | each recorded check run with its findings | `checks/<n>.json`, oldest first |
 | the latest netlist snapshot | `snapshots/0001.json` |
@@ -347,7 +368,8 @@ What history there is, the operations of the design chat and their
 checkpoints, is in `archive/history.json`.
 
 After each design the command prints its revision and, when there is
-something to say, up to two lines: `stale:` (the derived documents that do
+something to say, lines for `generator behind: <name>, stored version N,
+code M` (one per generator behind the code), `stale:` (the derived documents that do
 not describe the design as exported) and `not in the files:` (a `pcb_`
 table the export does not know). The last is not printed
 for a database of the schema this package has; it is there for a schema
@@ -370,8 +392,9 @@ The database has one state of a design, and its routes are the routes of
 that state, so the export stamps `routes.json` with the revision of what it
 exported. A check run is stamped only when the database says it is fresh
 (`pcb_drc_run_freshness`); a run the design has moved on from gets `for:
-null` and reads as stale. A fresh run that looked at copper (a full run, not
-pads only) also names the routes.
+null` and reads as stale. Every fresh run names the routes present at
+export, whatever its scope. A check becomes stale when routes appear,
+change or disappear, including a check made before any routes existed.
 
 Rows that the database gives in no order (copper, fixed copper, planes) are
 written in the order of their canonical JSON, so a design that has not
@@ -422,19 +445,33 @@ would have to move with it, and that needs the database.
 
 `place` runs the anneal of the offline kernel and `route` its router, on
 the board as `placement.json` places it, with the plane assignments
-applied. `check` runs the geometric rules of the kernel over the poses, the
-fixed copper and, when `routes.json` is current, the routed copper. Its
-document has `scope: geometric`; a run of the database has `netlist`,
-`placed` or `full`. The electrical rules, the measures, the board furniture
-and the comparison with the run before are the database's check
-(`check_run.run`) and are not run on files.
+applied. `check` calls `check_run.run` through `design_reader.DesignReader`,
+with ERC enabled: the same electrical rules, geometry, measures, board
+furniture and delta against the previous phase baseline as the database.
+The scope is `netlist`, `placed` or `full`; an explicit netlist check also
+works before placement. Only current routes supply derived copper and
+planes; fixed copper remains visible when routes are stale. A recorded
+check appends a document and the caller writes the design with `expect=`.
+
+One additional gap remains for a measure whose operand names a feature by
+its database `feature_id`: the batch retains that number, while the reader
+numbers features from 1. Such a feature-bound alignment measure does not
+yet have a portable identity mapping. Room assignment also stays absent
+from the graph: it names a feature by database id and no engine reads it.
+The local-versus-catalogue footprint annotations (`local_fp_lcsc` and
+`local_fp_diff`) are omitted by the batch and are not recomputed by the
+reader. They are another graph difference; no checker reads them.
 
 The kernel builds the board from the batch of `board.json` with the poses
 and the fixed copper of `placement.json`; the keys of `board_meta` are laid
 over the batch's `meta`, where the kernel reads what the database reads off
 the board row. From a part's row it reads the pad overrides, the two locks,
 the label spot, `polarized` and `supply`, as the engines on the database
-read them off the instance. `move` does not set `max_travel_mm`,
+read them off the instance. When `generated` names a recipe the kernel
+adds its stored features and measures and leaves that recipe out of the
+expansion list. Other recipes expand as before. `batch()` itself is
+unchanged, so putting it back still expands generators as a put always did.
+`move` does not set `max_travel_mm`,
 `label_spot`, `fixed_side` or `group_fixed`: they are keys of the part's
 row in `board.json` and are changed there.
 
@@ -443,8 +480,6 @@ row in `board.json` and are changed there.
 - Reading the form back into the database as a command. The batch of the
   documents goes to `put` as it is; the test of the export does so.
 - A meaning for what is under `archive/`: nothing reads it.
-- The whole check on files. `check` of `precis_pcb.design_ops` runs the
-  geometric rules; the rest of `view='check'` needs the database.
 - The other operations of `put(kind='pcb')` on files: the batch put with
   its rules for extending a design, the pin and pad operations, `stackup`,
   `footprint`, `part`, `corner_nuts`, `order`, `review`, `fork`, the
