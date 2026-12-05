@@ -333,23 +333,6 @@ def test_op_footprint_needs_part_or_footprint(pcb):
         pcb.put(id="fp1", args={"op": "footprint"})
 
 
-def test_part_pinmap_view_through_dispatch(runtime_with_store, store):
-    """gr520331: ``view='pinmap'`` returns only the pad-number → pin-name
-    map — what a board-script author needs to write connections, without
-    the footprint view's pad geometry."""
-    store.part_footprint_put(_LCSC, _fake_footprint())
-    body = runtime_with_store.dispatch(
-        "get", {"kind": "part", "id": _LCSC, "view": "pinmap"}
-    )
-    payload = json.loads(body)
-    assert payload == {"lcsc": _LCSC, "pin_map": {"1": "A", "2": "B"}}
-    # And the same uncached miss the footprint view gives.
-    body = runtime_with_store.dispatch(
-        "get", {"kind": "part", "id": "C999999", "view": "pinmap"}
-    )
-    assert "[error:NotFound]" in body and '"op": "footprint"' in body
-
-
 def test_footprint_notfound_hint_runs_verbatim(pcb, monkeypatch):
     """gr520322: the part handler's 'no cached footprint' hint prints
     ``put(kind='pcb', args={'op':'footprint','part':…})`` — with no id=.

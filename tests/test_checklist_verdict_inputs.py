@@ -263,26 +263,6 @@ def test_unresolvable_input_never_marks_stale(store: Store, monkeypatch) -> None
     assert "stale" not in body
 
 
-def test_inputs_on_a_bridgless_kind_never_stale(store: Store) -> None:
-    """A non-pcb target has no bridge to resolve inputs — a verdict that
-    records them just stays current (cannot fault on what you cannot
-    re-derive)."""
-    store.insert_ref(kind="paper", slug="cl4-paper", title="t")
-    _checklist(store)
-    h = _handler(store)
-    _assign(h, "cl4", "paper:cl4-paper")
-    h.edit(
-        id="cl4",
-        op="verdict",
-        target="paper:cl4-paper",
-        item="margin-checked",
-        verdict="pass",
-        inputs={_MARGIN_INPUT: 0},
-    )
-    body = _status_body(h, "cl4", "paper:cl4-paper")
-    assert "stale" not in body
-
-
 # ── op='forget' ───────────────────────────────────────────────────────
 
 

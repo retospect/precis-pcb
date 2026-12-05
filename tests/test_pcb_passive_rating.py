@@ -28,7 +28,6 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.vendor import catalog
 from precis_pcb import drc
 from precis_pcb.handler import PcbHandler
 
@@ -62,78 +61,6 @@ def _instp(
     if params:
         inst["part_params"] = params
     return inst
-
-
-# ── the catalog-description parse ────────────────────────────────────
-
-
-def test_parse_mlcc_description() -> None:
-    spec = catalog.parse_passive_description(
-        "100nF ±10% 16V X7R 0402 Multilayer Ceramic Capacitors MLCC - SMD/SMT RoHS"
-    )
-    assert spec == {
-        "kind": "capacitor",
-        "value_f": pytest.approx(1e-7),
-        "rated_v": 16.0,
-        "dielectric": "x7r",
-    }
-    spec = catalog.parse_passive_description(
-        "22pF ±5% 50V C0G 0603 Multilayer Ceramic Capacitors MLCC"
-    )
-    assert spec is not None
-    assert spec["kind"] == "capacitor"
-    assert spec["value_f"] == pytest.approx(22e-12)
-    assert spec["rated_v"] == 50.0
-    assert spec["dielectric"] == "c0g"
-
-
-def test_parse_dielectric_is_not_a_voltage() -> None:
-    """``Y5V``'s trailing ``5V`` must never parse as a 5 V rating."""
-    spec = catalog.parse_passive_description(
-        "100nF ±10% Y5V 0402 Multilayer Ceramic Capacitors MLCC"
-    )
-    assert spec is not None
-    assert spec["rated_v"] is None
-    assert spec["dielectric"] == "y5v"
-
-
-def test_parse_capacitor_without_dielectric() -> None:
-    """A tantalum/aluminium description carries no class word — the
-    parse still rates it, dielectric None (never guessed)."""
-    spec = catalog.parse_passive_description(
-        "47uF ±20% 25V SMD,D5xL5.4mm Aluminum Electrolytic Capacitors RoHS"
-    )
-    assert spec == {
-        "kind": "capacitor",
-        "value_f": pytest.approx(47e-6),
-        "rated_v": 25.0,
-        "dielectric": None,
-    }
-
-
-def test_parse_resistor_description() -> None:
-    spec = catalog.parse_passive_description(
-        "10kΩ ±1% 100mW 0402 Chip Resistor - Surface Mount RoHS"
-    )
-    assert spec == {
-        "kind": "resistor",
-        "ohm": pytest.approx(10_000.0),
-        "rated_w": pytest.approx(0.1),
-    }
-    # The fraction spelling, and MΩ staying mega (not milli).
-    spec = catalog.parse_passive_description("1MΩ ±5% 1/10W Thick Film Resistors 0805")
-    assert spec is not None
-    assert spec["ohm"] == pytest.approx(1e6)
-    assert spec["rated_w"] == pytest.approx(0.1)
-
-
-def test_parse_non_passive_is_none() -> None:
-    """A diode's ``16V`` or a bead's ``120Ω`` never misparse into a
-    passive — kind detection needs the word."""
-    assert catalog.parse_passive_description("SMAJ5.0A TVS Diode 400W") is None
-    assert catalog.parse_passive_description("Ferrite Beads 120Ω 100MHz 2A") is None
-    assert catalog.parse_passive_description(None) is None
-    assert catalog.parse_passive_description("") is None
 
 
 def test_passive_rating_skips_an_ic_whose_description_mentions_a_passive() -> None:
@@ -225,45 +152,6 @@ def test_passive_rating_class_vetoes_lookalike_refdes() -> None:
     # stays a resistor to rate.
     inst = {"refdes": "R5", "part_description": desc, "roles": ["noisy"]}
     assert any(f.severity == "error" for f in drc.check_passive_rating(nets, [inst]))
-
-
-# ── the part's own rating data (``parts.params``, gr520796) ───────────
-
-
-def test_params_passive_kind_reads_the_category() -> None:
-    from precis.vendor.passive import params_passive_fields, params_passive_kind
-
-    assert (
-        params_passive_kind({"_category": "Resistors / Chip Resistor - Surface Mount"})
-        == "resistor"
-    )
-    assert (
-        params_passive_kind(
-            {"_category": "Capacitors / Multilayer Ceramic Capacitors MLCC - SMD/SMT"}
-        )
-        == "capacitor"
-    )
-    # A word match, not a substring: "Supercapacitors" on a charger IC's
-    # category text never names the capacitor kind.
-    assert params_passive_kind({"_category": "PMIC / Supercapacitor Chargers"}) is None
-    assert params_passive_kind(None) is None
-    fields = params_passive_fields(
-        {
-            "Capacitance": "100nF",
-            "Voltage Rating": "16V",
-            "Temperature Coefficient": "X7R",
-        },
-        "capacitor",
-    )
-    assert fields == {
-        "value_f": pytest.approx(1e-7),
-        "rated_v": 16.0,
-        "dielectric": "x7r",
-    }
-    fields = params_passive_fields(
-        {"Resistance": "10kΩ", "Power(Watts)": "0.1W"}, "resistor"
-    )
-    assert fields == {"ohm": pytest.approx(1e4), "rated_w": pytest.approx(0.1)}
 
 
 def test_passive_rating_prefers_the_parts_own_rating_data() -> None:

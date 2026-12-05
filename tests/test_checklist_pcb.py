@@ -199,12 +199,6 @@ class TestPcbFingerprint:
         fp = PcbBridge().fingerprint(store, ref_id, ["U1", "U99"])
         assert fp.missing == ("U99",)
 
-    def test_no_bridge_kind_returns_none(self, store: Store) -> None:
-        store.insert_ref(kind="paper", slug="p", title="p")
-        ref = store.get_ref(kind="paper", id="p")
-        assert ref is not None
-        assert current_fingerprint(store, kind="paper", ref_id=ref.id) is None
-
 
 # ── pcb bridge: tool checkers ────────────────────────────────────────────
 
@@ -430,19 +424,6 @@ class TestHandlerOnPcb:
         )
         body = h.get(id="cl", target="pcb:cl-board").body
         assert "0 open question(s)" in body
-
-    def test_anchors_on_bridgeless_kind_rejected(self, store: Store) -> None:
-        store.insert_ref(kind="paper", slug="p", title="p")
-        h = _local_checklist(store)
-        with pytest.raises(BadInput, match="bridge"):
-            h.edit(
-                id="cl",
-                op="verdict",
-                target="paper:p",
-                item="judge-me",
-                verdict="pass",
-                anchors=["x"],
-            )
 
 
 # ── status engine directly ───────────────────────────────────────────────

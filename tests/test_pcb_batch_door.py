@@ -85,41 +85,6 @@ def test_batch_keys_are_declared_put_args() -> None:
     assert "batch_ref" in PcbHandler.ARGS_KEYS["put"]
 
 
-@pytest.mark.parametrize(
-    ("data", "why"),
-    [
-        (b"\xff{}", "not UTF-8"),
-        (b"{not json", "not JSON"),
-        (b'{"x": NaN}', "not strict JSON"),
-        (b"[1, 2]", "a JSON list"),
-        (b"[" * 100_000 + b"]" * 100_000, "nested too deeply"),
-    ],
-)
-def test_parse_batch_json_refuses(data: bytes, why: str) -> None:
-    with pytest.raises(ValueError, match=why):
-        batch_door.parse_batch_json(data)
-
-
-def test_parse_batch_json_reads_an_object() -> None:
-    assert batch_door.parse_batch_json(_bytes(_BATCH)) == _BATCH
-
-
-def test_key_refusal_names_planes_fix() -> None:
-    assert batch_door.key_refusal(_BATCH) is None
-    cause, hint = batch_door.key_refusal({**_BATCH, "planes": []}, slug="s") or ("", "")
-    assert "planes" in cause
-    assert "plane_net" in hint and '"id": "s"' in hint
-    cause, hint = batch_door.key_refusal({"op": "place"}) or ("", "")
-    assert "'op'" in cause
-    assert "batch_ref" in hint
-
-
-def test_is_sha256_hex() -> None:
-    assert batch_door.is_sha256_hex("ab" * 32)
-    assert not batch_door.is_sha256_hex("AB" * 32)
-    assert not batch_door.is_sha256_hex("ab" * 31)
-
-
 # -- the handler: link op and batch_ref put (DB) ---------------------------
 
 

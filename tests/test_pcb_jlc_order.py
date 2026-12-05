@@ -2,7 +2,7 @@
 builders, the ``meta``-field upload signing, and the ``create`` guard.
 
 No network — every test injects fake ``send``/``upload`` callables plus
-env-var credentials, the same seam pattern ``test_pcb_jlc_api.py`` uses.
+env-var credentials, the same seam pattern precis-mcp's ``test_pcb_jlc_api.py`` uses.
 Endpoint paths and field names are documented in
 ``docs/backlog/pcb-jlc-order.md``.
 """

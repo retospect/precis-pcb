@@ -12,7 +12,6 @@ pin-name remap, declare-all footprint completion, connection ghosts).
 from __future__ import annotations
 
 import ast
-import hashlib
 import json
 import sys
 import types
@@ -22,9 +21,7 @@ from typing import Any, cast
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.part import PartHandler
 from precis.store import Store
 from precis_geom import pcb
 from precis_pcb import local as pcb_local
@@ -442,24 +439,6 @@ def test_meta_etype_rides_meta_and_earns_no_tag(store: Store) -> None:
         assert "bidi" not in pins[("U1", "P1")]["tags"]
         assert pins[("U1", "P1")]["meta"]["etype"] == "bidi"
         assert pins[("U1", "P2")]["tags"] == ["bidi"]
-
-
-def test_footprint_view_returns_json_row(store: Store) -> None:
-    store.part_footprint_put("C1", dict(_CATALOG_FP))
-    body = PartHandler(hub=Hub(store=store)).get(id="C1", view="footprint").body
-    row = json.loads(body)
-    assert row["lcsc"] == "C1"
-    assert row["pads"] == _CATALOG_FP["pads"]
-    geometry = {
-        k: row[k] for k in ("pads", "pin_map", "courtyard", "centroid", "holes")
-    }
-    assert (
-        row["sha"]
-        == hashlib.sha256(
-            json.dumps(geometry, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        ).hexdigest()
-    )
-    assert row["part_id"] is None  # no ref minted by a read
 
 
 def test_catalog_resolves_via_precis_client(monkeypatch: pytest.MonkeyPatch) -> None:

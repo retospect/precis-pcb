@@ -30,21 +30,6 @@ def creds(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(jlc_api.SECRET_KEY_SECRET, "test-secret-key")
 
 
-def test_client_200_with_failure_code_raises(creds):
-    def send(method, path, headers, body):
-        return httpx.Response(
-            200,
-            json={"code": 50001, "success": False, "message": "boom"},
-            headers={"J-Trace-ID": "tr-1"},
-        )
-
-    client = jlc_api.JlcApiClient(send=send, sleep=lambda _s: None)
-    with pytest.raises(VendorError) as ei:
-        client.component_info("C1")
-    assert ei.value.code == 50001
-    assert ei.value.trace_id == "tr-1"
-
-
 def test_create_order_not_retried_on_5xx(creds):
     calls: list[int] = []
 
@@ -86,21 +71,6 @@ def test_upload_not_retried_on_read_timeout_but_retried_on_connect(creds):
     client = jlc_order.JlcOrderClient(upload=upload2, sleep=lambda _s: None)
     assert client.upload_gerber("a.zip", b"zip") == "k1"
     assert len(attempts) == 2
-
-
-def test_signing_timestamp_is_seconds(creds):
-    assert len(jlc_api.signing_timestamp()) == 10
-    seen: list[str] = []
-
-    def send(method, path, headers, body):
-        m = re.search(r'timestamp="(\d+)"', headers["Authorization"])
-        assert m is not None
-        seen.append(m[1])
-        return httpx.Response(200, json={"code": 200, "data": {}})
-
-    jlc_api.JlcApiClient(send=send).component_info("C1")
-    assert len(seen[0]) == 10
-    assert not hasattr(jlc_api, "TIMESTAMP_SECONDS")
 
 
 def test_order_client_signs_seconds(creds):

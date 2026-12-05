@@ -156,9 +156,3 @@ def test_drc_clean_resolves_board_spellings(store: Store, spell: str) -> None:
     res = evaluate(store, _drc(board), todo_id=1)
     assert res.open, res.why
     assert f"pb{ref_id}" in res.why
-
-
-@pytest.mark.parametrize("board", [None, "", "  ", 7, "pcb:"])
-def test_drc_clean_bad_args_close(store: Store, board: object) -> None:
-    res = evaluate(store, _drc(board), todo_id=1)
-    assert not res.open and res.why.startswith("drc-clean")

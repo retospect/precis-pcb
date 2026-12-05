@@ -192,44 +192,6 @@ def test_cross_owner_instance_is_refused_including_reverse_dependency(store):
         pcb_design.capture_view(store, ref, conn=conn)
 
 
-def test_shared_append_serializes_first_slug_race_and_returns_actual_stored_turn(store):
-    barrier = threading.Barrier(2)
-
-    def append(n):
-        barrier.wait(timeout=5)
-        return ConversationHandler(hub=Hub(store=store)).append_turn(
-            slug="absent-conv", body=f"message{n}", author="fixture", msg_id=str(n)
-        )
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        rows = list(pool.map(append, (0, 1)))
-    assert {r.chunk.ord for r in rows} == {0, 1}
-    assert len({r.ref.id for r in rows}) == 1
-    assert sum(r.created for r in rows) == 1
-    assert {r.turn for r in rows} == {"absent-conv~0", "absent-conv~1"}
-    # A hole/synthetic card must not turn count(*) into a colliding ordinal.
-    store.chunks.insert_chunks(rows[0].ref.id, [ChunkInsert(ord=7, text="hole")])
-    result = ConversationHandler(hub=Hub(store=store)).append_turn(
-        slug="absent-conv", body="next", author="fixture"
-    )
-    assert result.chunk.ord == 8
-
-
-def test_shared_append_duplicate_race_captures_once(store):
-    barrier = threading.Barrier(2)
-
-    def append(_):
-        barrier.wait(timeout=5)
-        return ConversationHandler(hub=Hub(store=store)).append_turn(
-            slug="duplicate-conv", body="same", author="fixture", msg_id="same-id"
-        )
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        rows = list(pool.map(append, (0, 1)))
-    assert rows[0].chunk.id == rows[1].chunk.id
-    assert sum(r.duplicate for r in rows) == 1
-
-
 def test_simultaneous_duplicate_apply_commits_one_revision(store):
     hub, ref, context = seed(store)
     turn = proposal(hub, ref, context)
