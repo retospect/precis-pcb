@@ -292,6 +292,12 @@ copy samples its own handlers), and three tests of
   `test_route_fix_brief_is_written_for_this_repository`: the brief of the
   route-fix slicer names files that exist here, this repository's runner and
   its two lint commands, and no check this repository does not have.
+- On the branch `standalone`: `tests/test_pcb_docstore.py` (59 cases) holds
+  both stores to one contract, and `tests/test_pcb_design_files.py` (41
+  cases) covers the form: the batch and its two halves, every document
+  through both stores, the revision and staleness rules, two writers, the
+  messages of the schema check, the two commands, and the worked design
+  against its generator.
 - Four pcb tests that sat in test files of the se kind, handed over by the
   session that split precis-se: `tests/test_pcb_group_offset_rot.py` (1),
   `tests/workspaces/test_pcb_steps.py` (2),
@@ -509,5 +515,37 @@ The plugin form above is the first step either way. The owner said on
 with its state in files, possibly as a separate server. Under that reading
 the package would depend on `mcp-dispatch` and not on `precis-mcp`, keep a
 design as a directory of files, and declare what only a host can give (jobs,
-web pages, the parts catalogue, search and links). None of that is started;
-the proposal for it was sent to the coordinating session.
+web pages, the parts catalogue, search and links). The proposal for it was
+sent to the coordinating session, and its first steps are on the branch
+`standalone`, cut from the commit that prepares 0.1.0:
+
+1. **The file form, written down.** `docs/design-files.md` describes it and
+   `src/precis_pcb/data/design-files.schema.json` is its schema.
+   `precis_pcb.design_files` loads and writes a design and checks every
+   document against the schema; `precis_pcb.docstore` is the store it writes
+   through. Neither imports precis (a test starts a fresh interpreter and
+   looks). `examples/designs/blinky` is a worked design and
+   `examples/designs/make.py` makes it again, byte for byte.
+
+   The store is an interface over named documents: a relative name, JSON or
+   bytes by the name's ending, and a revision per document that a write can
+   name as the one it replaces. A directory on disk is one implementation
+   and a dict in memory the other. Records of a database (JSON in a json
+   column or bytes in a blob, with the record's version as the revision) fit
+   the interface and are not written. Nothing in the form needs a file
+   system: no directories, no modification times, no appending, and no
+   transaction over several documents, because each derived document names
+   the design revision it belongs to.
+
+   Where the form differs from the proposal: `footprints.json` is one
+   document and not a directory (it is the file a board script and the
+   offline kernel already read beside `main.py`); a check names the routes
+   it judged as well as the design revision; on disk a JSON document is
+   written to be read and compared (sorted keys, a member per line, short
+   containers on one line), and its revision is taken of the value, not of
+   the spelling; the worked design is `blinky` (two parts, routed in under
+   two seconds), and the tests take the larger `nano` board through both
+   stores.
+
+The package still depends on precis-mcp and the plugin still keeps its
+designs in the database.

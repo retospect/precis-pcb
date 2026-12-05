@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/retospect/precis-pcb/blob/main/src/precis_pcb/data/design-files.schema.json",
+  "title": "The documents of a pcb design, form 1",
+  "description": "One entry of $defs per document of a design. docs/design-files.md says what each is for. The loader and the writer of precis_pcb.design_files check every document against its entry, with the keywords used here and no others.",
+  "$defs": {
+    "revision": {
+      "description": "A design revision: the SHA-256 of board.json and placement.json (docs/design-files.md, 'Revision'). null: not known, which reads as stale.",
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "time": {
+      "description": "A moment, ISO 8601 with a zone offset. null: not recorded.",
+      "type": ["string", "null"]
+    },
+    "pose": {
+      "description": "Where one part is. x, y in millimetres, rot in degrees, layer the side; fixed: the lock, which says what of the pose a placer may not change (for example both).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {"type": "number"},
+        "y": {"type": "number"},
+        "rot": {"type": "number"},
+        "layer": {"type": "string"},
+        "fixed": {"type": "string"}
+      }
+    },
+    "component": {
+      "description": "A components[] row of the batch. In board.json it has no pose: x, y, rot, layer and fixed are in placement.json.",
+      "type": "object",
+      "required": ["refdes"],
+      "properties": {
+        "refdes": {"type": "string", "minLength": 1}
+      },
+      "propertyNames": {"not": {"enum": ["x", "y", "rot", "layer", "fixed"]}}
+    },
+    "batch": {
+      "description": "The authored design: the batch that put(kind='pcb') takes and Board.to_batch() gives, without the poses.",
+      "type": "object",
+      "required": ["components", "nets", "connections"],
+      "additionalProperties": false,
+      "properties": {
+        "components": {"type": "array", "items": {"$ref": "#/$defs/component"}},
+        "nets": {"type": "array", "items": {"type": "object", "required": ["name"]}},
+        "connections": {"type": "array", "items": {"type": "object"}},
+        "features": {"type": "array", "items": {"type": "object"}},
+        "planes": {"type": "array", "items": {"type": "object"}},
+        "footprints": {"type": "array", "items": {"type": "object", "required": ["name"]}},
+        "net_classes": {"type": "object"},
+        "roles": {"type": "object"},
+        "generators": {"type": "array", "items": {"type": "object"}},
+        "measures": {"type": "array", "items": {"type": "object"}},
+        "meta": {"type": "object"},
+        "profile": {"type": ["string", "object", "null"]}
+      }
+    },
+    "board": {
+      "description": "board.json: the authored design. The source of truth.",
+      "type": "object",
+      "required": ["form", "title", "batch"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {"const": 1},
+        "title": {"type": "string"},
+        "batch": {"$ref": "#/$defs/batch"}
+      }
+    },
+    "placement": {
+      "description": "placement.json: the pose of each placed part by refdes, and the fixed copper.",
+      "type": "object",
+      "required": ["form", "poses", "fixed_copper"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {"const": 1},
+        "poses": {"type": "object", "additionalProperties": {"$ref": "#/$defs/pose"}},
+        "fixed_copper": {"type": "array", "items": {"type": "object"}}
+      }
+    },
+    "routes": {
+      "description": "routes.json: what the router produced, and the revision it produced it for. Derived: it can be deleted and computed again.",
+      "type": "object",
+      "required": ["form", "for", "routes", "copper", "planes"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {"const": 1},
+        "for": {"$ref": "#/$defs/revision"},
+        "routes": {"type": "object", "additionalProperties": {"type": "object"}},
+        "copper": {"type": "array", "items": {"type": "object"}},
+        "planes": {"type": "array", "items": {"type": "object"}},
+        "last_route": {"type": "object"}
+      }
+    },
+    "check": {
+      "description": "checks/<n>.json: one check run, its findings and the revision they judge. routes: the SHA-256 of the canonical JSON of the routes.json the check judged; null or absent when it judged no routes.",
+      "type": "object",
+      "required": ["form", "for", "run", "findings"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {"const": 1},
+        "for": {"$ref": "#/$defs/revision"},
+        "routes": {"$ref": "#/$defs/revision"},
+        "run": {"type": "string", "minLength": 1},
+        "phase": {"type": ["string", "null"]},
+        "scope": {"type": ["string", "null"]},
+        "pads_only": {"type": ["boolean", "null"]},
+        "at": {"$ref": "#/$defs/time"},
+        "findings": {"type": "array", "items": {"type": "object"}}
+      }
+    },
+    "snapshot": {
+      "description": "snapshots/<n>.json: one resolved netlist.",
+      "type": "object",
+      "required": ["form", "content_hash", "pins"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {"const": 1},
+        "content_hash": {"type": "string"},
+        "pins": {"type": "array"},
+        "prior": {"type": "array"},
+        "meta": {"type": "object"},
+        "at": {"$ref": "#/$defs/time"}
+      }
+    },
+    "footprints": {
+      "description": "footprints.json: the catalogue footprints the design uses, so that it builds without a catalogue. The document that get(kind='pcb', view='footprints', format='json') gives and precis_geom.pcb.catalog_part reads.",
+      "type": "object",
+      "required": ["footprints"],
+      "properties": {
+        "board": {"type": "string"},
+        "footprints": {
+          "type": "object",
+          "additionalProperties": {"type": "object", "required": ["pads"]}
+        },
+        "missing": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "note": {
+      "description": "One line of notes.jsonl: a design note.",
+      "type": "object",
+      "required": ["name", "kind", "body"],
+      "properties": {
+        "name": {"type": "string"},
+        "kind": {"type": "string"},
+        "body": {"type": "string"},
+        "re": {"type": ["string", "null"]},
+        "about": {"type": ["array", "null"], "items": {"type": "string"}},
+        "origin": {"type": ["string", "null"]},
+        "at": {"$ref": "#/$defs/time"}
+      }
+    },
+    "change": {
+      "description": "One line of log.jsonl: one accepted change.",
+      "type": "object",
+      "required": ["op"],
+      "properties": {
+        "op": {"type": "string", "minLength": 1},
+        "at": {"$ref": "#/$defs/time"},
+        "before": {"$ref": "#/$defs/revision"},
+        "after": {"$ref": "#/$defs/revision"}
+      }
+    }
+  }
+}

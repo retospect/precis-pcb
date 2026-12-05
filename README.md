@@ -18,9 +18,11 @@ of its own; beside an older precis-mcp the two write the same files.
 | `src/precis_pcb/` | The package. The board kernel (`ir`, `drc`, `place`, `topoplace/`, `export`, `local`, ...) imports without precis. `handler.py` (the kind), `store_ops.py` (the `pcb_*` database operations), `job_types/`, `cli/`, `web/` and `ingest/` are the parts that run inside precis. |
 | `src/precis_geom/pcb*.py` | The board-script API (`import precis_geom.pcb`). precis-mcp's `precis_geom` extends its package path, so these four files join it under the name scripts already import. |
 | `src/precis_pcb/skills/` | Fifteen guides: the ten `precis-pcb-*-help` and the five pattern guides of the pcb family (`precis-measures-help`, `precis-decoupling-help`, `precis-i2c-help`, `precis-net-class-help`, `precis-spi-help`). |
-| `src/precis_pcb/data/` | Fabricator capabilities and profiles, the two review checklists, skill-eval cases. |
+| `src/precis_pcb/data/` | Fabricator capabilities and profiles, the two review checklists, skill-eval cases, the schema of the design files. |
 | `src/precis_pcb/web/` | The pages under `/pcb`, their templates and scripts (served at `/ext/pcb/`). |
 | `examples/boards/` | Board scripts the tests build. |
+| `docs/design-files.md` | A pcb design as files: the documents, the revision rule, the store they are written through. `precis_pcb.design_files` and `precis_pcb.docstore` read and write the form and import nothing of precis. |
+| `examples/designs/` | One worked design in that form (`blinky`) and the script that made it. |
 | `scripts/pcb-*` | Developer tools (batch to board script, snapshots, topology renders). |
 
 ## How precis finds it

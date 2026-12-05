@@ -1,0 +1,51 @@
+{
+ "batch": {
+  "components": [
+   {
+    "footprint": "CHIP-0603",
+    "pins": [
+     {"etype": "passive", "meta": {"assume": "resistor", "fmax_hz": 0.0}, "name": "1"},
+     {"etype": "passive", "meta": {"assume": "resistor", "fmax_hz": 0.0}, "name": "2"}
+    ],
+    "refdes": "R1",
+    "value": "330"
+   },
+   {
+    "footprint": "CHIP-0603",
+    "label": "LED",
+    "pins": [
+     {"etype": "input", "meta": {"assume": "led anode", "fmax_hz": 0.0}, "name": "1"},
+     {"name": "2", "nc": true}
+    ],
+    "refdes": "D1"
+   }
+  ],
+  "connections": [
+   {"net": "VIN", "pin": "1", "refdes": "R1"},
+   {"net": "LED_A", "pin": "2", "refdes": "R1"},
+   {"net": "LED_A", "pin": "1", "refdes": "D1"}
+  ],
+  "features": [
+   {
+    "ftype": "outline",
+    "geom": {"corner_radius_mm": 1.0, "path": [[0, 0], [20.0, 0], [20.0, 15.0], [0, 15.0], [0, 0]]}
+   }
+  ],
+  "footprints": [
+   {
+    "name": "CHIP-0603",
+    "pads": [
+     {"h": 1.0, "pin": "1", "shape": "rect", "w": 0.9, "x": -0.8, "y": 0.0},
+     {"h": 1.0, "pin": "2", "shape": "rect", "w": 0.9, "x": 0.8, "y": 0.0}
+    ]
+   }
+  ],
+  "meta": {"stackup_preset": "2l"},
+  "nets": [
+   {"class": "power", "current": 0.01, "name": "VIN", "working_voltage_v": 5.0},
+   {"current": 0.01, "name": "LED_A"}
+  ]
+ },
+ "form": 1,
+ "title": "Blinky: a resistor and an LED"
+}

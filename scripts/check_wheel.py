@@ -47,6 +47,10 @@ DATA = (
         "the fabricator capabilities",
         re.compile(r"^precis_pcb/data/pcb_capabilities\.json$"),
     ),
+    (
+        "the schema of the design files",
+        re.compile(r"^precis_pcb/data/design-files\.schema\.json$"),
+    ),
     ("a page template", re.compile(r"^precis_pcb/web/templates/.+\.j2$")),
     ("a page script", re.compile(r"^precis_pcb/web/static/.+\.js$")),
 )

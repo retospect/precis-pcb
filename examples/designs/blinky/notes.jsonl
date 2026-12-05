@@ -1,0 +1,2 @@
+{"about":["D1.2"],"at":"2026-12-05T12:00:00+00:00","body":"Why does D1.2 connect to nothing?","kind":"question","name":"q-open-cathode","origin":"user","re":null}
+{"about":["D1.2"],"at":"2026-12-05T12:00:00+00:00","body":"On purpose: main.py says d1[\"2\"].nc(). A connector lands there.","kind":"answer","name":"a-open-cathode","origin":"user","re":"q-open-cathode"}

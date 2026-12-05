@@ -1,0 +1,20 @@
+{
+ "copper": [
+  {
+   "ctype": "track",
+   "layer": "F.Cu",
+   "length_mm": 6.4,
+   "net": "LED_A",
+   "segments": [{"end": [6.8, 7.5], "shape": "line", "start": [13.2, 7.5]}],
+   "width_mm": 0.15
+  }
+ ],
+ "for": "6e93726dc16817a4cd8f05451b0ab144d0fec692c8356c4c9e2d77492dc64b7f",
+ "form": 1,
+ "last_route": {"digest": {"constraints": [], "failed": []}},
+ "planes": [],
+ "routes": {
+  "LED_A": {"note": null, "status": "realized"},
+  "VIN": {"note": "dangling net (<2 members) — nothing to route", "status": "realized"}
+ }
+}

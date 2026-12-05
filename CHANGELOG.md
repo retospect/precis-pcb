@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- A pcb design as files, form 1 (`docs/design-files.md`, schema in
+  `src/precis_pcb/data/design-files.schema.json`): `board.json` (the authored
+  design, the batch `put(kind='pcb')` takes without the poses),
+  `placement.json`, and optionally `main.py`, `footprints.json`,
+  `routes.json`, `checks/<n>.json`, `snapshots/<n>.json`, `notes.jsonl` and
+  `log.jsonl`. The revision of a design is a hash of `board.json` and
+  `placement.json`; the routes and each check name the revision they belong
+  to and are stale when it is not the current one.
+- `precis_pcb.design_files`: the loader and the writer of that form, with a
+  check of every document against the schema, and the commands
+  `python -m precis_pcb.design_files from-script` and `show`. It imports
+  nothing of precis.
+- `precis_pcb.docstore`: the store the form is written through, an interface
+  over named documents (a relative name, JSON or bytes, a revision, writes
+  that name the revision they replace). Two implementations: a directory on
+  disk and a dict in memory. Standard library only.
+- `examples/designs/blinky`: one worked design, made by
+  `examples/designs/make.py` from the board script
+  `examples/boards/blinky_led/main.py`, routed and checked offline.
+
 ## 0.1.0 (5 Dec 2026)
 
 The pcb kind of precis, moved out of precis-mcp (its commit `018eb3def`,
