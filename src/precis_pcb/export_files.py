@@ -26,15 +26,25 @@ What goes where is the table "In the database / In the files" of
 - Rows the database gives in no order (copper, fixed copper, planes) are
   sorted, so that a design that has not changed exports to the same
   documents and the same revision.
+
+The documents above are the design as it is worked with. The export is also
+a complete copy: under ``archive/`` it writes every row of every ``pcb_``
+table that belongs to the design, with every column, what
+``precis.design.history`` holds of it, and its ref row (:func:`_archive`).
+Nothing reads the archive back; it is there so that what the form gives no
+place (retired rows, netlist snapshots before the latest, the note beside a
+route status, ids and times) is not only in a dump of the database.
+:data:`NOT_EXPORTED` names the columns that go to no document.
 """
 
 from __future__ import annotations
 
 import datetime
 import decimal
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
+from precis.design import history
 from precis_pcb import board_script
 from precis_pcb.design_files import (
     Design,
@@ -42,12 +52,19 @@ from precis_pcb.design_files import (
     content_hash,
     design_from_batch,
     round_trip,
+    write_archive,
     write_design,
 )
 from precis_pcb.docstore import DocumentStore, canonical_json
 from precis_pcb.rows import export_footprint_row
 
-__all__ = ["Exported", "export_design", "stored_batch", "stored_slugs"]
+__all__ = [
+    "NOT_EXPORTED",
+    "Exported",
+    "export_design",
+    "stored_batch",
+    "stored_slugs",
+]
 
 #: More events than a design has: the reader wants a limit.
 _ALL_EVENTS = 1_000_000
@@ -57,11 +74,26 @@ _ROUTE_SUMMARY = "last_route"
 _PLACE_SUMMARY = "last_place"
 
 #: Keys of the board row's ``meta`` that are exported as something else: the
-#: authored phase (``board.json``), the profile (in the batch), and the
-#: bookkeeping of check runs (``checks/``).
+#: authored phase (``board.json``), the profile (in the batch), the record
+#: of an order (``order.json``), and the bookkeeping of check runs
+#: (``checks/``).
 _BOARD_META_CARRIED = frozenset(
-    {"phase", "profile", "drc_runs_by_phase", "drc_revisions", "drc_scopes"}
+    {
+        "phase",
+        "profile",
+        "jlc_order",
+        "drc_runs_by_phase",
+        "drc_revisions",
+        "drc_scopes",
+    }
 )
+
+#: The columns of ``pcb_`` tables that the export writes to no document, as
+#: ``table.column``, each with the reason. Every other column of every
+#: ``pcb_`` table is a key of the rows in ``archive/rows/<table>.json``.
+#: ``tests/test_pcb_export_files.py`` holds both against the columns the
+#: database has.
+NOT_EXPORTED: dict[str, str] = {}
 
 _NO_ROUTE = {
     "tree": [],
@@ -77,18 +109,36 @@ _NO_ROUTE = {
 class Exported:
     """What the export of one design wrote. ``stale``: the derived
     documents that do not describe the design as exported. ``left_out``:
-    what the database holds of the design that form 1 has no place for."""
+    what the database holds of the design that no document carries: a
+    ``pcb_`` table the archive does not know. It is empty unless the schema
+    has a table this code was not written for. ``archive_only``: the keys
+    of the board row's ``meta`` that only the archive carries, because the
+    form gives them no place."""
 
     slug: str
     revision: str
     stale: tuple[str, ...]
     left_out: tuple[str, ...]
+    archive_only: tuple[str, ...] = ()
+
+
+@dataclass
+class _Stored:
+    """What :func:`_read` found of one design."""
+
+    design: Design
+    #: The batch the database gave for it.
+    batch: dict[str, Any]
+    #: The documents of its archive, by their name below ``archive/``.
+    archive: dict[str, dict[str, Any]]
+    left_out: list[str]
+    archive_only: list[str]
 
 
 def _plain(value: Any) -> Any:
     """A value of a store reader as JSON carries it: a time as ISO 8601, a
     decimal as a float, a tuple as a list."""
-    if isinstance(value, datetime.datetime):
+    if isinstance(value, datetime.date):
         return value.isoformat()
     if isinstance(value, decimal.Decimal):
         return float(value)
@@ -254,12 +304,12 @@ def _checks(
     return checks
 
 
-def _left_out(board: dict[str, Any], batch: dict[str, Any]) -> list[str]:
-    """What the board row holds that no document carries: every key of its
+def _archive_only(board: dict[str, Any], batch: dict[str, Any]) -> list[str]:
+    """What of the board row only the archive carries: every key of its
     ``meta`` that is not exported as something else and is not a copy of
-    the same key of the batch's ``meta``; and its fold lines."""
+    the same key of the batch's ``meta``."""
     mirrored = batch.get("meta") or {}
-    out = [
+    return [
         f"board meta {key}"
         for key, value in sorted((board.get("meta") or {}).items())
         if key not in _BOARD_META_CARRIED
@@ -267,14 +317,73 @@ def _left_out(board: dict[str, Any], batch: dict[str, Any]) -> list[str]:
             key in mirrored and canonical_json(mirrored[key]) == canonical_json(value)
         )
     ]
-    if board.get("fold_lines"):
-        out.append("fold lines")
-    return out
 
 
-def _read(store: Any, slug: str) -> tuple[Design, dict[str, Any], list[str]]:
+def _history(store: Any, ref_id: int) -> dict[str, Any] | None:
+    """``archive/history.json``: what ``precis.design.history`` holds of
+    the design: its revisions (the operations of each), its checkpoints
+    with their payloads, the record of the branch it is, the branches made
+    off it, and the log of envelope revisions. None when there is none of
+    them."""
+    checkpoints = [
+        history.load_checkpoint(store, ref_id, listed.label)
+        for listed in history.list_checkpoints(store, ref_id)
+    ]
+    own = history.get_branch(store, ref_id)
+    document = {
+        "revisions": [asdict(row) for row in history.list_revisions(store, ref_id)],
+        "checkpoints": [asdict(row) for row in checkpoints if row is not None],
+        "branch": None if own is None else asdict(own),
+        "branches": [
+            asdict(row) for row in history.list_branches(store, parent_ref_id=ref_id)
+        ],
+        "envelope_revisions": history.revision_log(store, ref_id),
+    }
+    return _plain(document) if any(document.values()) else None
+
+
+def _archive(store: Any, ref: Any) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """The documents of the design's archive, by their name below
+    ``archive/``, and the ``pcb_`` tables of the database that are not in
+    them.
+
+    - ``rows/<table>.json``, one per ``pcb_`` table that has a row of the
+      design: ``{table, rows}``, every row live or retired, every column
+      but those in :data:`NOT_EXPORTED`, as ``pcb_archive_rows`` gives it;
+    - ``history.json``: :func:`_history`, when there is any;
+    - ``ref.json``: the row of the design in ``refs`` as the store gives
+      it, with the ``ref_id`` the archived rows name.
+    """
+    ref_id = int(ref.id)
+    tables = store.pcb_archive_rows(ref_id)
+    documents: dict[str, dict[str, Any]] = {"ref.json": {"ref": _plain(asdict(ref))}}
+    for table, rows in tables.items():
+        if rows:
+            documents[f"rows/{table}.json"] = {
+                "table": table,
+                "rows": [
+                    {
+                        column: value
+                        for column, value in row.items()
+                        if f"{table}.{column}" not in NOT_EXPORTED
+                    }
+                    for row in rows
+                ],
+            }
+    past = _history(store, ref_id)
+    if past is not None:
+        documents["history.json"] = past
+    unknown = [
+        f"table {table}"
+        for table in sorted(store.pcb_table_columns())
+        if table not in tables
+    ]
+    return documents, unknown
+
+
+def _read(store: Any, slug: str) -> _Stored:
     """The stored design in the file form, the batch the database gave for
-    it, and what was left out. Reads only.
+    it, its archive, and what was left out. Reads only.
 
     The design is read with many statements, not in one transaction. The
     database's own revision of the design is taken before and after; when
@@ -291,16 +400,21 @@ def _read(store: Any, slug: str) -> tuple[Design, dict[str, Any], list[str]]:
     design.last_place = taken.get(_PLACE_SUMMARY)
     load = store.pcb_load(ref_id)
     design.footprints = _footprints(store, slug, load.get("instances") or [])
-    left_out: list[str] = []
+    archive_only: list[str] = []
 
     board = _plain(load.get("board"))
     board_id = None if board is None else int(board["board_id"])
     if board is not None and board_id is not None:
-        design.phase = (board.get("meta") or {}).get("phase")
+        meta = board.get("meta") or {}
+        design.phase = meta.get("phase")
+        if board.get("fold_lines"):
+            design.fold_lines = board["fold_lines"]
+        if meta.get("jlc_order") is not None:
+            design.order = {"jlc_order": meta["jlc_order"]}
         design.fixed_copper = _sorted(
             [_plain(row) for row in store.pcb_fixed_copper_list(board_id)]
         )
-        left_out = _left_out(board, batch)
+        archive_only = _archive_only(board, batch)
     # The revision is of board.json and placement.json: both are final here.
     design.routes = _routes(store, ref_id, board_id, design.revision(), taken)
     if board is not None:
@@ -343,14 +457,16 @@ def _read(store: Any, slug: str) -> tuple[Design, dict[str, Any], list[str]]:
         if event.cost_usd is not None:
             line["cost_usd"] = _plain(event.cost_usd)
         design.log.append(line)
+    archive, left_out = _archive(store, ref)
     if store.pcb_design_revision(ref_id) != before:
         raise DesignError(f"{slug}: the design changed while it was read")
-    return design, batch, left_out
+    return _Stored(design, batch, archive, left_out, archive_only)
 
 
 def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
     """Write the stored design ``slug`` to ``documents``, replacing an
-    earlier export of it. The database is read and not written.
+    earlier export of it and its archive. The database is read and not
+    written.
 
     Nothing is written when the design changed while it was read, or
     unless the design survives the form: it goes through
@@ -359,16 +475,18 @@ def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
     and what comes back must give, through :func:`stored_batch`, the batch
     the database gave. :class:`~precis_pcb.design_files.DesignError`
     otherwise."""
-    design, batch, left_out = _read(store, slug)
-    back = round_trip(design)
-    if not _same_batch(stored_batch(back), batch):
+    stored = _read(store, slug)
+    back = round_trip(stored.design)
+    if not _same_batch(stored_batch(back), stored.batch):
         raise DesignError(
             f"{slug}: the documents do not give back the batch of the database"
         )
-    revision = write_design(documents, design)
+    revision = write_design(documents, stored.design)
+    write_archive(documents, slug, stored.archive)
     return Exported(
         slug=slug,
         revision=revision,
         stale=tuple(back.stale()),
-        left_out=tuple(left_out),
+        left_out=tuple(stored.left_out),
+        archive_only=tuple(stored.archive_only),
     )

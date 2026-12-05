@@ -55,7 +55,7 @@
       }
     },
     "board": {
-      "description": "board.json: the authored design. The source of truth. phase: the phase the author claims (netlist, placed, routed, fab); absent when none is claimed.",
+      "description": "board.json: the authored design. The source of truth. phase: the phase the author claims (netlist, placed, routed, fab); absent when none is claimed. fold_lines: the lines a flexible board folds along; absent when it has none.",
       "type": "object",
       "required": ["form", "title", "batch"],
       "additionalProperties": false,
@@ -63,7 +63,8 @@
         "form": {"const": 1},
         "title": {"type": "string"},
         "batch": {"$ref": "#/$defs/batch"},
-        "phase": {"type": "string", "minLength": 1}
+        "phase": {"type": "string", "minLength": 1},
+        "fold_lines": {"type": "array"}
       }
     },
     "placement": {
@@ -159,6 +160,24 @@
         "at": {"$ref": "#/$defs/time"},
         "before": {"$ref": "#/$defs/revision"},
         "after": {"$ref": "#/$defs/revision"}
+      }
+    },
+    "order": {
+      "description": "order.json: the record of an order placed with a fabricator. jlc_order: what the order operation recorded for JLCPCB. The revision does not cover this document.",
+      "type": "object",
+      "required": ["form", "jlc_order"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {"const": 1},
+        "jlc_order": {"type": "object"}
+      }
+    },
+    "archive": {
+      "description": "archive/...: a document that is kept and not read. Neither the loader nor the revision looks at it, and what it holds beside form is not prescribed here (docs/design-files.md, 'The archive').",
+      "type": "object",
+      "required": ["form"],
+      "properties": {
+        "form": {"const": 1}
       }
     }
   }

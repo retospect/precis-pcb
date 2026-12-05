@@ -588,6 +588,40 @@ sent to the coordinating session, and its first steps are on the branch
    were). The export named the first two in its output when a design had
    them. Step 3, below, closes all five.
 
+3. **The export as a complete copy, and the two gaps of `put`.** By the
+   ruling that designs live as files after the port, the `pcb_` tables are
+   not carried into the new layout, so what the export leaves out exists
+   only in a dump.
+
+   `put(kind='pcb')` takes the `planes` section of a batch
+   (`pcb_apply_planes`, under the checks of `op='plane_net'`), and a batch
+   from `board_batch` put back keeps its plane assignments.
+   `pcb_fixed_copper_list` gives the kind, the version and the `meta` of a
+   row, `placement.json` carries them, and `pcb_fixed_copper_restore`
+   writes such rows back: the test compares the columns of the table.
+
+   The form stays form 1, because no release carried it. Fold lines are in
+   `board.json` (`fold_lines`) and of the revision: they say what the board
+   is. The record of an order is its own document, `order.json`, and not of
+   the revision: it is written when a board is ordered and changes nothing
+   of the board. Everything else goes to `archive/`, which the loader does
+   not read and the revision does not cover: `archive/rows/<table>.json`
+   holds every row of every `pcb_` table of the design, live and retired,
+   with every column (`pcb_archive_rows`, one statement, built from the
+   list of tables `op='fork'` copies); `archive/history.json` what
+   `precis.design.history` holds; `archive/ref.json` the ref row. The live
+   rows are so in the files twice. That was chosen over an archive of only
+   what the form lacks because completeness is then a list to check and
+   not an argument per column: `export_files.NOT_EXPORTED` is the list of
+   columns that go to no document, it is empty, and
+   `test_every_column_of_every_pcb_table_is_in_a_document` holds the
+   archive against `information_schema`.
+
+   Not `pcb_` tables and not in the files: what precis keeps about a
+   design's ref in its own tables (tags, links, jobs; the events are in
+   `log.jsonl`), the other `design_` tables of the core, and the part
+   catalogue.
+
 The package still depends on precis-mcp and the plugin still keeps its
 designs in the database. Not started: reading the form back into the
 database, the kernel's operations as commands on a design directory, and

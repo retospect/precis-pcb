@@ -484,6 +484,14 @@ _FORK_TABLES: tuple[tuple[str, str, str | None, str | None], ...] = (
     # branch history (GRIPE_FIX ruling on the gr517199 review).
 )
 
+#: The order of the rows of a table in :meth:`PcbMixin.pcb_archive_rows`
+#: where the table has no surrogate key (:data:`_FORK_TABLES`).
+_ARCHIVE_ORDER = {
+    "pcb_local_footprints": "name",
+    "pcb_generators": "name",
+    "pcb_drc_runs": "created_at, run_id",
+}
+
 #: FK columns whose target's map lives under a different name — the
 #: snapshot ALIASES table (``room_id`` → ``feature_id``).
 _FORK_ALIASES = _SNAPSHOT_ALIASES
@@ -5343,6 +5351,59 @@ class PcbMixin:
             )
             for (name, kind, version), group in groups.items()
         )
+
+    def pcb_table_columns(self) -> dict[str, list[str]]:
+        """The tables of this plugin as the database has them, each with
+        its columns in their order: every base table of the current schema
+        whose name starts with ``pcb_``. What an export is checked against
+        (:mod:`precis_pcb.export_files`): a table that
+        :meth:`pcb_archive_rows` does not know is one it would leave out."""
+        with self._pcb_conn() as conn:
+            rows = conn.execute(
+                "SELECT c.table_name, c.column_name "
+                "FROM information_schema.columns c "
+                "JOIN information_schema.tables t "
+                "  ON t.table_schema = c.table_schema "
+                " AND t.table_name = c.table_name "
+                "WHERE c.table_schema = current_schema() "
+                "  AND t.table_type = 'BASE TABLE' "
+                "  AND left(c.table_name, 4) = 'pcb_' "
+                "ORDER BY c.table_name, c.ordinal_position"
+            ).fetchall()
+        out: dict[str, list[str]] = {}
+        for table, column in rows:
+            out.setdefault(str(table), []).append(str(column))
+        return out
+
+    def pcb_archive_rows(self, ref_id: int) -> dict[str, list[dict[str, Any]]]:
+        """Every row of every ``pcb_`` table that belongs to the design,
+        live and retired, as the database holds it: all columns, through
+        ``to_jsonb`` (a time is ISO 8601 text, an id a number, a ``jsonb``
+        column its value). ``{table: [row, ...]}`` for the tables of
+        :data:`_FORK_TABLES`, in that order, the rows of a table in the
+        order of its key; a table with no row of this design maps to
+        ``[]``.
+
+        One statement, so the rows are of one state of the database. This
+        is the reader of what no other reader gives: retired rows, netlist
+        snapshots before the latest, the note beside a route status, every
+        id and time. Nothing here is interpreted."""
+        parts = []
+        for table, scope, key, _map in _FORK_TABLES:
+            where = _FORK_SCOPES[scope].replace("%s", "%(ref)s")
+            order = key or _ARCHIVE_ORDER[table]
+            parts.append(
+                # The alias must not be the name of a column: `to_jsonb(x)`
+                # would then be that column and not the row.
+                f"(SELECT coalesce(jsonb_agg(to_jsonb(arow) ORDER BY {order}), "
+                f"'[]'::jsonb) FROM {table} arow WHERE {where})"
+            )
+        with self._pcb_conn() as conn:
+            row = conn.execute("SELECT " + ", ".join(parts), {"ref": ref_id}).fetchone()
+        assert row is not None
+        return {
+            spec[0]: list(rows) for spec, rows in zip(_FORK_TABLES, row, strict=True)
+        }
 
     def pcb_fixed_copper_retire(
         self, ref_id: int, generator_name: str, *, conn: Connection | None = None

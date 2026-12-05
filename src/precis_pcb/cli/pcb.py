@@ -334,6 +334,8 @@ def _export_files(args: argparse.Namespace) -> None:
                 print(f"  stale: {', '.join(done.stale)}")
             if done.left_out:
                 print(f"  not in the files: {', '.join(done.left_out)}")
+            if done.archive_only:
+                print(f"  only in the archive: {', '.join(done.archive_only)}")
     finally:
         store.close()
     print(

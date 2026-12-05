@@ -22,12 +22,25 @@
   (`precis_pcb.export_files`): writes the designs of the database as design
   files, every live design or the named ones. It reads through a read-only
   session and writes a design only when its documents give back the batch
-  the database gives and the design did not change while it was read. What
-  the board row holds that the form has no place for is named in the
-  output. A design that cannot be written is reported, the others are
+  the database gives and the design did not change while it was read. A
+  design that cannot be written is reported, the others are
   written, and the status of the command is then not zero.
 - The store operation `pcb_drc_runs_list(board_id)`: every recorded check
   run of a board, oldest first.
+- Changed: `precis pcb export-files` writes a complete copy of a design.
+  The form (still form 1: no release carried it) gains `fold_lines` in
+  `board.json`, part of the revision; `order.json`, the record of an order
+  (`jlc_order`), not part of the revision; and `archive/`, documents that
+  are kept and not read (`design_files.write_archive`). The export writes
+  to the archive every row of every `pcb_` table of the design, live and
+  retired, with every column (`archive/rows/<table>.json`), what
+  `precis.design.history` holds of it (`archive/history.json`) and its ref
+  row (`archive/ref.json`). `export_files.NOT_EXPORTED` names the columns
+  that go to no document; it is empty, and a test holds the archive against
+  the columns the database has. In the output, `only in the archive:` names
+  the keys of the board row's `meta` that the form gives no place, and `not
+  in the files:` now names only a `pcb_` table the export does not know. New
+  store readers: `pcb_archive_rows(ref_id)` and `pcb_table_columns()`.
 - Changed: `pcb_fixed_copper_list` also gives, of each row, the kind of
   what made it (`generator`), its version (`generator_version`) and the
   row's own `meta`; `placement.json` carries them. New store operation

@@ -4,8 +4,8 @@ the test database.
 The design the tests export has everything the form carries: fixed copper,
 an authored plane and a derived one, router copper and a route sketch, the
 two run summaries, an authored phase, two check runs (one the design has
-moved on from, one current), a netlist snapshot, notes, and one key of the
-board row the form has no place for.
+moved on from, one current), a netlist snapshot, notes, and the record of
+an order.
 
 What is proven:
 
@@ -16,7 +16,9 @@ What is proven:
 - a design that has not changed exports to the same documents;
 - the exported batch, put into the database under another name and
   exported again, gives the same authored documents, and the two designs
-  check alike.
+  check alike;
+- the export is a complete copy: every column of every ``pcb_`` table is in
+  a document of the archive or named in ``NOT_EXPORTED``.
 """
 
 from __future__ import annotations
@@ -27,7 +29,9 @@ from typing import Any
 
 import psycopg
 import pytest
+from psycopg.types.json import Jsonb
 
+from precis.design import history
 from precis.dispatch import Hub
 from precis.store import Store
 from precis_pcb import check_run, export_files
@@ -41,7 +45,12 @@ from precis_pcb.design_files import (
     load_design,
 )
 from precis_pcb.docstore import DirectoryStore, MemoryStore, canonical_json
-from precis_pcb.export_files import export_design, stored_batch, stored_slugs
+from precis_pcb.export_files import (
+    NOT_EXPORTED,
+    export_design,
+    stored_batch,
+    stored_slugs,
+)
 from precis_pcb.handler import PcbHandler
 
 from .test_pcb_declared_pins import _mini_design
@@ -149,6 +158,20 @@ def _state(store: Any, ref_id: int) -> tuple[Any, ...]:
     )
 
 
+def _living(names: list[str]) -> list[str]:
+    """The documents of the form among ``names``: not those of an archive."""
+    return [name for name in names if "/archive/" not in name]
+
+
+def _archive(documents: Any, slug: str) -> dict[str, Any]:
+    """The archive of a design, by the name below ``archive/``."""
+    prefix = f"{slug}/archive/"
+    return {
+        name[len(prefix) :]: documents.read_json(name)
+        for name in documents.names(prefix)
+    }
+
+
 def _ordered(batch: dict[str, Any]) -> str:
     planes = sorted(batch.get("planes") or [], key=canonical_json)
     return canonical_json({**batch, "planes": planes})
@@ -170,12 +193,13 @@ def test_the_documents_give_back_what_the_database_holds(
     assert _state(store, ref_id) == before, "the export changed the database"
     runs = [r["run_id"] for r in store.pcb_drc_runs_list(board_id)]
     assert len(runs) == 2
-    assert documents.names() == [
+    assert _living(documents.names()) == [
         f"{SLUG}/board.json",
         f"{SLUG}/checks/0001.json",
         f"{SLUG}/checks/0002.json",
         f"{SLUG}/log.jsonl",
         f"{SLUG}/notes.jsonl",
+        f"{SLUG}/order.json",
         f"{SLUG}/placement.json",
         f"{SLUG}/routes.json",
         f"{SLUG}/snapshots/0001.json",
@@ -183,7 +207,9 @@ def test_the_documents_give_back_what_the_database_holds(
     design = load_design(documents, SLUG)
     assert done.revision == design.revision()
     assert done.stale == (f"checks/{runs[0]}",) == tuple(design.stale())
-    assert done.left_out == ("board meta jlc_order",)
+    assert done.left_out == () and done.archive_only == ()
+    assert design.order == {"jlc_order": {"batch": "B1"}}
+    assert design.fold_lines is None
 
     # The batch: what `board_batch` gives, from the documents alone.
     stored = export_files._plain(board_batch(store, SLUG)[0])
@@ -294,11 +320,13 @@ def test_an_export_replaces_the_earlier_one_and_keeps_other_files(
         conn.execute(
             "UPDATE refs SET meta = meta - 'last_route' WHERE ref_id = %s", (ref_id,)
         )
+    assert f"{SLUG}/archive/rows/pcb_copper.json" in documents.names()
     second = export_design(store, documents, SLUG)
 
     assert second.revision == first.revision, "routes are not part of the revision"
     names = documents.names(SLUG + "/")
     assert f"{SLUG}/routes.json" not in names
+    assert f"{SLUG}/archive/rows/pcb_copper.json" not in names
     assert f"{SLUG}/out/gerbers.zip" in names and f"{SLUG}/README.md" in names
     assert (root / SLUG / "README.md").read_text() == "mine\n"
     design = load_design(documents, SLUG)
@@ -312,8 +340,23 @@ def test_a_design_with_only_its_authored_rows(pcb: PcbHandler, store: Any) -> No
     pcb.put(id="exp-bare", args=_mini_design())
     documents = MemoryStore()
     done = export_design(store, documents, "exp-bare")
-    assert documents.names() == ["exp-bare/board.json", "exp-bare/placement.json"]
-    assert done.stale == () and done.left_out == ()
+    assert _living(documents.names()) == [
+        "exp-bare/board.json",
+        "exp-bare/placement.json",
+    ]
+    assert done.stale == () and done.left_out == () and done.archive_only == ()
+    # The archive: the ref and a document per table the design has a row in.
+    assert sorted(_archive(documents, "exp-bare")) == [
+        "ref.json",
+        "rows/pcb_boards.json",
+        "rows/pcb_components.json",
+        "rows/pcb_features.json",
+        "rows/pcb_instances.json",
+        "rows/pcb_local_footprints.json",
+        "rows/pcb_netconns.json",
+        "rows/pcb_nets.json",
+        "rows/pcb_pins.json",
+    ]
     design = load_design(documents, "exp-bare")
     assert design.phase is None and design.routes is None and design.checks == []
     stored = export_files._plain(board_batch(store, "exp-bare")[0])
@@ -438,6 +481,200 @@ def test_the_exported_batch_put_back_gives_the_same_design(
     found = _findings(store, SLUG)
     assert found, "the mini design has findings to compare"
     assert _findings(store, "exp-copy") == found
+
+
+# --- a complete copy ------------------------------------------------------------
+
+
+def test_fold_lines_and_what_only_the_archive_carries(
+    pcb: PcbHandler, store: Any
+) -> None:
+    """Fold lines are of the board and of its revision; a key of the board
+    row that the form gives no place is named, and is in the archive."""
+    ref_id = _full(pcb, store)
+    flat = export_design(store, MemoryStore(), SLUG)
+    lines = [{"axis": "y", "at": 0.0, "angle_deg": 90}]
+    with store.tx() as conn:
+        conn.execute(
+            "UPDATE pcb_boards SET fold_lines = %s WHERE ref_id = %s",
+            (Jsonb(lines), ref_id),
+        )
+    store.pcb_merge_board_meta(ref_id, {"process": "flex-2l"})
+    documents = MemoryStore()
+
+    done = export_design(store, documents, SLUG)
+
+    design = load_design(documents, SLUG)
+    assert design.fold_lines == lines
+    assert documents.read_json(f"{SLUG}/board.json")["fold_lines"] == lines
+    assert done.revision == design.revision() != flat.revision
+    assert done.left_out == ()
+    assert done.archive_only == ("board meta process",)
+    board = _archive(documents, SLUG)["rows/pcb_boards.json"]["rows"][0]
+    assert board["meta"]["process"] == "flex-2l" and board["fold_lines"] == lines
+
+
+def test_the_archive_holds_what_the_form_gives_no_place(
+    pcb: PcbHandler, store: Any
+) -> None:
+    """Netlist snapshots before the latest, the note beside a route status,
+    retired rows and the history of the design."""
+    ref_id = _full(pcb, store)
+    board_id = store.pcb_ensure_board(ref_id)
+    store.pcb_netlist_snapshot_write(
+        board_id, content_hash="h2", pins=[], prior=[], meta={}
+    )
+    store.pcb_routes_write(
+        ref_id,
+        board_id,
+        {"SIG": {"status": "realized", "layer_assign": ["B.Cu"], "note": "by hand"}},
+    )
+    assert store.pcb_note_retire(ref_id, "a1")
+    assert store.pcb_fixed_copper_retire(ref_id, "__epro_source") == 1
+    checkpoint = history.save_checkpoint(
+        store, ref_id, label="pcb-chat-1", payload={"poses": 2}, envelope_revision=1
+    )
+    history.record_revision(
+        store,
+        ref_id,
+        rev=1,
+        ops=[{"op": "move", "refdes": "U1", "dx": 1.0}],
+        turn="conv~3",
+        checkpoint_id=checkpoint.id,
+    )
+    history.record_branch(store, ref_id, reason="try a wider board")
+    documents = MemoryStore()
+
+    done = export_design(store, documents, SLUG)
+
+    design = load_design(documents, SLUG)
+    archive = _archive(documents, SLUG)
+    assert done.left_out == ()
+    assert all(document["form"] == 1 for document in archive.values())
+    # The form has the latest snapshot; the archive has both.
+    assert [s["content_hash"] for s in design.snapshots] == ["h2"]
+    assert [
+        row["content_hash"]
+        for row in archive["rows/pcb_netlist_snapshots.json"]["rows"]
+    ] == ["h1", "h2"]
+    # The note beside the status of a route.
+    (route,) = archive["rows/pcb_routes.json"]["rows"]
+    assert (route["status"], route["note"]) == ("realized", "by hand")
+    # Retired rows: gone from the form, kept here with the time they went.
+    assert [note["name"] for note in design.notes] == ["q1"]
+    notes = archive["rows/pcb_notes.json"]["rows"]
+    assert [(n["name"], n["retired_at"] is None) for n in notes] == [
+        ("q1", True),
+        ("a1", False),
+    ]
+    assert design.fixed_copper == []
+    (fixed,) = archive["rows/pcb_fixed_copper.json"]["rows"]
+    assert fixed["retired_at"] is not None and fixed["generator"] == "epro_import"
+    # The history precis kept for the design.
+    past = archive["history.json"]
+    assert past["revisions"] == [
+        {
+            "rev": 1,
+            "ops": [{"op": "move", "refdes": "U1", "dx": 1.0}],
+            "turn": "conv~3",
+            "checkpoint_id": checkpoint.id,
+            "created_at": past["revisions"][0]["created_at"],
+        }
+    ]
+    (kept,) = past["checkpoints"]
+    assert (kept["label"], kept["payload"]) == ("pcb-chat-1", {"poses": 2})
+    assert past["branch"]["reason"] == "try a wider board"
+    assert past["branches"] == [] and past["envelope_revisions"] == []
+    # The ref the archived rows name.
+    ref = archive["ref.json"]["ref"]
+    assert (ref["id"], ref["kind"], ref["slug"]) == (ref_id, "pcb", SLUG)
+    assert {row["ref_id"] for row in notes} == {ref_id}
+    # Neither read with the design nor of its revision.
+    assert done.revision == design.revision()
+    # A design without history has no such document.
+    pcb.put(id="exp-bare", args=_mini_design())
+    bare = MemoryStore()
+    export_design(store, bare, "exp-bare")
+    assert "history.json" not in _archive(bare, "exp-bare")
+
+
+def _everything(pcb: PcbHandler, store: Any) -> int:
+    """`_full`, and a row in each ``pcb_`` table it leaves empty."""
+    ref_id = _full(pcb, store)
+    with store.tx() as conn:
+        conn.execute(
+            "INSERT INTO pcb_net_classes (ref_id, name, rules) VALUES (%s, %s, %s)",
+            (ref_id, "power", Jsonb({"clearance_mm": 0.5})),
+        )
+        conn.execute(
+            "INSERT INTO pcb_roles (ref_id, name, voltage_v, fanout) "
+            "VALUES (%s, 'pad_driver', 300, 4)",
+            (ref_id,),
+        )
+        conn.execute(
+            "INSERT INTO pcb_measures (ref_id, metric, strength, operands) "
+            "VALUES (%s, 'separation', 'soft', %s)",
+            (ref_id, Jsonb([{"refdes": "U1"}, {"refdes": "U2"}])),
+        )
+        conn.execute(
+            "INSERT INTO pcb_generators (ref_id, name, generator, version, params, "
+            "refdes) VALUES (%s, 'ARR1', 'ewod_pad_array', 3, '{}'::jsonb, 'ARR1')",
+            (ref_id,),
+        )
+    return ref_id
+
+
+def test_every_column_of_every_pcb_table_is_in_a_document(
+    pcb: PcbHandler, store: Any
+) -> None:
+    """The export is a complete copy. The database says which ``pcb_``
+    tables and columns there are; each column is a key of every archived
+    row of its table, or it is named in ``NOT_EXPORTED`` with the reason.
+    A table or a column added to the schema fails here until it is one or
+    the other."""
+    ref_id = _everything(pcb, store)
+    tables = store.pcb_table_columns()
+    assert len(tables) >= 20 and all(tables.values())
+    archived = store.pcb_archive_rows(ref_id)
+    assert sorted(archived) == sorted(tables), "a pcb_ table the archive leaves out"
+    empty = sorted(table for table, rows in archived.items() if not rows)
+    assert empty == [], "the test design has no row in these tables"
+
+    documents = MemoryStore()
+    assert export_design(store, documents, SLUG).left_out == ()
+    archive = _archive(documents, SLUG)
+
+    columns = {
+        f"{table}.{column}" for table, names in tables.items() for column in names
+    }
+    assert set(NOT_EXPORTED) <= columns, "NOT_EXPORTED names a column that is not"
+    assert all(reason.strip() for reason in NOT_EXPORTED.values())
+    missing = []
+    for table, names in tables.items():
+        document = archive[f"rows/{table}.json"]
+        assert document["table"] == table
+        assert len(document["rows"]) == len(archived[table])
+        for column in names:
+            held = [column in row for row in document["rows"]]
+            if f"{table}.{column}" in NOT_EXPORTED:
+                assert not any(held), f"{table}.{column} is exported after all"
+            elif not all(held):
+                missing.append(f"{table}.{column}")
+    assert missing == []
+
+
+def test_the_export_names_a_table_it_does_not_know(
+    pcb: PcbHandler, store: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pcb.put(id="exp-bare", args=_mini_design())
+    known = store.pcb_table_columns()
+    monkeypatch.setattr(
+        type(store),
+        "pcb_table_columns",
+        lambda self: {**known, "pcb_new_thing": ["id"]},
+    )
+    done = export_design(store, MemoryStore(), "exp-bare")
+    assert done.left_out == ("table pcb_new_thing",)
 
 
 # --- fixed copper, written back -------------------------------------------------
@@ -573,6 +810,7 @@ def test_the_command_writes_every_design_and_reports(
     pcb: PcbHandler, store: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     ref_id = _full(pcb, store)
+    store.pcb_merge_board_meta(ref_id, {"process": "flex-2l"})
     pcb.put(id="exp-bare", args=_mini_design())
     assert stored_slugs(store) == ["exp-bare", SLUG]
     before = _state(store, ref_id)
@@ -586,7 +824,10 @@ def test_the_command_writes_every_design_and_reports(
     full = load_design(documents, SLUG)
     assert f"{SLUG}  {full.revision()}" in out
     assert "  stale: checks/" in out
-    assert "  not in the files: board meta jlc_order" in out
+    assert "not in the files" not in out
+    assert out.count("  only in the archive: board meta process\n") == 1
+    assert (root / SLUG / "archive" / "rows" / "pcb_boards.json").is_file()
+    assert (root / SLUG / "order.json").is_file()
     assert "2 design(s) written" in out and "0 not written" in out
     assert _state(store, ref_id) == before
 

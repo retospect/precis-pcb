@@ -10,8 +10,8 @@ The documents of the design ``<slug>``, all under the prefix ``<slug>/``:
 
 ==================  ====================================================
 ``board.json``      the authored design: title, the ``put`` batch
-                    without poses and, when one is claimed, the phase.
-                    The source of truth.
+                    without poses and, when the design has them, the
+                    claimed phase and the fold lines. The source of truth.
 ``placement.json``  the pose of each placed part, the fixed copper and,
                     when a placer ran, the summary of its last run.
 ``main.py``         optional: the board script ``board.json`` was built by.
@@ -22,6 +22,10 @@ The documents of the design ``<slug>``, all under the prefix ``<slug>/``:
 ``snapshots/<n>.json``  resolved netlists.
 ``notes.jsonl``     design notes, one JSON object per line.
 ``log.jsonl``       one line per accepted change.
+``order.json``      optional: the record of an order placed with a
+                    fabricator.
+``archive/...``     optional: what a design had where it lived before,
+                    kept and not read (:func:`write_archive`).
 ==================  ====================================================
 
 Anything else under the prefix (``out/`` with the fabrication files, what a
@@ -64,6 +68,7 @@ from precis_pcb.docstore import (
     RevisionConflict,
     canonical_json,
     check_name,
+    is_json_name,
 )
 
 __all__ = [
@@ -84,6 +89,7 @@ __all__ = [
     "split_batch",
     "stored_revision",
     "validate",
+    "write_archive",
     "write_design",
 ]
 
@@ -97,8 +103,13 @@ FOOTPRINTS = "footprints.json"
 ROUTES = "routes.json"
 NOTES = "notes.jsonl"
 LOG = "log.jsonl"
+ORDER = "order.json"
 CHECKS = "checks/"
 SNAPSHOTS = "snapshots/"
+#: Documents under this prefix are kept and not read: :func:`load_design`
+#: does not open them, :func:`write_design` does not touch them, and the
+#: revision does not cover them.
+ARCHIVE = "archive/"
 
 #: The sections of a batch (``Board.to_batch()``, ``put(kind='pcb')``).
 BATCH_KEYS = (
@@ -213,8 +224,8 @@ def _kind(value: Any) -> str:
 def validate(document: Any, kind: str, name: str = "") -> None:
     """Check one document against the entry ``kind`` of the schema
     (``board``, ``placement``, ``routes``, ``check``, ``snapshot``,
-    ``footprints``, ``note``, ``change``). :class:`DesignError` names up to
-    five of the problems."""
+    ``footprints``, ``note``, ``change``, ``order``, ``archive``).
+    :class:`DesignError` names up to five of the problems."""
     problems = _problems(document, {"$ref": f"#/$defs/{kind}"}, name or kind)
     if problems:
         more = f" (and {len(problems) - 5} more)" if len(problems) > 5 else ""
@@ -297,6 +308,13 @@ class Design:
     phase: str | None = None
     #: The summary of the last placer run, when a placer wrote the poses.
     last_place: dict[str, Any] | None = None
+    #: The lines a flexible board folds along. Part of ``board.json`` and so
+    #: of the revision: they say what the board is. None: it has none.
+    fold_lines: list[Any] | None = None
+    #: ``order.json`` without ``form``: the record of an order placed with
+    #: a fabricator (``jlc_order``). It is written when the order is placed
+    #: and does not change the board, so the revision does not cover it.
+    order: dict[str, Any] | None = None
 
     def batch(self) -> dict[str, Any]:
         """The batch with poses, as ``put(kind='pcb')`` takes it."""
@@ -306,7 +324,12 @@ class Design:
         document = {"form": FORM, "title": self.title, "batch": self.board}
         if self.phase is not None:
             document["phase"] = self.phase
+        if self.fold_lines is not None:
+            document["fold_lines"] = self.fold_lines
         return document
+
+    def order_document(self) -> dict[str, Any] | None:
+        return None if self.order is None else {"form": FORM, **self.order}
 
     def placement_document(self) -> dict[str, Any]:
         document = {
@@ -459,6 +482,8 @@ def load_design(store: DocumentStore, slug: str) -> Design:
         log=_lines(log, "change", prefix + LOG) if log else [],
         phase=board.get("phase"),
         last_place=placement.get("last_place"),
+        fold_lines=board.get("fold_lines"),
+        order=content(optional(ORDER, "order")),
     )
     for family, kind, into in (
         (CHECKS, "check", design.checks),
@@ -520,10 +545,14 @@ def write_design(store: DocumentStore, design: Design, *, expect: Any = ANY) -> 
         wanted[NOTES] = _jsonl(design.notes, "note", prefix + NOTES)
     if design.log:
         wanted[LOG] = _jsonl(design.log, "change", prefix + LOG)
+    order = design.order_document()
+    if order is not None:
+        validate(order, "order", prefix + ORDER)
+        wanted[ORDER] = order
     wanted[PLACEMENT] = placement
     wanted[BOARD] = board
 
-    ours = {SCRIPT, FOOTPRINTS, ROUTES, NOTES, LOG, PLACEMENT, BOARD}
+    ours = {SCRIPT, FOOTPRINTS, ROUTES, NOTES, LOG, ORDER, PLACEMENT, BOARD}
     for name in store.names(prefix):
         local = name[len(prefix) :]
         numbered = any(
@@ -538,6 +567,37 @@ def write_design(store: DocumentStore, design: Design, *, expect: Any = ANY) -> 
         else:
             store.write_json(prefix + local, content, expect=seen.get(local, ANY))
     return design.revision()
+
+
+def write_archive(
+    store: DocumentStore, slug: str, documents: dict[str, dict[str, Any]]
+) -> list[str]:
+    """Replace the archive of the design ``slug``: the documents under
+    ``<slug>/archive/``. ``documents`` maps a name below that prefix to a
+    JSON object; each is written with ``form``, and an archived document
+    that is not among them is removed. Returns the names written.
+
+    The archive holds what a design had where it lived before and what the
+    form gives no meaning: :func:`load_design` does not read it,
+    :func:`write_design` leaves it as it is, the revision does not cover
+    it. It is there so that nothing is lost, not to be worked with."""
+    prefix = _slug(slug) + "/" + ARCHIVE
+    wanted: dict[str, dict[str, Any]] = {}
+    for local, content in documents.items():
+        name = check_name(prefix + local)
+        if not is_json_name(name):
+            raise DesignError(
+                f"{name}: an archived document is JSON, its name ends in .json"
+            )
+        document = {"form": FORM, **content}
+        validate(document, "archive", name)
+        wanted[name] = document
+    for name in store.names(prefix):
+        if name not in wanted:
+            store.delete(name)
+    for name, document in wanted.items():
+        store.write_json(name, document)
+    return sorted(wanted)
 
 
 def round_trip(design: Design) -> Design:
@@ -610,6 +670,10 @@ def _show(design: Design) -> str:
         f"notes       {len(design.notes)}",
         f"log         {len(design.log)}",
     ]
+    if design.fold_lines is not None:
+        lines.append(f"fold lines  {len(design.fold_lines)}")
+    if design.order is not None:
+        lines.append("order       recorded")
     stale = design.stale()
     if stale:
         lines.append("stale       " + ", ".join(stale))

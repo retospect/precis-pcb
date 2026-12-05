@@ -16,7 +16,7 @@ design in this form, and nothing reads the form back into the database.
 
 | Document | What it is | Who writes it |
 |---|---|---|
-| `<slug>/board.json` | The authored design: a title, the batch that `put(kind='pcb')` takes and `Board.to_batch()` gives, without the poses, and the phase when the author claims one. The source of truth. | the author |
+| `<slug>/board.json` | The authored design: a title, the batch that `put(kind='pcb')` takes and `Board.to_batch()` gives, without the poses, the phase when the author claims one, and the fold lines when the board has them. The source of truth. | the author |
 | `<slug>/placement.json` | The pose of each placed part, by refdes, the fixed copper, and the summary of the last placer run. | the author, the placer |
 | `<slug>/main.py` | Optional. The board script, when the design is authored as one; `board.json` is then what `build().to_batch()` gave. | the author |
 | `<slug>/footprints.json` | Optional. The catalogue footprints the design uses, so that it builds without a catalogue. | the export, the author |
@@ -25,6 +25,8 @@ design in this form, and nothing reads the form back into the database.
 | `<slug>/snapshots/<n>.json` | Resolved netlists. | the netlist resolver |
 | `<slug>/notes.jsonl` | Design notes, one JSON object per line. | people and agents |
 | `<slug>/log.jsonl` | One line per accepted change: the operation, the time, the revision before and after. | every writer |
+| `<slug>/order.json` | Optional. The record of an order placed with a fabricator. | the order operation |
+| `<slug>/archive/...` | Optional. What the design had where it lived before and the form gives no meaning. Kept, not read. | the export |
 
 Anything else under `<slug>/` is not part of the form and is left alone:
 `out/` with the fabrication files, a README, what a tool keeps there.
@@ -68,6 +70,10 @@ together, so no store needs a transaction over several documents: a writer
 changes the design in memory, and writes the derived documents before
 `placement.json` and `board.json`.
 
+The fold lines are in `board.json` and so of the revision: they say what
+the board is. `order.json` is not of the revision: an order is placed for a
+board and does not change it. Nothing under `archive/` is of the revision.
+
 `write_design(store, design, expect=<revision>)` writes only when the stored
 design is at that revision, and replaces `board.json` and `placement.json`
 only if they are still the documents it compared. Of two writers that
@@ -80,7 +86,8 @@ and which are allowed. In short:
 
 - **`board.json`**: `form`, `title`, `batch`, and optionally `phase` (the
   phase the author claims: `netlist`, `placed`, `routed` or `fab`; absent
-  when the phase is derived). The batch has `components`,
+  when the phase is derived) and `fold_lines` (a list: the lines a flexible
+  board folds along; absent when it has none). The batch has `components`,
   `nets`, `connections` and, when the design has them, `features`,
   `planes`, `footprints`, `net_classes`, `roles`, `generators`, `measures`,
   `meta`, `profile`. No other key is allowed. What is inside a component, a
@@ -108,8 +115,42 @@ and which are allowed. In short:
   (the note it answers), `about` (handles), `origin`, `at`.
 - **`log.jsonl`**, each line: `op`, and optionally `at`, `before`, `after`
   and what the operation wants to record.
+- **`order.json`**: `form`, `jlc_order` (an object: what `op='order'`
+  recorded when the board was ordered).
+- **`archive/...`**: each a JSON object with `form`; see "The archive".
 
 Times are ISO 8601 with a zone offset.
+
+## The archive
+
+`<slug>/archive/` holds what a design had where it lived before and what
+the form gives no meaning. `load_design` does not read it, `write_design`
+does not touch it, and the revision does not cover it.
+`write_archive(store, slug, documents)` replaces it whole. It is there so
+that nothing is lost when the database a design came from is gone; it is not
+there to be worked with.
+
+The export writes these:
+
+| Document | What it holds |
+|---|---|
+| `archive/rows/<table>.json` | `table`, and `rows`: every row of that `pcb_` table that belongs to the design, live and retired, with every column, as PostgreSQL's `to_jsonb` gives it (a time is ISO 8601 text). One document per table in which the design has a row. |
+| `archive/history.json` | What `precis.design.history` holds of the design: `revisions` (each with its operations), `checkpoints` with their payloads, `branch` (the record of the branch the design is), `branches` (those made off it) and `envelope_revisions`. Absent when there is none of them. |
+| `archive/ref.json` | `ref`: the design's row in `refs`, as the store gives it. The archived rows name it by `ref_id`. |
+
+So the archive has what the documents of the form leave out: retired rows,
+netlist snapshots before the latest, the note beside a net's route status,
+every id and every time, and the keys of the board row's `meta` that the
+form gives no place. The rows of the live design are there a second time.
+That is the price of a copy whose completeness is a list of columns and not
+an argument: `export_files.NOT_EXPORTED` names the columns of `pcb_` tables
+that go to no document, each with the reason, and it is empty. A test holds
+the archive against the tables and columns the database has, so a table or
+a column that is added later is either exported or named there.
+
+Not in the archive, because they are not in `pcb_` tables: what precis keeps
+about the ref of a design in its own tables (tags, links to other refs,
+jobs), and the part catalogue. The events of the design are in `log.jsonl`.
 
 ## The store
 
@@ -169,6 +210,8 @@ not of the form stay.
 |---|---|
 | the design as `put` took it (`board_script.board_batch`), without what a run derived | `board.json`, and the poses in `placement.json` |
 | the authored phase (`op='phase'`) | `board.json`, `phase` |
+| the fold lines of the board row | `board.json`, `fold_lines` |
+| the record of an order (`jlc_order` in the board row's `meta`) | `order.json` |
 | the fixed copper, each row with the name, the kind and the version of what made it, its envelope and its `meta` | `placement.json`, `fixed_copper` |
 | the summary of the last placer run (`meta.last_place`) | `placement.json`, `last_place` |
 | the catalogue footprints of the parts used | `footprints.json` |
@@ -177,6 +220,22 @@ not of the form stay.
 | the latest netlist snapshot | `snapshots/0001.json` |
 | the live design notes | `notes.jsonl` |
 | the design's events | `log.jsonl`: `op`, `source`, `at` and the payload; `before` and `after` are not known |
+| every row of every `pcb_` table of the design, live and retired; its history in `precis.design.history`; its ref row | `archive/` |
+
+`log.jsonl` of an export holds the events precis recorded for the design,
+and that is little: the plugin writes an event only when a design is
+deleted, so the document holds what the core recorded (a job that ran, a
+change of the ref) and is often absent. It is not the history of the design.
+What history there is, the operations of the design chat and their
+checkpoints, is in `archive/history.json`.
+
+After each design the command prints its revision and, when there is
+something to say, up to three lines: `stale:` (the derived documents that do
+not describe the design as exported), `only in the archive:` (the keys of
+the board row's `meta` that the form gives no place), and `not in the
+files:` (a `pcb_` table the export does not know). The last is not printed
+for a database of the schema this package has; it is there for a schema
+that has grown past it.
 
 The export reads a design with many statements, not in one transaction. It
 takes the database's revision of the design before and after, and a design
@@ -207,15 +266,9 @@ the other.
 
 - Reading the form back into the database as a command. The batch of the
   documents goes to `put` as it is; the test of the export does so.
-- What the board row holds beside the batch and the phase, for example the
-  record of an order placed with a fabricator (`jlc_order`), or fold lines.
-  The export names each such key in its output (`not in the files: ...`).
-- Netlist snapshots before the latest, and the note the router keeps beside
-  a net's status: no store operation reads them.
+- A meaning for what is under `archive/`: nothing reads it.
 - The kernel's operations on files (place, route and check as commands that
   read and write a design directory). `examples/designs/make.py` shows the
   shape with the offline functions of `precis_pcb.local`.
-- Retired rows and the history of a design before its export: the files
-  hold the live design.
 - A lock held by an editor or by `git`. A writer that must not lose such a
   change passes the revision it read.

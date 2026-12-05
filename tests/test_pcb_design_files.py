@@ -34,6 +34,7 @@ from precis_pcb.design_files import (
     split_batch,
     stored_revision,
     validate,
+    write_archive,
     write_design,
 )
 from precis_pcb.docstore import (
@@ -149,6 +150,8 @@ def test_every_document_round_trips(store: DocumentStore) -> None:
     design.fixed_copper = [{"ctype": "track", "layer": "F.Cu", "net": "VIN"}]
     design.phase = "routed"
     design.last_place = {"score": 1.5}
+    design.fold_lines = [{"axis": "y", "at": 7.5}]
+    design.order = {"jlc_order": {"batch": "B1", "qty": 5}}
     _routed(design)
     design.snapshots = [{"content_hash": "abc", "pins": [["R1.1", "VIN"]], "at": None}]
     design.notes = [{"name": "n1", "kind": "question", "body": "é?\nsecond line"}]
@@ -160,6 +163,7 @@ def test_every_document_round_trips(store: DocumentStore) -> None:
         "blinky/log.jsonl",
         "blinky/main.py",
         "blinky/notes.jsonl",
+        "blinky/order.json",
         "blinky/placement.json",
         "blinky/routes.json",
         "blinky/snapshots/0001.json",
@@ -167,11 +171,82 @@ def test_every_document_round_trips(store: DocumentStore) -> None:
     loaded = load_design(store, "blinky")
     assert loaded == design
     assert loaded.stale() == []
+    assert store.read_json("blinky/board.json")["fold_lines"] == design.fold_lines
+    assert store.read_json("blinky/order.json") == {
+        "form": FORM,
+        "jlc_order": {"batch": "B1", "qty": 5},
+    }
     # One note per line, however many lines its body has.
     assert store.read_bytes("blinky/notes.jsonl").count(b"\n") == 1
     assert store.read_json("blinky/board.json")["form"] == FORM
     assert store.read_json("blinky/board.json")["phase"] == "routed"
     assert store.read_json("blinky/placement.json")["last_place"] == {"score": 1.5}
+
+
+def test_fold_lines_are_of_the_revision_and_the_order_is_not(
+    store: DocumentStore,
+) -> None:
+    design = _blinky()
+    plain = write_design(store, design)
+    assert "fold_lines" not in store.read_json("blinky/board.json")
+
+    design.order = {"jlc_order": {"batch": "B1"}}
+    assert write_design(store, design, expect=plain) == plain
+    assert load_design(store, "blinky").order == {"jlc_order": {"batch": "B1"}}
+
+    design.fold_lines = [{"axis": "y", "at": 7.5}]
+    folded = write_design(store, design, expect=plain)
+    assert folded != plain
+
+    # An order that is withdrawn takes its document with it.
+    design.order = None
+    assert write_design(store, design, expect=folded) == folded
+    assert "blinky/order.json" not in store.names()
+    with pytest.raises(DesignError, match=r"order\.json: 'jlc_order' is missing"):
+        design.order = {"batch": "B1"}
+        write_design(store, design)
+
+
+def test_the_archive_is_kept_and_not_read(store: DocumentStore) -> None:
+    design = _blinky()
+    revision = write_design(store, design)
+    written = write_archive(
+        store,
+        "blinky",
+        {
+            "rows/pcb_nets.json": {"table": "pcb_nets", "rows": [{"net_id": 1}]},
+            "ref.json": {"ref": {"slug": "blinky"}},
+        },
+    )
+    assert written == ["blinky/archive/ref.json", "blinky/archive/rows/pcb_nets.json"]
+    assert store.read_json("blinky/archive/ref.json") == {
+        "form": FORM,
+        "ref": {"slug": "blinky"},
+    }
+    # Not read, not of the revision, and a write of the design leaves it.
+    assert load_design(store, "blinky") == design
+    assert stored_revision(store, "blinky") == revision
+    design.title = "Blinky, again"
+    write_design(store, design, expect=revision)
+    assert set(written) <= set(store.names())
+    assert list_designs(store) == ["blinky"]
+
+    # What cannot be archived is refused before anything is changed.
+    for name, content, says in (
+        ("ref.json", {"form": 2}, r"archive/ref\.json\.form: must be 1, is 2"),
+        ("notes.txt", {}, r"archive/notes\.txt: .* ends in \.json"),
+    ):
+        with pytest.raises(DesignError, match=says):
+            write_archive(store, "blinky", {name: content})
+        assert set(written) <= set(store.names())
+
+    # The archive is replaced whole.
+    assert write_archive(store, "blinky", {"ref.json": {"ref": {}}}) == [
+        "blinky/archive/ref.json"
+    ]
+    assert store.names("blinky/archive/") == ["blinky/archive/ref.json"]
+    assert write_archive(store, "blinky", {}) == []
+    assert store.names("blinky/") == ["blinky/board.json", "blinky/placement.json"]
 
 
 def test_round_trip_proves_a_design_in_memory() -> None:
@@ -471,8 +546,8 @@ def test_the_schema_uses_only_what_the_validator_knows() -> None:
     be a rule that is written down and not enforced."""
     schema = design_files._schema()
     assert sorted(schema["$defs"]) == [
-        "batch", "board", "change", "check", "component", "footprints", "note",
-        "placement", "pose", "revision", "routes", "snapshot", "time",
+        "archive", "batch", "board", "change", "check", "component", "footprints",
+        "note", "order", "placement", "pose", "revision", "routes", "snapshot", "time",
     ]  # fmt: skip
 
     def walk(node: Any, where: str) -> None:
