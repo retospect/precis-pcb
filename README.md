@@ -50,6 +50,9 @@ Not registered by anything yet, because precis-mcp has no seam for it:
   its own bundled directory at boot. `precis_pcb.checklists.sync(store)` does
   it by hand.
 - The skill-eval cases in `src/precis_pcb/data/skill-evals/`.
+- The plan templates `pcb-pipeline` and `route-loop` with their loop bodies
+  `pcb-fix` and `route-fix` (`precis_pcb.plan_templates`).
+  `put(kind='todo', mode='plan')` does not offer them.
 
 ## Development
 

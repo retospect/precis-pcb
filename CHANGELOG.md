@@ -20,6 +20,10 @@ nothing is released.
 - The three job types declare their service rows (label, model use, cost
   source, guide) on `JobTypeSpec.service`; precis-mcp merges them into its
   service table.
+- `precis_pcb.plan_templates`: the plan templates `pcb-pipeline` and
+  `route-loop` and their loop bodies `pcb-fix` and `route-fix`, which
+  precis-mcp cut with the kind. Not registered with precis-mcp yet, so
+  `put(kind='todo', mode='plan')` does not offer them.
 - The page scripts are served at `/ext/pcb/` (were `/static/pcb-*.js`).
 - The design chat of the board page has its own engine,
   `precis_pcb.web.design_turn`. Its conversations are named

@@ -84,7 +84,8 @@ by name), `checklists.py`, `web/__init__.py` (`register`), `web/design_chat.py`
 7. Job types: each `SPEC` carries the row precis-mcp's service table had
    for it (`JobTypeSpec.service`: label, `uses_model`, `cost_sources`,
    `doc_skill`). precis-mcp adds the rows to its service table when it has
-   loaded the job types of the plugins.
+   loaded the job types of the plugins, whichever of the two a process
+   imports first (its commit `2848631df`; a test here runs both orders).
 8. `precis_pcb.PIN_ETYPES` and `precis_pcb.CAP_DIELECTRIC_RANK` are defined
    here and again in `precis.vendor` (the board kernel imports without
    precis). `tests/test_plugin_registration.py` fails when the two copies
@@ -118,12 +119,26 @@ import. precis-mcp's `precis_geom._board` finds `Board` through
   sealed in precis-mcp. The namespace `precis_pcb` is registered and empty;
   the first schema change made here is `0001`.
 - **Plan templates.** precis-mcp cut the templates `pcb-pipeline` and
-  `route-loop` (and their generators `pcb-fix` and `route-fix`) with the
-  kind, in its commit `57e70f37a`. They are not here: a plugin cannot
-  register a plan template. The code is in precis-mcp's
-  `src/precis/plans/templates.py` at `018eb3def` (`mint_pcb_pipeline`,
-  `mint_pcb_fix`, `mint_route_loop`, `mint_route_fix`). The plan gate
-  `drc-clean` still works: it is the hook `drc_clean_verdict`.
+  `route-loop`, their loop bodies `pcb-fix` and `route-fix` and the todo
+  arguments `board`, `iterations`, `after` and `context` with the kind, in
+  its commit `57e70f37a`. The code is in `precis_pcb/plan_templates.py` as
+  it was at `018eb3def`: `mint_pcb_pipeline`, `mint_route_loop`,
+  `mint_pcb_fix`, `mint_route_fix`, their helpers and constants, and the
+  rows precis-mcp's two tables had, as `TEMPLATES` and `BODIES`. It runs on
+  the minter helpers of `precis.plans.templates`, which are private names
+  there (`_Minter`, `_run`, `_run_body`, `_phase`, `_task`, `_generate`,
+  `_reviewer`, `_reviewer_brief`, `_loop_context`, `_iteration_suffix`,
+  `_todo_ids`). **Nothing registers it**: at precis-mcp's commit `2848631df`
+  there is no seam for a plugin's rows, so `put(kind='todo', mode='plan',
+  template='pcb-pipeline')` answers `unknown plan template`, and the
+  dispatcher closes a loop whose body is `pcb-fix` or `route-fix`. Changed
+  against the original: the slicer brief of `route-fix` names
+  `src/precis_pcb/topoplace/wires.py` (was `src/precis/pcb/...`); the loop
+  cap of `pcb-pipeline` and the task class `pcb` are defined here. Before
+  `route-loop` is registered, its slicer brief needs a reading: it was
+  written for precis-mcp's repository (it measures `origin/main` and asks
+  each slice for `scripts/test --typecheck`, which the runner here does not
+  have). The plan gate `drc-clean` works: it is the hook `drc_clean_verdict`.
 
 ## What stays in precis-mcp and is used from here
 
@@ -135,12 +150,13 @@ import. precis-mcp's `precis_geom._board` finds `Board` through
 | `precis.mcpd` | the call-form wrapper and the verb renderer |
 | `precis.workers` (`job_types.JobTypeSpec`, `registry.ServiceSpec`, `executors._context`, `parts_refresh`) | the three job types |
 | `precis.checklist.status`, `precis.jobs.checklist_sync` | the checklist bridge and the review job |
+| `precis.plans` (`templates`: the minter helpers, `Template`, `PlanMint`; `gates.resolve_board`) | the plan templates |
 | `precis.utils` (`llm.router`, `http`, `safe_fetch`, `text`, `units`, `slug_ref`, `link_tag_ops`, `search_merge`, ...) | helpers |
 | `precis.design.history`, `precis.handlers.conversation`, `precis_web.deps`, `precis_web.plugins`, `precis_web.timefmt`, `precis_web.drive_redirects` | the web pages and the design chat |
 | `precis.cli.registry`, `precis.batch_door` | the commands |
 | `precis_geom` (without the pcb files), `precis_diag` | the script kernel and the diagnostics the offline run writes |
 
-51 of the 128 Python files import `precis` or `precis_web`. The board kernel
+51 of the 129 Python files import `precis` or `precis_web`. The board kernel
 (`ir`, `drc`, `place`, `optimize`, `topoplace/`, `gerber`, `export`, `local`
 and their neighbours) does not.
 
@@ -160,10 +176,9 @@ precis-mcp's dev container, the checkout mounted read-only, this repository
 installed beside it, a throwaway PostgreSQL.
 
 At the end of phase 3, against precis-mcp's branch `split/pcb-se-out`
-(its head went from `8d91358f9` to `2848631df` during the run, with
-uncommitted work of 5 Dec 2026 on top): **7,333 passed, 0 failed, 132
-skipped, 5 expected failures** (7,470 tests in 269 files), eight to nine
-minutes on six workers.
+(head `2848631df`, with uncommitted work of 5 Dec 2026 on top): **7,356
+passed, 0 failed, 132 skipped, 6 expected failures** (7,494 tests in 270
+files), eight to nine minutes on six workers.
 
 ### Which tests are here: measured, not sorted by file name
 
@@ -253,6 +268,19 @@ copy samples its own handlers), and three tests of
   types and the service table a process imports first, the web registration
   adds routes, templates, filter and scripts, and the two shared vocabularies
   equal precis-mcp's copies.
+- `tests/test_pcb_plan_templates.py` (20 cases): the 13 test functions
+  precis-mcp had for the two plan templates and their loop bodies at
+  `018eb3def`, 7 in `tests/test_plans_templates.py` and 6 in
+  `tests/test_plan_dispatch.py`, and one new test. Those two files were not
+  part of the import and are not in the measured table; precis-mcp cut the
+  functions in `57e70f37a`. Each test calls the minter of this package where
+  the original went through precis-mcp's `TEMPLATES` or `mint_body`.
+  `test_childless_route_loop_mints_its_first_iteration_once_unblocked` runs
+  precis-mcp's dispatcher and puts `route-fix` into its table of loop bodies
+  for its own length. `test_put_mode_plan_route_loop_passes_its_args` goes
+  through the todo handler and cannot pass while nothing is registered (see
+  "Expected failures"). New:
+  `test_route_fix_brief_names_files_of_this_repository`.
 - Four pcb tests that sat in test files of the se kind, handed over by the
   session that split precis-se: `tests/test_pcb_group_offset_rot.py` (1),
   `tests/workspaces/test_pcb_steps.py` (2),
@@ -264,7 +292,10 @@ copy samples its own handlers), and three tests of
   and treats the entry-point modules as reached by the host. Three
   allow-list entries for modules that are `precis.vendor` now were removed;
   two were added (`local.py::probe`, called by name through the lazy door of
-  `precis_geom.pcb`, and `checklists.py::sync`, see "Not wired up").
+  `precis_geom.pcb`, and `checklists.py::sync`, see "Not wired up"). The
+  four minters of `plan_templates.py` are four more cases, and they pass:
+  the two tables of that module name them, which the gate counts as a
+  caller. Nothing reads the tables (see "Not wired up").
 - `tests/test_mcp_slim_schema.py`, `tests/test_web_pcb_drc_badge.py`,
   `tests/test_pcb_rows.py`, `tests/test_pcb_review_job.py`: set-up only (a
   local fixture for the server profile, the template directory, a path, the
@@ -273,11 +304,16 @@ copy samples its own handlers), and three tests of
 
 ### Expected failures
 
-Two are new and strict (they fail the run when they start passing):
+Three are new and strict (they fail the run when they start passing).
+
 `tests/test_pcb_workspace_import.py::test_sandbox_harvest_binds_trace_to_producing_job_only_on_success[True]`
-and `::test_sandbox_import_refusal_keeps_artifacts_and_is_in_summary`.
+and `::test_sandbox_import_refusal_keeps_artifacts_and_is_in_summary`:
 precis-mcp's harvest summary says `pcb run ...` since the split; the tests
 expect `PCB run ...`. Open with precis-mcp.
+
+`tests/test_pcb_plan_templates.py::test_put_mode_plan_route_loop_passes_its_args`:
+the todo handler answers `unknown plan template 'route-loop'` until this
+package registers its plan templates (see "Not wired up").
 
 Three came with the import, with their reasons in the files:
 `tests/test_pcb_examples_route.py::test_example_routes_fully_at_drc_zero`
@@ -312,7 +348,11 @@ Seams precis-mcp does not have yet:
 - **Checklist definitions of a plugin.** The boot sync reads its own
   directory only (see "Not wired up").
 - **Skill-eval cases of a plugin.**
-- **Plan templates of a plugin** (see "Not wired up").
+- **Plan templates of a plugin**: a way to add rows to the templates and the
+  loop bodies that `put(kind='todo', mode='plan')` and the dispatcher read,
+  and for a template's own arguments (`board`, `iterations`, `after`,
+  `context`) to reach it through the todo handler, the mcp-dispatch kind and
+  the tool schema (see "Not wired up").
 - **Test helpers as importable modules.** `precis.testing` gives the
   database fixtures. The suite also uses helper modules of precis-mcp's
   `tests/` (`_fakes.py`, `_timing.py`, `_script.py`, `hintcheck.py`,
@@ -335,11 +375,6 @@ To settle with precis-mcp:
   import, the copy goes.
 - `PIN_ETYPES` and `CAP_DIELECTRIC_RANK` exist twice (here and in
   `precis.vendor`); a test keeps them equal.
-- `precis_pcb/job_types/__init__.py` imports `precis.workers.registry`
-  before its own modules. Before precis-mcp's commit `2848631df`, a job type
-  that was asked for before the service table was imported lost its row
-  without that import. The import stays until the coordinating session says
-  which precis-mcp commit makes it unnecessary.
 - The allow list of the dead-export gate had three entries for modules that
   are `precis.vendor` now (`jlc_api.py::reset_live_cache`,
   `catalog.py::refresh_parts_from_sqlite`,
