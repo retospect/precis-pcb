@@ -355,10 +355,25 @@ names what the batch leaves out, and the archive has each:
 | `pcb_instances.room_id` | It names a feature by its database id, and a feature has no name in a batch. No engine reads it. |
 | `pcb_components.courtyard`, `centroid` | A snapshot on the component that no engine reads: courtyard and centroid come from the footprint. A put stamps the catalogue's again. |
 | `frame` in the `meta` of a component and of an instance | The stamp of the script run that made the part. It is of that run. |
+| a row of `pcb_features` with the type `plane_net` | A put files a `plane_net` feature of a batch as a row of `pcb_planes`. A row of `pcb_features` with that type is from before it did: it has no column for the net, pours nothing, no engine reads it, and a put refuses a `plane_net` feature that names no net. |
 
 The verdict of a design-local footprint against the catalogue's
 (`local_fp_lcsc`, `local_fp_diff` in an instance's `meta`) is not in the
-batch either: a put works it out again.
+batch either: a put works it out again. It is worked out from two things
+the files have, the footprint in `board.json` and the catalogue's in
+`footprints.json`. No check reads it, and nothing that runs on the files
+does.
+
+A measure can name a feature by the number the database gave it
+(`{"feature_id": n}`), and a feature has no number in the files. The export
+writes the point of the feature in its place (`{"point": [x, y]}`), which
+is what every engine reads such an operand as: a feature does not move. So
+a put of the batch stores the point where the design had the number. A
+measure that names a feature that is not there resolves to nothing in the
+database; it is not in `board.json`. In a design written by hand a measure
+names the point. A `feature_id` there names no feature: the reader of the
+files numbers its features itself and must not take the number for one of
+its own.
 
 `log.jsonl` of an export holds the events precis recorded for the design,
 and that is little: the plugin writes an event only when a design is
@@ -369,9 +384,11 @@ checkpoints, is in `archive/history.json`.
 
 After each design the command prints its revision and, when there is
 something to say, lines for `generator behind: <name>, stored version N,
-code M` (one per generator behind the code), `stale:` (the derived documents that do
-not describe the design as exported) and `not in the files:` (a `pcb_`
-table the export does not know). The last is not printed
+code M` (one per generator behind the code), `not in board.json:` (live
+rows the batch does not carry: `plane_net` rows of `pcb_features`, measures
+that name a feature that is not there; the archive has them), `stale:` (the
+derived documents that do not describe the design as exported) and `not in
+the files:` (a `pcb_` table the export does not know). The last is not printed
 for a database of the schema this package has; it is there for a schema
 that has grown past it. For a retired design it prints `retired: its archive
 only` where the revision would be. The last line counts the designs written,
@@ -453,14 +470,26 @@ works before placement. Only current routes supply derived copper and
 planes; fixed copper remains visible when routes are stale. A recorded
 check appends a document and the caller writes the design with `expect=`.
 
-One additional gap remains for a measure whose operand names a feature by
-its database `feature_id`: the batch retains that number, while the reader
-numbers features from 1. Such a feature-bound alignment measure does not
-yet have a portable identity mapping. Room assignment also stays absent
-from the graph: it names a feature by database id and no engine reads it.
-The local-versus-catalogue footprint annotations (`local_fp_lcsc` and
-`local_fp_diff`) are omitted by the batch and are not recomputed by the
-reader. They are another graph difference; no checker reads them.
+What the reader gives differently from the database is listed, each with
+its reason, in the test that holds the two together
+(`test_design_reader_matches_every_store_read_and_check_phase`,
+`_READER_DIFFERENCES`). In short:
+
+- The numbers of the design, its board, a feature, a measure and a
+  snapshot are the reader's own, and times are text.
+- The graph has no room of a part (`room_id` names a feature by its
+  database number; no engine reads it) and no verdict of a design-local
+  footprint against the catalogue's (`local_fp_lcsc`, `local_fp_diff`; no
+  check reads it).
+- A measure that named a feature by its number has the point of the
+  feature (see above), and a measure stored in the builder's spelling
+  (`near`, `apart`, bare names of parts) reads in today's (`proximity`,
+  `separation`, `{"instance": ...}`), as the kernel reads it. Its strength
+  is as stored: a gauge stays a gauge.
+- Copper is in the order of the documents. The database gives it in no
+  order, and the checker names the two nearest points of a clearance and
+  the witnesses of a split net in the order of the rows. With the copper in
+  one order the findings of the two are the same word for word.
 
 The kernel builds the board from the batch of `board.json` with the poses
 and the fixed copper of `placement.json`; the keys of `board_meta` are laid

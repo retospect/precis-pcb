@@ -356,6 +356,8 @@ def _export_files(args: argparse.Namespace) -> None:
                 print(
                     f"  generator behind: {name}, stored version {stored}, code {code}"
                 )
+            for sentence in done.not_in_board:
+                print(f"  not in board.json: {sentence}")
             if done.stale:
                 print(f"  stale: {', '.join(done.stale)}")
             if done.left_out:

@@ -49,7 +49,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from precis.design import history
-from precis_pcb import board_script, generators
+from precis_pcb import board_script, eyes, generators
 from precis_pcb.design_files import (
     ARCHIVE,
     BOARD,
@@ -122,13 +122,18 @@ class Exported:
     documents that do not describe the design as exported. ``left_out``:
     what the database holds of the design that no document carries: a
     ``pcb_`` table the archive does not know. It is empty unless the schema
-    has a table this code was not written for."""
+    has a table this code was not written for. ``generators_behind``: the
+    generators whose stored output is of an older version than the code,
+    each as ``(name, generator, stored version, version of the code)``.
+    ``not_in_board``: the live rows of this design that ``board.json`` does
+    not carry, each as a sentence; the archive has them."""
 
     slug: str
     revision: str | None
     stale: tuple[str, ...]
     left_out: tuple[str, ...]
     generators_behind: tuple[tuple[str, str, int, int], ...] = ()
+    not_in_board: tuple[str, ...] = ()
 
 
 @dataclass
@@ -141,6 +146,8 @@ class _Stored:
     #: The documents of its archive, by their name below ``archive/``.
     archive: dict[str, dict[str, Any]]
     left_out: list[str]
+    #: The live rows the batch does not carry, each as a sentence.
+    not_in_board: list[str]
 
 
 def _plain(value: Any) -> Any:
@@ -189,6 +196,40 @@ def _authored(batch: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     if meta:
         batch["meta"] = meta
     return batch, taken
+
+
+def _bind_features(
+    batch: dict[str, Any], features: list[dict[str, Any]]
+) -> tuple[dict[str, Any], list[str]]:
+    """The batch with no measure that names a feature by its number, and
+    what was taken out.
+
+    ``{"feature_id": n}`` is the number the database gave the feature, and a
+    feature has none in the files. Such an operand is written as the point
+    of its feature, ``{"point": [x, y]}``: what every engine reads it as
+    (:func:`precis_pcb.eyes.bind_feature_operands`; a feature does not
+    move). A measure that names a feature that is not there, or one without
+    a position, resolves to nothing in the database; it is taken out of the
+    batch, because a reader of the files that numbers its features could
+    take the number for one of its own."""
+    measures = batch.get("measures") or []
+    kept = [
+        measure
+        for measure in eyes.bind_feature_operands(measures, features)
+        if not any(
+            isinstance(operand, dict) and "feature_id" in operand
+            for operand in measure.get("operands") or []
+        )
+    ]
+    if kept == measures:
+        return batch, []
+    batch = {key: value for key, value in batch.items() if key != "measures"}
+    if kept:
+        batch["measures"] = kept
+    gone = len(measures) - len(kept)
+    return batch, (
+        [f"{gone} measure(s) that name a feature that is not there"] if gone else []
+    )
 
 
 def stored_batch(design: Design) -> dict[str, Any]:
@@ -429,7 +470,10 @@ def _read(store: Any, slug: str) -> _Stored:
         raise DesignError(f"no pcb {slug!r} in the database")
     ref_id = int(ref.id)
     before = store.pcb_design_revision(ref_id)
-    batch = _plain(board_script.board_batch(store, slug)[0])
+    batch, annotations = board_script.board_batch(store, slug)
+    not_in_board = list(annotations.get("left_out") or [])
+    batch, unbound = _bind_features(_plain(batch), store.pcb_features_list(ref_id))
+    not_in_board += unbound
     authored, taken = _authored(batch)
     design = design_from_batch(slug, str(ref.title or slug), authored)
     design.last_place = taken.get(_PLACE_SUMMARY)
@@ -516,7 +560,7 @@ def _read(store: Any, slug: str) -> _Stored:
     archive, left_out = _archive(store, ref)
     if store.pcb_design_revision(ref_id) != before:
         raise DesignError(f"{slug}: the design changed while it was read")
-    return _Stored(design, batch, archive, left_out)
+    return _Stored(design, batch, archive, left_out, not_in_board)
 
 
 def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
@@ -550,6 +594,7 @@ def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
         revision=revision,
         stale=tuple(back.stale()),
         left_out=tuple(stored.left_out),
+        not_in_board=tuple(stored.not_in_board),
         generators_behind=tuple(
             generators.stale_generators(
                 {

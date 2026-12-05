@@ -403,25 +403,48 @@ def test_check_run_and_production_caller(phase: str) -> None:
     assert content_hash(back.board_document()) == content_hash(design.board_document())
 
 
-def test_feature_bound_measure_retains_the_unresolved_database_identity() -> None:
-    """An additional gap, reported for PCB to rule: the batch has the
-    operand's database id but no mapping to the reader's feature position.
-    Leave that part unchanged instead of guessing or weakening a check.
-    """
-    design = design_from_batch(
-        "bound",
-        "Feature-bound align",
+def test_a_feature_number_written_by_hand_names_no_feature() -> None:
+    """``feature_id`` is the number a database gave a feature. The export
+    writes the point instead; one written by hand must not be taken for the
+    number this reader gives its features, so it resolves to nothing, as an
+    unknown number does in the database."""
+    batch = copy.deepcopy(_mini_design())
+    batch["features"].insert(0, {"ftype": "fiducial", "x": 30.0, "y": 30.0})
+    batch["measures"] = [
         {
-            "components": [],
-            "nets": [],
-            "connections": [],
-            "features": [{"ftype": "mounting_hole", "x": 1, "y": 2}],
-            "measures": [{"metric": "align", "operands": [{"feature_id": 42}]}],
-        },
-    )
-    reader = DesignReader(round_trip(design))
+            "metric": "align",
+            "goal": 0.05,
+            "strength": "hard",
+            "operands": [{"instance": "U1"}, {"feature_id": 1}],
+        }
+    ]
+    reader = DesignReader(round_trip(design_from_batch("bound", "Bound", batch)))
     assert reader.pcb_features_list(1)[0]["feature_id"] == 1
-    assert reader.pcb_measures_list(1)[0]["operands"] == [{"feature_id": 42}]
+    assert reader.pcb_measures_list(1)[0]["operands"] == [
+        {"instance": "U1"},
+        {"feature_id": None},
+    ]
+    ran = check_run.run(reader, 1, reader.pcb_graph(1), eval_phase="placed", erc=True)
+    assert ran is not None
+    assert [f for f in ran.findings if f.rule == "measure"] == []
+    # The same measure with the point is judged, and fails: U1 is not there.
+    reader.design.board["measures"][0]["operands"][1] = {"point": [30.0, 30.0]}
+    ran = check_run.run(reader, 1, reader.pcb_graph(1), eval_phase="placed", erc=True)
+    assert ran is not None
+    assert [f.severity for f in ran.findings if f.rule == "measure"] == ["error"]
+
+
+def test_a_measure_in_the_old_spelling_reads_in_todays() -> None:
+    """A row from before a put converted the builder's measures: the reader
+    gives it as the kernel on files reads it, and a gauge stays a gauge."""
+    batch = copy.deepcopy(_mini_design())
+    batch["measures"] = [
+        {"metric": "near", "strength": "gauge", "operands": ["U1", "U2"], "meta": {}}
+    ]
+    reader = DesignReader(round_trip(design_from_batch("old", "Old", batch)))
+    (measure,) = reader.pcb_measures_list(1)
+    assert (measure["metric"], measure["strength"]) == ("proximity", "gauge")
+    assert measure["operands"] == [{"instance": "U1"}, {"instance": "U2"}]
 
 
 @pytest.mark.parametrize(

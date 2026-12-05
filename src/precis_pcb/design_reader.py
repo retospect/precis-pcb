@@ -1,8 +1,10 @@
 """The store's check readers over one design in documents.
 
 Ids belong to this reader: the design and its board are 1, features and
-measures are numbered from 1. Only recording a check changes the design in
-memory; the caller persists it with ``write_design(..., expect=...)``.
+measures are numbered from 1. A measure names no feature by number: see
+:meth:`DesignReader.pcb_measures_list`. Only recording a check changes the
+design in memory; the caller persists it with ``write_design(...,
+expect=...)``.
 """
 
 from __future__ import annotations
@@ -86,7 +88,18 @@ class DesignReader:
         self._one(ref_id)
         out = []
         for number, measure in enumerate(self._batch().get("measures") or [], 1):
+            # Today's spelling, as the kernel on files reads a measure: a
+            # row from before a put converted it has ``near`` and bare names.
             measure = rows.measure_row(measure)
+            # A feature's number is a database's and none of this reader's
+            # (the export writes the point instead). One written by hand
+            # names no feature: without a number it resolves to nothing.
+            operands = [
+                {**operand, "feature_id": None}
+                if isinstance(operand, dict) and "feature_id" in operand
+                else operand
+                for operand in measure.get("operands") or []
+            ]
             out.append(
                 copy.deepcopy(
                     {
@@ -97,7 +110,7 @@ class DesignReader:
                             for k in ("direction", "goal", "weight", "reason")
                         },
                         "strength": str(measure.get("strength") or "gauge"),
-                        "operands": list(measure.get("operands") or []),
+                        "operands": operands,
                         "meta": dict(measure.get("meta") or {}),
                     }
                 )

@@ -8,6 +8,34 @@ The branch `standalone`, on the way to 0.2.0.
   sandbox job says that its run was imported as a design, or that the
   import was refused and why, and the upload door takes the `planes` of a
   batch.
+- `check` of `precis_pcb.design_ops` is the check of the database. It runs
+  `check_run.run`, with the electrical rules, over
+  `precis_pcb.design_reader.DesignReader`, which answers the store's
+  reading methods from the documents of one design. The document of a
+  check has the scope `netlist`, `placed` or `full` (was `geometric`) and
+  the checker's id of the run, and a check of the netlist runs before the
+  parts are placed. Proof: for five designs the reader gives what the
+  readers of the database give, and the check finds the same at the phases
+  netlist, placed and routed, word for word
+  (`test_design_reader_matches_every_store_read_and_check_phase`); what
+  the two give differently is listed there, each with its reason.
+- The form, changed in place (form 1 was in no release): `parts.json`,
+  optional, with the description, the parameters and the Basic flag of the
+  catalogue parts a design uses; `generated` in `board.json`, the stored
+  output of a generator (version, refdes, ledger, features, measures),
+  which the kernel on files takes in place of running the recipe again;
+  every check names the routes that were there when it ran (`routes`, null
+  when there were none) and is stale when routes appear, change or go.
+  `precis pcb export-files` writes both and prints `generator behind:`
+  under a design whose stored output is older than the code. New store
+  reader `pcb_catalog_parts_for(ref_id)`.
+- The batch of a stored design leaves out a row of `pcb_features` with the
+  type `plane_net`: it is from before a put filed such a feature as a row
+  of `pcb_planes`, names no net, is read by nothing, and a put refuses it.
+  In an export a measure that names a feature by its database number has
+  the point of the feature in its place, and one that names a feature that
+  is not there is left out. `precis pcb export-files` prints `not in
+  board.json:` under such a design; the archive has the rows.
 - Known: `put(kind='pcb')` of a batch that names another `supply` for a
   part that is there keeps the part's own and does not say so: `supply`
   is not among the keys a second put compares and names under "ignored on

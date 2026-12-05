@@ -1374,6 +1374,12 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
     again), and the verdict ``local_fp_lcsc``/``local_fp_diff`` (a put
     stamps it again).
 
+    Also left out: a ``plane_net`` feature that names no net. A put turns
+    such a feature of a batch into a row of ``pcb_planes`` and files no
+    feature; a row of ``pcb_features`` with that type is from before that,
+    has no column for the net, pours nothing, and a put refuses it. The
+    annotations name it under ``left_out``.
+
     What a generator emitted is named once. Its recipe is in
     ``generators``; of its output the batch holds the components (they
     carry the poses), the nets, the connections and the footprints, which
@@ -1498,13 +1504,23 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
             d["meta"] = dict(n["meta"])
         nets.append(d)
 
+    from precis_pcb import planes as pcb_planes
+
     generators = store.pcb_generators_for(ref_id)
     generated = {f"generator:{name}" for name in generators}
-    features = [
-        {k: v for k, v in f.items() if v is not None and k != "feature_id"}
-        for f in store.pcb_features_list(ref_id)
-        if str(f.get("note") or "") not in generated
-    ]
+    features = []
+    dead_planes: list[str] = []
+    for f in store.pcb_features_list(ref_id):
+        if str(f.get("note") or "") in generated:
+            continue
+        feature = {k: v for k, v in f.items() if v is not None and k != "feature_id"}
+        if (
+            pcb_planes.is_plane_net_feature(feature)
+            and not str(feature.get("net") or "").strip()
+        ):
+            dead_planes.append(str(feature.get("layer") or "no layer"))
+            continue
+        features.append(feature)
     footprints = []
     for name, fp in sorted(store.pcb_local_footprints_for(ref_id).items()):
         entry: dict[str, Any] = {
@@ -1616,6 +1632,11 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
             if n.get("net_id") is not None
         },
     }
+    if dead_planes:
+        annotations["left_out"] = [
+            f"{len(dead_planes)} plane_net feature(s) that name no net "
+            f"({', '.join(sorted(dead_planes))})"
+        ]
     for lcsc in sorted({str(c["part"]) for c in components if c.get("part")}):
         pid = store.part_ref_id(lcsc)
         if pid is not None:

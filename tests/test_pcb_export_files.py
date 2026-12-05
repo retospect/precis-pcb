@@ -40,6 +40,7 @@ from precis.errors import BadInput
 from precis.store import Store
 from precis_pcb import check_run, export_files
 from precis_pcb import local as pcb_local
+from precis_pcb import rows as pcb_rows
 from precis_pcb.board_script import board_batch
 from precis_pcb.cli import pcb as pcb_cli
 from precis_pcb.design_files import (
@@ -563,10 +564,29 @@ _NOT_IN_A_BATCH = {
 }
 
 
+#: The live rows the batch of a stored design does not carry, by table:
+#: what tells such a row from the others, and the reason. The archive has
+#: every one, and the export names them under the design.
+_ROWS_NOT_IN_A_BATCH = {
+    "pcb_features": (
+        lambda row: row["ftype"] == "plane_net",
+        "a plane_net feature is filed as a row of pcb_planes; a row of "
+        "pcb_features with that type is from before a put did so, has no "
+        "column for the net, pours nothing, is read by no engine, and a put "
+        "refuses a plane_net feature that names no net",
+    ),
+}
+
+
+def _not_in_a_batch(table: str, row: dict[str, Any]) -> bool:
+    return table in _ROWS_NOT_IN_A_BATCH and _ROWS_NOT_IN_A_BATCH[table][0](row)
+
+
 def _named_rows(archived: dict[str, list[dict[str, Any]]]) -> dict[str, list[str]]:
     """The live rows of the tables a put writes, each as canonical JSON
     without what says nothing of the design, and with a part, a net and a
-    pin by its name where the row has the number of one."""
+    pin by its name where the row has the number of one. Without the rows
+    ``_ROWS_NOT_IN_A_BATCH`` names."""
     part = {row["component_id"]: row["refdes"] for row in archived["pcb_instances"]}
     names = {
         "component_id": part,
@@ -583,7 +603,7 @@ def _named_rows(archived: dict[str, list[dict[str, Any]]]) -> dict[str, list[str
     for table in _PUT_TABLES:
         rows = []
         for row in archived[table]:
-            if row.get("retired_at") is not None:
+            if row.get("retired_at") is not None or _not_in_a_batch(table, row):
                 continue
             plain = {
                 column: names[column][value] if column in names else value
@@ -662,6 +682,15 @@ def _with_every_fact(pcb: PcbHandler, store: Any, slug: str) -> int:
     ):
         pcb.put(id=slug, args=args)
     assert store.pcb_assign_plane(ref.id, "F.Cu", "GND")
+    # A row as designs of the first installation have it: a plane feature
+    # filed as a feature, from before a put filed it as a row of pcb_planes.
+    with store.tx() as conn:
+        conn.execute(
+            "INSERT INTO pcb_features (ref_id, board_id, ftype, layer) "
+            "SELECT ref_id, board_id, 'plane_net', 'In1.Cu' FROM pcb_boards "
+            "WHERE ref_id = %s AND name = 'main'",
+            (ref.id,),
+        )
     return int(ref.id)
 
 
@@ -679,8 +708,10 @@ def test_a_design_put_back_from_its_export_has_the_same_rows(
     carry fails here."""
     ref_id = _with_every_fact(pcb, store, "exp-facts")
     documents = MemoryStore()
-    export_design(store, documents, "exp-facts")
+    done = export_design(store, documents, "exp-facts")
+    assert done.not_in_board == ("1 plane_net feature(s) that name no net (In1.Cu)",)
     original = load_design(documents, "exp-facts")
+    assert [f["ftype"] for f in original.board["features"]] == ["outline", "room"]
 
     part = {str(c["refdes"]): c for c in original.board["components"]}
     assert part["U1"]["polarized"] is True and part["U2"]["polarized"] is False
@@ -716,6 +747,13 @@ def test_a_design_put_back_from_its_export_has_the_same_rows(
         assert _left_out(theirs, name), f"the design has no {name}"
         assert _left_out(archived, name) == _left_out(theirs, name)
         assert _left_out(ours, name) == [], name
+    for table in _ROWS_NOT_IN_A_BATCH:
+        rows = [r for r in theirs[table] if _not_in_a_batch(table, r)]
+        assert rows, f"the design has no such row of {table}"
+        assert [r for r in archived[table] if _not_in_a_batch(table, r)] == (
+            export_files._plain(rows)
+        )
+        assert not [r for r in ours[table] if _not_in_a_batch(table, r)], table
     expected, got = _named_rows(theirs), _named_rows(ours)
     for table in _PUT_TABLES:
         assert got[table] == expected[table], table
@@ -1463,11 +1501,36 @@ _READER_DIFFERENCES = {
     "graph.board.meta": "the kernel overlays ref/batch metadata and board metadata; compare with both, without the check recorder's bookkeeping or the order document",
     "parts.json absent": "a design never in a database has no catalogue snapshot: description null, params absent, extended false; tested without a database",
     "jobs": "files have no jobs, as ruled; these fixtures have none either",
+    "copper order": "the database gives the copper of a board in no order (pcb_copper_list has no ORDER BY) and the documents hold it in the order of its canonical JSON; the checker names the two nearest points of a clearance and the witnesses of a split net in the order of the rows. The findings are compared with the database's copper in the documents' order (_InDocumentOrder): every word of every finding is then the same",
+    "measure spelling": "a row from before a put converted the builder's measures has the metric near or apart and bare refdes operands; the reader gives today's spelling, as the kernel on files does (rows.measure_row). The strength is as stored, so a gauge stays a gauge and no finding differs",
+    "measure feature operand": "{'feature_id': n} is the number a database gave the feature; the export writes the point of the feature, which is what every engine binds it to (eyes.bind_feature_operands). Tested below with a measure the check fails",
+    "plane_net feature": _ROWS_NOT_IN_A_BATCH["pcb_features"][1],
 }
-# A further gap, not waived: feature_id operands in measures retain a DB id
-# in the batch but the reader numbers features from 1. No fixture below uses
-# one. The regression test in test_pcb_design_reader documents that gap; do
-# not change the checker or invent a name/identity mapping to conceal it.
+
+
+class _InDocumentOrder:
+    """The store, with the copper of a board in the order the documents
+    hold it (``_READER_DIFFERENCES``, "copper order"). Nothing else of it is
+    changed."""
+
+    def __init__(self, store: Any) -> None:
+        self._store = store
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._store, name)
+
+    @staticmethod
+    def _ordered(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return sorted(rows, key=lambda row: canonical_json(export_files._plain(row)))
+
+    def pcb_fixed_copper_list(self, board_id: int) -> list[dict[str, Any]]:
+        return self._ordered(self._store.pcb_fixed_copper_list(board_id))
+
+    def pcb_copper_list(self, board_id: int) -> list[dict[str, Any]]:
+        derived = [
+            row for row in self._store.pcb_copper_list(board_id) if not row.get("fixed")
+        ]
+        return self._ordered(derived) + self.pcb_fixed_copper_list(board_id)
 
 
 def _reader_fixture(pcb: PcbHandler, store: Any, case: str, slug: str) -> int:
@@ -1488,6 +1551,21 @@ def _reader_fixture(pcb: PcbHandler, store: Any, case: str, slug: str) -> int:
                 ]
             },
         )
+    elif case == "old-measure":
+        gauge = {
+            "metric": "proximity",
+            "strength": "gauge",
+            "operands": [{"instance": "U1"}, {"instance": "U2"}],
+        }
+        pcb.put(id=slug, args={**_mini_design(), "measures": [gauge]})
+        # As measures of the first installation are stored: written before
+        # a put converted the builder's spelling.
+        with store.tx() as conn:
+            conn.execute(
+                "UPDATE pcb_measures SET metric = 'near', operands = %s "
+                "WHERE ref_id = %s",
+                (Jsonb(["U1", "U2"]), store.get_ref(kind="pcb", id=slug).id),
+            )
     else:
         pcb.put(id=slug, args=_mini_design())
     return int(store.get_ref(kind="pcb", id=slug).id)
@@ -1530,7 +1608,23 @@ def _reader_graph_expected(store: Any, ref_id: int) -> dict[str, Any]:
     return graph
 
 
-@pytest.mark.parametrize("case", ["mini", "facts", "generator", "routed"])
+def _reader_stored(store: Any, ref_id: int, method: str) -> list[dict[str, Any]]:
+    """The rows of one reading method of the database, as the files have
+    them where ``_READER_DIFFERENCES`` says they differ."""
+    rows = getattr(store, method)(ref_id)
+    if method == "pcb_features_list":  # "plane_net feature"
+        rows = [row for row in rows if not _not_in_a_batch("pcb_features", row)]
+    if method == "pcb_measures_list":  # "measure spelling"
+        rows = [
+            {**row, **{k: pcb_rows.measure_row(row)[k] for k in ("metric", "operands")}}
+            for row in rows
+        ]
+    return rows
+
+
+@pytest.mark.parametrize(
+    "case", ["mini", "facts", "generator", "routed", "old-measure"]
+)
 def test_design_reader_matches_every_store_read_and_check_phase(
     pcb: PcbHandler, store: Any, case: str
 ) -> None:
@@ -1558,8 +1652,16 @@ def test_design_reader_matches_every_store_read_and_check_phase(
         ("pcb_route_status", None),
     ):
         assert _reader_named(getattr(reader, method)(1), identity) == _reader_named(
-            getattr(store, method)(ref_id), identity
+            _reader_stored(store, ref_id, method), identity
         ), method
+    # The fixtures that have what _READER_DIFFERENCES names do have it.
+    if case == "facts":
+        assert "plane_net" in {f["ftype"] for f in store.pcb_features_list(ref_id)}
+    if case == "old-measure":
+        (old,), (new,) = store.pcb_measures_list(ref_id), reader.pcb_measures_list(1)
+        assert (old["metric"], old["operands"]) == ("near", ["U1", "U2"])
+        assert (new["metric"], new["strength"]) == ("proximity", "gauge")
+        assert new["operands"] == [{"instance": "U1"}, {"instance": "U2"}]
     # Copper is deliberately compared in canonical order, including fixed
     # rows and their fixed:true flag (PCB ruling 4).
     for method in ("pcb_copper_list", "pcb_fixed_copper_list"):
@@ -1646,7 +1748,7 @@ def test_design_reader_matches_every_store_read_and_check_phase(
 
     for phase in ("netlist", "placed", "routed"):
         assert findings(reader, 1, reader.pcb_graph(1), phase) == findings(
-            store, ref_id, store.pcb_load(ref_id), phase
+            _InDocumentOrder(store), ref_id, store.pcb_load(ref_id), phase
         ), phase
     assert _state(store, ref_id) == before
 
@@ -1840,3 +1942,93 @@ def test_local_footprint_catalogue_verdict_is_an_additional_reported_gap(
     export_design(store, documents, "reader-verdict")
     reader = DesignReader(load_design(documents, "reader-verdict"))
     assert "local_fp_lcsc" not in reader.pcb_graph(1)["instances"][0]
+
+
+def test_a_measure_bound_to_a_feature_is_exported_as_its_point(
+    pcb: PcbHandler,
+    store: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A measure names a feature by the number the database gave it, and a
+    feature has no number in the files. The export writes the point of the
+    feature, and the check on the files fails the measure as the check on
+    the database does. A measure that names a feature that is not there
+    resolves to nothing in the database; it is not in ``board.json``, the
+    export says so, and the archive has it."""
+    from precis_pcb.design_reader import DesignReader
+
+    slug = "reader-bound"
+    batch = _mini_design()
+    batch["features"].append({"ftype": "fiducial", "x": 3.0, "y": 9.0})
+    pcb.put(id=slug, args=batch)
+    ref_id = int(store.get_ref(kind="pcb", id=slug).id)
+    mark = next(f for f in store.pcb_features_list(ref_id) if f["ftype"] == "fiducial")
+    with store.tx() as conn:
+        for strength, feature_id in (
+            ("hard", mark["feature_id"]),
+            ("soft", mark["feature_id"] + 1000),
+        ):
+            conn.execute(
+                "INSERT INTO pcb_measures "
+                "(ref_id, metric, goal, strength, operands, reason, meta) "
+                "VALUES (%s, 'align', 0.05, %s, %s, 'U1 on the mark', %s)",
+                (
+                    ref_id,
+                    strength,
+                    Jsonb([{"instance": "U1"}, {"feature_id": feature_id}]),
+                    Jsonb({"axis": "x"}),
+                ),
+            )
+
+    pcb_cli.run(_args(tmp_path, store.dsn, slug))
+    assert (
+        "  not in board.json: 1 measure(s) that name a feature that is not there"
+        in capsys.readouterr().out
+    )
+    documents = DirectoryStore(tmp_path)
+    design = load_design(documents, slug)
+    (measure,) = design.board["measures"]
+    assert measure["operands"] == [{"instance": "U1"}, {"point": [3.0, 9.0]}]
+    assert measure["strength"] == "hard"
+    archived = _archive(documents, slug)["rows/pcb_measures.json"]["rows"]
+    assert sorted(row["operands"][1]["feature_id"] for row in archived) == [
+        mark["feature_id"],
+        mark["feature_id"] + 1000,
+    ]
+
+    def failed(source: Any, identity: int, graph: dict[str, Any]) -> list[Any]:
+        ran = check_run.run(source, identity, graph, erc=True, eval_phase="placed")
+        assert ran is not None
+        return sorted(
+            (f.severity, f.to_row()["finding_key"], f.detail.split("(measure")[0])
+            for f in ran.findings
+            if f.rule == "measure"
+        )
+
+    reader = DesignReader(design)
+    expected = failed(store, ref_id, store.pcb_load(ref_id))
+    assert [severity for severity, _key, _detail in expected] == ["error"]
+    assert failed(reader, 1, reader.pcb_graph(1)) == expected
+
+
+def test_the_export_says_what_board_json_leaves_out(
+    pcb: PcbHandler,
+    store: Any,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _with_every_fact(pcb, store, "exp-said")
+    pcb_cli.run(_args(tmp_path, store.dsn, "exp-said"))
+    assert (
+        "  not in board.json: 1 plane_net feature(s) that name no net (In1.Cu)\n"
+        in capsys.readouterr().out
+    )
+    # The reader, and with it the check on the files, takes the design: a
+    # plane_net feature without a net refuses the planes of a batch.
+    from precis_pcb.design_reader import DesignReader
+
+    reader = DesignReader(load_design(DirectoryStore(tmp_path), "exp-said"))
+    assert [(p["layer"], p["net"]) for p in reader.pcb_planes_list(1)] == [
+        ("F.Cu", "GND")
+    ]
