@@ -433,11 +433,11 @@ def test_what_is_stale() -> None:
     rerouted.routes["copper"] = []
     assert rerouted.stale() == ["checks/r1"]
 
-    # A check that judged no routes does not go stale with them.
+    # Every scope names routes: a check with no routes stamp is stale when routes exist.
     unrouted = copy.deepcopy(design)
     unrouted.checks[0]["routes"] = None
     unrouted.routes["copper"] = []
-    assert unrouted.stale() == []
+    assert unrouted.stale() == ["checks/r1"]
 
     # A document that names no revision is stale: unknown is not current.
     unknown = copy.deepcopy(design)
@@ -707,7 +707,7 @@ def _board_document() -> dict[str, Any]:
         ),
         (
             "check",
-            {"form": 1, "for": None, "run": "", "findings": [1]},
+            {"form": 1, "for": None, "routes": None, "run": "", "findings": [1]},
             r"check\.run: must not be empty; check\.findings\[0\]: object expected, got number",
         ),
         ("note", {"name": "n", "kind": "question"}, r"note: 'body' is missing"),
@@ -791,7 +791,7 @@ def test_the_schema_uses_only_what_the_validator_knows() -> None:
     schema = design_files._schema()
     assert sorted(schema["$defs"]) == [
         "archive", "batch", "board", "change", "check", "component", "footprints",
-        "note", "order", "placement", "pose", "revision", "routes", "snapshot", "time",
+        "note", "order", "parts", "placement", "pose", "revision", "routes", "snapshot", "time",
     ]  # fmt: skip
 
     def walk(node: Any, where: str) -> None:
@@ -930,3 +930,63 @@ def test_the_worked_design_is_what_its_generator_makes(tmp_path: Path) -> None:
     revision = generator.make(tmp_path)
     assert revision == load_design(DirectoryStore(DESIGNS), "blinky").revision()
     assert _files(tmp_path / "blinky") == _files(DESIGNS / "blinky")
+
+
+def test_catalogue_facts_are_optional_and_not_of_the_revision() -> None:
+    design = _blinky()
+    revision = design.revision()
+    design.parts = {
+        "parts": {"C123": {"description": None, "params": {}, "basic": True}},
+        "missing": ["C456"],
+    }
+    documents = MemoryStore()
+    write_design(documents, design, expect=None)
+    back = load_design(documents, design.slug)
+    assert back.parts == design.parts
+    assert back.revision() == revision
+    back.parts = None
+    write_design(documents, back, expect=revision)
+    assert documents.revision("blinky/parts.json") is None
+
+
+def test_stored_generator_output_is_of_the_revision_but_not_the_batch() -> None:
+    design = _blinky()
+    revision, batch = design.revision(), design.batch()
+    design.generated = {
+        "g": {
+            "version": 1,
+            "refdes": "G1",
+            "ledger": {},
+            "features": [],
+            "measures": [],
+        }
+    }
+    assert design.revision() != revision
+    assert design.batch() == batch
+    assert round_trip(design).generated == design.generated
+
+
+def test_all_scopes_stale_when_routes_appear_or_disappear() -> None:
+    for scope in ("netlist", "placed", "full"):
+        design = _blinky()
+        design.checks = [
+            {
+                "for": design.revision(),
+                "routes": None,
+                "run": "before",
+                "scope": scope,
+                "findings": [],
+            }
+        ]
+        assert design.stale() == []
+        design.routes = {
+            "for": design.revision(),
+            "routes": {},
+            "copper": [],
+            "planes": [],
+        }
+        assert design.stale() == ["checks/before"]
+        design.checks[0]["routes"] = content_hash(design.routes_document())
+        assert design.stale() == []
+        design.routes = None
+        assert design.stale() == ["checks/before"]

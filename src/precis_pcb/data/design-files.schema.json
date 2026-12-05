@@ -65,7 +65,48 @@
         "batch": {"$ref": "#/$defs/batch"},
         "phase": {"type": "string", "minLength": 1},
         "fold_lines": {"type": "array"},
-        "board_meta": {"type": "object"}
+        "board_meta": {"type": "object"},
+        "generated": {
+          "description": "Stored generator output, in the revision. A named recipe is not expanded again.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "version",
+              "refdes",
+              "ledger",
+              "features",
+              "measures"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "version": {
+                "type": "integer"
+              },
+              "refdes": {
+                "type": "string"
+              },
+              "ledger": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "features": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "measures": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "placement": {
@@ -95,9 +136,9 @@
       }
     },
     "check": {
-      "description": "checks/<n>.json: one check run, its findings and the revision they judge. routes: the SHA-256 of the canonical JSON of the routes.json the check judged; null or absent when it judged no routes.",
+      "description": "checks/<n>.json: one check run, its findings and the revision they judge. Every scope names routes: the SHA-256 of the canonical JSON of routes.json present when recorded, or null when none was present. A change to either stamp makes the check stale.",
       "type": "object",
-      "required": ["form", "for", "run", "findings"],
+      "required": ["form", "for", "run", "findings", "routes"],
       "additionalProperties": false,
       "properties": {
         "form": {"const": 1},
@@ -136,6 +177,59 @@
           "additionalProperties": {"type": "object", "required": ["pads"]}
         },
         "missing": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "parts": {
+      "description": "parts.json: catalogue facts for the parts the design uses, when written. Not of the revision.",
+      "type": "object",
+      "required": [
+        "form",
+        "parts",
+        "missing"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "form": {
+          "const": 1
+        },
+        "parts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "description",
+              "params",
+              "basic"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "params": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "basic": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "note": {

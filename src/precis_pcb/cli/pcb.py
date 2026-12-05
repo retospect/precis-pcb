@@ -352,6 +352,10 @@ def _export_files(args: argparse.Namespace) -> None:
             else:
                 written += 1
                 print(f"{done.slug}  {done.revision}")
+            for name, _generator, stored, code in done.generators_behind:
+                print(
+                    f"  generator behind: {name}, stored version {stored}, code {code}"
+                )
             if done.stale:
                 print(f"  stale: {', '.join(done.stale)}")
             if done.left_out:

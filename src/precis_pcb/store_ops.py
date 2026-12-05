@@ -6548,6 +6548,27 @@ class PcbMixin:
                 ).fetchall()
             ]
 
+    def pcb_catalog_parts_for(self, ref_id: int) -> dict[str, dict[str, Any]]:
+        """Catalogue facts used by the design's graph, keyed by part number.
+
+        Only description, params and basic: the design's own component rows
+        already carry the catalogue's footprint and height snapshots.
+        """
+        with self._pcb_conn() as conn:
+            rows = conn.execute(
+                "SELECT p.lcsc, p.description, p.params, p.basic FROM parts p "
+                "WHERE p.lcsc IN ("
+                " SELECT c.part_lcsc FROM pcb_instances i "
+                " JOIN pcb_components c ON c.component_id = i.component_id "
+                " WHERE i.ref_id = %s AND i.retired_at IS NULL "
+                " AND c.part_lcsc IS NOT NULL)",
+                (ref_id,),
+            ).fetchall()
+        return {
+            str(lcsc): {"description": description, "params": params, "basic": basic}
+            for lcsc, description, params, basic in rows
+        }
+
     def pcb_footprints_for(self, ref_id: int) -> dict[str, dict[str, Any]]:
         """Cached Flow-B footprints (pads + pin_map) keyed by C-number for every
         part the design's instances reference. The DSN exporter (§6) uses real

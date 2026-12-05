@@ -49,7 +49,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from precis.design import history
-from precis_pcb import board_script
+from precis_pcb import board_script, generators
 from precis_pcb.design_files import (
     ARCHIVE,
     BOARD,
@@ -128,6 +128,7 @@ class Exported:
     revision: str | None
     stale: tuple[str, ...]
     left_out: tuple[str, ...]
+    generators_behind: tuple[tuple[str, str, int, int], ...] = ()
 
 
 @dataclass
@@ -285,7 +286,7 @@ def _checks(
 ) -> list[dict[str, Any]]:
     """One check per recorded run, oldest first. A run the database calls
     stale (the design changed since, or the run has no revision stamp) gets
-    ``for: null``; a current run that looked at copper names the routes."""
+    ``for: null``; every current run names the routes present when exported."""
     board_id = int(board["board_id"])
     by_phase = (board.get("meta") or {}).get("drc_runs_by_phase") or {}
     phase_of = {str(run): str(phase) for phase, run in sorted(by_phase.items())}
@@ -297,16 +298,12 @@ def _checks(
         fresh = store.pcb_drc_run_freshness(ref_id, run_id) or {"stale": True}
         current = not fresh["stale"]
         pads_only = run["pads_only"]
-        judged_routes = (
-            current
-            and routes is not None
-            and pads_only is False
-            and fresh.get("scope") == "full"
-        )
         checks.append(
             {
                 "for": revision if current else None,
-                "routes": content_hash(routes) if judged_routes else None,
+                "routes": content_hash(routes)
+                if current and routes is not None
+                else None,
                 "run": run_id,
                 "phase": phase_of.get(run_id),
                 "scope": fresh.get("scope"),
@@ -437,7 +434,42 @@ def _read(store: Any, slug: str) -> _Stored:
     design = design_from_batch(slug, str(ref.title or slug), authored)
     design.last_place = taken.get(_PLACE_SUMMARY)
     load = store.pcb_load(ref_id)
-    design.footprints = _footprints(store, slug, load.get("instances") or [])
+    instances = load.get("instances") or []
+    design.footprints = _footprints(store, slug, instances)
+    wanted = {str(i["part_lcsc"]) for i in instances if i.get("part_lcsc")}
+    if wanted:
+        found = _plain(store.pcb_catalog_parts_for(ref_id))
+        design.parts = {"parts": found, "missing": sorted(wanted - found.keys())}
+    calls = store.pcb_generators_for(ref_id)
+    if calls:
+        features = store.pcb_features_list(ref_id)
+        measures = store.pcb_measures_list(ref_id)
+        design.generated = {
+            name: _plain(
+                {
+                    **{key: call[key] for key in ("version", "refdes", "ledger")},
+                    "features": [
+                        {
+                            k: v
+                            for k, v in row.items()
+                            if k != "feature_id" and v is not None
+                        }
+                        for row in features
+                        if row.get("note") == f"generator:{name}"
+                    ],
+                    "measures": [
+                        {
+                            k: v
+                            for k, v in row.items()
+                            if k != "measure_id" and v is not None
+                        }
+                        for row in measures
+                        if (row.get("meta") or {}).get("generator") == name
+                    ],
+                }
+            )
+            for name, call in sorted(calls.items())
+        }
 
     board = _plain(load.get("board"))
     board_id = None if board is None else int(board["board_id"])
@@ -518,6 +550,17 @@ def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
         revision=revision,
         stale=tuple(back.stale()),
         left_out=tuple(stored.left_out),
+        generators_behind=tuple(
+            generators.stale_generators(
+                {
+                    g["name"]: {
+                        **g,
+                        **(stored.design.generated or {}).get(g["name"], {}),
+                    }
+                    for g in stored.design.board.get("generators") or []
+                }
+            )
+        ),
     )
 
 

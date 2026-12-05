@@ -15,6 +15,7 @@ The documents of the design ``<slug>``, all under the prefix ``<slug>/``:
 ``placement.json``  the pose of each placed part, the fixed copper and,
                     when a placer ran, the summary of its last run.
 ``main.py``         optional: the board script ``board.json`` was built by.
+``parts.json``      optional: catalogue description, parameters and Basic flag.
 ``footprints.json`` optional: the catalogue footprints the design uses.
 ``routes.json``     optional, derived: the router's output and the
                     revision it was computed for.
@@ -34,8 +35,8 @@ person keeps there) is left alone.
 The **revision** of a design is :func:`design_revision`: a hash of
 ``board.json`` and ``placement.json``. ``routes.json`` and each check name
 the revision they belong to (``for``); when that is not the current one they
-are stale. A check that judged the routes also names them (``routes``, the
-:func:`content_hash` of ``routes.json``) and is stale when they are no
+are stale. Every check also names the routes present when it ran (``routes``, the
+:func:`content_hash` of ``routes.json``, or null) and is stale when they are no
 longer those. That is the whole of the consistency rule between documents,
 so each state on the way of a design that is written document by document
 can be read. :func:`write_design` gives the documents to the store as one
@@ -107,6 +108,7 @@ BOARD = "board.json"
 PLACEMENT = "placement.json"
 SCRIPT = "main.py"
 FOOTPRINTS = "footprints.json"
+PARTS = "parts.json"
 ROUTES = "routes.json"
 NOTES = "notes.jsonl"
 LOG = "log.jsonl"
@@ -231,7 +233,7 @@ def _kind(value: Any) -> str:
 def validate(document: Any, kind: str, name: str = "") -> None:
     """Check one document against the entry ``kind`` of the schema
     (``board``, ``placement``, ``routes``, ``check``, ``snapshot``,
-    ``footprints``, ``note``, ``change``, ``order``, ``archive``).
+    ``footprints``, ``parts``, ``note``, ``change``, ``order``, ``archive``).
     :class:`DesignError` names up to five of the problems."""
     problems = _problems(document, {"$ref": f"#/$defs/{kind}"}, name or kind)
     if problems:
@@ -305,6 +307,10 @@ class Design:
     fixed_copper: list[dict[str, Any]] = field(default_factory=list)
     script: str | None = None
     footprints: dict[str, Any] | None = None
+    #: Catalogue facts, without form; outside the design revision.
+    parts: dict[str, Any] | None = None
+    #: Stored generator output; in board.json and in the revision.
+    generated: dict[str, Any] | None = None
     routes: dict[str, Any] | None = None
     checks: list[dict[str, Any]] = field(default_factory=list)
     snapshots: list[dict[str, Any]] = field(default_factory=list)
@@ -339,6 +345,8 @@ class Design:
 
     def board_document(self) -> dict[str, Any]:
         document = {"form": FORM, "title": self.title, "batch": self.board}
+        if self.generated is not None:
+            document["generated"] = self.generated
         if self.phase is not None:
             document["phase"] = self.phase
         if self.fold_lines is not None:
@@ -377,7 +385,7 @@ class Design:
         out = [ROUTES] if routes is not None and routes.get("for") != now else []
         for check in self.checks:
             judged = check.get("routes")
-            if check.get("for") != now or (judged is not None and judged != routed):
+            if check.get("for") != now or judged != routed:
                 out.append(f"{CHECKS}{check['run']}")
         return out
 
@@ -511,6 +519,8 @@ def load_design(store: DocumentStore, slug: str) -> Design:
         fixed_copper=placement["fixed_copper"],
         script=script.decode("utf-8") if script is not None else None,
         footprints=optional(FOOTPRINTS, "footprints"),
+        parts=content(optional(PARTS, "parts")),
+        generated=board.get("generated"),
         routes=content(optional(ROUTES, "routes")),
         notes=_lines(notes, "note", prefix + NOTES) if notes else [],
         log=_lines(log, "change", prefix + LOG) if log else [],
@@ -536,7 +546,7 @@ def load_design(store: DocumentStore, slug: str) -> Design:
 def _own(store: DocumentStore, prefix: str) -> list[str]:
     """The documents of the form the store has under ``prefix``, by their
     name below it: not the archive, not a document of another kind."""
-    ours = {SCRIPT, FOOTPRINTS, ROUTES, NOTES, LOG, ORDER, PLACEMENT, BOARD}
+    ours = {SCRIPT, FOOTPRINTS, PARTS, ROUTES, NOTES, LOG, ORDER, PLACEMENT, BOARD}
     there = []
     for name in store.names(prefix):
         local = name[len(prefix) :]
@@ -610,6 +620,10 @@ def write_design(store: DocumentStore, design: Design, *, expect: Any) -> str:
     if design.footprints is not None:
         validate(design.footprints, "footprints", prefix + FOOTPRINTS)
         wanted[FOOTPRINTS] = design.footprints
+    if design.parts is not None:
+        document = {"form": FORM, **design.parts}
+        validate(document, "parts", prefix + PARTS)
+        wanted[PARTS] = document
     routes = design.routes_document()
     if routes is not None:
         validate(routes, "routes", prefix + ROUTES)
