@@ -113,6 +113,15 @@ import. precis-mcp's `precis_geom._board` finds `Board` through
   hand.
 - **Skill-eval cases** (`data/skill-evals/`): the same, group
   `precis.skill_evals`.
+- **The row of the kind in the overview.** The guide `precis-overview` of
+  precis-mcp lost the row of `pcb` in its kinds table with the kind. The
+  shape is decided (5 Dec 2026): the skill root of a plugin carries
+  `overview-rows.txt`, one table row per line, and precis-mcp appends the
+  rows to its table. The file is here on the branch `standalone`
+  (`precis_pcb/skills/overview-rows.txt`, the row as the table had it at
+  `018eb3def`) and not in 0.1.0; precis-mcp does not read it yet. It is
+  not an `.md` file because precis-mcp takes every `*.md` file of a skill
+  root for a guide.
 - **Handle code.** The universal handle prefix `pb` for the kind is still in
   precis-mcp's built-in table (`precis/utils/handle_registry.py`), so this
   package registers nothing under `precis.handle_codes`. If precis-mcp drops

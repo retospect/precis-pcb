@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The row of the kind for the overview:
+  `precis_pcb/skills/overview-rows.txt` holds the row of `pcb` for the
+  kinds table of the guide `precis-overview`, as the table had it before
+  the kind left precis-mcp. precis-mcp does not read the file yet, so its
+  overview lists no `pcb`.
 - A pcb design as files, form 1 (`docs/design-files.md`, schema in
   `src/precis_pcb/data/design-files.schema.json`): `board.json` (the authored
   design: the batch of a board script, `Board.to_batch()`, without the

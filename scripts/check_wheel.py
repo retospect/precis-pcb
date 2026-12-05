@@ -42,6 +42,10 @@ MARKED_FILES = ("pyproject.toml", "CHANGELOG.md", "README.md", "SPLIT-NOTES.md")
 #: Files a working install needs that are not Python: (what, pattern).
 DATA = (
     ("the guide of the kind", re.compile(r"^precis_pcb/skills/precis-pcb-help\.md$")),
+    (
+        "the row of the kind for the overview",
+        re.compile(r"^precis_pcb/skills/overview-rows\.txt$"),
+    ),
     ("a review checklist", re.compile(r"^precis_pcb/data/checklists/pcb-.+\.yaml$")),
     (
         "the fabricator capabilities",

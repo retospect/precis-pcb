@@ -1,0 +1,1 @@
+| `pcb` | `pb7` | Electronics/PCB design — netlist + placement graph, read as a traversable graph, never pixels. Parts via the `part` kind, datasheets via `datasheet`. See `precis-pcb-help`. | store |
