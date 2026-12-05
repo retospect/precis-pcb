@@ -14,7 +14,7 @@ not a count of track endpoints.
 Board furniture's fiducial flashes ride ``model["pads"]`` as ordinary pad
 rows (``role: "fiducial"``, ``board_furniture`` folds them in so copper and
 mask fall out of the pad pipeline). They census under their own kind —
-``fiducial FID<n>``, the name :func:`precis.pcb.selectables.build` already
+``fiducial FID<n>``, the name :func:`precis_pcb.selectables.build` already
 gives them — so a layer sheet's ``pad`` count stays the component-pad truth
 (gr564928: a furnished board read 161 pads over a 159-pad source).
 """
@@ -35,8 +35,8 @@ from shapely.ops import nearest_points, unary_union
 from shapely.strtree import STRtree
 
 from precis.errors import BadInput, NotFound
-from precis.pcb import drc, gerber, pose, selectables
 from precis.utils.callform import render_verb
+from precis_pcb import drc, gerber, pose, selectables
 
 VIEWS = ("wire", "part", "layer", "snippet")
 NEXT = 'get {"path": "skill/get", "id": "precis-pcb-help"}'

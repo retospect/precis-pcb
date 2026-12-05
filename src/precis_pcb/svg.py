@@ -1,8 +1,8 @@
-"""SVG rendering of PCB designs — the sibling export of :mod:`precis.pcb.
+"""SVG rendering of PCB designs — the sibling export of :mod:`precis_pcb.
 gerber` off the SAME copper model (see that module's docstring for the
 model shape, and ``tests/test_pcb_gerber.py``'s ``_MODEL`` for the exact
 fixture both modules share). Also renders the L3 rubber-band sketch off a
-:class:`precis.pcb.ir.PcbIR` — the "money figure" for a paper about
+:class:`precis_pcb.ir.PcbIR` — the "money figure" for a paper about
 topological place+route: nets as straight connections with layer
 assignment, before any geometry is realized.
 
@@ -49,8 +49,8 @@ render** — this module supports both generically (exercised by
 ``level='board'`` path feeds it outline + realized copper only, because
 that is what `pcb_copper_list` supplies.
 
-Both data sources now exist elsewhere (2026-08-29): :func:`precis.pcb.
-realize.pad_geometry` for pads and :func:`precis.pcb.silk.build_silk` for
+Both data sources now exist elsewhere (2026-08-29): :func:`precis_pcb.
+realize.pad_geometry` for pads and :func:`precis_pcb.silk.build_silk` for
 silk, wired into the gerber export and the ``level='fab'`` render. Feeding
 them here too is a call-site change, not a gap in this module. Prefer
 ``level='fab'`` for anything that must match what a fab images — that view
@@ -64,9 +64,9 @@ import math
 from collections.abc import Iterable
 from typing import Any
 
-from precis.pcb import ir as pcb_ir
-from precis.pcb.padplace import pad_world_rot
 from precis.utils.text import esc
+from precis_pcb import ir as pcb_ir
+from precis_pcb.padplace import pad_world_rot
 
 # ── palette + non-colour layer cues ─────────────────────────────────────
 # Okabe-Ito colourblind-safe palette, reordered so the two layers compared
@@ -164,7 +164,7 @@ def _arc_flags(
 
 def _stroke_path_d(segments: list[dict[str, Any]]) -> str:
     """One SVG path ``d`` string for a line/arc-chain draw (a track or a
-    silkscreen stroke) — mirrors :func:`precis.pcb.gerber._emit_stroke`'s
+    silkscreen stroke) — mirrors :func:`precis_pcb.gerber._emit_stroke`'s
     walk (a fresh ``M`` only when the next segment doesn't continue from
     the current point), so the same draw list always yields the same
     topology in both exports."""
@@ -302,7 +302,7 @@ def _pour_el(item: dict[str, Any], *, pattern_id: str, edge_color: str) -> str:
 
     ``holes`` are not decoration — each is a void the pour cuts around a
     foreign-net pad or via so the fill does not short it, and
-    :func:`precis.pcb.planes.plane_pours` emits them for exactly that
+    :func:`precis_pcb.planes.plane_pours` emits them for exactly that
     reason. Drawing only the exterior ring renders solid copper where the
     real board has a hole, i.e. **a picture of a short**. The gerber writer
     (``gerber._emit_region``) already cuts them as ``%LPC*%`` clear-polarity
@@ -457,9 +457,9 @@ def _pad_sort_key(pad: dict[str, Any]) -> tuple[Any, ...]:
 
 
 def _via_layer_names(item: dict[str, Any], all_layers: list[str]) -> list[str]:
-    """Copper layers a via flashes on — mirrors :func:`precis.pcb.gerber.
+    """Copper layers a via flashes on — mirrors :func:`precis_pcb.gerber.
     _via_layers` (duplicated, not imported: that helper is private to its
-    own module, same "duplicated on purpose" call :mod:`precis.pcb.drc`
+    own module, same "duplicated on purpose" call :mod:`precis_pcb.drc`
     already made for the identical reason)."""
     if item.get("layers"):
         return list(item["layers"])
@@ -516,7 +516,7 @@ def render_board(
     title: str | None = None,
     margin_mm: float = 2.0,
 ) -> str:
-    """Render realized copper (:mod:`precis.pcb.gerber`'s model shape) as
+    """Render realized copper (:mod:`precis_pcb.gerber`'s model shape) as
     publication-quality SVG. ``layers=`` restricts to a layer-name subset
     (single-layer figures); ``include=`` restricts to a subset of
     :data:`DEFAULT_INCLUDE` (``{'copper'}`` for copper-only, ``{'silk'}``
@@ -663,7 +663,7 @@ def render_sketch(
     title: str | None = None,
     margin_mm: float = 3.0,
 ) -> str:
-    """Render a :class:`precis.pcb.ir.PcbIR` as a minimal L3 rubber-band
+    """Render a :class:`precis_pcb.ir.PcbIR` as a minimal L3 rubber-band
     sketch: placed components as labelled markers + straight-line
     connections coloured/dashed by :attr:`PcbIR.seg_layer` (grey dotted
     where no layer is assigned yet). **Not** the full L2 combinatorial
@@ -673,9 +673,9 @@ def render_sketch(
 
     Deterministic order: segments iterate ``range(ir.n_segments)`` (the
     IR's own construction order, already stable — see
-    :mod:`precis.pcb.ir`'s array-not-object discipline); components
+    :mod:`precis_pcb.ir`'s array-not-object discipline); components
     iterate sorted by refdes so the input graph's own (frequently
-    ORDER-BY-less, per :mod:`precis.pcb.session`'s docstring) instance
+    ORDER-BY-less, per :mod:`precis_pcb.session`'s docstring) instance
     order can't perturb the figure.
     """
     layer_names = [str(layer.get("name") or i) for i, layer in enumerate(ir.stackup)]
@@ -743,7 +743,7 @@ def render_sketch(
 
 
 #: ``ewod_pad_array`` slot direction -> unit vector, matching
-#: :mod:`precis.pcb.generators`'s own ``_DIRECTIONS`` naming.
+#: :mod:`precis_pcb.generators`'s own ``_DIRECTIONS`` naming.
 _CAP_DIR_UNIT: dict[str, tuple[float, float]] = {
     "N": (0.0, -1.0),
     "S": (0.0, 1.0),
@@ -767,10 +767,10 @@ def render_capability_map(
     usable vs unusable/reserved electrodes, per-plaza slot allocation
     (used/free/reserved), pin names and computed sizing figures — a
     schematic overview off the generator's own ledger + canonical params
-    (:attr:`precis.pcb.generators.GeneratorExpansion.ledger` /
-    ``.canonical_params``, the same shape :meth:`precis.store._pcb_ops.
+    (:attr:`precis_pcb.generators.GeneratorExpansion.ledger` /
+    ``.canonical_params``, the same shape :meth:`precis_pcb.store_ops.
     PcbMixin.pcb_generators_for` round-trips), **not** the exact
-    fab-accurate zigzag geometry (:mod:`precis.pcb.generators`'s own
+    fab-accurate zigzag geometry (:mod:`precis_pcb.generators`'s own
     ``_electrode_polygon`` owns that — ``view='svg' args={'level':'fab'}``
     is the render that must match the artefact bit-for-bit). This view
     draws a plain square per grid cell so the ledger's own usable/
@@ -783,7 +783,7 @@ def render_capability_map(
     ``full`` and ``rim`` variants carry one) is drawn as a small dot
     connected to the pad centre by a thin line, whether or not that pad
     sits next to a tracked ``ledger['plazas']`` entry (``rim``'s hollow
-    interior has no plaza dict at all — see :mod:`precis.pcb.generators`'s
+    interior has no plaza dict at all — see :mod:`precis_pcb.generators`'s
     own module docstring — so the via dot is the ONLY visual confirmation
     a rim board's escape geometry exists at all)."""
     rows, cols = int(ledger["grid"][0]), int(ledger["grid"][1])
@@ -806,7 +806,7 @@ def render_capability_map(
     for pin, info in sorted(pads.items()):
         r, c = float(info["row"]), float(info["col"])
         # A ``pad_sizes``-merged pad's ledger row/col is its span's own
-        # top-left cell (precis.pcb.generators._expand_ewod_pad_array);
+        # top-left cell (precis_pcb.generators._expand_ewod_pad_array);
         # ``span`` (``[rows, cols]``, absent/``[1, 1]`` for an ordinary
         # single-cell pad) sizes and re-centres the drawn rect over the
         # WHOLE span rather than assuming one grid cell per pin (a merged

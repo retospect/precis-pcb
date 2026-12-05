@@ -50,7 +50,7 @@ toggles the lock, so the pin survives a reload.
 
 **Cross-probe identity.** Every part is wrapped in a ``data-handle``
 group and every pin stub and net label carries the same grammar the fab
-render stamps (:mod:`precis.pcb.argue` — ``U1``, ``U1.3``, ``net:GND``),
+render stamps (:mod:`precis_pcb.argue` — ``U1``, ``U1.3``, ``net:GND``),
 plus ``data-pcb-part``/``-pad``/``-net``/``data-net-class`` attributes —
 so the workbench's hover/click wiring (``static/pcb-crossprobe.js``)
 treats a part, pin or net as one object in both panes, the way
@@ -78,8 +78,8 @@ import zlib
 from typing import Any
 from xml.sax.saxutils import escape
 
-from precis.pcb import PIN_ETYPES, handles
 from precis.utils.text import esc
+from precis_pcb import PIN_ETYPES, handles
 
 # ── geometry constants (px) ──────────────────────────────────────────
 _PIN_PITCH = 18.0  # vertical distance between pin rows

@@ -15,8 +15,8 @@ that names a movable part follows the part (pcb-intent-api Decision 4).
   so a caller knows which poses matter.
 * Pose convention: ``(x, y, rot_deg, side)``: mirror in x for bottom,
   rotate clockwise, translate — the same transform that places the pads.
-  :mod:`precis.pcb.pose` is the authority; :func:`_to_world` mirrors it
-  because the wheel does not carry ``precis.pcb``, and a test holds the two
+  :mod:`precis_pcb.pose` is the authority; :func:`_to_world` mirrors it
+  because the wheel does not carry ``precis_pcb``, and a test holds the two
   equal.
 
 A snapshot is anything with ``part_poly(refdes, kind)`` (kind
@@ -35,7 +35,7 @@ Pose = tuple[float, float, float, str]
 
 
 def _to_world(pose: Pose, x: float, y: float) -> tuple[float, float]:
-    """A footprint-local point at ``pose`` (:mod:`precis.pcb.pose` parity)."""
+    """A footprint-local point at ``pose`` (:mod:`precis_pcb.pose` parity)."""
     px, py, rot, side = pose
     if str(side or "top").lower() in ("bottom", "bot", "b"):
         x = -x

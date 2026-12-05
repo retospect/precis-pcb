@@ -12,7 +12,7 @@ segment, fiducial, net) is a :class:`SelectObject` carrying
   ``#2`` ordinal or a via's coordinates mean nothing across board edits.
 * ``hits`` — the shapes the viewer lays over the picture to catch clicks
   (``circle`` / ``rect`` / ``poly`` / ``stroke``), each tagged with the
-  ``layer-<key>`` group of :func:`precis.pcb.gerber_view.render_fab_svg` it
+  ``layer-<key>`` group of :func:`precis_pcb.gerber_view.render_fab_svg` it
   belongs to. Instance bodies repeat their pad bounds on each represented
   copper or silkscreen layer so hiding all their artwork hides the fallback.
   Hit geometry is deliberately NOT part of the identity: full polygons
@@ -34,9 +34,9 @@ from typing import Any
 
 from shapely.geometry import LineString, Point, Polygon, box
 
-from precis.pcb import gerber, gerber_view
-from precis.pcb.clearance import body_of
-from precis.pcb.padplace import pad_world_rot
+from precis_pcb import gerber, gerber_view
+from precis_pcb.clearance import body_of
+from precis_pcb.padplace import pad_world_rot
 
 #: Rendering/priority order of the kinds, bottom to top. The viewer paints its
 #: hit overlay in this order and the client picks the LAST kind present under
@@ -185,7 +185,7 @@ def build(
     ``instances`` / ``pins`` / ``nets`` / ``components`` are the board's raw
     relational rows (retired rows are skipped here too). ``identities`` are
     the per-instance identity dicts the caller already derived (footprint
-    block included — :func:`precis_web.pcb_design.capture_view`); without
+    block included — :func:`precis_pcb.web.pcb_design.capture_view`); without
     them an instance carries only ``instance_id`` / ``refdes``.
 
     A silkscreen group's ``content`` is the refdes for role ``refdes`` and

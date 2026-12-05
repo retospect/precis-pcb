@@ -5,7 +5,7 @@ filled red — plus the board outline and a caller-supplied underlay.
 ``runstore.placement_svg`` (the run file ``view='topo'`` serves) and
 the pcb-loop's ``placement.svg`` render through this one function so
 both views agree on what a part looks like: a labelled courtyard
-polygon, not a dot. Hand-rendered (not ``precis.pcb.svg``) so the run
+polygon, not a dot. Hand-rendered (not ``precis_pcb.svg``) so the run
 file carries exactly its own layers and stays byte-deterministic —
 equal inputs give identical output, the same contract the rest of the
 run payload keeps.

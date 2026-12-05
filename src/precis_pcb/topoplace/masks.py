@@ -32,7 +32,7 @@ import numpy as np
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
-from precis.pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.design import TopoDesign
 
 #: Wicking-distance table, keyed by pad size class (the package class the
 #: pad belongs to is not modeled in TopoDesign, so the pad's own extent

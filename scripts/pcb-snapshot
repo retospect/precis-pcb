@@ -9,7 +9,7 @@ from pathlib import Path
 
 import psycopg
 
-from precis.pcb.snapshot import (
+from precis_pcb.snapshot import (
     canonical_json,
     export_query,
     load_snapshot,

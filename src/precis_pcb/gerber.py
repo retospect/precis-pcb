@@ -1,5 +1,5 @@
 """Gerber X2 (RS-274X) + Excellon writer — the copper sibling of
-:mod:`precis.pcb.export`.
+:mod:`precis_pcb.export`.
 
 Slice 4 of the retired ``pcb-guided-place-route`` spec **replaces the
 ``.kicad_pcb`` writer as the critical path** (user decision 2026-08-27):
@@ -7,7 +7,7 @@ routing through a version-brittle s-expression board format so an external
 binary (``kicad-cli``) can flatten it into gerbers is backwards. RS-274X is
 already flat — aperture definitions + draws — so we emit it directly off a
 canonical copper model, the same "pure function, no binary" discipline
-:mod:`precis.pcb.export` already uses for BOM/CPL/DSN. No ``.kicad_pcb``
+:mod:`precis_pcb.export` already uses for BOM/CPL/DSN. No ``.kicad_pcb``
 writer and no ``kicad-cli`` dependency belong on this path; the spec demotes
 both to an optional human-viewing convenience, out of scope here.
 
@@ -49,7 +49,7 @@ output largely as-is once it exists::
          # (pcb-ewod-multitile Slice 1: `gerber._emit_pad`).
          "role": "solderable"|"electrode"|"probe",   # optional, default
          # "solderable" when omitted -- carried straight through from an
-         # authored local footprint (precis.pcb.padplace), absent on an
+         # authored local footprint (precis_pcb.padplace), absent on an
          # EasyEDA-parsed catalog pad.
          "mask": "open"|"covered", "paste": "none"|"full",   # optional
          # per-pad intent (same Slice 1); a "covered" pad gets NO
@@ -88,7 +88,7 @@ and ``%TO.C,<refdes>*%``, cleared with ``%TD*%``) are written alongside
 the draw/flash they describe — the same mechanism the file-level
 ``%TF...*%`` attributes already use, one level down, onto individual
 objects instead of the whole file. This is what lets
-:mod:`precis.pcb.gerber_view` label a hovered trace/via/pad with its net
+:mod:`precis_pcb.gerber_view` label a hovered trace/via/pad with its net
 (and, where the model supplies it, its component pin) *from the gerber
 itself* rather than by cross-referencing the in-memory model — see that
 module's docstring for why the second option is the wrong one. Every
@@ -115,8 +115,8 @@ from typing import Any
 
 from shapely.geometry import Polygon as _ShapelyPolygon
 
-from precis.pcb.padplace import pad_world_rot
-from precis.pcb.pose import rotate_cw
+from precis_pcb.padplace import pad_world_rot
+from precis_pcb.pose import rotate_cw
 
 # RS-274X format spec: 4 integer digits, 6 decimal digits, leading zeros
 # omitted, absolute coordinates — %FSLAX46Y46*%. Every coordinate is an
@@ -496,7 +496,7 @@ def soldermask_gerber(model: dict[str, Any], side: str) -> str:
     The expansion comes from ``model["soldermask_expansion_mm"]`` when the
     caller resolved one off this board's fab-capability row, falling back
     to :data:`SOLDERMASK_EXPANSION_MM`. **That key is not decoration.**
-    :func:`precis.pcb.silk.silk_clearance_mm` derives every courtyard's
+    :func:`precis_pcb.silk.silk_clearance_mm` derives every courtyard's
     size by starting from this same swell, so a mask film drawn with one
     expansion while silk was placed against another is two numbers for one
     physical edge — the drift this key exists to prevent.
@@ -530,7 +530,7 @@ def declares_parylene_coat(model: dict[str, Any]) -> bool:
     array (a ``role: 'electrode'`` pad or a field-wide ``mask_open``
     region). The one predicate both the fab-notes parylene process order
     (:func:`fab_notes_txt`) and the intra-footprint clearance relaxation
-    in :func:`precis.pcb.drc.check_clearance` read, so the warn applies
+    in :func:`precis_pcb.drc.check_clearance` read, so the warn applies
     exactly where the fab is told to coat."""
     pads = model.get("pads") or []
     return any(p.get("role") == "electrode" for p in pads) or bool(
@@ -632,7 +632,7 @@ def silkscreen_gerber(model: dict[str, Any], side: str) -> str:
     - ``{"shape": "region", "polygon": [...]}`` — a solid ``G36``/``G37``
       fill (:func:`_emit_region`, the same writer a copper pour uses;
       regions are legal on any layer, not just copper). Used for a filled
-      silk patch, e.g. :func:`precis.pcb.silk.build_sn_patch`'s S/N label
+      silk patch, e.g. :func:`precis_pcb.silk.build_sn_patch`'s S/N label
       box.
     - a normal stroke draw carrying ``"polarity": "clear"`` — wrapped in
       ``%LPC*%``/``%LPD*%`` so it ERASES whatever solid silk came before
@@ -684,7 +684,7 @@ def outline_gerber(model: dict[str, Any]) -> str:
 # tape-mask, doc notes, bend zones
 # ─────────────────────────────────────────────────────────────────────
 #
-# The model keys :func:`precis.pcb.session.fab_layers_from_features`
+# The model keys :func:`precis_pcb.session.fab_layers_from_features`
 # fills from the board's ``features[]`` — each is a list of flat dicts::
 #
 #   coverlay_openings: [{"side": "top"|"bottom", "polygon": [[x,y],…]}]
@@ -760,9 +760,9 @@ DWGS_TEXT_HEIGHT_MM = 1.5
 
 def _text_draw(text: str, x: float, y: float) -> dict[str, Any] | None:
     """``text`` stroked at ``(x, y)`` (baseline-left, 0°) as one
-    ``{"width_mm", "segments"}`` draw — :mod:`precis.pcb.stroke_font`
+    ``{"width_mm", "segments"}`` draw — :mod:`precis_pcb.stroke_font`
     glyph strokes, the same writer silk labels use."""
-    from precis.pcb import stroke_font
+    from precis_pcb import stroke_font
 
     strokes = stroke_font.layout_text(
         text, anchor=(x, y), height_mm=DWGS_TEXT_HEIGHT_MM
@@ -963,7 +963,7 @@ def synthesized_pad_reasons(model: dict[str, Any]) -> list[str]:
     the fix, not a re-fetch and not a board change. A pad with neither
     is design-local copper the landpattern sized by construction.
     Shared by :func:`export_fab` and
-    :func:`precis.pcb.epro_write.epro_files` so both refusals name the
+    :func:`precis_pcb.epro_write.epro_files` so both refusals name the
     same cause."""
     by_refdes: dict[str, dict[str, Any]] = {}
     for pad in model.get("pads") or []:
@@ -1013,7 +1013,7 @@ def export_fab(
     """Gerbers + Excellon in one dict — the full JLCPCB-uploadable fab set.
 
     **Refuses a model containing synthesized pads.**
-    :mod:`precis.pcb.landpattern` synthesizes plausible pad offsets when no
+    :mod:`precis_pcb.landpattern` synthesizes plausible pad offsets when no
     real footprint is cached, and says in its own docstring that those are
     bounds which "must never be exported to fabrication". They are in the
     model because DRC and connectivity need pad geometry to mean anything;

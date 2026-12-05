@@ -33,11 +33,11 @@ from typing import Any
 from shapely.geometry import Point as _ShapelyPoint
 from shapely.geometry import Polygon as _ShapelyPolygon
 
-from precis.pcb import clearance as clearance_kernel
-from precis.pcb import geom, padplace, pose
-from precis.pcb.capabilities import CapabilityRow, capability_for
-from precis.pcb.geom import Point
-from precis.pcb.ir import (
+from precis_pcb import clearance as clearance_kernel
+from precis_pcb import geom, padplace, pose
+from precis_pcb.capabilities import CapabilityRow, capability_for
+from precis_pcb.geom import Point
+from precis_pcb.ir import (
     NO_NET,
     NO_PIN,
     FootprintPad,
@@ -48,13 +48,13 @@ from precis.pcb.ir import (
     plane_layers_of,
     routable_layers,
 )
-from precis.pcb.planes import (
+from precis_pcb.planes import (
     PourQuality,
     PourSpec,
     ThermalSpec,
     plane_pours,
 )
-from precis.pcb.rules import (
+from precis_pcb.rules import (
     PAD_LAYER,
     NetRules,
     layer_is_outer,
@@ -63,10 +63,10 @@ from precis.pcb.rules import (
     seg_current_a_or_none,
 )
 
-#: Re-exported from :mod:`precis.pcb.rules` (the constant's new home) so
-#: every existing ``from precis.pcb.realize import PAD_LAYER`` call site
-#: keeps working. Moved there, alongside :func:`precis.pcb.
-#: rules.implied_via_count`, because :mod:`precis.pcb.cost`'s ``via_count``
+#: Re-exported from :mod:`precis_pcb.rules` (the constant's new home) so
+#: every existing ``from precis_pcb.realize import PAD_LAYER`` call site
+#: keeps working. Moved there, alongside :func:`precis_pcb.
+#: rules.implied_via_count`, because :mod:`precis_pcb.cost`'s ``via_count``
 #: term needs the SAME "did this segment change layer" test this module's
 #: :func:`_vias_for_track` applies, and ``cost.py`` has no existing import
 #: relationship with ``realize.py`` to piggyback on — ``rules.py`` is the
@@ -80,17 +80,17 @@ PAD_LAYER = PAD_LAYER
 class RealizeConfig:
     clearance_mm: float = 0.15
     #: The fab this board realizes against — every emitted track's width
-    #: is clamped to this table's minimum (:mod:`precis.pcb.rules`'s own
+    #: is clamped to this table's minimum (:mod:`precis_pcb.rules`'s own
     #: resolver discipline).
     fab_caps: CapabilityRow = field(default_factory=lambda: capability_for("4layer"))
     #: ``pcb_net_classes.rules`` overrides, keyed by net_class name.
     class_rules: dict[str, dict[str, Any]] | None = None
     #: IPC-2221 target temperature rise / copper weight for the
-    #: current-derived width tier — see :mod:`precis.pcb.rules`.
+    #: current-derived width tier — see :mod:`precis_pcb.rules`.
     temp_rise_c: float = 10.0
     copper_oz: float = 1.0
     #: Thermal reliefs on pour-connected pads
-    #: (:class:`precis.pcb.planes.ThermalSpec`), the board profile's
+    #: (:class:`precis_pcb.planes.ThermalSpec`), the board profile's
     #: ``thermal_spokes``/``thermal_spoke_width_mm``/``thermal_gap_mm``
     #: (prototype: 4 x 0.30 mm spokes over a 0.25 mm gap; ``None`` is off —
     #: prod's solid pour, today's behaviour exactly). A net whose class
@@ -109,7 +109,7 @@ class RealizedTrack:
     #: The instance id of the single obstacle routed around, or ``None``
     #: for a straight run (or a dog-boned plane connection).
     blocked_by: int | None
-    #: This track's resolved copper width — :func:`precis.pcb.rules.
+    #: This track's resolved copper width — :func:`precis_pcb.rules.
     #: resolve_net_rules`'s answer for this net/layer, ALREADY clamped to
     #: the fab minimum. The one place a track's width is decided; every
     #: consumer (gerber export, ``pcb_route``'s persisted copper) reads
@@ -130,8 +130,8 @@ class RealizedVia:
     scalar-layer regression made invisible to every layer's clearance
     candidate set; see the retired ``pcb-guided-place-route`` spec's "Bugs
     this build produced" #5 — deleted 2026-11, git history). :func:`to_gerber_model` is the ONE place
-    these ints become the ``span`` layer-NAME pair :mod:`precis.pcb.drc`/
-    :mod:`precis.pcb.gerber` read (the IR's own "layers are integer
+    these ints become the ``span`` layer-NAME pair :mod:`precis_pcb.drc`/
+    :mod:`precis_pcb.gerber` read (the IR's own "layers are integer
     indexes, names are an export concern only" discipline)."""
 
     seg_id: int
@@ -166,7 +166,7 @@ def _resolve_track_rules(
     current_a: float | None = None,
 ) -> NetRules:
     """This net's resolved geometry rules (module docstring's single
-    resolver, shared with :mod:`precis.pcb.drc` and :mod:`precis.pcb.cost`)
+    resolver, shared with :mod:`precis_pcb.drc` and :mod:`precis_pcb.cost`)
     — the ``track_width_mm`` every :class:`RealizedTrack` this module emits
     carries.
 
@@ -232,7 +232,7 @@ class RealizeResult:
     #: router.
     unrouted: tuple[int, ...] = ()
     #: Copper pours, one per connected fragment of each plane-assigned
-    #: layer (:mod:`precis.pcb.planes`). Empty when no net is promoted to a
+    #: layer (:mod:`precis_pcb.planes`). Empty when no net is promoted to a
     #: plane — which is the common case, and was the reason a promoted net
     #: being entirely disconnected went unnoticed for so long.
     pours: tuple[dict[str, Any], ...] = ()
@@ -252,13 +252,13 @@ class RealizeResult:
     #: ``router='tangent'`` (that drawer never pours a plane at all) and
     #: usually empty — non-empty is this pass's own
     #: honest "tried and could not", independent of whatever
-    #: :func:`precis.pcb.connectivity.net_islands` separately finds.
+    #: :func:`precis_pcb.connectivity.net_islands` separately finds.
     unstitched: tuple[UnstitchedNet, ...] = ()
     #: Segment ids :func:`realize` never handed to the router at all —
     #: pcb-pre-place-route-blocks Slice 1's "Realize seam": each of these
     #: segments' own two pins already sit in one connectivity component of
     #: the ``fixed_copper`` :func:`realize` was called with (
-    #: :func:`precis.pcb.connectivity.connected_pin_pairs`), so the
+    #: :func:`precis_pcb.connectivity.connected_pin_pairs`), so the
     #: authored fabric has already done this connection's job. Disjoint
     #: from ``unrouted`` (a segment is in exactly one of the two — this
     #: one never entered the search at all) and from ``tracks`` (no
@@ -307,7 +307,7 @@ class RealizeResult:
     #: or no net was left unrouted for the loop to contest.
     #: How whole each plane net's fill is, per (net, layer): pieces,
     #: largest piece's area share, narrowest neck
-    #: (:func:`precis.pcb.planes.pour_quality`, pcb-stackup-regions slice
+    #: (:func:`precis_pcb.planes.pour_quality`, pcb-stackup-regions slice
     #: 1). Measured on the final pours, after stitching. Empty for
     #: ``router='tangent'`` and for a board with no planes.
     pour_quality: tuple[PourQuality, ...] = ()
@@ -412,7 +412,7 @@ class UnstitchedNet:
     """One plane-promoted net :func:`_stitch_plane_fragments` could NOT
     bring to a single piece within its own bounded attempt — this pass's
     own honest failure report, independent of whatever
-    :func:`precis.pcb.connectivity.net_islands` separately finds on the
+    :func:`precis_pcb.connectivity.net_islands` separately finds on the
     same board (module docstring's independence note: this is the
     PRODUCER's signal, not a restatement of the checker's verdict).
     Reported so a caller sees a concrete "tried and could not", never
@@ -431,7 +431,7 @@ class UnstitchedNet:
     #: **Two different defects wear the same piece count, and only this
     #: field separates them.** An island holding a via or a trace is an
     #: ELECTRICAL split: part of the net cannot reach the rest, which is
-    #: what :func:`precis.pcb.connectivity.net_islands` reports and what
+    #: what :func:`precis_pcb.connectivity.net_islands` reports and what
     #: makes a board unfinished. An island holding nothing is FLOATING
     #: copper: undesirable (an unreferenced plate is an antenna, and it
     #: wastes area) but electrically inert, and invisible to that checker
@@ -444,10 +444,10 @@ class UnstitchedNet:
 
 def _signal_layers(ir: PcbIR) -> list[int]:
     """Stackup indices that can carry a routed trace —
-    :func:`precis.pcb.ir.routable_layers` (the single answer, no longer
+    :func:`precis_pcb.ir.routable_layers` (the single answer, no longer
     duplicated: this used to keep its own four-line copy rather than
-    import :mod:`precis.pcb.session`'s, on layering grounds; the query
-    itself has since moved down to :mod:`precis.pcb.ir`, which both this
+    import :mod:`precis_pcb.session`'s, on layering grounds; the query
+    itself has since moved down to :mod:`precis_pcb.ir`, which both this
     module and ``session.py`` already depend on, so there is no longer a
     second copy to drift). Falls back to the pad layer for a stackup that
     declares no roles/routable flags at all, so a synthetic IR still
@@ -505,7 +505,7 @@ def pad_board_wh(geom: PadGeom, inst_rot: float) -> tuple[float, float]:
     wide is this pad, along the board's own x", for every consumer that
     reads ``PadGeom.w_mm``/``h_mm``.
 
-    A REAL pad arrives already board-oriented: :func:`~precis.pcb.
+    A REAL pad arrives already board-oriented: :func:`~precis_pcb.
     padplace.place_footprint_pads` swaps w/h itself when the pad's total
     rotation (instance + the pad's own ``rot``) is 90 degrees or 270, so
     the flashed aperture matches the rotated land, and
@@ -514,7 +514,7 @@ def pad_board_wh(geom: PadGeom, inst_rot: float) -> tuple[float, float]:
     ``ir.pin_*`` fallback row, bound or real-sized) gets its swap here.
 
     **Two functions used to answer this question independently and
-    disagree** (the defect :func:`precis.pcb.drc._copper_item_polygon`'s
+    disagree** (the defect :func:`precis_pcb.drc._copper_item_polygon`'s
     docstring names as this subsystem's most-repeated one):
     :func:`pads_for_ir` swapped, :func:`pads_for_ir` did not, so on the
     esp32c3 reference board 45 synthesized pads on 90/270-rotated
@@ -587,9 +587,9 @@ def _pad_blockers(
     pads: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Every placed pad, reshaped into a ``model["copper"]`` item
-    :func:`precis.pcb.drc._copper_item_polygon` already knows how to turn
+    :func:`precis_pcb.drc._copper_item_polygon` already knows how to turn
     into a polygon — so :func:`_pour_planes` can hand it to
-    :func:`~precis.pcb.planes.plane_pours` as just another blocker,
+    :func:`~precis_pcb.planes.plane_pours` as just another blocker,
     without teaching ``planes.py`` another blocker representation.
 
     **Why a pad has to be a blocker at all.** ``to_gerber_model``'s
@@ -605,7 +605,7 @@ def _pad_blockers(
 
     A circular pad fakes a single-layer ``via`` (its own ``dia_mm``,
     pinned to just this one layer through the ``layers`` override
-    :func:`~precis.pcb.drc._via_layer_names` reads before ``span`` — no
+    :func:`~precis_pcb.drc._via_layer_names` reads before ``span`` — no
     stackup-index lookup needed for a pad that never spans anything). A
     non-circular pad fakes a ``pour`` from its shared placed body. Straight
     boundaries stay exact; stadium caps use the kernel's outward polygon
@@ -686,8 +686,8 @@ def _mounting_hole_blockers(
     npth_clearance_mm: float = 0.0,
     clearance: float = 0.0,
 ) -> list[dict[str, Any]]:
-    """Every :attr:`~precis.pcb.ir.PcbIR.mounting_holes` entry as a fake
-    every-layer ``via`` blocker for :func:`~precis.pcb.planes.plane_pours`
+    """Every :attr:`~precis_pcb.ir.PcbIR.mounting_holes` entry as a fake
+    every-layer ``via`` blocker for :func:`~precis_pcb.planes.plane_pours`
     — same reshaping trick (and same reason) as :func:`_pad_blockers`
     above: the pour must antipad around a drill and its solder-nut ring,
     or a filled layer renders solid copper through a hole the fab will
@@ -745,11 +745,11 @@ def _pour_planes(
 
     **AUTHORED fixed copper blocks too** (``fixed_copper`` — the same rows
     :func:`_static_obstacles` claims on the router's grid). Those rows
-    are already in :mod:`precis.pcb.gerber` model shape (``pcb_copper_
+    are already in :mod:`precis_pcb.gerber` model shape (``pcb_copper_
     list`` unions them into exactly this dict shape for DRC), so they go
     in verbatim: a fixed track carries ``layer``/``width_mm``/``segments``
     and a fixed via carries ``x``/``y``/``dia_mm``/``span``, and ``span``
-    is layer NAMES, which is what :func:`precis.pcb.drc._via_layer_names`
+    is layer NAMES, which is what :func:`precis_pcb.drc._via_layer_names`
     reads. Without them a pour floods straight over an authored via
     barrel: measured 2026-09-27 on the EWOD dogfood the first time a GND
     plane was authored on In1.Cu — 61 ``clearance`` ERRORS, every one
@@ -879,7 +879,7 @@ def fixed_copper_pours(
 class _UnionFind:
     """A small, PRIVATE union-find over one net's poured-fragment indices —
     written fresh here rather than imported from
-    :mod:`precis.pcb.connectivity`'s own ``_DisjointSet``, on purpose: see
+    :mod:`precis_pcb.connectivity`'s own ``_DisjointSet``, on purpose: see
     this module's docstring on why the stitching PRODUCER must not share
     machinery with the connectivity CHECKER, even though the two data
     structures are one-for-one identical in shape. That is the deliberate
@@ -904,9 +904,9 @@ class _UnionFind:
 
 def _pour_polygon(pour: dict[str, Any]) -> Any:
     """One pour item's shapely polygon, holes included — built directly
-    from the SAME ``polygon``/``holes`` ring shape :mod:`precis.pcb.planes`
-    (:func:`~precis.pcb.planes.plane_pours`) already emits and
-    :mod:`precis.pcb.drc`'s ``_copper_item_polygon`` already turns into
+    from the SAME ``polygon``/``holes`` ring shape :mod:`precis_pcb.planes`
+    (:func:`~precis_pcb.planes.plane_pours`) already emits and
+    :mod:`precis_pcb.drc`'s ``_copper_item_polygon`` already turns into
     shapely for the clearance engine. Constructed independently here
     (never imported from ``drc.py``) for the same reason the rest of this
     pass is independent of its checkers: ``drc.py``'s reference oracle is
@@ -932,7 +932,7 @@ def _touches(poly: Any, x: float, y: float) -> bool:
     """Does point ``(x, y)`` touch ``poly`` (interior OR boundary)? Used to
     ask "does this via's CENTRE already land on this net's own copper" —
     boundary counts, the same "boundary cases go to inside" choice
-    :func:`precis.pcb.planes.point_in_pour` makes and for the same reason:
+    :func:`precis_pcb.planes.point_in_pour` makes and for the same reason:
     under-reporting a touch here would invent a fragment that isn't real."""
     return not poly.is_empty and bool(poly.intersects(_ShapelyPoint(x, y)))
 
@@ -1074,9 +1074,9 @@ def result_copper_rows(
     track_width_mm: float | None = None,
     derived: bool = False,
 ) -> list[dict[str, Any]]:
-    """The router's tracks, vias and pours as :mod:`precis.pcb.gerber`-shaped
+    """The router's tracks, vias and pours as :mod:`precis_pcb.gerber`-shaped
     copper rows — :func:`to_gerber_model`'s copper half, factored out so the
-    post-route DRC gate (:func:`precis.pcb.session.routed_drc_findings`)
+    post-route DRC gate (:func:`precis_pcb.session.routed_drc_findings`)
     checks the SAME rows a fab receives. ``derived=True`` tags each row
     ``"derived": True`` so a DRC finding's ``objects`` can tell router copper
     from authored (``fixed``) copper; off for the gerber model, which has no
@@ -1123,21 +1123,21 @@ def to_gerber_model(
     track_width_mm: float | None = None,
     footprints: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Assemble a :mod:`precis.pcb.gerber`-shaped model dict from a
+    """Assemble a :mod:`precis_pcb.gerber`-shaped model dict from a
     :class:`RealizeResult` — ``layers`` is the board's layer-name list
     (export label only, per the IR's own "names are an export concern
     only" discipline: this is the ONE place an integer layer index gets
     turned into a name, at hand-off to gerber). Each track's width is its
     OWN :attr:`RealizedTrack.width_mm` — already resolved per net/layer by
-    :mod:`precis.pcb.rules` at realize time (module docstring). Passing an
+    :mod:`precis_pcb.rules` at realize time (module docstring). Passing an
     explicit ``track_width_mm`` overrides every track uniformly, for a
     caller that genuinely wants one flat width (e.g. a quick sanity export)
     rather than the per-net resolution. ``footprints`` is forwarded to
     :func:`pads_for_ir` unchanged (real per-pin pad size where supplied,
-    :mod:`precis.pcb.landpattern` synthesis otherwise).
+    :mod:`precis_pcb.landpattern` synthesis otherwise).
 
     Each via becomes a ``"span"`` layer-NAME pair — the SAME two-name shape
-    :mod:`precis.pcb.gerber`'s ``_via_layers``/:mod:`precis.pcb.drc`'s
+    :mod:`precis_pcb.gerber`'s ``_via_layers``/:mod:`precis_pcb.drc`'s
     ``_via_layer_names`` both already read — never a ``"layer"`` key
     (:class:`RealizedVia`'s own docstring: that scalar shape is the exact
     prior regression this function must not reintroduce)."""
@@ -1200,14 +1200,14 @@ class PadGeom:
 
     ``poly`` (pcb-ewod-multitile Slice 1) is set only when ``shape ==
     "polygon"`` — the pad's vertex ring, footprint-local mm, RELATIVE TO
-    THE PIN'S OWN CENTER (same convention :attr:`~precis.pcb.ir.PcbIR.
+    THE PIN'S OWN CENTER (same convention :attr:`~precis_pcb.ir.PcbIR.
     pin_dx`/``pin_dy`` already use for a pin's offset), unrotated by the
     instance's pose. :func:`pads_for_ir` is what rotates+translates it
     into board space — the one place every OTHER shape's placement
     already happens, so a polygon pad is not a second transform path.
 
     ``role``/``mask``/``paste``/``drill_mm`` (gr341578) are the SAME
-    optional authoring fields :func:`~precis.pcb.padplace.
+    optional authoring fields :func:`~precis_pcb.padplace.
     place_footprint_pads` already threads onto a real footprint's placed
     pad dict — carried here, unmolested, only when the source pad (real
     footprint or authored local footprint) actually set them. ``None``
@@ -1218,7 +1218,7 @@ class PadGeom:
     ``axis_aligned`` (gripe 346962) is ``True`` only for a REAL pad whose
     board-frame rotation (instance + pad on top, instance - pad on bottom)
     landed on an exact 90°-multiple — the one case
-    :func:`~precis.pcb.padplace.place_footprint_pads` already swapped
+    :func:`~precis_pcb.padplace.place_footprint_pads` already swapped
     ``w_mm``/``h_mm`` into true board orientation for, so ``w_mm``/
     ``h_mm`` are only trustworthy as an axis-aligned board-space rect
     when this is ``True``. Defaults ``True`` (a synthesized pad's w/h are
@@ -1232,7 +1232,7 @@ class PadGeom:
     footprint-local frame and still need the instance-rotation swap
     (:func:`pad_board_wh`), ``False`` for a real footprint pad, which
     arrives already board-oriented. The two flags differ for a pin whose
-    REAL size came through :meth:`~precis.pcb.ir.PcbIR.set_pin_pad` —
+    REAL size came through :meth:`~precis_pcb.ir.PcbIR.set_pin_pad` —
     not a bound (``synthesized=False``) but still footprint-local; a
     caller keying the swap off ``synthesized`` emits that pad
     transposed on every 90°-rotated instance."""
@@ -1260,7 +1260,7 @@ class PadGeom:
     drill_off: tuple[float, float] | None = None
 
 
-#: Which pin a raw footprint pad belongs to — :func:`precis.pcb.padplace.
+#: Which pin a raw footprint pad belongs to — :func:`precis_pcb.padplace.
 #: pad_label`, the one implementation, re-exported under this module's own
 #: name because three copies of the rule had accumulated (two of them in
 #: this file). Aliased rather than wrapped so there is nothing here to
@@ -1291,11 +1291,11 @@ def _real_pad_sizes(
     role/mask/paste/drill, gr341578), keyed by NETLIST pin name, sourced
     from a cached ``part_footprints`` row (``fp`` in that row's own
     shape: ``{"pads": [...], "pin_map": {...}}``, the exact dict
-    :func:`precis.pcb.padplace.place_footprint_pads` already consumes for
+    :func:`precis_pcb.padplace.place_footprint_pads` already consumes for
     the fab-export path).
 
     Delegates the mirror/rotate/90-degree-swap-for-rect-pads resolution to
-    :func:`~precis.pcb.padplace.place_footprint_pads` itself rather than
+    :func:`~precis_pcb.padplace.place_footprint_pads` itself rather than
     re-deriving a second copy of that logic here (the exact "two call
     sites, drifted" defect :func:`pads_for_ir`'s own docstring names) —
     the trick is asking it to resolve each pad's ``net`` field as the
@@ -1355,7 +1355,7 @@ def _real_pad_sizes(
             # `out[name]` "first wins" convention two lines below exactly,
             # which this dict feeds. Before this guard, a pin with MORE
             # THAN ONE polygon-shaped raw pad sharing its name (e.g.
-            # :mod:`precis.pcb.generators`' EWOD electrode: one raw pad for
+            # :mod:`precis_pcb.generators`' EWOD electrode: one raw pad for
             # the electrode BODY's crenellated ring, a second for its own
             # escape-stub taper — "nothing stops two pads sharing the same
             # pin number", that module's own docstring) silently kept
@@ -1466,17 +1466,17 @@ def pad_geometry(
     measured geometry, ``synthesized=False``. **Not yet wired to a live
     caller**: :meth:`~precis.store.Store.pcb_footprints_for` (the existing
     production source of this same data, already used by
-    :mod:`precis.pcb.padplace`'s fab-export path) returns its dict keyed
-    by LCSC part number, not refdes — :attr:`~precis.pcb.ir.PcbIR.
+    :mod:`precis_pcb.padplace`'s fab-export path) returns its dict keyed
+    by LCSC part number, not refdes — :attr:`~precis_pcb.ir.PcbIR.
     instance_refdes` has no matching ``part_lcsc`` field on the IR today,
     so a caller wiring this up must remap ``{refdes: by_lcsc[part_lcsc]}``
     itself first (from whatever instance list it already has the LCSC
     numbers on) before passing it here. Any pin with no match (no
     ``footprints`` at all, this instance missing from it, or a pin name
     the real footprint's own ``pin_map`` doesn't cover) falls back to
-    :mod:`precis.pcb.ir`'s own ``pin_w``/``pin_h``/``pin_shape`` —
-    :mod:`precis.pcb.landpattern`'s package-family synthesis, computed once
-    at :func:`~precis.pcb.ir.from_graph` time — with ``synthesized`` taken
+    :mod:`precis_pcb.ir`'s own ``pin_w``/``pin_h``/``pin_shape`` —
+    :mod:`precis_pcb.landpattern`'s package-family synthesis, computed once
+    at :func:`~precis_pcb.ir.from_graph` time — with ``synthesized`` taken
     from ``ir.pin_pad_synthesized`` (always ``True`` for that path).
     """
     real_by_inst: dict[
@@ -1562,7 +1562,7 @@ def _footprint_pad_rows(
     footprints: dict[str, dict[str, Any]] | None,
 ) -> list[tuple[FootprintPad, dict[str, Any]]]:
     """``(pad, placed_pad)`` for every NON-PRIMARY pad of the IR's pad set
-    (:func:`~precis.pcb.ir.footprint_pad_set`) on a placed instance — the
+    (:func:`~precis_pcb.ir.footprint_pad_set`) on a placed instance — the
     pads ``ir.pin_*`` does not describe, placed into board space.
 
     **A pad is physical.** It occupies board space and nothing may route
@@ -1571,7 +1571,7 @@ def _footprint_pad_rows(
     connector's second tab numbered like the first. Everything that asks
     "where are the pads" walks ``ir.pin_*`` — one pad per pin, the
     PRIMARY one — so before this those pads existed in exactly ONE place:
-    the fab output, where :func:`precis.pcb.padplace.board_pads` flashes
+    the fab output, where :func:`precis_pcb.padplace.board_pads` flashes
     every pad the cached footprint carries. Copper could therefore be
     routed straight through a pad the gerbers then make: a real short
     (gr451276).
@@ -1580,7 +1580,7 @@ def _footprint_pad_rows(
     The second GND lead carries ``net="GND"`` — so it is its own net's
     copper to the router (routable to, not a foreign obstacle) and to DRC
     (no clearance finding against its own net), and connectivity treats
-    the pads of one pin as one node (:mod:`precis.pcb.connectivity`, the
+    the pads of one pin as one node (:mod:`precis_pcb.connectivity`, the
     part bonds them internally). An earlier version handed a pin's extra
     pads out with ``net=""``, which dropped them from their net's pad set
     AND made them foreign obstacles to the very net they belong to —
@@ -1602,9 +1602,9 @@ def _footprint_pad_rows(
     placed dict drops, and the instance id to resolve its mount side.
 
     An unplaced instance (NaN pose) contributes nothing, matching
-    :func:`precis.pcb.padplace.board_pads`'s own rule; which instances
+    :func:`precis_pcb.padplace.board_pads`'s own rule; which instances
     have a pad set at all (real footprint, join succeeded) is
-    :func:`~precis.pcb.ir.footprint_pad_set`'s decision, not repeated
+    :func:`~precis_pcb.ir.footprint_pad_set`'s decision, not repeated
     here.
     """
     if not footprints or not layers:
@@ -1727,12 +1727,12 @@ def _extra_footprint_pads(
     footprints: dict[str, dict[str, Any]] | None,
 ) -> list[dict[str, Any]]:
     """The model-shaped half of :func:`_footprint_pad_rows` — every
-    non-primary footprint pad as a :mod:`precis.pcb.gerber` pad dict.
+    non-primary footprint pad as a :mod:`precis_pcb.gerber` pad dict.
 
     Keyed by pad number and never promoted to a pin: no IR pin id of its
     own. A pinned pad carries its pin's net (and ``pin`` label); an
     unpinned one carries ``net=""``, the same "a pad with no net is
-    skipped" convention :mod:`precis.pcb.connectivity` already applies to
+    skipped" convention :mod:`precis_pcb.connectivity` already applies to
     an NC pin's pad — an obstacle and a clearance subject, nothing more,
     with ``pin`` carrying the footprint's own label purely so a DRC
     finding can name the thing it hit.
@@ -1745,12 +1745,12 @@ def pads_for_ir(
     layers: list[str],
     footprints: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Every placed pin as a :mod:`precis.pcb.gerber`-shaped pad.
+    """Every placed pin as a :mod:`precis_pcb.gerber`-shaped pad.
 
     **The single answer to "where are this part's pads".** There were two,
     and they disagreed: the gerber path built pads from the cached
     footprint table while the IR, the router and DRC used
-    :func:`precis.pcb.landpattern.offsets_for`. On a design with no LCSC
+    :func:`precis_pcb.landpattern.offsets_for`. On a design with no LCSC
     parts the cache is empty, so the fab output flashed no pads at all —
     and had the cache been populated it would have flashed them at
     coordinates the router never routed to, which is the worse of the two.
@@ -1760,15 +1760,15 @@ def pads_for_ir(
     **Size is now real where a real footprint is supplied** (``footprints``,
     threaded to :func:`pad_geometry`) rather than every pad reserving the
     same hardcoded disc regardless of package (see
-    :attr:`precis.pcb.ir.PcbIR.pin_w`'s own docstring for the defect this
+    :attr:`precis_pcb.ir.PcbIR.pin_w`'s own docstring for the defect this
     closes). ``synthesized`` rides on each pad because
-    :mod:`precis.pcb.landpattern`'s own docstring is explicit that a
+    :mod:`precis_pcb.landpattern`'s own docstring is explicit that a
     synthesized pattern is a dimensionally-plausible BOUND and "must never
     be exported to fabrication". They are in the model because
     connectivity cannot be evaluated without them — a track that ends
     *near* its pad is not connected to it — and the flag is what stops
     synthesized geometry from quietly becoming a gerber. See
-    :func:`precis.pcb.gerber.export_fab`'s refusal.
+    :func:`precis_pcb.gerber.export_fab`'s refusal.
 
     **The whole footprint pad set is in here (gr451276)** — the per-pin
     loop emits each pin's PRIMARY pad, and every other pad of a real
@@ -1787,7 +1787,7 @@ def pads_for_ir(
     :func:`_footprint_pad_rows`.
 
     **``paste``/``mask``/``role``/``drill`` ride along too (gr341578)**,
-    sourced the same way :func:`~precis.pcb.padplace.place_footprint_pads`
+    sourced the same way :func:`~precis_pcb.padplace.place_footprint_pads`
     already carries them for the fab-export path — added only when the
     source pad set them, never invented. These are additive: every prior
     consumer keying off ``layer``/``net``/``shape``/``x``/``y``/``w``
@@ -1940,7 +1940,7 @@ def pads_for_ir(
                 )
             ]
         # role/mask/paste/drill (gr341578) — the SAME optional keys
-        # :func:`precis.pcb.padplace.place_footprint_pads` already emits
+        # :func:`precis_pcb.padplace.place_footprint_pads` already emits
         # for the fab-export path, added only when the source pad
         # actually set them (a synthesized pad, or a real pad that never
         # authored one, carries none of these — same "no key" convention

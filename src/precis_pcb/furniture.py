@@ -3,8 +3,8 @@ the serial-number patch and per-part silkscreen are minted and ordered.
 
 This was ``PcbHandler._board_furniture`` until ``pcb_argue`` (the worker
 job) needed the same assembly and the workers->handlers layering contract
-refused the import. It lives here — above :mod:`precis.pcb.silk` and
-:mod:`precis.pcb.planes` whose builders it orchestrates — so the handler's
+refused the import. It lives here — above :mod:`precis_pcb.silk` and
+:mod:`precis_pcb.planes` whose builders it orchestrates — so the handler's
 three render sites (:meth:`_render_gerber`, :meth:`_render_drc`,
 :meth:`_render_fab_svg`) and the worker's selection catalogue share ONE
 model: one rule, one call site, the discipline this package's docstrings
@@ -15,11 +15,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from precis.pcb import ir as pcb_ir
-from precis.pcb import planes as pcb_planes
-from precis.pcb import silk as pcb_silk
-from precis.pcb.capabilities import CapabilityRow
-from precis.pcb.profiles import profile_rules as pcb_profile_rules
+from precis_pcb import ir as pcb_ir
+from precis_pcb import planes as pcb_planes
+from precis_pcb import silk as pcb_silk
+from precis_pcb.capabilities import CapabilityRow
+from precis_pcb.profiles import profile_rules as pcb_profile_rules
 
 __all__ = ["board_furniture"]
 
@@ -54,22 +54,22 @@ def board_furniture(
     with the fiducial flashes folded in (they are ordinary
     ``model["pads"]`` entries, so copper and the swelled mask opening
     fall out of the existing pad pipeline untouched), ``census`` (one
-    :class:`~precis.pcb.silk.SilkPlacement` per per-instance courtyard/
-    pin-1/refdes item :func:`~precis.pcb.silk.build_silk` considered)
-    for a caller wiring ``view='drc'`` (the DRC render (:meth:`precis.handlers.pcb.PcbHandler._render_drc`)) — the
-    structured record :func:`precis.pcb.drc.check_silk_missing`/
-    :func:`~precis.pcb.drc.check_silk_printability` read, rather than
+    :class:`~precis_pcb.silk.SilkPlacement` per per-instance courtyard/
+    pin-1/refdes item :func:`~precis_pcb.silk.build_silk` considered)
+    for a caller wiring ``view='drc'`` (the DRC render (:meth:`precis_pcb.handler.PcbHandler._render_drc`)) — the
+    structured record :func:`precis_pcb.drc.check_silk_missing`/
+    :func:`~precis_pcb.drc.check_silk_printability` read, rather than
     this function's own ``warnings`` prose — and ``copper``, which is
     the ``copper`` PARAMETER given back with any plane pour, ON EVERY
     LAYER a fiducial occupies, antipadded around the fiducial discs
-    just placed (:func:`precis.pcb.planes.cut_antipads`, called below
-    once :func:`~precis.pcb.silk.build_fiducials` has run). A caller
+    just placed (:func:`precis_pcb.planes.cut_antipads`, called below
+    once :func:`~precis_pcb.silk.build_fiducials` has run). A caller
     MUST use this returned ``copper``, not the one it passed in, for
     everything downstream (the gerber/DRC/fab-SVG model's
     ``"copper"`` key) — this function does not mutate the input list
     in place, so keeping the old reference silently un-does the cut
     this exists to make. ``clearance_mm`` is the caller's own
-    resolved figure (:func:`precis.pcb.session.furniture_clearance_mm`) for that same
+    resolved figure (:func:`precis_pcb.session.furniture_clearance_mm`) for that same
     cut — ``None`` only when the board's stackup has no capability
     row at all (an unsupported layer count), which reports as a
     warning and leaves any pour on any layer a fiducial occupies
@@ -78,7 +78,7 @@ def board_furniture(
     reasoning).
 
     ``polarized`` is passed straight through to
-    :func:`~precis.pcb.silk.build_silk` — the refdes of every instance
+    :func:`~precis_pcb.silk.build_silk` — the refdes of every instance
     that carries REAL polarity (an electrolytic/tantalum cap, a
     polarized inductor), determined by the caller from the design's
     component flags/labels (this function only sees ``ir``/``pads``,
@@ -109,10 +109,10 @@ def board_furniture(
     and looking, not by any test; see the comment ahead of the title
     block call below). The title block and the S/N patch are each
     anchored to a specific outline-bbox corner with a short,
-    fixed-order fallback ladder (:func:`precis.pcb.silk.
-    build_title_block`/:func:`~precis.pcb.silk.build_sn_patch`) — they
+    fixed-order fallback ladder (:func:`precis_pcb.silk.
+    build_title_block`/:func:`~precis_pcb.silk.build_sn_patch`) — they
     have almost nowhere else to go. Fiducials, by contrast,
-    :func:`~precis.pcb.silk.build_fiducials` walks ALL four corners
+    :func:`~precis_pcb.silk.build_fiducials` walks ALL four corners
     and is content with whichever three clear first, so THEY are the
     one board-level feature with real room to move around something
     already committed. The actual order below is therefore: **title
@@ -126,10 +126,10 @@ def board_furniture(
 
     ``profile`` (the board's authored ``meta['profile']``, ``None``/
     ``'prod'`` unchanged) sets the refdes label height off
-    :func:`precis.pcb.profiles.profile_rules`'s ``refdes_height_mm`` —
+    :func:`precis_pcb.profiles.profile_rules`'s ``refdes_height_mm`` —
     the ``prototype`` default (1.2mm) stands in for
-    :data:`~precis.pcb.silk.DEFAULT_REFDES_HEIGHT_MM` at BOTH
-    :func:`~precis.pcb.silk.build_silk` call sites below, so a board
+    :data:`~precis_pcb.silk.DEFAULT_REFDES_HEIGHT_MM` at BOTH
+    :func:`~precis_pcb.silk.build_silk` call sites below, so a board
     with no outline (the early-return branch) gets the same taller
     label a normally-furnished one does.
     """

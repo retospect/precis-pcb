@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 
 const SRC = resolve(
   dirname(fileURLToPath(import.meta.url)),
-  '../src/precis_web/static/pcb-workbench.js');
+  '../src/precis_pcb/web/static/pcb-workbench.js');
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 

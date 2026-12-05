@@ -2,7 +2,7 @@
 mode and the connected-via ``distance`` assignment.
 
 The general assignment (supply/client roles, cross-instance, Euclidean
-min-cost) lives in :mod:`precis.pcb.matching` and is applied by
+min-cost) lives in :mod:`precis_pcb.matching` and is applied by
 ``pcb_route._resolve_supply_matching`` before routing; this module keeps
 only what ``pcb_route._apply_pin_swap_warm_start`` still calls:
 :class:`PinSwapGroup` (a caller-supplied admissible set plus per-pin
@@ -18,8 +18,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from precis.pcb.geom import Point
-from precis.pcb.ir import PcbIR, pin_point
+from precis_pcb.geom import Point
+from precis_pcb.ir import PcbIR, pin_point
 
 # ── the admissible set + exclusions ─────────────────────────────────────
 
@@ -48,7 +48,7 @@ def offsets_from_ir(
     ir: PcbIR, instance: int, pins: tuple[int, ...]
 ) -> dict[int, Point]:
     """Per-pin offsets read off the IR's OWN placed pin positions
-    (:func:`precis.pcb.ir.pin_point` minus the instance origin) — the
+    (:func:`precis_pcb.ir.pin_point` minus the instance origin) — the
     board-frame answer, for a group whose footprint has already been
     applied to the IR (``session.apply_real_pin_offsets``, wired into
     ``build_ir``).
@@ -104,7 +104,7 @@ def _segments_near_pin(ir: PcbIR, instance: int) -> dict[int, int]:
 def _instance_edges(ir: PcbIR, instance: int) -> dict[int, list[Point]]:
     """``{near_pin: [far_point, ...]}`` for every segment touching
     ``instance`` — the far endpoint at its own PIN position
-    (:func:`precis.pcb.ir.pin_point`: the instance origin plus the real
+    (:func:`precis_pcb.ir.pin_point`: the instance origin plus the real
     per-pin offset ``build_ir`` applied, or the bare centroid when none
     is known). Until 2026-09-19 this used the far instance's centroid
     outright, which made the whole evaluator blind whenever every far

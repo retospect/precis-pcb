@@ -23,7 +23,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from precis.pcb import matching as pcb_matching
+from precis_pcb import matching as pcb_matching
 
 Pin = tuple[str, str]
 
@@ -41,7 +41,7 @@ def declared_pin_nets(graph: Mapping[str, Any]) -> dict[Pin, str | None]:
 
 
 def _pin_order(graph: Mapping[str, Any]) -> list[list[str]]:
-    """The order :func:`precis.pcb.ir.from_graph` creates pins in for the
+    """The order :func:`precis_pcb.ir.from_graph` creates pins in for the
     authored graph: sorted net members, then the unconnected pins. A
     rebound graph keeps it so synthesized land patterns (assigned in pin
     creation order) do not move when a net moves between pins."""
@@ -154,7 +154,7 @@ def snapshot_pins(ir: Any, declared: Mapping[Pin, str | None]) -> list[dict[str,
     ``(refdes, pin)``: every pin (netless ones with ``net: None``), its
     ``declared`` net, and ``solver_created: True`` where a pin with no
     declared net now carries one."""
-    from precis.pcb import ir as pcb_ir
+    from precis_pcb import ir as pcb_ir
 
     out: list[dict[str, Any]] = []
     for p in range(ir.n_pins):

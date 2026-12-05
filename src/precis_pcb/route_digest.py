@@ -7,7 +7,7 @@ digests again: :func:`build_digest` aggregates ``sketch_rows``'
 ``fail.problems`` into the same ``{failed, constraints}`` shape —
 ``meta.topo_run.route.digest`` on the job ref, ``meta.last_route.digest``
 on the board ref (``view='route-status'`` renders it), ``route.json`` and
-:class:`precis.pcb.local.LocalRoute` on the laptop path. ``digest_lines``
+:class:`precis_pcb.local.LocalRoute` on the laptop path. ``digest_lines``
 is the renderer both stamped vintage and new share.
 """
 

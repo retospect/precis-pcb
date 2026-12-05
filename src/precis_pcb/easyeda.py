@@ -42,10 +42,10 @@ import math
 import re
 from typing import TYPE_CHECKING, Any
 
-from precis.pcb import MAX_FOOTPRINT_GRAPHICS, MAX_GRAPHIC_POINTS
-from precis.pcb import rows as pcb_rows
-from precis.pcb._http import EASYEDA_POLICY, with_backoff
 from precis.utils.coerce import float_or_zero
+from precis.vendor._http import EASYEDA_POLICY, with_backoff
+from precis_pcb import MAX_FOOTPRINT_GRAPHICS, MAX_GRAPHIC_POINTS
+from precis_pcb import rows as pcb_rows
 
 if TYPE_CHECKING:
     import httpx
@@ -93,7 +93,7 @@ def fetch_component(
     None covers the two "this part has no EasyEDA component" shapes — an
     HTTP 404, and a 200 carrying ``{"success": false}`` — both normal
     answers, not errors. Real failures (403, retries exhausted, breaker
-    open) raise via :func:`precis.pcb._http.with_backoff`.
+    open) raise via :func:`precis.vendor._http.with_backoff`.
 
     ``client`` lets a caller reuse one connection across many fetches (a
     bulk warm) and lets tests inject a fake — by default one is opened
@@ -167,7 +167,7 @@ def parse_component(doc: dict[str, Any]) -> dict[str, Any] | None:
         raise ValueError(
             "parse_component found no docType on packageDetail.dataStr — "
             "checked the top level (old API shape) and head.docType "
-            "(current API shape, see precis.pcb.easyeda's module "
+            "(current API shape, see precis_pcb.easyeda's module "
             "docstring). Cannot tell whether this is the FOOTPRINT "
             "document."
         )
@@ -177,7 +177,7 @@ def parse_component(doc: dict[str, Any]) -> dict[str, Any] | None:
             f"(the FOOTPRINT), got docType={doc_type!r}. This usually means "
             "result.dataStr (the SCHEMATIC SYMBOL, docType=2) was passed "
             "instead of result.packageDetail.dataStr — they are different "
-            "primitive alphabets, see precis.pcb.easyeda's module docstring."
+            "primitive alphabets, see precis_pcb.easyeda's module docstring."
         )
 
     shape = data.get("shape")
@@ -480,7 +480,7 @@ def _courtyard(
     when outline points widened the box past the pad extent, else
     ``"pad_extent"`` — the vendor drew nothing beyond the pads, so the box
     is the pads' own extent and claims no body at all. Downstream readers
-    (:func:`precis.pcb.ir.footprint_body_bboxes`) keep the box as a
+    (:func:`precis_pcb.ir.footprint_body_bboxes`) keep the box as a
     conservative keep-out reservation either way; only its promotion to a
     proven-collision body claim is provenance-gated."""
     xs: list[float] = []

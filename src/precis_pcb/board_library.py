@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from precis.pcb.rows import normalize_footprint, normalize_pad
+from precis_pcb.rows import normalize_footprint, normalize_pad
 
 
 def _canonical(value: Any) -> Any:

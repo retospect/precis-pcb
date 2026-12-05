@@ -22,10 +22,10 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString, Polygon
 
-from precis.pcb.topoplace.mesh import TopoMesh
+from precis_pcb.topoplace.mesh import TopoMesh
 
 if TYPE_CHECKING:
-    from precis.pcb.topoplace.wires import WirePath
+    from precis_pcb.topoplace.wires import WirePath
 
 CROSS_EPS = 1e-7  # mm: a point this close to a segment lies ON it
 ARM_TOL = 1e-9  # rad: arms closer than this are collinear, not interleaved

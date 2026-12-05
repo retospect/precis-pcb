@@ -4,23 +4,23 @@ gate hookup needs the tool surface to actually RUN ``optimize.py``/
 ``realize.py``, not just unit-test them).
 
 Deliberately thin and self-contained: builds a
-:class:`~precis.pcb.ir.PcbIR` from :meth:`Store.pcb_graph`, re-applies any
+:class:`~precis_pcb.ir.PcbIR` from :meth:`Store.pcb_graph`, re-applies any
 previously-persisted sketch choices (pinned side / layer assignment) onto
 the fresh IR before a run, and serializes the settled IR back into the
 ``pcb_routes`` shape after one. No optimizer/cost/realizer logic lives
-here — this module never imports :mod:`precis.pcb.optimize`,
-:mod:`precis.pcb.cost`, or :mod:`precis.pcb.drc`.
+here — this module never imports :mod:`precis_pcb.optimize`,
+:mod:`precis_pcb.cost`, or :mod:`precis_pcb.drc`.
 
 **Segment identity must be durable across IR rebuilds** — the IR is never
 cached between runs (``build_ir`` is called fresh every job), so the
-in-memory integer ``seg_id`` :mod:`precis.pcb.ir` uses is meaningless
+in-memory integer ``seg_id`` :mod:`precis_pcb.ir` uses is meaningless
 across two runs. :func:`segment_key` names a segment by its two endpoint
 pins (``"REFDES.PIN"``, sorted) instead — that identity survives a rebuild,
 which is what lets a pinned topology choice (or a targeted rip-up) persist
 in ``pcb_routes`` and still land on the SAME segment next time.
 
 **Hub selection must be deterministic, which the raw graph isn't.**
-:func:`~precis.pcb.ir.from_graph` stars each net off its first
+:func:`~precis_pcb.ir.from_graph` stars each net off its first
 ``members`` entry (the "hub"); :meth:`Store.pcb_graph`'s netconns SELECT
 now carries an ``ORDER BY``, but :func:`sorted_graph` still sorts each
 net's members by ``(refdes, pin)`` at the IR-build boundary as
@@ -41,18 +41,18 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from precis.errors import BadInput
-from precis.pcb import geom as pcb_geom
-from precis.pcb import ir as pcb_ir
-from precis.pcb import padplace as pcb_padplace
-from precis.pcb import pose
-from precis.pcb.currents import require_net_currents
-from precis.pcb.rules import resolve_net_rules
 from precis_geom.pcb_shape import Keepout
+from precis_pcb import geom as pcb_geom
+from precis_pcb import ir as pcb_ir
+from precis_pcb import padplace as pcb_padplace
+from precis_pcb import pose
+from precis_pcb.currents import require_net_currents
+from precis_pcb.rules import resolve_net_rules
 
 if TYPE_CHECKING:
-    from precis.pcb.capabilities import CapabilityRow
-    from precis.pcb.drc import DrcFinding
-    from precis.pcb.rules import NetRules
+    from precis_pcb.capabilities import CapabilityRow
+    from precis_pcb.drc import DrcFinding
+    from precis_pcb.rules import NetRules
 
 log = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ def _pin_key(refdes: str, pin: str) -> str:
 def sorted_graph(graph: dict[str, Any]) -> dict[str, Any]:
     """A shallow copy of ``graph`` with every net's ``members`` sorted by
     ``(refdes, pin)`` — see the module docstring for why this must run
-    before :func:`build_ir` calls :func:`~precis.pcb.ir.from_graph`.
+    before :func:`build_ir` calls :func:`~precis_pcb.ir.from_graph`.
     Defense-in-depth over :meth:`Store.pcb_graph`'s now-ordered netconns
     SELECT, not the sole mitigation."""
     nets = []
@@ -79,7 +79,7 @@ def sorted_graph(graph: dict[str, Any]) -> dict[str, Any]:
 def outline_from_features(features: list[dict[str, Any]]) -> list[list[float]] | None:
     """The ``ftype='outline'`` feature's ``geom.path`` (a polygon ring of
     ``[x, y]`` pairs), or ``None`` when the design hasn't authored one yet
-    — the same extraction :meth:`~precis.handlers.pcb.PcbHandler.
+    — the same extraction :meth:`~precis_pcb.handler.PcbHandler.
     _outline_from_features` does off :meth:`Store.pcb_features_list`
     (mirrored here, not imported: that handler owns the tool surface and
     isn't this module's to reach into — see the module docstring's "never
@@ -89,7 +89,7 @@ def outline_from_features(features: list[dict[str, Any]]) -> list[list[float]] |
     own, by design).
 
     ``geom.corner_radius_mm`` is honoured here exactly as the handler
-    mirror honours it (fillet + polygonize via :func:`precis.pcb.geom.
+    mirror honours it (fillet + polygonize via :func:`precis_pcb.geom.
     rounded_polygon`) — the two extractions drifting on the radius would
     hand the router a SHARP outline for a board every render draws
     rounded, i.e. copper poured into corners the fab mills away."""
@@ -177,7 +177,7 @@ def mounting_holes_from_features(
     features: list[dict[str, Any]],
 ) -> tuple[pcb_ir.MountingHole, ...]:
     """Every ``ftype='mounting_hole'`` feature as a
-    :class:`~precis.pcb.ir.MountingHole` — the board-config companion to
+    :class:`~precis_pcb.ir.MountingHole` — the board-config companion to
     :func:`outline_from_features`, and carried onto the IR for the same
     reason the outline is: a hole only the handler's feature list knows
     about is one the router draws copper through (round-3 review item 4,
@@ -217,7 +217,7 @@ def keepouts_from_features(
 ) -> tuple[Keepout, ...]:
     """Every ``ftype='keepout'`` feature as a
     :class:`~precis_geom.pcb_shape.Keepout`` — the authored keep-out
-    regions :func:`precis.pcb.drc.check_keepout_copper` enforces against
+    regions :func:`precis_pcb.drc.check_keepout_copper` enforces against
     copper, parsed here once so the DRC check and the se fit check read
     the same shape (``geom.poly`` in board-frame mm; ``layers`` empty or
     absent means every copper layer; ``reason`` is the keepout's name).
@@ -260,8 +260,8 @@ def keepouts_from_features(
 
 def fab_layers_from_features(features: list[dict[str, Any]]) -> dict[str, Any]:
     """The non-copper fab-layer ``features[]`` rows (gr520329) as the
-    model keys :mod:`precis.pcb.gerber` and
-    :func:`precis.pcb.drc.check_bend_zones` read — the same extraction
+    model keys :mod:`precis_pcb.gerber` and
+    :func:`precis_pcb.drc.check_bend_zones` read — the same extraction
     contract :func:`outline_from_features` holds: every consumer parses
     the feature list here, once, so the handler's ``_fab_model`` and the
     laptop kernel's ``_model`` cannot drift on where a stiffener's
@@ -367,8 +367,8 @@ def fixed_vias_from_copper(
     fixed_copper: list[dict[str, Any]] | None,
 ) -> tuple[pcb_ir.FixedVia, ...]:
     """Every authored via in :meth:`Store.pcb_fixed_copper_list`'s rows as
-    a :class:`~precis.pcb.ir.FixedVia` — the placer-side companion to
-    :func:`precis.pcb.realize._claim_fixed_copper`, which reads the same
+    a :class:`~precis_pcb.ir.FixedVia` — the placer-side companion to
+    :func:`precis_pcb.realize._claim_fixed_copper`, which reads the same
     rows for the router. A row with no usable position or diameter is
     skipped rather than guessed at."""
     out: list[pcb_ir.FixedVia] = []
@@ -389,21 +389,21 @@ def fixed_vias_from_copper(
 def land_rects_by_instance(
     ir: pcb_ir.PcbIR, footprints: dict[str, dict[str, Any]]
 ) -> tuple[tuple[np.ndarray, ...], tuple[tuple[str, ...], ...]]:
-    """``(rects, nets)``: :attr:`~precis.pcb.ir.PcbIR.inst_land_rects` for
+    """``(rects, nets)``: :attr:`~precis_pcb.ir.PcbIR.inst_land_rects` for
     ``ir`` — every pad of each instance's REAL footprint as a
     footprint-local ``(cx, cy, half_w, half_h)`` row, falling back per
-    instance to the pin-derived rects (:func:`~precis.pcb.ir.
+    instance to the pin-derived rects (:func:`~precis_pcb.ir.
     instance_land_rects`) where ``footprints`` has no row for it — and
-    :attr:`~precis.pcb.ir.PcbIR.inst_land_nets`, each row's net in the same
+    :attr:`~precis_pcb.ir.PcbIR.inst_land_nets`, each row's net in the same
     order: the net of the netlist pin the pad's label names, ``""`` for a
     pad no connected pin names and for every pin-derived fallback row (net
     unknown).
 
     Read off the RAW footprint pads rather than through
-    :func:`precis.pcb.realize.pad_geometry`: that resolves a pad at the
+    :func:`precis_pcb.realize.pad_geometry`: that resolves a pad at the
     instance's CURRENT rotation, and the placer needs a shape it can carry
     through rotations it has not tried yet. A pad's own ``rot`` is folded
-    in here (the same 90/270 swap :func:`precis.pcb.padplace.
+    in here (the same 90/270 swap :func:`precis_pcb.padplace.
     place_footprint_pads` applies); an oblique one is covered by a square
     of its longer side, which over-covers and so can only reject."""
     derived = pcb_ir.instance_land_rects(ir)
@@ -457,7 +457,7 @@ def land_rects_by_instance(
 def clearance_net_rules(
     design: dict[str, Any], capability: CapabilityRow
 ) -> dict[str, NetRules]:
-    """Net name -> resolved :class:`~precis.pcb.rules.NetRules` for the
+    """Net name -> resolved :class:`~precis_pcb.rules.NetRules` for the
     clearance checks, from a :meth:`~precis.store.Store.pcb_load` design:
     what the put judge's ``check_clearance`` judges by, what the seed
     legaliser places against, and (via :func:`net_clearance_floors`) what
@@ -465,7 +465,7 @@ def clearance_net_rules(
 
     The current a net resolves by is its own ``est_current_a`` when
     authored, else the member pins' declarations rolled up to the net's
-    worst exchange (:func:`precis.pcb.ir.member_current_rollup`) — the
+    worst exchange (:func:`precis_pcb.ir.member_current_rollup`) — the
     same figure ``ir.net_current_a`` carries, so a pin-annotated rail's
     widen target prices the current the IR knows (gr524239)."""
     net_classes = design.get("net_classes") or {}
@@ -491,11 +491,11 @@ def clearance_net_rules(
 def route_net_rules(
     design: dict[str, Any], capability: CapabilityRow
 ) -> dict[str, NetRules]:
-    """Net name → resolved :class:`~precis.pcb.rules.NetRules` for the
+    """Net name → resolved :class:`~precis_pcb.rules.NetRules` for the
     topo ROUTE stage — the same resolution as :func:`clearance_net_rules`
     with every net's ``est_current_a`` dropped. The current-derived
     IPC-2221 width is the rail's post-route widen TARGET
-    (:func:`~precis.pcb.topoplace.realise.widen_power` claims it where the
+    (:func:`~precis_pcb.topoplace.realise.widen_power` claims it where the
     DRC oracle allows), never a routing demand: corridor capacity, the
     A* occupancy and the emitted track width all price the width the
     track is BORN at, and handing the router a 5 A rail's ~2.8 mm refuses
@@ -521,7 +521,7 @@ def route_net_rules(
 def net_clearance_floors(
     design: dict[str, Any], capability: CapabilityRow
 ) -> dict[str, float]:
-    """:attr:`~precis.pcb.ir.PcbIR.net_clearance_floor_mm` for a design:
+    """:attr:`~precis_pcb.ir.PcbIR.net_clearance_floor_mm` for a design:
     each net's resolved ``min_clearance_mm`` HARD floor, for the nets that
     have one (the coated hv floor on a parylene EWOD board). gr491942: the
     handler's seed legaliser hydrated it but the place job did not, so the
@@ -557,9 +557,9 @@ def build_ir(
     An instance row in ``graph["instances"]`` may also carry ``"group"``/
     ``"group_offset"`` (an authored rigid "super footprint") or
     ``"pattern"``/``"pattern_instance"`` (an auto-derived rigid tile) —
-    parsed straight through by :func:`~precis.pcb.ir.from_graph` (see
-    :func:`precis.pcb.ir._parse_instance_groups`) into
-    :attr:`~precis.pcb.ir.PcbIR.inst_group` and friends; this function has
+    parsed straight through by :func:`~precis_pcb.ir.from_graph` (see
+    :func:`precis_pcb.ir._parse_instance_groups`) into
+    :attr:`~precis_pcb.ir.PcbIR.inst_group` and friends; this function has
     no group-specific logic of its own, it just forwards whatever the
     graph rows already carry, same as every other per-instance field.
 
@@ -574,7 +574,7 @@ def build_ir(
     the discipline this package's recurring defect keeps punishing.
     Omitting them is still valid (a unit test with no store, the same
     behaviour as before this existed): every pin then stays synthesized,
-    which :attr:`~precis.pcb.ir.PcbIR.pin_offsets_synthesized` says out
+    which :attr:`~precis_pcb.ir.PcbIR.pin_offsets_synthesized` says out
     loud.
 
     ``fixed_copper`` (:meth:`Store.pcb_fixed_copper_list`, optional) puts
@@ -617,8 +617,8 @@ def footprint_holes(
     graph: dict[str, Any], by_refdes: dict[str, dict[str, Any]]
 ) -> tuple[pcb_ir.MountingHole, ...]:
     """Every placed instance's footprint holes (``footprint["holes"]``,
-    footprint-local ``{x, y, dia_mm}``) as :class:`~precis.pcb.ir.MountingHole`
-    at the instance's CURRENT pose (:func:`precis.pcb.pose.to_world`), with
+    footprint-local ``{x, y, dia_mm}``) as :class:`~precis_pcb.ir.MountingHole`
+    at the instance's CURRENT pose (:func:`precis_pcb.pose.to_world`), with
     ``part=<refdes>`` so the owning part's courtyard may cover its own hole.
     Derived on every IR build rather than stored, so a moved part carries its
     holes with it. An unplaced instance (no ``x``/``y``) has no world
@@ -675,12 +675,12 @@ def footprints_by_refdes(
     resolved_source: dict[str, str] | None = None,
 ) -> dict[str, dict[str, Any]]:
     """Remap :meth:`~precis.store.Store.pcb_footprints_for`'s C-number-keyed
-    cache onto the refdes-keyed shape :func:`precis.pcb.realize.pad_geometry`
-    (and everything built on top of it — :func:`~precis.pcb.realize.
-    pads_for_ir`, :func:`~precis.pcb.realize.realize`) accepts as
+    cache onto the refdes-keyed shape :func:`precis_pcb.realize.pad_geometry`
+    (and everything built on top of it — :func:`~precis_pcb.realize.
+    pads_for_ir`, :func:`~precis_pcb.realize.realize`) accepts as
     ``footprints``.
 
-    This is the missing join, not a new lookup: :attr:`~precis.pcb.ir.
+    This is the missing join, not a new lookup: :attr:`~precis_pcb.ir.
     PcbIR.instance_part_lcsc` (from :meth:`Store.pcb_graph`'s own
     ``pcb_components`` join) is the ONLY thing on the IR side that knows an
     instance's C-number, and ``pcb_footprints_for``'s cache is the ONLY
@@ -690,7 +690,7 @@ def footprints_by_refdes(
 
     An instance with no linked catalog part (``instance_part_lcsc`` is
     ``None``), or whose C-number has no cached footprint row yet, is
-    simply absent from the result — :func:`~precis.pcb.realize.
+    simply absent from the result — :func:`~precis_pcb.realize.
     pad_geometry`'s own per-pin fallback to synthesized geometry already
     handles "no real data for this instance" correctly; this function
     doesn't need a second way to say the same thing.
@@ -708,7 +708,7 @@ def footprints_by_refdes(
     resolved row came from — ``"local"`` or ``"catalog"`` — for callers
     that must tell a design-local footprint's pad-derived courtyard
     fallback from the catalog cache's authored one
-    (:func:`precis.pcb.ir.footprint_body_bboxes`).
+    (:func:`precis_pcb.ir.footprint_body_bboxes`).
     """
     out: dict[str, dict[str, Any]] = {}
     local_footprints_by_name = local_footprints_by_name or {}
@@ -741,17 +741,17 @@ def footprints_by_refdes(
 def _real_pin_offsets(fp: dict[str, Any]) -> dict[str, tuple[float, float]]:
     """One footprint's REAL per-pin pad CENTER, keyed by netlist pin name —
     footprint-local mm, unrotated and unmirrored, which is exactly
-    :attr:`~precis.pcb.ir.PcbIR.pin_dx`'s own frame (:func:`~precis.pcb.ir.
+    :attr:`~precis_pcb.ir.PcbIR.pin_dx`'s own frame (:func:`~precis_pcb.ir.
     pin_point` applies the instance pose itself).
 
     ``fp`` is a ``part_footprints``/``pcb_local_footprints`` row
     (``{"pads": [...], "pin_map": {...}}``) — every pad in either carries
     ``x``/``y``, including a ``shape: 'polygon'`` one, whose x/y is its
-    vertex ring's bbox center (``precis.pcb.rows.normalize_pad`` puts it
+    vertex ring's bbox center (``precis_pcb.rows.normalize_pad`` puts it
     there for exactly this class of reader). No transform is needed or
     wanted here, so this does NOT go
-    through :func:`precis.pcb.padplace.place_footprint_pads` the way
-    :func:`precis.pcb.realize._real_pad_sizes` must for w/h.
+    through :func:`precis_pcb.padplace.place_footprint_pads` the way
+    :func:`precis_pcb.realize._real_pad_sizes` must for w/h.
 
     **FIRST pad wins per pin**, the same rule ``_real_pad_sizes`` uses for
     size/shape/poly — and deliberately the same ORDER, so a pin with
@@ -761,7 +761,7 @@ def _real_pin_offsets(fp: dict[str, Any]) -> dict[str, tuple[float, float]]:
     pad's center, which is worse than the synthesized guess this replaces.
     First-wins decides the PIN's position only, never which pads exist:
     the later same-named pads are pads in their own right in the IR's pad
-    set (:func:`~precis.pcb.ir.footprint_pad_set`, keyed by pad number,
+    set (:func:`~precis_pcb.ir.footprint_pad_set`, keyed by pad number,
     gr451276), so nothing is dropped here.
     """
     pin_map = fp.get("pin_map") or {}
@@ -783,12 +783,12 @@ _PinPad = tuple[float, float, list[tuple[float, float]] | None, str | None]
 def _real_pin_pads(fp: dict[str, Any]) -> dict[str, _PinPad]:
     """One footprint's REAL per-pin pad, keyed by netlist pin name:
     ``(w, h, poly, shape)`` in footprint-local mm, unrotated by the
-    instance pose (:attr:`~precis.pcb.ir.PcbIR.pin_w`'s frame). The first
+    instance pose (:attr:`~precis_pcb.ir.PcbIR.pin_w`'s frame). The first
     pad per pin supplies it — the same pad :func:`_real_pin_offsets`
     takes the centre from. Every later pad with the same pin name (a
     split-tab connector numbers four tabs ``1``) is a pad in its own
     right in the IR's pad set
-    (:func:`~precis.pcb.ir.footprint_pad_set`), not this pin's size."""
+    (:func:`~precis_pcb.ir.footprint_pad_set`), not this pin's size."""
     pin_map = fp.get("pin_map") or {}
     out: dict[str, _PinPad] = {}
     for pad in fp.get("pads") or []:
@@ -811,7 +811,7 @@ def pin_name_mismatches(
     its declared pins.
 
     That is a name error, not a missing footprint: the join in
-    :func:`apply_real_pin_offsets` and :func:`precis.pcb.realize.
+    :func:`apply_real_pin_offsets` and :func:`precis_pcb.realize.
     pad_geometry` is by pin NAME, so an unmatched pin silently falls back
     to a synthesized landpattern bound while the cache row still reads
     ``cached: yes``. The EWOD sink declared ``OUT0…OUT63`` against a part
@@ -877,7 +877,7 @@ def apply_real_pin_offsets(
     footprint coordinate where one exists; returns how many pins changed.
 
     The POSITION half of the same join :func:`footprints_by_refdes` already
-    serves for pad SIZE (:func:`precis.pcb.realize.pad_geometry`) — same
+    serves for pad SIZE (:func:`precis_pcb.realize.pad_geometry`) — same
     refdes-keyed dict in, per-pin override out, same "no match ⇒ keep the
     synthesized bound" fallback for a part with no cached/authored
     footprint or a pin its ``pin_map`` doesn't cover. gripe 338983: pad
@@ -888,7 +888,7 @@ def apply_real_pin_offsets(
     approximates, meaningless for an authored custom footprint (an
     ``ewod_pad_array`` electrode sat ~10mm from its real position).
 
-    Mutates through :meth:`~precis.pcb.ir.PcbIR.set_pin_offset` (the
+    Mutates through :meth:`~precis_pcb.ir.PcbIR.set_pin_offset` (the
     sanctioned mutator, which owns the dirty-mask cascade) rather than
     assigning into the arrays, and is idempotent: re-running with the same
     footprints writes the same coordinates.
@@ -901,15 +901,15 @@ def apply_real_pin_offsets(
     whether this is a catalog part at all, vs. an authored/local-footprint
     or bare-``label`` instance that was never going to have a cached
     footprint in the first place). Every pin of that instance still falls
-    back to :mod:`precis.pcb.landpattern`'s synthesized bound exactly as
+    back to :mod:`precis_pcb.landpattern`'s synthesized bound exactly as
     before — this only makes the fallback audible; it does not change it.
 
-    Also hydrates the IR's pad set (:attr:`~precis.pcb.ir.PcbIR.
+    Also hydrates the IR's pad set (:attr:`~precis_pcb.ir.PcbIR.
     footprint_pads`, gr451276) from the same footprints: this is the one
     seam where footprints meet the IR, and the courtyard/land-rect
     readers that take no ``footprints`` argument read it from there.
 
-    Also hydrates :attr:`~precis.pcb.ir.PcbIR.inst_body_bbox` — the
+    Also hydrates :attr:`~precis_pcb.ir.PcbIR.inst_body_bbox` — the
     footprint row's authored courtyard (body) extent the courtyard ring
     unions in, so a part's keep-out covers its body and not only its
     lands. ``footprint_sources`` is :func:`footprints_by_refdes`'s
@@ -921,15 +921,15 @@ def apply_real_pin_offsets(
     every local row honest and costs only the rare catalog row whose
     courtyard equals its pad bbox exactly.
 
-    Also hydrates :attr:`~precis.pcb.ir.PcbIR.inst_body_provenance`
-    (:func:`precis.pcb.ir.footprint_body_provenances`) — WHAT each body
+    Also hydrates :attr:`~precis_pcb.ir.PcbIR.inst_body_provenance`
+    (:func:`precis_pcb.ir.footprint_body_provenances`) — WHAT each body
     box claims. An explicit row marker (``courtyard.provenance``;
-    :mod:`precis.pcb.easyeda` stamps its inferred envelopes) wins over
+    :mod:`precis_pcb.easyeda` stamps its inferred envelopes) wins over
     the catalog/authored inference; an unmarked catalog row is a
     pre-marker EasyEDA cache row whose hint marker is re-derived on
     read, leaving ``"catalog"`` only where the pads do not parse. The
     box is a keep-out reservation either way — only proven-collision
-    grading (:func:`precis.pcb.ir.verified_bodied_refdes`) consults the
+    grading (:func:`precis_pcb.ir.verified_bodied_refdes`) consults the
     provenance.
     """
     ir.footprint_pads = pcb_ir.footprint_pad_set(ir, footprints)
@@ -988,7 +988,7 @@ def apply_real_pin_offsets(
 class AppliedPlanes:
     """What :func:`apply_plane_assignments` put on the IR."""
 
-    #: Every effective assignment (:func:`precis.pcb.planes.
+    #: Every effective assignment (:func:`precis_pcb.planes.
     #: resolve_assignments`), rows and stackup declarations alike.
     assignments: list[Any]
     #: A note per stackup declaration that pours nothing.
@@ -1012,7 +1012,7 @@ def apply_plane_assignments(
     route job, the place job and the capacity map, so the three cannot
     disagree on which nets are planes (gr495287 was the stackup half of
     exactly that drift)."""
-    from precis.pcb import planes as pcb_planes
+    from precis_pcb import planes as pcb_planes
 
     names = [str(ir.net_name[n]) for n in range(ir.n_nets)]
     assignments, notes = pcb_planes.resolve_assignments(ir.stackup, rows, names)
@@ -1034,15 +1034,15 @@ def apply_plane_assignments(
 
 def signal_layers(ir: pcb_ir.PcbIR) -> list[int]:
     """The stackup indices that may carry a routed trace — a thin
-    delegate to :func:`precis.pcb.ir.routable_layers` (the single answer
+    delegate to :func:`precis_pcb.ir.routable_layers` (the single answer
     to "may this layer be routed", now independent of whether the SAME
     layer also carries a copper pour; see that function's docstring).
     Kept under this name (rather than renamed to ``routable_layers``
     everywhere) only because it is this module's own established public
-    name; :mod:`precis.pcb.realize` used to keep a second, duplicated
+    name; :mod:`precis_pcb.realize` used to keep a second, duplicated
     four-line copy of this exact query rather than import it (its own
     docstring said so) — that duplication is now gone, both modules call
-    :func:`precis.pcb.ir.routable_layers` directly."""
+    :func:`precis_pcb.ir.routable_layers` directly."""
     return pcb_ir.routable_layers(ir)
 
 
@@ -1066,7 +1066,7 @@ def apply_route_overrides(
     will just re-decide it fresh — but COUNTED: the return value is how
     many stored entries matched no segment, and a nonzero count logs a
     warning. The stored keys come from the IR of the EFFECTIVE netlist,
-    so callers must build from :func:`precis.pcb.resolved.apply` (the
+    so callers must build from :func:`precis_pcb.resolved.apply` (the
     latest resolved snapshot over the authored graph); a silent skip here
     is how a wrong netlist hid."""
     seg_by_key = {segment_key(ir, s): s for s in range(ir.n_segments)}
@@ -1142,7 +1142,7 @@ def placement_drc_findings(
     outline: list[list[float]] | None = None,
     net_rules: dict[str, NetRules] | None = None,
 ) -> list[DrcFinding]:
-    """The pre-route DRC pass — :func:`precis.pcb.drc.run_placement_drc`
+    """The pre-route DRC pass — :func:`precis_pcb.drc.run_placement_drc`
     over a PLACED IR plus only its AUTHORED fixed copper, framed from the
     IR here so the place job and the route job cannot drift on HOW they
     build the pre-route check (this package's recurring defect is one rule,
@@ -1152,16 +1152,16 @@ def placement_drc_findings(
     ``view='drc'`` run, restricted to the geometry that exists before a
     router draws anything:
 
-    - ``model['pads']`` is :func:`precis.pcb.realize.pads_for_ir` — the
+    - ``model['pads']`` is :func:`precis_pcb.realize.pads_for_ir` — the
       single pad-geometry definition every other consumer already uses.
     - ``model['copper']`` is the ``fixed_copper`` rows with each row's
       ``net`` normalised to ``''`` when absent, exactly as
-      :func:`precis.pcb.realize._fixed_copper_connectivity_model` frames the
+      :func:`precis_pcb.realize._fixed_copper_connectivity_model` frames the
       same placement-time input (``fixed: True`` already rides every row —
       what ``check_via_pad_keepout``'s same-net authored-via exemption
       reads). No derived/routed copper: it does not exist yet at this seam.
-    - courtyards are :func:`precis.pcb.ir.instance_courtyard_polygon`s
-      placed through :func:`precis.pcb.landpattern.place_points` — the SAME
+    - courtyards are :func:`precis_pcb.ir.instance_courtyard_polygon`s
+      placed through :func:`precis_pcb.landpattern.place_points` — the SAME
       objects the placer reserves and silk draws, with bottom-side
       membership tracked separately so a part directly under another on the
       OTHER side of the board is not a false overlap (the identical split
@@ -1178,11 +1178,11 @@ def placement_drc_findings(
     # deliberately keeps out of its import-time surface (module docstring:
     # no realizer/cost logic lives here). Pulled in only when a caller
     # actually asks for the pre-route geometry check.
-    from precis.pcb import drc as pcb_drc
-    from precis.pcb import edge_mate as pcb_edge_mate
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.cost import COURTYARD_MIN_SEPARATION_MM
-    from precis.pcb.ir import COURTYARD_CLEARANCE_MM, world_courtyard_polygons
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb import edge_mate as pcb_edge_mate
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.cost import COURTYARD_MIN_SEPARATION_MM
+    from precis_pcb.ir import COURTYARD_CLEARANCE_MM, world_courtyard_polygons
 
     layers = [str(layer.get("name")) for layer in ir.stackup]
     model = {
@@ -1253,8 +1253,8 @@ def fixed_copper_findings(
     overlap is the placer's to fix and is not included."""
     if not fixed_copper:
         return []
-    from precis.pcb import drc as pcb_drc
-    from precis.pcb import realize as pcb_realize
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb import realize as pcb_realize
 
     layers = [str(layer.get("name")) for layer in ir.stackup]
     model = {
@@ -1300,12 +1300,12 @@ def fixed_copper_branches(
     footprints: dict[str, dict[str, Any]] | None,
     fixed_copper: list[dict[str, Any]],
 ) -> list[tuple[frozenset[int], frozenset[str]]]:
-    """:func:`precis.pcb.connectivity.fixed_copper_branches` at the IR's
+    """:func:`precis_pcb.connectivity.fixed_copper_branches` at the IR's
     CURRENT poses, each branch as ``(fixed_ids, refdes it touches)`` —
     measured before an anneal, while the copper still meets the pads it
     was laid against."""
-    from precis.pcb import connectivity as pcb_connectivity
-    from precis.pcb import realize as pcb_realize
+    from precis_pcb import connectivity as pcb_connectivity
+    from precis_pcb import realize as pcb_realize
 
     layers = [str(layer.get("name")) for layer in ir.stackup]
     model = {
@@ -1417,8 +1417,8 @@ def fixed_via_pad_findings(
     vias = [r for r in fixed_copper if r.get("ctype") == "via"]
     if not vias:
         return []
-    from precis.pcb import drc as pcb_drc
-    from precis.pcb import realize as pcb_realize
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb import realize as pcb_realize
 
     layers = [str(layer.get("name")) for layer in ir.stackup]
     model = {
@@ -1446,7 +1446,7 @@ def invariant_measure_findings(
     """The ``strength='invariant'`` half of the always-valid gate
     (me693086 §F, ruled 2026-10-12):
     every stored measure at that strength, evaluated by
-    :func:`precis.pcb.eyes.evaluate_measures` over the SAME data the
+    :func:`precis_pcb.eyes.evaluate_measures` over the SAME data the
     geometric rules see, becomes an error-severity :class:`DrcFinding`
     under rule ``invariant:<metric>`` when VIOLATED — a ``hard`` measure
     only steers, an ``invariant`` one gates.
@@ -1454,7 +1454,7 @@ def invariant_measure_findings(
     A ``pending`` row yields nothing — an invariant that cannot be
     evaluated is not a violation (the same "never gate on a guess" stance
     as the synthesized-pad filter in ``_validity_findings``). The finding's
-    ``objects`` come from the evaluator (:func:`precis.pcb.generators.
+    ``objects`` come from the evaluator (:func:`precis_pcb.generators.
     evaluate_invariant`), already in :func:`router_nets_of`'s shape, so a
     violation naming ROUTER copper rips that net and one naming only pads
     or authored copper refuses the mutation."""
@@ -1465,8 +1465,8 @@ def invariant_measure_findings(
     ]
     if not inv:
         return []
-    from precis.pcb import drc as pcb_drc
-    from precis.pcb import eyes as pcb_eyes
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb import eyes as pcb_eyes
 
     fabric = {
         "generators": generators_rows,
@@ -1521,9 +1521,9 @@ def router_copper_conflicts(
     move's doing) never appears. Clearance, via/pad and via/via keep-out."""
     if not router_rows:
         return {}
-    from precis.pcb import drc as pcb_drc
-    from precis.pcb import gerber as pcb_gerber
-    from precis.pcb import realize as pcb_realize
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb import gerber as pcb_gerber
+    from precis_pcb import realize as pcb_realize
 
     layers = [str(layer.get("name")) for layer in ir.stackup]
     all_pads = pcb_realize.pads_for_ir(ir, layers, footprints)
@@ -1573,12 +1573,12 @@ def _copper_model(
     footprints: dict[str, dict[str, Any]] | None,
 ) -> dict[str, Any]:
     """Pads + the given copper rows + mounting-hole drills, quantized the
-    way :func:`precis.pcb.realize.to_gerber_model` quantizes it — the ONE
+    way :func:`precis_pcb.realize.to_gerber_model` quantizes it — the ONE
     board model shape both post-route gates judge
     (:func:`routed_drc_findings`, :func:`split_nets`) and the incumbent
     side of ``pcb_route``'s worse-board guard
     (:func:`stored_copper_drc_findings`) reads."""
-    from precis.pcb import realize as pcb_realize
+    from precis_pcb import realize as pcb_realize
 
     layers = [str(layer.get("name")) for layer in ir.stackup]
     return pcb_realize._quantized(
@@ -1711,7 +1711,7 @@ def content_hash(
     re-submit, defeating idempotency.
 
     ``session_state`` (gr266041) covers the six extra store surfaces
-    :mod:`precis.workers.job_types.pcb_place`/``pcb_route`` read that
+    :mod:`precis_pcb.job_types.pcb_place`/``pcb_route`` read that
     ``graph``/``params`` don't: features (outline/mounting holes),
     route-topology overrides, authored pin swaps (none exist: the key is
     kept so digests keep their shape), plane assignments, measures, and
@@ -1870,11 +1870,11 @@ def _declared_capability(process: str, stackup: list[dict[str, Any]]) -> Capabil
     against the stackup's layer count (the row's ``layers`` figure), so a
     ``flex-2layer-*`` board on four layers refuses as contradictory
     authoring rather than checking against the wrong process
-    (:mod:`precis.pcb.capabilities`' module docstring). Raises
+    (:mod:`precis_pcb.capabilities`' module docstring). Raises
     ``ValueError`` for an unknown name too — a typo'd selector that
     silently fell back to the derived row would check the board against a
     process nobody picked."""
-    from precis.pcb.capabilities import capability_for, process_layer_counts
+    from precis_pcb.capabilities import capability_for, process_layer_counts
 
     counts = process_layer_counts()
     if process not in counts:
@@ -1895,16 +1895,16 @@ def board_capability(
     stackup: list[dict[str, Any]], profile: str | None = None, *, meta: Any = None
 ) -> CapabilityRow:
     """:func:`stackup_capability` that raises ``ValueError`` (from
-    :func:`precis.pcb.drc.process_for_stackup`) for an unsupported layer
+    :func:`precis_pcb.drc.process_for_stackup`) for an unsupported layer
     count — for the DRC and route paths, which refuse rather than judge by
     a missing row.
 
     ``meta`` is the board's meta dict: an authored ``process`` key
     overrides the layer-count derivation entirely (gr520549's board-level
     process selector — the gate, DRC and fab export all read this)."""
-    from precis.pcb import drc as pcb_drc
-    from precis.pcb.capabilities import apply_profile, capability_for
-    from precis.pcb.profiles import profile_rules
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb.capabilities import apply_profile, capability_for
+    from precis_pcb.profiles import profile_rules
 
     process = (meta or {}).get("process")
     if process:
@@ -1918,11 +1918,11 @@ def stackup_capability(
     stackup: list[dict[str, Any]], profile: str | None = None, *, meta: Any = None
 ) -> CapabilityRow | None:
     """This board's fab-capability row, or ``None`` for a layer count
-    :func:`precis.pcb.drc.process_for_stackup` has no row for.
+    :func:`precis_pcb.drc.process_for_stackup` has no row for.
 
     ``profile`` is the board's authored profile name (``None``/``'prod'``
     return the fab row unchanged); a non-prod profile is laid over the row
-    by :func:`precis.pcb.capabilities.apply_profile`, so every consumer of
+    by :func:`precis_pcb.capabilities.apply_profile`, so every consumer of
     this lookup sees the raised house tier and strict set. ``meta`` is the
     board's meta dict (``process`` selector) — an authored selection's
     own errors (unknown name, layer-count contradiction) PROPAGATE, unlike
@@ -1943,10 +1943,10 @@ def stackup_capability(
 
 
 def furniture_clearance_mm(stackup: list[dict[str, Any]]) -> float | None:
-    """The clearance :func:`precis.pcb.furniture.board_furniture` hands to
-    :func:`precis.pcb.planes.cut_antipads` for a fiducial's antipad ring —
-    resolved from :mod:`precis.pcb.capabilities` through
-    :func:`precis.pcb.rules.resolve_net_rules`, the SAME resolver the DRC
+    """The clearance :func:`precis_pcb.furniture.board_furniture` hands to
+    :func:`precis_pcb.planes.cut_antipads` for a fiducial's antipad ring —
+    resolved from :mod:`precis_pcb.capabilities` through
+    :func:`precis_pcb.rules.resolve_net_rules`, the SAME resolver the DRC
     render calls per-net. No net-class override applies to a fiducial (it
     carries no net), so this is the fab-floor figure.
 
@@ -1959,7 +1959,7 @@ def furniture_clearance_mm(stackup: list[dict[str, Any]]) -> float | None:
     capability = stackup_capability(stackup)
     if capability is None:
         return None
-    from precis.pcb.rules import resolve_net_rules
+    from precis_pcb.rules import resolve_net_rules
 
     return resolve_net_rules("", layer_is_outer=True, fab_caps=capability).clearance_mm
 
@@ -1972,8 +1972,8 @@ _POLARIZED_LABEL_RE = re.compile(r"ELEC|TANT|POL", re.IGNORECASE)
 
 def polarized_refdes(design: dict[str, Any]) -> frozenset[str]:
     """The refdes of every instance that carries REAL polarity — the
-    ``polarized`` set :func:`~precis.pcb.silk.build_silk` (via
-    :func:`~precis.pcb.furniture.board_furniture`) uses to decide which
+    ``polarized`` set :func:`~precis_pcb.silk.build_silk` (via
+    :func:`~precis_pcb.furniture.board_furniture`) uses to decide which
     R/C/L/FB parts still get a pin-1 mark (that module's own docstring,
     "Not every part needs one"). Was ``PcbHandler._polarized_refdes`` —
     moved here with ``stackup_capability``/``furniture_clearance_mm`` when
@@ -2024,8 +2024,8 @@ def unpolarized_refdes(design: dict[str, Any]) -> frozenset[str]:
 
 def label_spots(design: dict[str, Any]) -> dict[str, str]:
     """The per-instance refdes-label spot overrides — the ``label_spots``
-    map :func:`~precis.pcb.silk.build_silk` (via
-    :func:`~precis.pcb.furniture.board_furniture`) reads (gr496552: "we
+    map :func:`~precis_pcb.silk.build_silk` (via
+    :func:`~precis_pcb.furniture.board_furniture`) reads (gr496552: "we
     can move it"). Like :func:`polarized_refdes` this runs off the raw
     design's ``instances`` list: the override lives on
     ``pcb_instances.meta["label_spot"]`` (``op='move'`` writes it,

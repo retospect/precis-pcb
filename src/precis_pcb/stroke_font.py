@@ -50,7 +50,7 @@ procedural generation left in this module) plus :func:`layout_text`, which
 places a string's glyphs at a caller-chosen anchor/height/rotation/mirror.
 
 **Rotation/mirror is the ONE existing implementation, reused.**
-:func:`precis.pcb.landpattern.rotate_offset` is the transform every placed
+:func:`precis_pcb.landpattern.rotate_offset` is the transform every placed
 pad offset in this subsystem already goes through (mirror the local X
 coordinate for a bottom-side instance, THEN rotate clockwise-from-north,
 per that function's own docstring). :func:`layout_text` and
@@ -99,7 +99,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from precis.pcb.landpattern import rotate_offset
+from precis_pcb.landpattern import rotate_offset
 
 Point = tuple[float, float]
 
@@ -1241,7 +1241,7 @@ def layout_text(
     origin; ``'center'``/``'middle'`` is what a caller centering a label on
     a part wants). Returns one list of ``(x, y)`` mm points per stroke —
     the caller turns each into a ``{"shape":"line", "start":.., "end":..}``
-    chain (see :mod:`precis.pcb.silk`), never a font concern.
+    chain (see :mod:`precis_pcb.silk`), never a font concern.
     """
     x0, y0, _x1, _y1 = _local_bounds(text, height_mm, h_align, v_align)
     ax, ay = anchor

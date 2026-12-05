@@ -15,7 +15,7 @@ and a 2-opt pass exchanges slot pins and permutes swap groups while the
 incremental crossing count drops.
 
 The crossing evaluator is the proxy's own math
-(:mod:`precis.pcb.topoplace.proxy` helpers, same package — the straddle
+(:mod:`precis_pcb.topoplace.proxy` helpers, same package — the straddle
 predicate and MST order stay literally shared) run on a wire model that
 knows about reassignment: ``net_pins`` is frozen on the design, so the
 model tracks each decl-referenced net's *effective* pin set — base
@@ -37,11 +37,11 @@ from scipy.optimize import linear_sum_assignment
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import maximum_bipartite_matching
 
-from precis.pcb import PIN_FN_ANALOG_IN, PIN_FN_ANALOG_OUT
-from precis.pcb.topoplace import proxy as _proxy
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.proxy import ProxyState, all_pin_world
 from precis_geom.pcb import PinConflict
+from precis_pcb import PIN_FN_ANALOG_IN, PIN_FN_ANALOG_OUT
+from precis_pcb.topoplace import proxy as _proxy
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.proxy import ProxyState, all_pin_world
 
 #: Infeasible Hungarian pairs (pin not in the slot's set) priced out —
 #: after the Hall check passes a feasible matching exists and no BIG

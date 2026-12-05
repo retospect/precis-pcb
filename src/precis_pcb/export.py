@@ -113,7 +113,7 @@ def board_feature_refdes(
 
     Decided from the pads, not from sourcing or naming: an instance is a
     board feature when its authored footprint HAS pads and none of them is
-    ``role: 'solderable'`` (:data:`precis.pcb.rows._LOCAL_PAD_ROLES`).
+    ``role: 'solderable'`` (:data:`precis_pcb.rows._LOCAL_PAD_ROLES`).
     There is no joint to make, so there is nothing to pick, place or buy.
 
     Deliberately NOT "has no LCSC number": a hand-soldered connector or a
@@ -402,7 +402,7 @@ def board_bbox(
 
 
 def _pin_map_name(entry: Any, fallback: str) -> str:
-    """A ``pin_map`` value can be :func:`precis.pcb.easyeda.parse_component`'s
+    """A ``pin_map`` value can be :func:`precis_pcb.easyeda.parse_component`'s
     real ``{"name": ..., "tags": [...]}`` shape (what ``part_footprints``
     actually stores) or, defensively, a bare pin-name string — either way,
     the pin name it maps to, falling back to the pad number itself when
@@ -417,7 +417,7 @@ def _pin_map_name(entry: Any, fallback: str) -> str:
 
 def _pad_number(pad: dict[str, Any]) -> str:
     """A pad's own designator — ``"number"`` is
-    :mod:`precis.pcb.easyeda`'s real key (what every cached footprint
+    :mod:`precis_pcb.easyeda`'s real key (what every cached footprint
     actually carries); ``"n"`` is accepted defensively for a hand-built
     pad dict that used the shorter key."""
     return str(pad.get("number", pad.get("n", "")))

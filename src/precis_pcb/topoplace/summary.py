@@ -23,18 +23,18 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from precis.pcb.topoplace import proxy as _proxy
-from precis.pcb.topoplace.design import (
+from precis_pcb.topoplace import proxy as _proxy
+from precis_pcb.topoplace.design import (
     FREEDOM_BACK_SIDE,
     FREEDOM_ROTATE,
     ObjectiveShares,
     TopoDesign,
 )
-from precis.pcb.topoplace.pairmap import PairMap
-from precis.pcb.topoplace.pins import PinAssignment, assign_pins
-from precis.pcb.topoplace.placer import TopoPlaceResult, topo_place
-from precis.pcb.topoplace.proxy import all_pin_world, evaluate
-from precis.pcb.topoplace.writeback import summary_table
+from precis_pcb.topoplace.pairmap import PairMap
+from precis_pcb.topoplace.pins import PinAssignment, assign_pins
+from precis_pcb.topoplace.placer import TopoPlaceResult, topo_place
+from precis_pcb.topoplace.proxy import all_pin_world, evaluate
+from precis_pcb.topoplace.writeback import summary_table
 
 #: Elite-agreement tolerance — the archive's own ``d_min`` (a part whose
 #: elite poses all sit inside it is "stable"; anything else needs hints).
@@ -250,7 +250,7 @@ def render_summary(
     edits: list[RankedEdit] | None = None,
 ) -> str:
     """The Decision-19 one-screen text (≤ ~40 lines)."""
-    from precis.pcb.topoplace.placer import _domain, _legal_xy, _scatter
+    from precis_pcb.topoplace.placer import _domain, _legal_xy, _scatter
 
     pose0 = d.pose0
     if not np.isfinite(pose0[:, :2]).all():

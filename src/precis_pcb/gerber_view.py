@@ -1,7 +1,7 @@
 """Render a board FROM ITS GERBERS — a reader, and an SVG with a layer
 selector.
 
-**Why not render the model.** :mod:`precis.pcb.svg` draws the realizer's
+**Why not render the model.** :mod:`precis_pcb.svg` draws the realizer's
 own data structures, and a view that is stylistically different from the
 artefact cannot verify the artefact. That module applies a per-layer
 ``stroke-dasharray`` as a colour-independent layer cue, so continuous B.Cu
@@ -16,7 +16,7 @@ aperture a trace was actually stroked with. Bugs that reach manufacturing
 live in that translation, and nothing that reads the model can see them.
 
 **What this reader handles**, which is the RS-274X subset
-:mod:`precis.pcb.gerber` emits plus the neighbouring common cases:
+:mod:`precis_pcb.gerber` emits plus the neighbouring common cases:
 ``%FS`` (leading-zero-omitted absolute), ``%MO`` mm/inch, ``%ADD`` for C/R/O
 apertures, aperture select ``Dnn``, ``G01/G02/G03`` with ``G75``
 multi-quadrant arcs, ``D01/D02/D03``, ``G36/G37`` regions, and ``%LPD/%LPC``
@@ -40,7 +40,7 @@ the exact gerber/picture divergence this module exists to eliminate.
 would show a clean board with a missing feature, which is the failure mode
 this whole module exists to avoid.
 
-**Hover identity comes from the gerber, never the model.** :mod:`precis.pcb
+**Hover identity comes from the gerber, never the model.** :mod:`precis_pcb
 .gerber` writes X2 object attributes (``%TO.N,<net>*%`` on copper it knows
 the net of, ``%TO.P,<refdes>,<pin>*%`` on pads the model gave a component
 pin, ``%TO.C,<refdes>*%`` on every object it attributes to a component —
@@ -67,7 +67,7 @@ catch-all as an unrecognised ``%TF...`` file attribute always has.
 
 **A soldermask layer is rendered as what it physically is: a film with
 holes**, not as the holes themselves. ``F_Mask``/``B_Mask`` gerbers carry
-only the OPENINGS (see :func:`precis.pcb.gerber.soldermask_gerber`) — the
+only the OPENINGS (see :func:`precis_pcb.gerber.soldermask_gerber`) — the
 mask material itself is everywhere else on the board, implicit, the same
 way the copper a track is stroked on is implicit in a copper gerber.
 Rendering just the opening flashes (the earlier approach) paints only a
@@ -93,14 +93,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from precis.pcb import handles
 from precis.utils.text import esc
+from precis_pcb import handles
 
 #: A drill is an absence of material, not a coloured feature — painting
 #: PTH/NPTH the same way as a filled copper/mask/legend layer (dark fill on
 #: this document's dark background) is exactly how a real render's 26
 #: holes went invisible. Render a hole as a VOID instead — light fill + a
-#: stroked edge, the same convention :mod:`precis.pcb.svg`'s ``_via_el``
+#: stroked edge, the same convention :mod:`precis_pcb.svg`'s ``_via_el``
 #: (white centre punched out of the annulus) and ``_drill_el`` (white
 #: fill, stroked so it survives against any background) already use;
 #: matching it here rather than inventing a third "what does a hole look
@@ -113,7 +113,7 @@ from precis.utils.text import esc
 _DRILL_FILL = "#eef2f7"
 _DRILL_STROKE = "#0a0a0a"
 _DRILL_STROKE_WIDTH = 0.05
-_DRILL_DASH_NPTH = "0.3,0.2"  # same pattern precis.pcb.svg._drill_el uses
+_DRILL_DASH_NPTH = "0.3,0.2"  # same pattern precis_pcb.svg._drill_el uses
 
 #: The document background — also the paint an orphan clear-polarity region
 #: (see ``_region_els``) falls back to when it has no preceding solid ring
@@ -292,7 +292,7 @@ class Region:
     #: ``False`` for a ``%LPC*%`` region (or clear stroke) — a hole, not
     #: ink/copper.
     solid: bool = True
-    #: Never set on a hole ring — see :func:`precis.pcb.gerber
+    #: Never set on a hole ring — see :func:`precis_pcb.gerber
     #: ._emit_region`'s docstring for why a hole must not inherit the
     #: pour's net.
     net: str | None = None
@@ -529,7 +529,7 @@ def _stroke_ring(
     overlap and repaint a sliver of ink back into what is meant to be a
     hole). Good enough for a viewer reconstructing what a knocked-out
     glyph looks like, the same "cheap eyes" spirit
-    :mod:`precis.pcb.silk`'s own SAT/segment-box primitives already use
+    :mod:`precis_pcb.silk`'s own SAT/segment-box primitives already use
     for their overlap checks — not a fab-precision offset curve."""
     if len(points) < 2:
         return []
@@ -702,7 +702,7 @@ def _drill_title(layer: str, x: float, y: float, dia: float) -> str:
 def _handle_attr(handle: str | None) -> str:
     """The ``data-handle`` attribute (leading space included) for one
     element, or nothing when the object has no identity. The grammar is
-    :mod:`precis.pcb.argue`'s — pcb-argue-with-design.md's text box reads
+    :mod:`precis_pcb.argue`'s — pcb-argue-with-design.md's text box reads
     this attribute off whatever the user clicks, so the string here MUST
     be what the resolver accepts, verbatim."""
     return f' data-handle="{esc(handle, quote=True)}"' if handle else ""
@@ -887,7 +887,7 @@ def _region_mask_shape(region: Region) -> str:
     """One region-shaped soldermask opening, painted BLACK into the mask
     film — the region-ring counterpart to :func:`_flash_mask_shape`
     (pcb-ewod-multitile Slice 1's field-wide ``mask_open`` opening,
-    :func:`precis.pcb.gerber.soldermask_gerber`'s own ``G36``/``G37``
+    :func:`precis_pcb.gerber.soldermask_gerber`'s own ``G36``/``G37``
     ring, is a :class:`Region` on this layer, never a :class:`Flash`)."""
     return f'<path d="{_path_d(region.ring, close=True)}" fill="#000"/>'
 
@@ -912,7 +912,7 @@ def _mask_film_els(
     """A soldermask layer rendered as what it physically is — see the
     module docstring's "a film with holes" note. Openings come from
     ``art.flashes`` (a per-pad swelled opening,
-    :func:`precis.pcb.gerber.soldermask_gerber`'s per-pad path) AND
+    :func:`precis_pcb.gerber.soldermask_gerber`'s per-pad path) AND
     ``art.regions`` (a field-wide ``mask_open`` region, the SAME
     function's other path), and ``art.strokes`` (native oblique stadium
     pads emitted with round apertures). Dropping any of those forms leaves
@@ -959,18 +959,18 @@ def _region_els(
 ) -> list[str]:
     """SVG for one layer's regions, pairing each solid fill with the
     clear-polarity holes that immediately follow it — exactly how
-    :func:`precis.pcb.gerber._emit_region` always writes a pour's antipads:
+    :func:`precis_pcb.gerber._emit_region` always writes a pour's antipads:
     a solid ring, then zero or more ``%LPC*%`` holes, before the next
     pour. A hole entry here may be a REAL region (an antipad) or a
     clear-polarity stroke :func:`_finalize_stroke` reshaped into a ring
-    (a silk knockout letter, e.g. :func:`precis.pcb.silk.build_sn_patch`'s
+    (a silk knockout letter, e.g. :func:`precis_pcb.silk.build_sn_patch`'s
     "S/N") — both arrive here as plain :class:`Region` objects and are
     indistinguishable to this function, which is the point: one cutout
     renderer, not a copper one and a silk-specific second one.
 
     Each pair becomes a solid ring paired with an SVG ``<mask>`` cut from
     the clear rings, NOT a single compound path with ``fill-rule="evenodd"``
-    (the earlier technique, and still what :func:`precis.pcb.svg._pour_el`
+    (the earlier technique, and still what :func:`precis_pcb.svg._pour_el`
     uses for a plain pour with a single, non-overlapping antipad set). A
     silk knockout letter's clear rings come from :func:`_stroke_ring` one
     PER STROKE, and two strokes of the same glyph legitimately overlap —
@@ -1245,7 +1245,7 @@ def _ratsnest_els(
     """Straight airwires between disconnected components of pending nets.
     Pad positions come from the full gerber art, in board mm; proven pin
     connections come from the SAME model exported to that fab set, through
-    :func:`precis.pcb.connectivity.connected_pin_pairs`. Without that model,
+    :func:`precis_pcb.connectivity.connected_pin_pairs`. Without that model,
     every pin conservatively remains separate. Each wire is
     a thin dashed line (``rs-line``, opacity density-scaled by
     :func:`_ratsnest_alpha`) plus a wide invisible one (``rs-hit``) so it is
@@ -1258,7 +1258,7 @@ def _ratsnest_els(
     leaving the region still shows the net continues off-frame. A wire on
     a ``highlight`` net draws solid gold at full opacity instead of the
     density-scaled red."""
-    from precis.pcb.connectivity import connected_pin_pairs
+    from precis_pcb.connectivity import connected_pin_pairs
 
     # The extractor is quadratic per net and layer and this runs on the
     # board.svg request path: past the bound keep the full MST (extra
@@ -1326,7 +1326,7 @@ def _ratsnest_els(
 
 def _hit_els(objects: list[Any]) -> list[str]:
     """The invisible click-target overlay for a selection catalogue — see
-    :mod:`precis.pcb.selectables`. Objects arrive already ordered bottom to
+    :mod:`precis_pcb.selectables`. Objects arrive already ordered bottom to
     top by kind, so document order IS paint order (the client also reads
     ``data-pcb-kind`` to pick the top kind under the pointer). Nothing here
     carries a ``data-handle``: ``pcb-argue.js`` walks past the overlay to
@@ -1788,7 +1788,7 @@ def render_fab_svg(
         # A drill is a void, not a coloured feature -- see _DRILL_FILL's
         # docstring. Rendered here, on top of the copper/mask stack (this
         # key's position in _STACK_ORDER), so it reads as a hole PUNCHED
-        # OUT of whatever is beneath, same as precis.pcb.svg's _via_el.
+        # OUT of whatever is beneath, same as precis_pcb.svg's _via_el.
         dash = f' stroke-dasharray="{_DRILL_DASH_NPTH}"' if key == "NPTH" else ""
         for hole in drills.get(key, ()):
             hx, hy, dia = hole[0], hole[1], hole[2]

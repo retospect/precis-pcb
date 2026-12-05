@@ -1,7 +1,7 @@
 """The ``TopoDesign`` input shape — one immutable, vectorised snapshot of
 everything the topo-place kernel reads, built once from the IR.
 
-Why a separate shape instead of reading :class:`~precis.pcb.ir.PcbIR`
+Why a separate shape instead of reading :class:`~precis_pcb.ir.PcbIR`
 directly: the IR carries every fidelity the optimizer/realizer cascade
 needs (dirty masks, segment layers, rotation darts); the placer needs a
 small, dense, numpy-only view it can hold next to a ``(N, 4)`` pose
@@ -11,7 +11,7 @@ array and re-derive nothing. This module is that view plus
 Pin positions stay FOOTPRINT-LOCAL (``pin_xy``, pre-rotation,
 pre-mirror — the same frame :attr:`PcbIR.pin_dx` uses); a consumer
 applies the pose itself, mirror-before-rotate like
-:func:`precis.pcb.pose.rel_to_world`, so placer and pairmap can never
+:func:`precis_pcb.pose.rel_to_world`, so placer and pairmap can never
 disagree about where a pad went.
 
 ``flex``/``swap_groups`` are the 1b declarations' slots — the shape is
@@ -28,10 +28,11 @@ from typing import Any
 import numpy as np
 
 from precis.errors import BadInput
-from precis.pcb import capabilities as pcb_capabilities
-from precis.pcb import padplace, ratsnest
-from precis.pcb.gerber import DEFAULT_SILK_WIDTH_MM
-from precis.pcb.ir import (
+from precis_geom.pcb import PinConflict
+from precis_pcb import capabilities as pcb_capabilities
+from precis_pcb import padplace, ratsnest
+from precis_pcb.gerber import DEFAULT_SILK_WIDTH_MM
+from precis_pcb.ir import (
     COURTYARD_CLEARANCE_MM,
     NO_NET,
     FootprintPad,
@@ -43,14 +44,13 @@ from precis.pcb.ir import (
     layer_name,
     pin_pad_offsets,
 )
-from precis.pcb.silk import (
+from precis_pcb.silk import (
     DEFAULT_REFDES_HEIGHT_MM,
     OUTLINE_GAP_STROKES,
     outline_offsets_mm,
     outline_pair_separation_mm,
 )
-from precis.pcb.stroke_font import GLYPHS
-from precis_geom.pcb import PinConflict
+from precis_pcb.stroke_font import GLYPHS
 
 #: How far a refdes glyph's centreline leaves its advance box (em) —
 #: silk's ``_GLYPH_OVERHANG_EM``, recomputed here so the design builder
@@ -78,11 +78,11 @@ class SilkRoom:
     canonical label box between them failed the draw's 0.45 mm gap —
     26-32 of 50 labels walked the relocation ladder). Reto 2026-11-03's
     vendor-silk ruling moved the ring target to the JLC-MIN tier
-    (:func:`~precis.pcb.silk.vendor_ink_clear_mm` — the same 0.20 mm at
+    (:func:`~precis_pcb.silk.vendor_ink_clear_mm` — the same 0.20 mm at
     every row), so the pair/anchor/edge figures now coincide across
     tiers by design; ``via_to_silk_mm`` still reads the capability's
     own tier. The figures here are THE SAME functions the silk pass
-    draws with (:mod:`precis.pcb.silk`), so "the placer thinks there is
+    draws with (:mod:`precis_pcb.silk`), so "the placer thinks there is
     room" and "the draw finds room" stop being two definitions."""
 
     pair_req_mm: float  # ring-to-ring separation for two FULL outlines
@@ -96,11 +96,11 @@ class SilkRoom:
     outline_target_mm: float
     #: How far OUT the drawn ring can reach off the hull — ``target``
     #: plus half the outline spacing, the bound a shared wall attains
-    #: (:func:`precis.pcb.silk.part_outlines`' ``reach``): the ring's
+    #: (:func:`precis_pcb.silk.part_outlines`' ``reach``): the ring's
     #: line is always inside ``hull.buffer(outline_reach_mm)``.
     outline_reach_mm: float
     #: Clear board silk owes a via's annulus
-    #: (:func:`precis.pcb.silk._via_to_silk_mm`) — the same figure the
+    #: (:func:`precis_pcb.silk._via_to_silk_mm`) — the same figure the
     #: ring's legal reach prices in ``silk._via_gap_cut``.
     via_to_silk_mm: float
     #: The silk edge margin itself — what a part's OWN ink extent (a
@@ -111,7 +111,7 @@ class SilkRoom:
 
     @classmethod
     def from_capability(cls, capability: Any) -> SilkRoom:
-        from precis.pcb.silk import (
+        from precis_pcb.silk import (
             _silk_edge_margin_mm,
             _via_to_silk_mm,
             silk_clearance_mm,
@@ -265,7 +265,7 @@ class ObjectiveShares:
     #: vector identical to earlier slices'.
     direction: float = 0.0
     #: Silk-room margin (mm of pair separation shortfall below
-    #: :func:`precis.pcb.silk.outline_pair_separation_mm`, measured on the
+    #: :func:`precis_pcb.silk.outline_pair_separation_mm`, measured on the
     #: placer's courtyard rings): two parts closer than two full outline
     #: rings plus the ruled gap force silk to bend, share one wall, or
     #: drop — and push refdes labels outward along the relocation ladder.
@@ -386,13 +386,13 @@ PRESETS: dict[str, ObjectiveShares] = {
 @dataclass(frozen=True, slots=True)
 class TopoMeasure:
     """One resolved placement measure the proxy prices —
-    :class:`precis.pcb.optimize.MeasureSpec`'s pair-distance bound mapped
+    :class:`precis_pcb.optimize.MeasureSpec`'s pair-distance bound mapped
     to part indices (``ib == -1`` for an ``align`` datum end, which reads
     :attr:`datum` instead of a second part). The bound/goal/hard/weight
     semantics are verbatim the legacy engine's — the same measure must
     not price differently under a different placer. ``pts_a``/``pts_b``
     are a pin operand's pad centres in the part frame (``pin_xy``'s), from
-    :func:`precis.pcb.ir.pin_pad_offsets` like the legacy engine's; an end
+    :func:`precis_pcb.ir.pin_pad_offsets` like the legacy engine's; an end
     without them is the part origin."""
 
     ia: int
@@ -456,7 +456,7 @@ class TopoDesign:
     ``(x, y, rot_quarter, side)`` — ``rot_quarter`` 0..3 is the authored
     rotation snapped to the quarter turn the mover uses (the board
     frame's clockwise-from-north convention;
-    :func:`precis.pcb.pose.rotate_cw`), ``side`` 0 top / 1 bottom.
+    :func:`precis_pcb.pose.rotate_cw`), ``side`` 0 top / 1 bottom.
     ``nan`` x/y means unplaced."""
 
     parts: tuple[str, ...]  # refdes, index = part id
@@ -505,14 +505,14 @@ class TopoDesign:
     #: Slice 2 (mesh): each part's courtyard polygon as a CLOSED ring
     #: ``(K, 2)`` in the part's own footprint frame (first point repeated
     #: last), the same shape the placer reserves and placement DRC checks
-    #: (:func:`precis.pcb.ir.instance_courtyard_polygons`, pad-outline
+    #: (:func:`precis_pcb.ir.instance_courtyard_polygons`, pad-outline
     #: union + ``COURTYARD_CLEARANCE_MM``). The mesh constrains its edges so no
     #: wire threads a part body. ``()``/empty = no outline (synthetic
     #: designs, pinless parts without a fallback).
     part_outline: tuple[np.ndarray, ...] = ()
     #: The pad-union BODY rings (gr529963, ruling Reto 2026-10-28):
     #: ``part_outline``'s shape at ZERO clearance — the same
-    #: :func:`precis.pcb.ir.instance_courtyard_polygons` call with
+    #: :func:`precis_pcb.ir.instance_courtyard_polygons` call with
     #: ``clearance_mm=0.0``. The fab bar (board-edge and hole keep-out
     #: rules, and the proxy's edge half of the overlap term) measures
     #: THIS, where ``part_outline`` is the between-parts courtyard the
@@ -587,7 +587,7 @@ class TopoDesign:
     edge_clearance_mm: float = 0.0
     #: Copper-edge to copper-edge distance a via must keep from EVERY
     #: pad — the soldermask web that must print between their mask
-    #: openings (:func:`precis.pcb.capabilities.via_mask_web_mm`, JLC-min
+    #: openings (:func:`precis_pcb.capabilities.via_mask_web_mm`, JLC-min
     #: tier; Reto 2026-11-03: vias are NOT tented). Applies to the via's
     #: own-net pads exactly as to foreign ones — the own-net exemption
     #: is gone. Where the copper clearance is larger it wins; this is a
@@ -597,7 +597,7 @@ class TopoDesign:
     #: Layers reserved for a plane pour (gr524239; Reto 2026-11-01: an
     #: In1 GND pour as an interim): no routed net's wire may use them —
     #: the plane net reaches its layer by a fanout via per pad
-    #: (:func:`precis.pcb.topoplace.realise.route_design`). Empty = every
+    #: (:func:`precis_pcb.topoplace.realise.route_design`). Empty = every
     #: layer is a routing layer (me507871).
     plane_layers: tuple[int, ...] = ()
     #: Slice 4 (corridor capacity): each pin's pad ``(w, h)`` in the part
@@ -656,7 +656,7 @@ class TopoDesign:
     #: ``pin_xy``/``pin_wh`` do not describe: a pin's second same-named
     #: pad, a split thermal slug half, an unpinned NC land. Same part
     #: frame as ``pin_xy`` (footprint-local, pre-rotation, pre-mirror),
-    #: centre + ``(w, h)`` off :func:`precis.pcb.ir.footprint_pad_extent`
+    #: centre + ``(w, h)`` off :func:`precis_pcb.ir.footprint_pad_extent`
     #: — the same rect approximation ``pin_wh`` already is for the
     #: primary pad. ``pad_extra_part`` the owning instance,
     #: ``pad_extra_pin`` the pin whose label the pad shares or -1
@@ -664,7 +664,7 @@ class TopoDesign:
     #: gives it), ``pad_extra_side`` ``pin_side``'s encoding (0 top /
     #: 1 bottom / 2 drilled — a drilled land blocks every layer). The
     #: wire guard and the via keep-out read these so the guard measures
-    #: the same pad set :func:`precis.pcb.realize.pads_for_ir` hands the
+    #: the same pad set :func:`precis_pcb.realize.pads_for_ir` hands the
     #: DRC; before them the guard saw one pad per pin and could pass a
     #: wire through copper the checker then errored on.
     pad_extra_xy: np.ndarray = field(
@@ -687,7 +687,7 @@ class TopoDesign:
     pin_poly: np.ndarray = field(default_factory=lambda: np.zeros(0, object))
     #: Same for the non-primary lands — the raw pad's ``shape`` and its
     #: ``poly`` ring (relative to the pad's own centre, like
-    #: :func:`precis.pcb.ir.footprint_pad_extent` returns), ``None`` for
+    #: :func:`precis_pcb.ir.footprint_pad_extent` returns), ``None`` for
     #: every non-polygon extra.
     pad_extra_shape: np.ndarray = field(default_factory=lambda: np.zeros(0, object))
     pad_extra_poly: np.ndarray = field(default_factory=lambda: np.zeros(0, object))
@@ -788,11 +788,11 @@ def _extra_pads(
     ir: PcbIR, footprints: Mapping[str, Mapping[str, Any]]
 ) -> dict[str, np.ndarray]:
     """The ``pad_extra_*`` arrays — the non-primary rows of
-    :func:`precis.pcb.ir.footprint_pad_set`, in the same footprint-local
+    :func:`precis_pcb.ir.footprint_pad_set`, in the same footprint-local
     frame as ``pin_xy``. Recomputed here rather than read off
     ``ir.footprint_pads`` so the design is right however the IR was
     hydrated (a caller may pass footprints the IR never saw). Centre +
-    ``(w, h)`` come off :func:`~precis.pcb.ir.footprint_pad_extent` —
+    ``(w, h)`` come off :func:`~precis_pcb.ir.footprint_pad_extent` —
     the same rect approximation ``_real_pin_pads`` gives the primary
     pad, so guard and DRC read the one pad set. Side mirrors
     ``_pin_sides``/``_footprint_pad_rows``: a pad carrying ``drill`` is
@@ -949,7 +949,7 @@ _COPPER_ZONE_SAG_MM = 0.02
 
 def _circle_ring(x: float, y: float, r: float) -> np.ndarray:
     """A closed polygon enclosing the drilled disc within the zone sag."""
-    from precis.pcb.clearance import outward_circle
+    from precis_pcb.clearance import outward_circle
 
     return np.asarray(
         outward_circle(x, y, r, _COPPER_ZONE_SAG_MM).exterior.coords,
@@ -1005,7 +1005,7 @@ def _zones(
     # gets local coords derived from the owner's pose AT IMPORT, so it
     # rides the owner too — only an unplaced owner (no pose to invert)
     # keeps the authored world position as a static zone.
-    from precis.pcb.optimize import (
+    from precis_pcb.optimize import (
         _hole_keepout_radius_mm,
         _hole_polygon,
         mounting_hole_keepout_polygon,
@@ -1095,7 +1095,7 @@ def _zones(
     if fixed_copper:
         from shapely.geometry import MultiPolygon, Polygon
 
-        from precis.pcb.clearance import body_of, outward_polygon
+        from precis_pcb.clearance import body_of, outward_polygon
 
         for row in fixed_copper:
             ctype = str(row.get("ctype") or "")
@@ -1144,7 +1144,7 @@ def design_from_ir(
     """Build the one immutable placer input from the IR.
 
     ``footprints`` is the refdes-keyed pad cache
-    (:func:`precis.pcb.session.footprints_by_refdes` shape — ``pads`` /
+    (:func:`precis_pcb.session.footprints_by_refdes` shape — ``pads`` /
     ``pin_map`` / ``courtyard`` / ``centroid`` / ``holes``); only
     ``pads[*].number``/``drill`` are read, to tag through-hole pins.
 
@@ -1167,7 +1167,7 @@ def design_from_ir(
 
     ``hole_margin_mm`` is the clearance a part body owes a mounting-hole
     zone — the caller's fab figure
-    (:func:`precis.pcb.optimize.hole_fab_clearance_mm` of the board's
+    (:func:`precis_pcb.optimize.hole_fab_clearance_mm` of the board's
     capability row); ``None`` keeps :data:`COURTYARD_CLEARANCE_MM`, the
     same "no capability row" fallback that function uses.
 
@@ -1272,7 +1272,7 @@ def design_from_ir(
     # == ``DEFAULT_COURTYARD_RADIUS_MM`` — the ONE constant the gate
     # uses too, imported lazily so drc.py's module graph never becomes a
     # placer-input dependency.
-    from precis.pcb.drc import DEFAULT_COURTYARD_RADIUS_MM
+    from precis_pcb.drc import DEFAULT_COURTYARD_RADIUS_MM
 
     part_outline = tuple(
         np.asarray(poly, dtype=np.float64) if poly else np.zeros((0, 2))
@@ -1306,7 +1306,7 @@ def design_from_ir(
     from shapely.geometry import LineString
     from shapely.ops import unary_union
 
-    from precis.pcb.silk import footprint_silk_strokes
+    from precis_pcb.silk import footprint_silk_strokes
 
     part_silk: list[np.ndarray] = []
     for inst, refdes in enumerate(parts):
@@ -1436,7 +1436,7 @@ def design_from_ir(
 
     topo_measures: list[TopoMeasure] = []
     if measures:
-        from precis.pcb.optimize import resolve_measure_pins, resolve_measures
+        from precis_pcb.optimize import resolve_measure_pins, resolve_measures
 
         idx_of = {r: i for i, r in enumerate(parts)}
         specs = resolve_measures(

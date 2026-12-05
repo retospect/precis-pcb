@@ -15,7 +15,7 @@ eye. This puts one number beside each net: ``routed_mm / bound_mm``.
 A net that also carries pour/zone copper is skipped: the pour supplies
 connectivity the tracks do not, so the ratio would be meaninglessly small.
 
-Pure: flat copper/pad items in (the shape :mod:`precis.pcb.drc` reads).
+Pure: flat copper/pad items in (the shape :mod:`precis_pcb.drc` reads).
 Measures only; it changes no routing decision.
 """
 
@@ -56,7 +56,7 @@ def _seg_length(seg: dict[str, Any]) -> float | None:
         cx, cy = (float(v) for v in seg["center"][:2])
     except (KeyError, TypeError, ValueError):
         return None
-    # Same sweep convention as precis.pcb.drc._arc_points.
+    # Same sweep convention as precis_pcb.drc._arc_points.
     diff = (math.atan2(ey - cy, ex - cx) - math.atan2(sy - cy, sx - cx)) % (2 * math.pi)
     sweep = diff if not seg.get("cw", True) else diff - 2 * math.pi
     return math.hypot(sx - cx, sy - cy) * abs(sweep)

@@ -31,7 +31,7 @@ terms have no edge affinity — so this module owns the one rule, three ways:
    direction.
 
 Geometry is plain Python (shapely only for the pairwise overlap probe in the
-slide), so :mod:`precis.pcb.ir` can import :func:`parse_edge_mate` without
+slide), so :mod:`precis_pcb.ir` can import :func:`parse_edge_mate` without
 pulling the geometry stack.
 """
 
@@ -41,10 +41,10 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from precis.pcb import pose
+from precis_pcb import pose
 
 if TYPE_CHECKING:
-    from precis.pcb.ir import PcbIR
+    from precis_pcb.ir import PcbIR
 
 #: How far (mm) the mating-face centre may sit from the outline and still
 #: count as "on the edge". The snap lands 1e-4 inside; this is the slack for
@@ -88,7 +88,7 @@ class EdgeMateRecord:
 def parse_edge_mate(raw: Any) -> EdgeMateSpec | None:
     """The authored ``edge_mate`` value -> :class:`EdgeMateSpec`, or ``None``
     when absent/``none``/malformed (an unreadable constraint degrades to
-    "no constraint", like :func:`precis.pcb.ir._parse_instance_groups`)."""
+    "no constraint", like :func:`precis_pcb.ir._parse_instance_groups`)."""
     if not isinstance(raw, dict):
         return None
     face = raw.get("face")
@@ -114,7 +114,7 @@ def outward_vector(
 ) -> Point:
     """The mating-face direction in board space for a pose: the local
     direction through the SAME mirror-then-rotate-clockwise transform a pad
-    offset takes (:func:`precis.pcb.pose.rel_to_world`)."""
+    offset takes (:func:`precis_pcb.pose.rel_to_world`)."""
     a = math.radians(spec.face_deg)
     return pose.rel_to_world(math.sin(a), math.cos(a), rot_deg, mirrored=mirrored)
 
@@ -212,9 +212,9 @@ def records(ir: PcbIR) -> list[EdgeMateRecord]:
     specs = _specs(ir)
     if not any(s is not None for s in specs):
         return []
-    from precis.pcb.cost import COURTYARD_MIN_SEPARATION_MM
-    from precis.pcb.ir import COURTYARD_CLEARANCE_MM, instance_courtyard_polygons
-    from precis.pcb.landpattern import place_points
+    from precis_pcb.cost import COURTYARD_MIN_SEPARATION_MM
+    from precis_pcb.ir import COURTYARD_CLEARANCE_MM, instance_courtyard_polygons
+    from precis_pcb.landpattern import place_points
 
     local = instance_courtyard_polygons(
         ir,
@@ -261,9 +261,9 @@ def required_pose_depth(
     edges = outline_edges(ir.outline)
     if not edges:
         return None
-    from precis.pcb.cost import COURTYARD_MIN_SEPARATION_MM
-    from precis.pcb.ir import COURTYARD_CLEARANCE_MM, instance_courtyard_polygon
-    from precis.pcb.landpattern import place_points
+    from precis_pcb.cost import COURTYARD_MIN_SEPARATION_MM
+    from precis_pcb.ir import COURTYARD_CLEARANCE_MM, instance_courtyard_polygon
+    from precis_pcb.landpattern import place_points
 
     local = instance_courtyard_polygon(
         ir,
@@ -318,9 +318,9 @@ def snap_to_edges(ir: PcbIR) -> list[str]:
         return []
     from shapely.geometry import Polygon
 
-    from precis.pcb.cost import COURTYARD_MIN_SEPARATION_MM
-    from precis.pcb.ir import COURTYARD_CLEARANCE_MM, instance_courtyard_polygons
-    from precis.pcb.landpattern import place_points
+    from precis_pcb.cost import COURTYARD_MIN_SEPARATION_MM
+    from precis_pcb.ir import COURTYARD_CLEARANCE_MM, instance_courtyard_polygons
+    from precis_pcb.landpattern import place_points
 
     local = instance_courtyard_polygons(
         ir,

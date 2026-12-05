@@ -1,7 +1,7 @@
 """Synthesized default land patterns — per-pin pad OFFSETS and SIZES when
 no real footprint is cached.
 
-**Why this exists.** :class:`precis.pcb.ir.PcbIR` carries ``inst_x``/
+**Why this exists.** :class:`precis_pcb.ir.PcbIR` carries ``inst_x``/
 ``inst_y`` per INSTANCE and nothing per PIN. Every geometric consumer
 therefore reads the instance centroid for every one of that part's pins:
 ``realize._instance_point``, ``cost``'s crossing/coupling/loop terms, and
@@ -20,7 +20,7 @@ Measured consequences (2026-08-28 acceptance run):
 * Two of eight move classes are provably cost-neutral for want of a
   term that reads them: ``SIDE_FLIP`` (``seg_side`` moves no pin's
   position) and ``PIN_SWAP`` (its payoff is computed by
-  :mod:`precis.pcb.pinswap`'s own evaluator and never read by
+  :mod:`precis_pcb.pinswap`'s own evaluator and never read by
   ``total()``). ``ROTATE`` was the third until pad-granular endpoints
   priced it (gr499239).
 
@@ -33,7 +33,7 @@ that had already chosen concrete parts, i.e. never during early layout,
 which is exactly when placement decisions are made.
 
 **These are BOUNDS, not measurements**, in the same sense as
-:attr:`precis.pcb.cost.TermValue.is_bound`: a synthesized pattern is
+:attr:`precis_pcb.cost.TermValue.is_bound`: a synthesized pattern is
 dimensionally plausible for its pin count but is NOT the real part. It
 must never be exported to fabrication, and a caller that has a real
 footprint must always prefer it. :func:`offsets_for` returns
@@ -53,7 +53,7 @@ disagreeing about what family an ``n_pins``/``label`` pair is), so
 different families get dimensionally different, non-circular pads. It is
 still a BOUND, not a measurement — real per-footprint pad geometry
 (``part_footprints.pads``, cached from EasyEDA) is the only ground truth,
-and :mod:`precis.pcb.ir` prefers it per-pin when a caller supplies it,
+and :mod:`precis_pcb.ir` prefers it per-pin when a caller supplies it,
 falling back to this synthesis only where no real footprint is wired in
 yet. ``synthesized=True`` from this module always means "dimensionally
 plausible guess," never "measured."
@@ -61,7 +61,7 @@ plausible guess," never "measured."
 
 from __future__ import annotations
 
-from precis.pcb import pose as _pose
+from precis_pcb import pose as _pose
 
 #: Default centre-to-centre pad pitch (mm) for a synthesized multi-pin
 #: package. 0.65mm is a common fine-pitch value (SOP/QFN family) and sits
@@ -214,8 +214,8 @@ _FAMILY_PITCH_MM: dict[str, float] = {
 }
 
 #: Shape vocabulary :func:`sizes_for` emits — the same three tokens
-#: :mod:`precis.pcb.gerber`'s aperture table accepts (module docstring's
-#: ``_SHAPE_MAP`` in :mod:`precis.pcb.padplace`, mirrored here rather than
+#: :mod:`precis_pcb.gerber`'s aperture table accepts (module docstring's
+#: ``_SHAPE_MAP`` in :mod:`precis_pcb.padplace`, mirrored here rather than
 #: imported: this module has no other reason to depend on that one).
 PAD_SHAPE_CIRCLE = "circle"
 PAD_SHAPE_RECT = "rect"
@@ -331,11 +331,11 @@ def place_points(
 
     Exists so a part's COURTYARD travels the identical affine path its
     PADS do. A courtyard is derived from pad geometry
-    (:func:`precis.pcb.ir.instance_courtyard_polygon`), so a second
+    (:func:`precis_pcb.ir.instance_courtyard_polygon`), so a second
     rotation convention here — a sign flip, or mirror-after-rotate — would
     put a part's reserved area somewhere its own copper is not, and the
     result looks entirely plausible in a render. Both
-    :mod:`precis.pcb.silk` (what is drawn) and :mod:`precis.pcb.optimize`
+    :mod:`precis_pcb.silk` (what is drawn) and :mod:`precis_pcb.optimize`
     (what is reserved) go through this one function.
     """
     out = []

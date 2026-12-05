@@ -4,13 +4,13 @@ Rulings 2026-09-19 item 7 (a ``pcb_net_classes.rules`` entry naming
 
 A locked net whose pad sits on a forbidden layer can only be routed from
 an authored fixed-copper island that reaches an allowed layer — the plaza
-via, on the EWOD board. :func:`precis.pcb.realize._resolve_route_end` is
+via, on the EWOD board. :func:`precis_pcb.realize._resolve_route_end` is
 the router's side of that rule: it substitutes the island terminal, and
 fails the segment as ``layer_lock`` when there is none, because the
 router never drops a via at a pad itself. This module answers the same
 question before any routing runs, from the same two inputs the router
-reads (:func:`precis.pcb.realize.pads_for_ir`'s pads and
-:func:`precis.pcb.connectivity.fixed_copper_pin_terminals`), so
+reads (:func:`precis_pcb.realize.pads_for_ir`'s pads and
+:func:`precis_pcb.connectivity.fixed_copper_pin_terminals`), so
 ``view='feasibility'`` can no longer report a board as trivially routable
 while its net classes forbid the layer its pads are on
 (docs/backlog/pcb-pre-routing-estimates-are-green-on-a-board-that-fails.md).
@@ -22,7 +22,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from precis.pcb.connectivity import FixedTerminal
+from precis_pcb.connectivity import FixedTerminal
 
 __all__ = ["LayerLockReport", "layer_locked_pins"]
 

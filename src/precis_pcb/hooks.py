@@ -1,19 +1,15 @@
-"""Reference implementations of the kind hooks precis-mcp's core now calls.
+"""The kind hooks of ``pcb``: what precis asks the handler for by name.
 
-Cut out of precis-mcp when the pcb kind left (source commit in
-``SPLIT-NOTES.md``). Before the split the core imported the pcb modules
-directly at these points; now it asks the ``pcb`` handler for an optional
-method through ``precis.dispatch.kind_hook`` /
-``precis.dispatch.iter_kind_hooks`` (the list and the call shapes are in
-``precis.protocol.KindHooks`` in precis-mcp). Each method below is the code
-that was removed from the core, behind the hook's signature.
+Before the split precis imported the pcb modules directly at these points.
+Now it asks the ``pcb`` handler for an optional method through
+``precis.dispatch.kind_hook`` / ``precis.dispatch.iter_kind_hooks`` (the list
+and the call shapes are in ``precis.protocol.KindHooks`` in precis-mcp), and
+treats a missing method as "this server does not serve that kind". Each
+method below is the code that was cut from precis-mcp, behind the hook's
+signature.
 
-NOT WIRED, NOT TESTED. Intended use: mix :class:`PcbKindHooks` into
-``PcbHandler`` (every method is a ``staticmethod``: the core calls them with
-no ``Hub``) and fix the imports to the package's final layout. Import paths
-here are those of the source commit (``precis.checklist.pcb``,
-``precis_web.quest_board``, ...), i.e. as the files sit in this repository
-today.
+:class:`PcbKindHooks` is a base class of ``PcbHandler``. Every method is a
+``staticmethod``: precis may call a hook on the class, with no ``Hub``.
 """
 
 from __future__ import annotations
@@ -24,12 +20,12 @@ from typing import Any
 
 
 class PcbKindHooks:
-    """Mixin for ``PcbHandler``: the optional methods the core asks for."""
+    """Base of ``PcbHandler``: the optional methods precis asks for."""
 
     @staticmethod
     def checklist_bridge() -> Any:
         """``precis.checklist.status.bridge_for('pcb')``."""
-        from precis.checklist.pcb import PcbBridge
+        from precis_pcb.checklist_bridge import PcbBridge
 
         return PcbBridge()
 
@@ -42,7 +38,7 @@ class PcbKindHooks:
         the checklist lists ``pcb`` under ``default_for``)."""
         if checklist["name"] != "pcb-mech-env":
             return True
-        from precis.checklist.pcb import mech_env_applies
+        from precis_pcb.checklist_bridge import mech_env_applies
 
         graph = store.pcb_graph(ref_id)
         if mech_env_applies(graph):
@@ -72,13 +68,13 @@ class PcbKindHooks:
     @staticmethod
     def quest_board_panel(store: Any, live_servers: list[Any]) -> dict[str, Any] | None:
         """The board panel of a quest page (``precis_web.routes.refs``)."""
-        from precis_web.quest_board import board_panel
+        from precis_pcb.web.quest_board import board_panel
 
         return board_panel(store, live_servers)
 
     @staticmethod
     def quest_board_declares_objectives(quest_meta: dict[str, Any] | None) -> bool:
-        from precis_web.quest_board import declares_objectives
+        from precis_pcb.web.quest_board import declares_objectives
 
         return declares_objectives(quest_meta)
 
@@ -88,7 +84,7 @@ class PcbKindHooks:
         says ``kind: pcb``): ``precis.workers.executors._sandbox_harvest``.
         Returns a Response (the harvest appends ``.body`` to its messages);
         raises ``PrecisError`` to refuse."""
-        from precis.ingest.pcb_workspace import import_pcb_run
+        from precis_pcb.ingest.pcb_workspace import import_pcb_run
 
         return import_pcb_run(store, out_dir, run_job=run_job)
 
@@ -96,7 +92,7 @@ class PcbKindHooks:
     def auto_check_evaluators() -> dict[str, Callable[..., bool | None]]:
         """The ``meta.auto_check`` evaluators this kind contributes
         (``precis.workers.auto_check_evaluators.evaluators``)."""
-        from precis.workers.auto_check_evaluators import (
+        from precis_pcb.auto_check import (
             netlist_drc_clean,
             placement_legal,
             route_complete,

@@ -1,13 +1,13 @@
 """Instance-placed pad geometry — the missing link between a footprint's
-own local pads (:mod:`precis.pcb.easyeda`'s ``pads``, cached in
-``part_footprints``) and :mod:`precis.pcb.gerber`'s board-coordinate
+own local pads (:mod:`precis_pcb.easyeda`'s ``pads``, cached in
+``part_footprints``) and :mod:`precis_pcb.gerber`'s board-coordinate
 ``model["pads"]`` shape. See ``docs/backlog/pcb-fab-output-unwired.md``:
 **nothing in this codebase transformed a footprint pad by its instance's
 position/rotation/side before this module existed** — the gap this closes.
 
 **Coordinate convention.** A footprint's pads are authored in the
 footprint's own local frame, +X right / +Y up, origin at the footprint's
-own reference point (:mod:`precis.pcb.easyeda` already flips EasyEDA's
+own reference point (:mod:`precis_pcb.easyeda` already flips EasyEDA's
 native +Y-down into this convention on parse). Placing one pad on the
 board is, in order:
 
@@ -17,15 +17,15 @@ board is, in order:
    a pad that sat to the local *east* of the footprint's origin ends up to
    the local *west* once the whole footprint is flipped for bottom-side
    mounting. Y is untouched.
-2. **Rotate** by the instance's ``rot`` degrees, in :mod:`precis.pcb.export`
+2. **Rotate** by the instance's ``rot`` degrees, in :mod:`precis_pcb.export`
    ``jlc_rotation``'s own documented frame — **our internal rotation is
    CW-from-north** (0° = the footprint's natural/authored orientation,
    increasing = clockwise as seen from above). **:func:`_rotate_cw` is NOT
    the only place that matrix lives** — this docstring claimed it was until
    2026-08-29, which was both wrong and actively obstructive: a reader who
    believed it stopped looking. The matrix now lives once, in
-   :mod:`precis.pcb.pose`; this module's helpers and
-   :func:`precis.pcb.landpattern.rotate_offset` are thin wrappers. Every other module's rotation reasoning
+   :mod:`precis_pcb.pose`; this module's helpers and
+   :func:`precis_pcb.landpattern.rotate_offset` are thin wrappers. Every other module's rotation reasoning
    (``export.jlc_rotation``) is a re-expression of the SAME 0°-natural,
    CW-positive convention applied to this same transform, not a second
    invented one.
@@ -47,7 +47,7 @@ instance leaves it as authored. A through-hole pad (``drill`` set) instead
 gets ONE flash per board copper layer — a real annular ring runs the full
 stack, not just the two outer layers — plus one Excellon hole in
 ``model["drills"]`` (``plated=True``: a soldered component lead, the
-same "plated unless marked otherwise" default :mod:`precis.pcb.export`'s
+same "plated unless marked otherwise" default :mod:`precis_pcb.export`'s
 Excellon writer already documents).
 
 **Shape/size.** Alignment and width/height swapping use the board-frame
@@ -70,14 +70,14 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from precis.pcb import pose as _pose
+from precis_pcb import pose as _pose
 
 #: EasyEDA's raw ``PAD~shape~...`` token (or an authored local footprint's
 #: own lowercase shape word, upper-cased the same way) -> the shape
-#: vocabulary :mod:`precis.pcb.gerber` accepts. ``POLYGON`` used to
+#: vocabulary :mod:`precis_pcb.gerber` accepts. ``POLYGON`` used to
 #: down-approximate to ``rect`` (a free-form pad shape has no aperture in
 #: that writer) — now carried through as its own ``"polygon"`` shape,
-#: which :func:`precis.pcb.gerber._emit_pad` renders as a region fill
+#: which :func:`precis_pcb.gerber._emit_pad` renders as a region fill
 #: (G36/G37) off the pad's ``poly`` vertex ring instead of an aperture
 #: flash (pcb-ewod-multitile Slice 1). ``CIRCLE``/``OBROUND`` are the
 #: authoring-side spellings of ``ELLIPSE``/``OVAL`` — a local footprint
@@ -96,7 +96,7 @@ _SHAPE_MAP = {
 def _rotate_cw(x: float, y: float, deg: float) -> tuple[float, float]:
     """Rotate ``(x, y)`` by ``deg`` degrees CLOCKWISE — our internal
     0°-natural, CW-positive rotation frame (see module docstring and
-    :func:`precis.pcb.export.jlc_rotation`)."""
+    :func:`precis_pcb.export.jlc_rotation`)."""
     return _pose.rotate_cw(x, y, deg)
 
 
@@ -107,10 +107,10 @@ def pad_label(pad: dict[str, Any], pin_map: dict[str, Any] | None) -> str:
 
     **The one implementation** (gr451276). Three hand copies of this
     five-line resolution had accumulated — here, and twice in
-    :func:`precis.pcb.realize._real_pad_sizes` — which is the same "one
-    rule, N call sites, drifted" defect :func:`precis.pcb.realize.
+    :func:`precis_pcb.realize._real_pad_sizes` — which is the same "one
+    rule, N call sites, drifted" defect :func:`precis_pcb.realize.
     pads_for_ir`'s own docstring records for pad position and size. It has
-    to agree everywhere, because :func:`precis.pcb.ir.footprint_pad_set`
+    to agree everywhere, because :func:`precis_pcb.ir.footprint_pad_set`
     decides whether a pad is claimed by a pin using exactly this answer:
     disagree, and a pad either vanishes from the obstacle set or is
     claimed twice."""
@@ -121,13 +121,13 @@ def pad_label(pad: dict[str, Any], pin_map: dict[str, Any] | None) -> str:
 
 
 def is_bottom_instance(inst: dict[str, Any]) -> bool:
-    """Same string convention :mod:`precis.pcb.export` already uses
+    """Same string convention :mod:`precis_pcb.export` already uses
     (``cpl_csv``/``specctra_dsn``) — never a second parallel parse.
 
-    Public (gr341516) — :func:`precis.pcb.ir.from_graph` reads this SAME
-    predicate to populate :attr:`~precis.pcb.ir.PcbIR.inst_bottom`, and
-    :mod:`precis.handlers.pcb` reads it again to build a courtyard's
-    board-side tag for :func:`precis.pcb.drc.check_courtyard_overlap`. One
+    Public (gr341516) — :func:`precis_pcb.ir.from_graph` reads this SAME
+    predicate to populate :attr:`~precis_pcb.ir.PcbIR.inst_bottom`, and
+    :mod:`precis_pcb.handler` reads it again to build a courtyard's
+    board-side tag for :func:`precis_pcb.drc.check_courtyard_overlap`. One
     parse of ``pcb_instances.layer``'s ``"top"``/``"bottom"`` string, not
     three — the exact "one rule, two call sites, drifted" defect this
     module's other docstrings already name for pad geometry and rotation."""
@@ -156,7 +156,7 @@ def pad_axis_aligned(
     lands; an angle-only tolerance cannot. Without dimensions, accept
     exact quarter turns only. All geometry consumers pass their extent.
     """
-    from precis.pcb.clearance import FAB_QUANTUM_MM
+    from precis_pcb.clearance import FAB_QUANTUM_MM
 
     r = rot_deg % 90.0
     delta = min(r, 90.0 - r)
@@ -173,7 +173,7 @@ def oblique_world_rot(inst_rot_deg: float, pad_rot_deg: float, bottom: bool) -> 
     """A rect/obround land's board-frame angle (CW degrees, [0, 360)):
     instance + pad rotation on top; instance - pad on the bottom, where the
     mirror applied before the instance rotation reverses the pad's own
-    turn (:mod:`precis.pcb.pose` order: mirror, rotate, translate)."""
+    turn (:mod:`precis_pcb.pose` order: mirror, rotate, translate)."""
     turn = (inst_rot_deg - pad_rot_deg) if bottom else (inst_rot_deg + pad_rot_deg)
     return turn % 360.0
 
@@ -195,7 +195,7 @@ def rect_swaps_wh(
 ) -> bool:
     """Public wrapper on :func:`_swap_wh`, for a caller outside this
     module that needs the IDENTICAL 90°/270° swap decision
-    (:mod:`precis.pcb.realize`'s synthesized-pad board-space sizing,
+    (:mod:`precis_pcb.realize`'s synthesized-pad board-space sizing,
     gripe 346962) rather than reaching into a private helper."""
     return _swap_wh(rot_deg, tol_deg=tol_deg, w_mm=w_mm, h_mm=h_mm)
 
@@ -323,16 +323,16 @@ def place_footprint_pads(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """One instance's footprint pads, transformed into board coordinates.
 
-    Returns ``(pads, drills)`` — ``pads`` in :mod:`precis.pcb.gerber`'s
+    Returns ``(pads, drills)`` — ``pads`` in :mod:`precis_pcb.gerber`'s
     ``model["pads"]`` shape (one entry per copper layer for a through-hole
-    pad, one for SMD), ``drills`` in :mod:`precis.pcb.export`'s
+    pad, one for SMD), ``drills`` in :mod:`precis_pcb.export`'s
     ``model["drills"]`` shape (``{"x","y","dia_mm","plated"}``) for every
     through-hole pad's Excellon hole.
 
     ``inst`` needs ``x``/``y`` (already placed — an unplaced instance has
     nothing to transform, the caller's job to skip) and optionally
     ``rot``/``layer``. ``pin_map``/``pin_to_net`` are both optional — a
-    pad's ``net`` field is decorative only (:mod:`precis.pcb.gerber` never
+    pad's ``net`` field is decorative only (:mod:`precis_pcb.gerber` never
     reads it, see its module docstring's model shape comment); missing
     net-name data degrades to an empty string, never a skipped pad.
 
@@ -341,7 +341,7 @@ def place_footprint_pads(
     viable slice) ride straight through onto the placed pad dict when the
     source pad carries them — an EasyEDA-parsed catalog footprint never
     does, so those pads are silently untouched (``.get`` with the same
-    default :mod:`precis.pcb.gerber` already assumed). A ``shape:
+    default :mod:`precis_pcb.gerber` already assumed). A ``shape:
     "polygon"`` pad's ``poly`` vertex ring is transformed per-vertex by
     the SAME mirror/rotate :func:`place_pad_point` uses for the center
     (:func:`_transform_local_point`). An explicit pad origin stays fixed:
@@ -690,7 +690,7 @@ def board_pads(
 
     An instance with no ``x``/``y`` yet (unplaced) or whose ``part_lcsc``
     has no cached ``part_footprints`` row (never fetched via
-    :mod:`precis.pcb.easyeda`, or a part with no linked footprint at all)
+    :mod:`precis_pcb.easyeda`, or a part with no linked footprint at all)
     contributes nothing — an honest gap, not invented geometry (task
     brief: "if the pad data ... turns out insufficient ... say so
     precisely rather than inventing geometry"). ``pin_to_net`` is keyed

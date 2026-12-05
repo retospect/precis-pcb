@@ -8,7 +8,7 @@ clearance), a keepout zone or the board edge (``r = 0``, no net). A query
 with its net's clearance — is blocked when a body of another net, or of
 no net, comes closer than ``r_q + r_b + max(c_q, c_b)``. That is the
 DRC's swept-primitive model, with ``FAB_QUANTUM_MM`` extra separation
-reserved for export rounding (:class:`precis.pcb.drc._Prim`: circles,
+reserved for export rounding (:class:`precis_pcb.drc._Prim`: circles,
 capsules, polygons) with its pairwise rule (the larger clearance wins).
 
 Why an index: ``_site_via`` judged every candidate point against every
@@ -39,7 +39,7 @@ import shapely
 from shapely import STRtree
 from shapely.geometry.base import BaseGeometry
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.clearance import FAB_QUANTUM_MM
 
 #: Broad-phase reach classes: bodies are bucketed by ``r + clearance``
 #: into at most this many trees — the sorted distinct reaches split at

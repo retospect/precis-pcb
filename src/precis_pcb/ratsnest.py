@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from precis.pcb.geom import Point, bbox, bboxes_disjoint, dist, segments_cross
+from precis_pcb.geom import Point, bbox, bboxes_disjoint, dist, segments_cross
 
 #: Net classes that route to a plane, not as airwires — excluded from the
 #: ratsnest + crossing metric (the netlist still models every connection).
@@ -72,10 +72,10 @@ def _mst_edges(
     """Prim's MST over placed members (small N → O(N²) is fine).
 
     ``bottom`` is the set of refdes mounted on the back of the board — the
-    SAME ``pcb_instances.layer`` convention :func:`precis.pcb.padplace.
-    is_bottom_instance` resolves (which is in turn what :func:`precis.pcb.
+    SAME ``pcb_instances.layer`` convention :func:`precis_pcb.padplace.
+    is_bottom_instance` resolves (which is in turn what :func:`precis_pcb.
     ir.from_graph` reads to populate ``PcbIR.inst_bottom``, the same fact
-    :func:`precis.pcb.realize._side_layer` the router itself uses ultimately
+    :func:`precis_pcb.realize._side_layer` the router itself uses ultimately
     keys off). This module never re-derives top/bottom itself — no second
     parse of the layer string — it only accepts the caller's pre-resolved
     set, gripe 449579's "don't invent a second side-resolution path".
@@ -157,7 +157,7 @@ def crossings(airwires: list[Airwire]) -> list[tuple[Airwire, Airwire]]:
 
     O(N²) with an AABB pre-filter. Same-net wires never count
     (they form a tree); shared-endpoint touches are excluded by
-    :func:`precis.pcb.geom.segments_cross`.
+    :func:`precis_pcb.geom.segments_cross`.
     """
     boxes = [bbox(w.p1, w.p2) for w in airwires]
     out: list[tuple[Airwire, Airwire]] = []

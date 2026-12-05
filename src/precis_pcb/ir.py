@@ -32,7 +32,7 @@ reach the move rates the optimizer needs (10^4-10^7 moves over a real
 board) — see the locality budget in the backlog's Engines section.
 
 **Layers are integer indexes, never strings**, in every IR field. The
-stackup array (``DEFAULT_STACKUP`` in :mod:`precis.pcb`) is already
+stackup array (``DEFAULT_STACKUP`` in :mod:`precis_pcb`) is already
 ordered, so index *is* identity; ``"F.Cu"`` etc. are an export label only,
 looked up by position, and never appear in IR state. A via's layer span is
 a contiguous bitmask (bit k set ⇔ the via blocks layer k), so "does this
@@ -71,9 +71,9 @@ from shapely.ops import nearest_points as _shapely_nearest_points
 from shapely.ops import unary_union as _shapely_unary_union
 
 from precis.errors import BadInput
-from precis.pcb import PIN_ETYPES, landpattern, padplace
-from precis.pcb.edge_mate import parse_edge_mate
 from precis.utils.units import parse_angle_deg
+from precis_pcb import PIN_ETYPES, landpattern, padplace
+from precis_pcb.edge_mate import parse_edge_mate
 
 #: Sentinel: a pin/segment/via with no net (unconnected / pure keepout).
 NO_NET: int = -1
@@ -154,7 +154,7 @@ class MountingHole:
     #: footprint's ``holes`` (None for board holes and legacy part-owned
     #: features, whose ``x``/``y`` stay fixed). When set, ``x``/``y`` are the
     #: world position at IR-build pose only; the placer recomputes it from
-    #: the owner's CURRENT pose through :mod:`precis.pcb.pose`.
+    #: the owner's CURRENT pose through :mod:`precis_pcb.pose`.
     local_x: float | None = None
     local_y: float | None = None
 
@@ -164,7 +164,7 @@ class FixedVia:
     """One AUTHORED via (a ``pcb_fixed_copper`` row with ``ctype='via'``),
     carried on :attr:`PcbIR.fixed_vias` so the PLACER can see it. The
     router already claims these on its grid
-    (:func:`precis.pcb.realize._claim_fixed_copper`); before this existed
+    (:func:`precis_pcb.realize._claim_fixed_copper`); before this existed
     the placer could not, so it parked a driver's solder lands on a
     generator's plaza vias and the board was unroutable before routing
     started (``ewod-dogfood-6``, 116 DRC errors).
@@ -205,14 +205,14 @@ class FootprintPad:
     SEPARATE from pin identity: a pin id is load-bearing for pin swaps,
     net indexing and ``pin_to_net``-by-name, and a pad is never promoted
     to one. The join runs the other way — a pad whose label
-    (:func:`precis.pcb.padplace.pad_label`) is one of its instance's
+    (:func:`precis_pcb.padplace.pad_label`) is one of its instance's
     netlist pin names carries that pin (``pin``), and through it the
     pin's net; any other pad is net-less copper (``pin == NO_PIN``).
 
     ``primary`` marks the ONE pad per pin that ``pin_dx``/``pin_dy``/
     ``pin_w``/``pin_h`` already describe — the first pad of its label in
-    footprint order, the same "first wins" :func:`precis.pcb.session.
-    _real_pin_offsets` and :func:`precis.pcb.realize._real_pad_sizes`
+    footprint order, the same "first wins" :func:`precis_pcb.session.
+    _real_pin_offsets` and :func:`precis_pcb.realize._real_pad_sizes`
     apply — so a consumer walking ``ir.pin_*`` adds exactly the
     non-primary pads to see the whole footprint, never a pad twice. An
     unpinned pad is never primary.
@@ -220,7 +220,7 @@ class FootprintPad:
     ``raw`` is the footprint row's own pad dict, footprint-local and
     unrotated by the instance pose (``x``/``y``/``w``/``h``/``rot``/
     ``shape``/``poly``/``drill``/``mask``/``paste``/``role``...), so the
-    one placement transform :func:`precis.pcb.padplace.
+    one placement transform :func:`precis_pcb.padplace.
     place_footprint_pads` applies to the fab output is what every other
     consumer applies too."""
 
@@ -244,10 +244,10 @@ class PcbIR:
     (optimizer, realizer) depends on.
 
     All levels' arrays are always **allocated** once built — "level" is a
-    fidelity a *caller* (an estimator in :mod:`precis.pcb.cost`) chooses to
+    fidelity a *caller* (an estimator in :mod:`precis_pcb.cost`) chooses to
     look at, not a statement about what data exists. That is what lets one
     IR object serve the coarse-vs-fine admissibility comparison in
-    :mod:`precis.pcb.cost` (evaluate the same object twice, once
+    :mod:`precis_pcb.cost` (evaluate the same object twice, once
     restricted to L1 data, once allowed L4 data) without rebuilding it.
     """
 
@@ -260,10 +260,10 @@ class PcbIR:
     inst_extended_part: np.ndarray  # bool[n_inst] (JLC "Extended" part fee applies)
     #: bool[n_inst] — this instance's authored board SIDE
     #: (``pcb_instances.layer``, ``"top"``/``"bottom"``), ``True`` for
-    #: bottom. Same string parse as :func:`precis.pcb.padplace.
+    #: bottom. Same string parse as :func:`precis_pcb.padplace.
     #: is_bottom_instance` (gr341516) — every pad-placement/gerber
     #: consumer already read the graph's ``layer`` field through that one
-    #: function; the IR/DRC/preview path (:func:`precis.pcb.realize.
+    #: function; the IR/DRC/preview path (:func:`precis_pcb.realize.
     #: pads_for_ir`) did not, and forced every pad's IR ``layer`` to the
     #: top copper index regardless (the retired ``rules.PAD_LAYER``
     #: constant that field replaced there), so a bottom-side part read to
@@ -278,7 +278,7 @@ class PcbIR:
     #: tell "no part" from "empty C-number". The join key a caller with
     #: real footprint data (:meth:`~precis.store.Store.pcb_footprints_for`,
     #: keyed by C-number) needs to build the refdes-keyed ``footprints``
-    #: dict :func:`precis.pcb.realize.pad_geometry` accepts.
+    #: dict :func:`precis_pcb.realize.pad_geometry` accepts.
     instance_part_lcsc: np.ndarray
     pin_instance: np.ndarray  # int32[n_pins]
     pin_label: np.ndarray  # object[n_pins] -> str (pad name; export label only)
@@ -288,40 +288,40 @@ class PcbIR:
     #: to place one in board space; do not add these to ``inst_x``/``inst_y``
     #: directly or you silently drop rotation and side.
     #:
-    #: **SYNTHESIZED at build time** by :mod:`precis.pcb.landpattern` —
+    #: **SYNTHESIZED at build time** by :mod:`precis_pcb.landpattern` —
     #: dimensionally sane for the pin count, but not the real part.
     #: :func:`from_graph` still takes no ``footprints`` argument (this
     #: module sits below footprint resolution by design), so the synthesis
     #: is what every pin starts at; a caller holding a footprint cache
     #: overwrites it per pin afterwards via :meth:`PcbIR.set_pin_offset`
-    #: (:func:`precis.pcb.session.apply_real_pin_offsets`, wired into
-    #: :func:`precis.pcb.session.build_ir`). ``pin_offsets_synthesized``
+    #: (:func:`precis_pcb.session.apply_real_pin_offsets`, wired into
+    #: :func:`precis_pcb.session.build_ir`). ``pin_offsets_synthesized``
     #: records which pins are still the guess.
     #:
     #: Pad SIZE (``pin_w``/``pin_h`` below) takes the same real-when-cached
-    #: route through :func:`precis.pcb.realize.pad_geometry` — the two
+    #: route through :func:`precis_pcb.realize.pad_geometry` — the two
     #: overrides ride the SAME refdes-keyed ``footprints`` dict
-    #: (:func:`precis.pcb.session.footprints_by_refdes`), which is what
+    #: (:func:`precis_pcb.session.footprints_by_refdes`), which is what
     #: keeps "where is this pad" and "how big is it" from drifting again
     #: (gripe 338983: they had, for POSITION, invisibly — fab export reads
-    #: real coordinates through :func:`precis.pcb.padplace.board_pads`
+    #: real coordinates through :func:`precis_pcb.padplace.board_pads`
     #: while the router, DRC, ratsnest and courtyards read this array).
     pin_dx: np.ndarray
     pin_dy: np.ndarray
     #: bool[n_pins] — True where the offset above is a synthesized estimate
     #: rather than real cached pad geometry. Same discipline as
-    #: :attr:`precis.pcb.cost.TermValue.is_bound`: a bound must never be
+    #: :attr:`precis_pcb.cost.TermValue.is_bound`: a bound must never be
     #: silently reported as a measurement.
     pin_offsets_synthesized: np.ndarray
     #: float64[n_pins] — this pin's own pad SIZE, footprint-local mm,
     #: independent of ``pin_dx``/``pin_dy`` above (a pad's extent is not
     #: implied by its position). :func:`from_graph` fills this from
-    #: :mod:`precis.pcb.landpattern`'s package-family synthesis
-    #: (:func:`~precis.pcb.landpattern.sizes_for`) by default;
-    #: :func:`precis.pcb.session.apply_real_pin_offsets` overwrites it per
+    #: :mod:`precis_pcb.landpattern`'s package-family synthesis
+    #: (:func:`~precis_pcb.landpattern.sizes_for`) by default;
+    #: :func:`precis_pcb.session.apply_real_pin_offsets` overwrites it per
     #: pin (:meth:`PcbIR.set_pin_pad`) with the same real pad that gave the
     #: position, so courtyards and the placer's land rects measure real
-    #: pads (gr460567); :func:`precis.pcb.realize.pad_geometry` reads the
+    #: pads (gr460567); :func:`precis_pcb.realize.pad_geometry` reads the
     #: same cached geometry for router/DRC/gerber-preview.
     pin_w: np.ndarray
     pin_h: np.ndarray
@@ -331,20 +331,20 @@ class PcbIR:
     #: would plausibly have (round for a THT header/testpoint,
     #: rectangular otherwise), and :meth:`set_pin_pad` replaces it with
     #: the real pad's declared shape when the footprint join runs.
-    #: Nothing downstream may assume 'circle' — :func:`precis.pcb.realize.
+    #: Nothing downstream may assume 'circle' — :func:`precis_pcb.realize.
     #: pads_for_ir`'s consumers read this field rather than hardcoding one.
     pin_shape: np.ndarray
     #: bool[n_pins] — same discipline as ``pin_offsets_synthesized``, but
     #: tracked SEPARATELY: a pin's SIZE can be real (a cached footprint's
     #: actual pad) even while its OFFSET stays a synthesized placeholder
-    #: (:mod:`precis.pcb.landpattern`'s offsets are synthesized always, by
+    #: (:mod:`precis_pcb.landpattern`'s offsets are synthesized always, by
     #: design — see that module's docstring), so one flag cannot honestly
     #: describe both.
     pin_pad_synthesized: np.ndarray
     #: object[n_pins] -> list[(x, y)] | None — a ``pin_shape == 'polygon'``
     #: pin's vertex ring, footprint-local mm, RELATIVE TO THE PIN'S OWN
     #: CENTER (``pin_dx``/``pin_dy`` — the same convention
-    #: :class:`~precis.pcb.realize.PadGeom`'s own ``poly`` uses), unrotated
+    #: :class:`~precis_pcb.realize.PadGeom`'s own ``poly`` uses), unrotated
     #: by the instance's pose. ``None`` for every non-polygon pin
     #: (:func:`from_graph` never populates this from the always-bbox
     #: landpattern synthesis, only a caller wiring in real per-pin
@@ -389,9 +389,9 @@ class PcbIR:
     #: the declared pins, so the rolled figure is the trunk bound, not
     #: one pin's draw; gr524239's widen stage reads this). The declared
     #: column is a real, already-shipped store column -- the
-    #: "current annotation" :mod:`precis.pcb.rules`'s resolver reads to
+    #: "current annotation" :mod:`precis_pcb.rules`'s resolver reads to
     #: derive an IPC-2221 track width, distinct from the LLM-authored
-    #: datasheet :class:`precis.pcb.objectives.NetAnnotation` side-channel
+    #: datasheet :class:`precis_pcb.objectives.NetAnnotation` side-channel
     #: (impedance/edge-rate), which stays a `CostConfig` dict since it has
     #: no store column yet -- see ``net_impedance_ohm`` at the tail of this
     #: class, which migration 0171 gave real columns to.
@@ -464,7 +464,7 @@ class PcbIR:
     # ``inst_group_offset_*`` (:func:`from_graph`'s own docstring on
     # ``_parse_instance_groups`` has the full split); a PATTERN group's
     # congruent internal layout is a POST-SEED result
-    # (:func:`precis.pcb.optimize.seed_placement`'s tiling stamp), never
+    # (:func:`precis_pcb.optimize.seed_placement`'s tiling stamp), never
     # authored data, so those three arrays stay NaN for a pattern member.
     #
     # int32[n_inst], the group id an instance belongs to, or -1 (the
@@ -492,7 +492,7 @@ class PcbIR:
     #: pattern-derived group, -1 for a plain authored group. Pattern
     #: instance 0 is the LEADER whose internal layout every other instance
     #: of that pattern gets stamped onto (see the tiling-stamp docstring in
-    #: :mod:`precis.pcb.optimize`).
+    #: :mod:`precis_pcb.optimize`).
     group_pattern_index: np.ndarray
     #: object[n_groups] -> str, the name that minted the group — the
     #: authored ``"group"`` string, or the ``"pattern"`` family name for a
@@ -524,7 +524,7 @@ class PcbIR:
     #: that hasn't authored one). Board-config data, same status as
     #: ``stackup`` above (not part of the dirty-mask cascade -- nothing
     #: mutates it via a move, only :func:`from_graph`/:func:`session.
-    #: build_ir` populate it once at hydration). ``precis.pcb.cost``'s
+    #: build_ir` populate it once at hydration). ``precis_pcb.cost``'s
     #: ``board_edge_clearance`` term and ``optimize.py``'s TRANSLATE-move
     #: clamp both read this SAME field, so a design with an authored
     #: outline gets one consistent boundary everywhere rather than each
@@ -533,7 +533,7 @@ class PcbIR:
     #: closing, not repeating).
     outline: list[tuple[float, float]] | None = None
 
-    #: object[n_inst] -> :class:`precis.pcb.edge_mate.EdgeMateSpec` | None —
+    #: object[n_inst] -> :class:`precis_pcb.edge_mate.EdgeMateSpec` | None —
     #: the instance's authored side-insertion requirement (gr451356: the
     #: part must sit ON the outline, mating face outward). Static authored
     #: data like ``inst_bottom``; ``None`` (the field default, for IRs built
@@ -545,8 +545,8 @@ class PcbIR:
     #: fixed-pin ``claims``, ``any_of`` ``slots``, ``swap_groups`` and
     #: the per-design ``pin_functions`` table. Rides ``c.meta`` exactly
     #: like ``pin_swap_groups`` (hoisted by :meth:`Store.pcb_graph` and
-    #: :func:`precis.pcb.rows.instance_row`), read by
-    #: :func:`precis.pcb.topoplace.design.design_from_ir`. ``None`` (the
+    #: :func:`precis_pcb.rows.instance_row`), read by
+    #: :func:`precis_pcb.topoplace.design.design_from_ir`. ``None`` (the
     #: default) means an IR built without :func:`from_graph`.
     inst_pin_decls: np.ndarray | None = None
 
@@ -555,7 +555,7 @@ class PcbIR:
     #: {dx, dy, w?, h?, drill?, add?, remove?}, "#holes": {add, remove}}``,
     #: a per-pad footprint-local delta stored on
     #: ``pcb_instances.meta`` (hoisted by :meth:`Store.pcb_graph` like
-    #: ``label_spot``). Read by :func:`precis.pcb.session.
+    #: ``label_spot``). Read by :func:`precis_pcb.session.
     #: footprints_by_refdes`, which applies it to a COPY of the resolved
     #: footprint so the shared cache row is never touched and every pad
     #: consumer downstream of that seam — pin offsets, the pad set, land
@@ -571,7 +571,7 @@ class PcbIR:
     #: on it. ``NaN`` = unbounded (the common case); a finite value also
     #: holds rotation, and ``<= 0`` behaves like ``fixed='both'``. The
     #: anchor pose itself lives in the engine
-    #: (:meth:`precis.pcb.optimize.OptimizeEngine` captures it at
+    #: (:meth:`precis_pcb.optimize.OptimizeEngine` captures it at
     #: construction — post-seed, pre-move), not here; the IR only carries
     #: the authored number. ``None`` (the default) means an IR built
     #: without :func:`from_graph`, whose instances are all unpinned.
@@ -587,7 +587,7 @@ class PcbIR:
     #: The board's mounting holes (:class:`MountingHole`) — board-config
     #: data with the same status as ``outline`` above: populated once at
     #: hydration from ``ftype='mounting_hole'`` features, never mutated
-    #: by a move. Carried on the IR so :mod:`precis.pcb.realize` can
+    #: by a move. Carried on the IR so :mod:`precis_pcb.realize` can
     #: claim each hole (drill + annulus) on the occupancy grid BEFORE
     #: routing — the handler-only feature list left the router blind to
     #: them (``npth_clearance`` findings, round-3 review item 4).
@@ -596,7 +596,7 @@ class PcbIR:
     #: every pad of every instance whose REAL footprint is cached, keyed
     #: by pad number, pinned where a netlist pin claims it and net-less
     #: otherwise — :func:`footprint_pad_set`'s answer, memoised here by
-    #: :func:`precis.pcb.session.apply_real_pin_offsets` (the one seam
+    #: :func:`precis_pcb.session.apply_real_pin_offsets` (the one seam
     #: where footprints meet the IR) so the readers that have no
     #: ``footprints`` argument of their own — :func:`instance_courtyard_
     #: polygon`, :func:`instance_land_rects` — hull and reserve the whole
@@ -613,7 +613,7 @@ class PcbIR:
     #: x1, y1)`` in the same footprint-local frame :attr:`footprint_pads`
     #: uses, or ``None`` where the resolved row carries no authored
     #: courtyard claim — :func:`footprint_body_bboxes`'s answer, hydrated
-    #: at the same seam (:func:`precis.pcb.session.apply_real_pin_offsets`).
+    #: at the same seam (:func:`precis_pcb.session.apply_real_pin_offsets`).
     #: :func:`instance_courtyard_polygon` unions it into the ring: a part's
     #: keep-out is its BODY, not only its lands — a two-pad part whose
     #: pads sit at the ends of a long body (an SMD cell, a supercap)
@@ -630,7 +630,7 @@ class PcbIR:
     #: (an unmarked catalog row whose pads do not parse — the conservative
     #: unknown reading), ``"graphic_hint"`` (an inferred EasyEDA graphic
     #: envelope: silk/TRACK outline extrema, not a verified body claim —
-    #: stamped by :mod:`precis.pcb.easyeda` at write time or re-derived on
+    #: stamped by :mod:`precis_pcb.easyeda` at write time or re-derived on
     #: read for a pre-marker cache row), ``"pad_extent"`` (the box equals
     #: the pads' own extent — nothing beyond the pads is claimed), or
     #: ``None`` where the instance has no body entry. Hydrated at the same
@@ -643,14 +643,14 @@ class PcbIR:
     #: decoded ``graphics[]`` entries on an ``F.SilkS``/``B.SilkS`` layer,
     #: footprint-local mm in the same frame :attr:`footprint_pads` uses —
     #: :func:`footprint_silk_graphics`'s answer, hydrated at the same
-    #: seam (:func:`precis.pcb.session.apply_real_pin_offsets`).
-    #: :func:`precis.pcb.silk.part_outlines` draws them AS the part's
+    #: seam (:func:`precis_pcb.session.apply_real_pin_offsets`).
+    #: :func:`precis_pcb.silk.part_outlines` draws them AS the part's
     #: outline (cut only, never moved) instead of the synthesized ring
     #: (Reto 2026-11-03). ``()`` unhydrated — every instance then keeps
     #: the synthesized ring, the pre-vendor-silk behaviour.
     inst_silk_graphics: tuple[tuple[dict[str, Any], ...], ...] = ()
 
-    #: The datasheet :class:`precis.pcb.objectives.NetAnnotation`, per net —
+    #: The datasheet :class:`precis_pcb.objectives.NetAnnotation`, per net —
     #: ``float64[n_nets]`` with ``nan`` for "not annotated" (``pcb_nets.
     #: impedance_ohm`` / ``edge_rate_v_per_ns``) plus an ``object[n_nets]``
     #: of ``pcb_nets.function_hint`` (``''`` = none). Migration 0171 gave
@@ -658,11 +658,11 @@ class PcbIR:
     #: ``CostConfig``-only side-channel ``net_current_a``'s comment above
     #: describes and rides the IR like every other per-net fact;
     #: ``CostConfig.net_annotations`` stays an explicit per-run OVERRIDE on
-    #: top (:func:`precis.pcb.cost._annotation`).
+    #: top (:func:`precis_pcb.cost._annotation`).
     #:
     #: ``nan`` is UNKNOWN, never zero — an unannotated victim is high-Z
     #: (worst case), an unannotated aggressor is quiescent, which is
-    #: exactly :func:`precis.pcb.objectives.annotation_for`'s own
+    #: exactly :func:`precis_pcb.objectives.annotation_for`'s own
     #: unknown-default rule. Defaulted to empty arrays so every existing
     #: hand-built :class:`PcbIR` (tests, fixtures) keeps constructing; a
     #: reader indexes them only after a size check.
@@ -678,7 +678,7 @@ class PcbIR:
 
     #: The board's authored vias (:class:`FixedVia`) — board-config data
     #: with the same status as ``mounting_holes``: populated once at
-    #: hydration (:func:`precis.pcb.session.build_ir`'s ``fixed_copper``),
+    #: hydration (:func:`precis_pcb.session.build_ir`'s ``fixed_copper``),
     #: never mutated by a move. ``()`` degrades to the placer-blind
     #: behaviour every caller had before.
     fixed_vias: tuple[FixedVia, ...] = ()
@@ -698,7 +698,7 @@ class PcbIR:
     #: no caller hydrated them — every land then reads as net-unknown.
     inst_land_nets: tuple[tuple[str, ...], ...] = ()
     #: Net name -> its resolved ``min_clearance_mm`` HARD floor (the
-    #: ERROR tier :func:`precis.pcb.drc.check_clearance` judges at), for
+    #: ERROR tier :func:`precis_pcb.drc.check_clearance` judges at), for
     #: the nets that declare one. ``{}`` leaves the placer at its flat
     #: land-to-via clearance. gr491326: without it a seed pose cleared
     #: an HV array's vias by the router clearance and the put judge then
@@ -707,7 +707,7 @@ class PcbIR:
     #: ``(net_id, layer) -> (region, priority)`` for a plane bit that is not
     #: a whole-board pour at priority 0 (pcb-stackup-regions slice 4): a
     #: derived power region, or a stackup ``fill`` at
-    #: :data:`precis.pcb.planes.FILL_PRIORITY`. ``region`` is the
+    #: :data:`precis_pcb.planes.FILL_PRIORITY`. ``region`` is the
     #: ``pcb_planes.region`` shape (``None`` = whole board). A bit with no
     #: entry pours the whole board at priority 0, as every plane did before.
     #: Written only through :meth:`promote_plane`/:meth:`demote_plane`.
@@ -987,9 +987,9 @@ class PcbIR:
         ``pin_dy``: :func:`from_graph` still takes no footprint argument
         (this module sits below footprint resolution by design), so the
         caller that HAS both an IR and a footprint cache —
-        :func:`precis.pcb.session.apply_real_pin_offsets`, the same join
+        :func:`precis_pcb.session.apply_real_pin_offsets`, the same join
         that already feeds real pad SIZE to
-        :func:`precis.pcb.realize.pad_geometry` — writes them in
+        :func:`precis_pcb.realize.pad_geometry` — writes them in
         afterwards. gripe 338983: before this existed every position-
         reading consumer (DRC clearance, the router's pad obstacles,
         ratsnest length, courtyard hulls) measured a generic label-keyed
@@ -997,7 +997,7 @@ class PcbIR:
         real package family and wildly wrong for an authored custom
         footprint (an ``ewod_pad_array`` electrode measured ~10mm from its
         own real position) — while gerber/SVG export read the real
-        coordinates through :func:`precis.pcb.padplace.board_pads` and
+        coordinates through :func:`precis_pcb.padplace.board_pads` and
         rendered correctly, so the two halves of the pipeline described
         different boards.
 
@@ -1142,7 +1142,7 @@ def _parse_instance_groups(
     instance, ``"pattern"`` wins and ``"group"`` is silently ignored for
     THAT instance — arbitrary but deterministic, never a crash: the two
     mechanisms build a congruent rigid body via very different paths
-    (:func:`precis.pcb.optimize.seed_placement`'s anchor+offset seed for
+    (:func:`precis_pcb.optimize.seed_placement`'s anchor+offset seed for
     an authored group vs. its own post-seed "stamp the leader tile's
     layout onto every follower" pass for a pattern), so one component
     cannot coherently ask for both at once.
@@ -1246,7 +1246,7 @@ def _net_tree_edges(
     build is zero. The router depends on the star shape more than its own
     docstrings admit — every segment of a net shares the hub pad, so the
     trunk necessarily runs past it and each branch has somewhere already-
-    routed to attach to (see :meth:`precis.pcb.vroute.Space`'s
+    routed to attach to (see :meth:`precis_pcb.vroute.Space`'s
     multi-source start and ``realize``'s ``attached`` handling). A chain
     topology removes that guarantee. Restoring it is a router change, not a
     netlist change, so it belongs to its own round; until then the star is
@@ -1276,7 +1276,7 @@ def _net_tree_edges(
 #: Pin etypes that INJECT current into a net (:func:`_seg_currents`) — a
 #: regulator's ``power_out``, a driver's ``output``. Every other pin that
 #: declares ``est_current_a`` is a draw. This is the same split the ERC's
-#: exclusive-driver set makes (``precis.pcb.drc``); it is spelled out
+#: exclusive-driver set makes (``precis_pcb.drc``); it is spelled out
 #: here rather than imported because ``ir → drc → rules → ir`` is an
 #: import cycle.
 _CURRENT_DRIVER_ETYPES = frozenset({"power_out", "output"})
@@ -1395,7 +1395,7 @@ def member_current_rollup(members: Sequence[dict[str, Any]]) -> float | None:
     exchange on the net (a potential feed carries the residual of the
     declared pins, so the figure is the trunk bound, not one pin's draw).
     ``None`` when no member declares a current. Design-dict callers
-    (:func:`precis.pcb.session.clearance_net_rules`) roll the same member
+    (:func:`precis_pcb.session.clearance_net_rules`) roll the same member
     rows the IR consumed, so the IPC-2221 width they resolve matches the
     figure :attr:`PcbIR.net_current_a` carries for the same net."""
     declared: list[float] = []
@@ -1428,7 +1428,7 @@ def from_graph(
     mounting_holes: tuple[MountingHole, ...] = (),
 ) -> PcbIR:
     """Build an L0 :class:`PcbIR` from the plain-dict graph shape shared
-    with :mod:`precis.pcb.eyes` (``{"instances":[...], "nets":[...],
+    with :mod:`precis_pcb.eyes` (``{"instances":[...], "nets":[...],
     "unconnected":[...]}``) — no DB, so this stays independently
     unit-testable.
 
@@ -1464,7 +1464,7 @@ def from_graph(
     # promotion) — an empty stackup makes every layer index "out of range"
     # and only an explicit `stackup=[]` caller could want that.
     if stackup is None:
-        from precis.pcb import DEFAULT_STACKUP
+        from precis_pcb import DEFAULT_STACKUP
 
         stackup = DEFAULT_STACKUP
     instances = graph.get("instances") or []
@@ -1810,7 +1810,7 @@ def from_graph(
 # each stackup layer answers them independently via an optional explicit
 # ``"routable"``/``"pourable"`` bool, falling back to the legacy
 # role-implies-one-or-the-other rule when the key is absent, so
-# :data:`precis.pcb.DEFAULT_STACKUP` and every existing caller that has
+# :data:`precis_pcb.DEFAULT_STACKUP` and every existing caller that has
 # never heard of either flag keeps behaving exactly as it does today.
 #
 # A third entry key, ``pour_nets``, sits beside both predicates rather
@@ -1840,13 +1840,13 @@ def layer_is_routable(layer: dict[str, Any]) -> bool:
 
 def layer_is_pourable(layer: dict[str, Any]) -> bool:
     """Whether one stackup layer entry is a layer the AUTOMATIC annealer
-    (:class:`precis.pcb.optimize.OptimizeEngine`'s own ``PLANE_PROMOTE``
+    (:class:`precis_pcb.optimize.OptimizeEngine`'s own ``PLANE_PROMOTE``
     move generator, never a human instruction) may choose on its own when
     it decides to promote some net to a plane.
 
     An explicit ``"pourable"`` key wins when present; otherwise this
     falls back to the legacy rule (``role == "plane"``), so under
-    :data:`precis.pcb.DEFAULT_STACKUP` — every layer ``signal`` — the
+    :data:`precis_pcb.DEFAULT_STACKUP` — every layer ``signal`` — the
     annealer may auto-promote onto no layer at all: a pour only ever
     comes from an authored instruction (``op='plane_net'``, a stackup
     ``fill``/``plane_net``, a preset, an import's rows).
@@ -1949,8 +1949,8 @@ def reference_layer(stackup: list[dict[str, Any]], index: int) -> str | None:
 #: everywhere inside the engine (this module's own "layers are integer
 #: indexes" discipline), but three places compare these names and would
 #: silently mis-handle a stackup that spelled them differently:
-#: :func:`precis.pcb.padplace.opposite_layer` flips a bottom-mounted
-#: part's pads F.Cu<->B.Cu, :mod:`precis.pcb.generators` refuses an
+#: :func:`precis_pcb.padplace.opposite_layer` flips a bottom-mounted
+#: part's pads F.Cu<->B.Cu, :mod:`precis_pcb.generators` refuses an
 #: ``escape_layers`` containing F.Cu (the electrode field owns it), and
 #: the Gerber exporter maps layer NAME -> fab file. So an authored
 #: stackup must keep them.
@@ -1990,7 +1990,7 @@ def validate_stackup(layers: Any) -> list[dict[str, Any]]:
     """Check and normalise an AUTHORED stackup — the input side of
     ``put(args={'op':'stackup'})``, kept here because this module already
     owns what a stackup ENTRY means (:func:`layer_is_routable`,
-    :func:`layer_is_pourable`, :data:`precis.pcb.DEFAULT_STACKUP`).
+    :func:`layer_is_pourable`, :data:`precis_pcb.DEFAULT_STACKUP`).
 
     Returns a fresh list of fresh dicts (never the caller's objects), so
     the value that reaches the board row cannot be mutated behind it, and
@@ -1999,7 +1999,7 @@ def validate_stackup(layers: Any) -> list[dict[str, Any]]:
     into its own error type.
 
     **What is NOT checked here**: the layer COUNT against the DRC
-    capability table. That belongs to :func:`precis.pcb.drc.
+    capability table. That belongs to :func:`precis_pcb.drc.
     process_for_stackup`, which already raises a precise message for a
     count with no capability row — duplicating its table here would give
     one question two answers.
@@ -2169,10 +2169,10 @@ def validate_stackup(layers: Any) -> list[dict[str, Any]]:
 def routable_layers(ir: PcbIR) -> list[int]:
     """Stackup indices that may carry a routed trace
     (:func:`layer_is_routable`) — the ONE place this question is
-    answered; :mod:`precis.pcb.session` and :mod:`precis.pcb.realize`
+    answered; :mod:`precis_pcb.session` and :mod:`precis_pcb.realize`
     both call this rather than each keeping their own copy (closes a
     prior four-line duplication, 2026-08-29 — see
-    :mod:`precis.pcb.session`'s own former docstring note on it)."""
+    :mod:`precis_pcb.session`'s own former docstring note on it)."""
     return [i for i, layer in enumerate(ir.stackup) if layer_is_routable(layer)]
 
 
@@ -2180,7 +2180,7 @@ def pourable_layers(ir: PcbIR) -> list[int]:
     """Stackup indices the AUTOMATIC annealer may promote a net onto
     (:func:`layer_is_pourable`) — see that function's docstring for why
     this does NOT gate a human's authored ``op='plane_net'`` assignment,
-    which :func:`precis.pcb.planes.plane_pours` and this module's own
+    which :func:`precis_pcb.planes.plane_pours` and this module's own
     :meth:`PcbIR.promote_plane` accept on any layer index."""
     return [i for i, layer in enumerate(ir.stackup) if layer_is_pourable(layer)]
 
@@ -2460,11 +2460,11 @@ def compute_gap_capacity(
     endpoint's instance to the nearest *other* instance, divided by
     ``pitch_mm`` (class trace width + clearance). Segments whose endpoint
     positions are unset are left ``nan`` — genuinely undefined, not
-    silently zeroed; :mod:`precis.pcb.cost` is what turns "undefined"
+    silently zeroed; :mod:`precis_pcb.cost` is what turns "undefined"
     into an optimistic bound rather than this function guessing.
 
     ``seg_ids=None`` (the default) recomputes every segment, as before.
-    :mod:`precis.pcb.optimize` passes a restricted list so a placement
+    :mod:`precis_pcb.optimize` passes a restricted list so a placement
     move's gap-capacity recompute stays bounded to the segments that
     move actually touched, instead of re-scanning the whole board —
     the locality contract the joint optimizer's per-move budget depends
@@ -2487,7 +2487,7 @@ def nearest_other_instance(ir: PcbIR, seg_id: int) -> tuple[float, int] | None:
     minimum — ``None`` if any position involved is unset (nan).
 
     The instance id is the extra bit :func:`compute_gap_capacity` doesn't
-    need but :mod:`precis.pcb.optimize` does: caching it lets a placement
+    need but :mod:`precis_pcb.optimize` does: caching it lets a placement
     move's delta recompute exactly the segments whose nearest-instance
     answer could have changed (the ones incident to the moved instance,
     plus the ones that *used to point at* it) without re-deriving every
@@ -2562,7 +2562,7 @@ def segment_points(
     every unplaced net (the geometric mirror of the "undefined != zero"
     rule the rest of this module's L4 section already follows). Shared by
     :func:`same_layer_crossing_count` (the full per-layer sweep) and
-    :mod:`precis.pcb.optimize`'s per-move crossing delta, so both derive
+    :mod:`precis_pcb.optimize`'s per-move crossing delta, so both derive
     the identical geometry from one place."""
     a, b = int(ir.seg_pin_a[seg_id]), int(ir.seg_pin_b[seg_id])
     pa, pb = pin_point(ir, a), pin_point(ir, b)
@@ -2820,19 +2820,19 @@ def instance_courtyard_polygon(
     corridor wide instead of a hull wide.
 
     ``clearance_mm`` is the fab-derived chain
-    (:func:`precis.pcb.silk.silk_clearance_mm`), not a convention: this
+    (:func:`precis_pcb.silk.silk_clearance_mm`), not a convention: this
     function deliberately takes it rather than deriving one, because the
     chain's terms are looked-up per-process capability figures and
-    ``ir.py`` sits below :mod:`precis.pcb.capabilities` in the layering
+    ``ir.py`` sits below :mod:`precis_pcb.capabilities` in the layering
     (module docstring).
 
     A PINLESS instance (mounting hole, fiducial) has no land-pattern
     geometry to derive a shape from, so what happens is the CALLER's
     decision, made explicit by ``fallback_half_extent_mm``: ``0.0`` (the
-    default) returns ``[]``, which is what :mod:`precis.pcb.silk` wants —
+    default) returns ``[]``, which is what :mod:`precis_pcb.silk` wants —
     inventing a size would draw a courtyard on the board describing
     nothing. A positive value returns a square of that half-extent, which
-    is what :mod:`precis.pcb.optimize` wants: a mounting hole occupies
+    is what :mod:`precis_pcb.optimize` wants: a mounting hole occupies
     real space and a placer that reserved nothing for it would drop a part
     on top of it. Same division of labour the retired radius
     formula drew with its ``min_radius_mm`` floor, and the same reason it is a
@@ -3020,18 +3020,18 @@ def world_courtyard_polygons(
     """Every placed instance's courtyard polygon in BOARD coordinates,
     indexed by instance id — ``[]`` for an unplaced (NaN-pose) instance.
     :func:`instance_courtyard_polygons` placed through
-    :func:`precis.pcb.landpattern.place_points`: the one recipe placement
-    DRC (:func:`precis.pcb.session.placement_drc_findings`), the router's
-    via-under-body cost zones (:func:`precis.pcb.realize._via_body_zones`)
+    :func:`precis_pcb.landpattern.place_points`: the one recipe placement
+    DRC (:func:`precis_pcb.session.placement_drc_findings`), the router's
+    via-under-body cost zones (:func:`precis_pcb.realize._via_body_zones`)
     and the ``via_under_part`` count
-    (:func:`precis.pcb.drc.vias_in_courtyard_count`) all share, so the
+    (:func:`precis_pcb.drc.vias_in_courtyard_count`) all share, so the
     reserved shape, the soft cost and the measurement cannot drift.
     ``mirrored`` follows :attr:`PcbIR.inst_bottom` — a bottom-side
     part's courtyard mirrors like its pads do (the physical occupancy;
     until 2026-10-25 it stayed unmirrored as a soft preference, which
     put an asymmetric bottom part's courtyard beside its own pads —
     topo-place slice-2a seam item 4).
-    :func:`precis.pcb.silk.world_courtyard_rings` keeps its own
+    :func:`precis_pcb.silk.world_courtyard_rings` keeps its own
     ``mirror=False`` for the fiducial standoff use it documents."""
     out: list[list[tuple[float, float]]] = []
     for i, poly in enumerate(
@@ -3134,11 +3134,11 @@ def footprint_pad_set(
 ) -> tuple[FootprintPad, ...]:
     """The IR's pad set (:class:`FootprintPad`): every pad of every
     instance whose REAL footprint ``footprints`` (refdes-keyed, each a
-    ``part_footprints``/``pcb_local_footprints`` row — :func:`precis.pcb.
+    ``part_footprints``/``pcb_local_footprints`` row — :func:`precis_pcb.
     session.footprints_by_refdes`'s shape) carries, in footprint order.
 
     Pins resolve by NAME, pads by NUMBER. A pad's label
-    (:func:`precis.pcb.padplace.pad_label`: the ``pin_map`` name for its
+    (:func:`precis_pcb.padplace.pad_label`: the ``pin_map`` name for its
     number, else the number itself) is looked up among the instance's
     netlist pin labels; a match pins the pad, and the first pad of each
     pinned label is ``primary`` — the one the pin's own ``pin_dx``/
@@ -3154,12 +3154,12 @@ def footprint_pad_set(
     instance whose pin/pad join FAILED contributes nothing.** When a
     wired pin's label is not a footprint pad's label, that pin already
     falls back to a landpattern-synthesized pad at a synthesized offset
-    (:func:`precis.pcb.realize.pad_geometry`'s documented fallback), and
+    (:func:`precis_pcb.realize.pad_geometry`'s documented fallback), and
     the footprint's real lands would then sit at other coordinates on no
     net, making every pair a spurious zero-gap clearance error. Skipping
     the instance keeps the old behaviour (pad invisible) rather than
     inventing a contradiction; the pin-name mismatch is the defect to fix,
-    and :func:`precis.pcb.session.pin_name_mismatches` already reports it.
+    and :func:`precis_pcb.session.pin_name_mismatches` already reports it.
 
     Pose-independent (footprint-local, like the pins' own offsets): an
     unplaced instance has a pad set too, which is what lets the placer
@@ -3201,7 +3201,7 @@ def footprint_pad_set(
 
 #: How far a footprint row's ``courtyard.bbox`` may sit from the pads'
 #: own extent before it counts as an AUTHORED body claim rather than the
-#: pad-derived fallback (:func:`precis.pcb.rows.normalize_footprint`
+#: pad-derived fallback (:func:`precis_pcb.rows.normalize_footprint`
 #: emits exactly that fallback for a row with no authored courtyard —
 #: recognising it by equality keeps an authored-comb footprint's concave
 #: pad-union ring, which the pad bbox would erase). The producers round
@@ -3214,8 +3214,8 @@ def _pads_extent_bbox(
     raw_pads: Sequence[dict[str, Any]],
 ) -> tuple[float, float, float, float] | None:
     """The bbox both courtyard producers derive from a pad list —
-    :func:`precis.pcb.easyeda._courtyard`'s pad half and
-    :func:`precis.pcb.rows.normalize_footprint`'s fallback (a poly pad's
+    :func:`precis_pcb.easyeda._courtyard`'s pad half and
+    :func:`precis_pcb.rows.normalize_footprint`'s fallback (a poly pad's
     vertex ring; else centre ± w/2,h/2 — ``rot`` deliberately unread,
     matching both). ``None`` on a malformed pad."""
     xs: list[float] = []
@@ -3257,7 +3257,7 @@ def _body_claims(
     The bbox half is :func:`footprint_body_bboxes`'s historical answer (a
     keep-out reservation): every qualifying row's ``courtyard.bbox``. The
     provenance half records WHAT the box claims. An explicit row marker
-    (``courtyard.provenance`` — :mod:`precis.pcb.easyeda` stamps its
+    (``courtyard.provenance`` — :mod:`precis_pcb.easyeda` stamps its
     inferred envelopes ``"graphic_hint"``/``"pad_extent"``) always wins
     over the derived-fallback equality check; a design-local row with no
     marker gets ``"authored"`` (a courtyard that differs from the pad
@@ -3265,9 +3265,9 @@ def _body_claims(
 
     A catalog row (the C-number cache) with no marker is a pre-marker
     EasyEDA cache row: the cache is populated only from
-    :mod:`precis.pcb.easyeda`, whose producer derives every courtyard
+    :mod:`precis_pcb.easyeda`, whose producer derives every courtyard
     from the pads widened by silk-outline extrema and stamps the marker
-    at write time (:func:`precis.pcb.easyeda._courtyard`). Rows cached
+    at write time (:func:`precis_pcb.easyeda._courtyard`). Rows cached
     before the marker existed carry none, so the marker is RE-DERIVED on
     read with the producer's own rule — bbox differing from
     :func:`_pads_extent_bbox` is the inferred ``"graphic_hint"`` envelope
@@ -3305,7 +3305,7 @@ def _body_claims(
                     catalog_row = refdes in catalog
                     if catalog_row and row_prov is None:
                         # Pre-marker EasyEDA cache row: the producer
-                        # (:mod:`precis.pcb.easyeda`) derives the box from
+                        # (:mod:`precis_pcb.easyeda`) derives the box from
                         # the pads plus silk-outline extrema, so re-stamp
                         # the marker it would write now. Unparseable pads
                         # keep the conservative "catalog" reading.
@@ -3356,7 +3356,7 @@ def footprint_body_bboxes(
     polygon` unions it into the ring so the keep-out covers the part.
 
     A catalog row (``catalog_refdes`` — the refdeses
-    :func:`precis.pcb.session.footprints_by_refdes` resolved through the
+    :func:`precis_pcb.session.footprints_by_refdes` resolved through the
     C-number cache rather than a design-local row) always qualifies: its
     courtyard is the cached footprint's extent claim even when it equals
     the pad bbox. Any other row qualifies only when its courtyard is NOT
@@ -3407,7 +3407,7 @@ def footprint_silk_graphics(
     footprint-local frame :func:`footprint_pad_set` emits — indexed by
     instance id, ``()`` where the row carries none.
 
-    These are the strokes :func:`precis.pcb.silk.part_outlines` draws as
+    These are the strokes :func:`precis_pcb.silk.part_outlines` draws as
     the part's outline in place of the synthesized ring (Reto
     2026-11-03). ``text`` and filled ``region`` graphics are not line
     ink and stay out. The join rule is :func:`footprint_pad_set`'s —
@@ -3436,7 +3436,7 @@ def bodied_refdes(ir: PcbIR) -> frozenset[str]:
     """Refdes whose instance carries a modelled body extent
     (:attr:`PcbIR.inst_body_bbox` — a catalog row's courtyard bbox or
     an authored local one). Every one of these is a keep-out RESERVATION;
-    :func:`precis.pcb.drc.check_courtyard_overlap` reaches for
+    :func:`precis_pcb.drc.check_courtyard_overlap` reaches for
     :func:`verified_bodied_refdes` when it grades an overlap as a proven
     collision rather than a margin shortfall — an inferred graphic hint
     (gr565552) keeps its reservation but cannot prove a collision."""
@@ -3547,7 +3547,7 @@ def courtyard_bound_radius_mm(
     with ``inst_rot``: one number per part, computed once, valid at every
     angle. Two parts whose centres are further apart than the sum of
     their radii cannot possibly overlap, so the exact
-    :func:`precis.pcb.geom.convex_polygons_overlap` test only ever runs on
+    :func:`precis_pcb.geom.convex_polygons_overlap` test only ever runs on
     the few pairs that survive this.
 
     Conservative in the safe direction: the circle CONTAINS the polygon,
@@ -3571,9 +3571,9 @@ def pin_point(ir: PcbIR, pin_id: int) -> tuple[float, float] | None:
     structurally unfixable by any router.
 
     Mirror before rotate, rotation clockwise-from-north: the board frame's
-    convention, matching :mod:`precis.pcb.padplace` (which pinned the order
+    convention, matching :mod:`precis_pcb.padplace` (which pinned the order
     with a test after getting it wrong once). Delegates to
-    :func:`precis.pcb.landpattern.rotate_offset` so the transform has ONE
+    :func:`precis_pcb.landpattern.rotate_offset` so the transform has ONE
     implementation — two copies of a rotation rule is how the export path
     and the routing path silently disagree about where a pad is.
     """
@@ -3655,7 +3655,7 @@ def place_offsets(
 def pin_pad_points(ir: PcbIR) -> Callable[[str, str], tuple[tuple[float, float], ...]]:
     """``(refdes, pin) -> board-space pad centres`` over ``ir``'s pose:
     :func:`pin_pad_offsets` through :func:`place_offsets`. The
-    ``pin_points`` :func:`precis.pcb.eyes.evaluate_measures` takes; ``()``
+    ``pin_points`` :func:`precis_pcb.eyes.evaluate_measures` takes; ``()``
     for an unknown or unplaced part or a pin no pad answers."""
     inst_of = {str(r): i for i, r in enumerate(ir.instance_refdes)}
 
@@ -3671,11 +3671,11 @@ def pin_pad_points(ir: PcbIR) -> Callable[[str, str], tuple[tuple[float, float],
 def same_layer_crossing_count(ir: PcbIR, layer: int) -> int:
     """A **sweep-line count of ACTUAL straight-line segment intersections**
     on ``layer`` — the real ``crossings`` cost-term backing (see
-    :mod:`precis.pcb.cost`'s ``BoundDirection.UPPER`` on that term), and
+    :mod:`precis_pcb.cost`'s ``BoundDirection.UPPER`` on that term), and
     the fix for :func:`same_layer_crossing_bound`'s "provably always
     zero" defect: this measures what actually crosses in the CURRENT
     layout, not whether the layer's graph is abstractly forced
-    non-planar. ``O(n log n + k)`` via :func:`precis.pcb.geom.
+    non-planar. ``O(n log n + k)`` via :func:`precis_pcb.geom.
     sweep_line_crossings` (see that function's own docstring for the
     exact complexity tradeoff made).
 
@@ -3690,7 +3690,7 @@ def same_layer_crossing_count(ir: PcbIR, layer: int) -> int:
     module.
 
     Degenerate cases, decided explicitly (delegated to
-    :func:`precis.pcb.geom.sweep_line_crossings`, which is where the
+    :func:`precis_pcb.geom.sweep_line_crossings`, which is where the
     reasoning for each lives):
     - two segments of the SAME net (spokes of one star hub) never count,
       regardless of geometry.
@@ -3702,7 +3702,7 @@ def same_layer_crossing_count(ir: PcbIR, layer: int) -> int:
       sitting at the origin, which would manufacture crossings among every
       unplaced net's segments.
     """
-    from precis.pcb.geom import sweep_line_crossings
+    from precis_pcb.geom import sweep_line_crossings
 
     segments: list[tuple[int, tuple[float, float], tuple[float, float]]] = []
     for s in range(ir.n_segments):

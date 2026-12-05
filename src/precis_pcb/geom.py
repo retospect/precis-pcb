@@ -1,6 +1,6 @@
 """Pure 2D geometry for the PCB eyes — segment crossing and
 distance, corner filleting, and gerber-unit quantization. Its only
-non-stdlib dependency is :mod:`precis.pcb.gerber`'s fixed-point unit
+non-stdlib dependency is :mod:`precis_pcb.gerber`'s fixed-point unit
 constant (:data:`GERBER_UNIT_MM`, imported rather than restated — see
 :func:`quantize`); ``gerber.py`` itself imports nothing from this
 package, so that import cannot cycle back here. Otherwise
@@ -13,7 +13,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from precis.pcb.gerber import _UNITS_PER_MM as _GERBER_UNITS_PER_MM
+from precis_pcb.gerber import _UNITS_PER_MM as _GERBER_UNITS_PER_MM
 
 Point = tuple[float, float]
 
@@ -126,11 +126,11 @@ def convex_polygons_overlap(poly_a: list[Point], poly_b: list[Point]) -> bool:
     convex shapes and silently WRONG for a concave one (two shapes can be
     disjoint while no edge normal separates them, and vice versa). Every
     caller here must pass something convex — a rotated rectangle, a pad
-    (what :mod:`precis.pcb.silk` feeds it), or a courtyard HULLED first:
+    (what :mod:`precis_pcb.silk` feeds it), or a courtyard HULLED first:
     since gr524238 a courtyard is the UNION of a part's pad outlines
     offset outward, which can be CONCAVE (a shaped electrode's ring hugs
     its teeth). SAT consumers of courtyards hull at their own boundary —
-    :func:`precis.pcb.topoplace.legalize._mtv` does. The legacy engine
+    :func:`precis_pcb.topoplace.legalize._mtv` does. The legacy engine
     (``optimize``/``cost``) no longer asks this of courtyards at all:
     gr525380 moved its legality tests to exact shapely intersections over
     the raw concave unions, and gr536411 moved its graded margin terms to
@@ -233,7 +233,7 @@ def polygon_signed_separation_mm(a: Any, b: Any) -> float:
       the clear side.
     - **Negative when they overlap in area**: minus the shorter side of
       the intersection's bounding box — the same lower-bound depth
-      :func:`precis.pcb.drc._overlap_depth_mm` reports, so "how deep"
+      :func:`precis_pcb.drc._overlap_depth_mm` reports, so "how deep"
       means one thing across the graded cost and the finding text. Exact
       MTD is deliberately not paid for here: the number only has to be
       monotone in the overlap for the anneal's slope, and this one is
@@ -355,7 +355,7 @@ def sweep_line_crossings(segments: list[tuple[int, Point, Point]]) -> int:
 # ── gerber-unit quantization ─────────────────────────────────────────────
 
 #: The gerber writer's own fixed-point resolution, in mm —
-#: ``1 / precis.pcb.gerber._UNITS_PER_MM``. ``gerber.py``'s ``%FSLAX46Y46*%``
+#: ``1 / precis_pcb.gerber._UNITS_PER_MM``. ``gerber.py``'s ``%FSLAX46Y46*%``
 #: header declares 6 decimal digits (currently 1e-6 mm, one nanometre);
 #: this is imported from there rather than re-declared here so the two can
 #: never drift out of the same unit (a second copy of that literal is
@@ -460,7 +460,7 @@ def _corner_fillet(
     The centre sits on the interior bisector, ``normalize(e1 + e2)``,
     at that distance.
 
-    **Sign convention, matched to** :func:`precis.pcb.realize.
+    **Sign convention, matched to** :func:`precis_pcb.realize.
     tangent_arc_path` **exactly, not re-derived**: the arc runs from
     ``t1`` (on the incoming leg, i.e. first in path-traversal order) to
     ``t2`` (outgoing), and ``cw`` is the sign of the shorter atan2 sweep
@@ -532,8 +532,8 @@ def fillet_polyline(
 ) -> list[dict[str, Any]]:
     """Replace each interior corner of ``points`` with a tangent arc of
     radius ``radius_mm``, in the exact segment-chain shape
-    :func:`precis.pcb.realize.tangent_arc_path` already returns (and
-    :mod:`precis.pcb.gerber` already reads): ``[{"shape": "line", "start":
+    :func:`precis_pcb.realize.tangent_arc_path` already returns (and
+    :mod:`precis_pcb.gerber` already reads): ``[{"shape": "line", "start":
     [...], "end": [...]}, {"shape": "arc", "start": [...], "end": [...],
     "center": [...], "cw": bool}, ...]``.
 
@@ -784,7 +784,7 @@ def _polygonize_arc(
     from the true arc by more than ``max_chord_mm``, with at least
     ``min_facets`` segments regardless.
 
-    Same signed-sweep recovery as :func:`precis.pcb.drc._arc_points` (not
+    Same signed-sweep recovery as :func:`precis_pcb.drc._arc_points` (not
     imported from there — a two-line trig recompute here is cheaper than a
     cross-module dependency for a helper this small; both start from the
     same ``(a2 - a1) % 2pi``, then flip via ``cw`` the same way, so they
@@ -904,7 +904,7 @@ def rigid_transform_geom(
 ) -> dict[str, Any]:
     """``geom`` carried by a rigid move: rotated ``dtheta_deg`` about
     ``pivot`` (board frame, clockwise-from-north like
-    :func:`precis.pcb.landpattern.rotate_offset`, so copper turns the way a
+    :func:`precis_pcb.landpattern.rotate_offset`, so copper turns the way a
     pad does) and then ``pivot`` lands on ``target`` — a pure translation
     when ``dtheta_deg`` is 0. Handles the two ``pcb_copper``/
     ``pcb_fixed_copper`` geometry shapes: a via's ``{x, y, ...}`` and a
@@ -912,7 +912,7 @@ def rigid_transform_geom(
     key (widths, span, drill) is size, not position, and is copied. Also
     works on the flat item shape ``pcb_fixed_copper_list`` returns (geom
     fields merged beside ``ctype``/``layer``/``net``). Returns a new dict."""
-    from precis.pcb.landpattern import rotate_offset
+    from precis_pcb.landpattern import rotate_offset
 
     def move(pt: Any) -> list[float]:
         dx, dy = float(pt[0]) - pivot[0], float(pt[1]) - pivot[1]

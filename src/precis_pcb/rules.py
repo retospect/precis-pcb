@@ -1,12 +1,12 @@
 """The single per-net rules resolver — closes gr-shaped defects A and B in
 me695012's §Blockers in ONE place rather
-than two: :mod:`precis.pcb.realize` emitted a flat ``track_width_mm=0.25``
-default regardless of current, and :mod:`precis.pcb.drc` read only the fab
+than two: :mod:`precis_pcb.realize` emitted a flat ``track_width_mm=0.25``
+default regardless of current, and :mod:`precis_pcb.drc` read only the fab
 capability table, never a ``pcb_net_classes.rules`` override. Both gaps are
 the same defect — per-net electrical intent (current, an authored class
 rule) never reaching the geometry — so this module is the one place that
 turns that intent into a track width / clearance, and every consumer
-(:mod:`precis.pcb.realize`, :mod:`precis.pcb.drc`, :mod:`precis.pcb.cost`)
+(:mod:`precis_pcb.realize`, :mod:`precis_pcb.drc`, :mod:`precis_pcb.cost`)
 reads through it instead of re-deriving its own answer.
 
 **Resolution order, most specific first:**
@@ -16,7 +16,7 @@ reads through it instead of re-deriving its own answer.
    current_a``), derive the width from IPC-2221 (see
    :func:`ipc2221_track_width_mm`) — clearance has no current-derived form,
    so a net with no override simply falls through to (3) for clearance;
-3. else the fab capability floor (:mod:`precis.pcb.capabilities`) —
+3. else the fab capability floor (:mod:`precis_pcb.capabilities`) —
    existing behaviour, never emit below what the fab can manufacture.
 
 **The result is ALWAYS clamped to the fab capability minimum**, regardless
@@ -42,7 +42,7 @@ this module doesn't own (module docstring precedent set by ``ir.py``'s own
 ``via_drill_mm`` are populated from the fab capability floor only (no
 override tier yet; a ``pcb_net_classes.rules`` via-size override is future
 work, not needed for the realizer to stop being blind to vias entirely).
-:mod:`precis.pcb.realize` is the first production caller (2026-08-28,
+:mod:`precis_pcb.realize` is the first production caller (2026-08-28,
 closing the master backlog's "Known-inert" via-geometry gap) — it extends
 this SAME resolution order rather than inventing a second resolver.
 
@@ -67,8 +67,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from precis.pcb.capabilities import CapabilityRow, conductor_spacing_mm
-from precis.pcb.ir import NO_NET, UNSET_LAYER, PcbIR
+from precis_pcb.capabilities import CapabilityRow, conductor_spacing_mm
+from precis_pcb.ir import NO_NET, UNSET_LAYER, PcbIR
 
 #: IPC-2221 external/internal constants (module docstring, verbatim).
 IPC2221_K_EXTERNAL = 0.048
@@ -101,7 +101,7 @@ class NetRules:
     via_drill_mm: float | None = None
     #: The net's HARD clearance floor (ewod-controller-and-hv-supply.md
     #: Slice 4b/c) — ``None`` means "the fab minimum is the whole answer"
-    #: (today's behaviour). When set, :func:`precis.pcb.drc.check_clearance`
+    #: (today's behaviour). When set, :func:`precis_pcb.drc.check_clearance`
     #: reports a pair under it as an ERROR, not a WARN — a creepage/
     #: working-voltage requirement is a hard floor, not a preferred
     #: margin. Fed by a class's own ``min_clearance_mm`` key or derived
@@ -217,7 +217,7 @@ def ipc2221_capacity_a(
 ) -> float:
     """The exact algebraic inverse of :func:`ipc2221_track_width_mm`: the
     current a copper trace of ``width_mm`` can carry at ``temp_rise_c`` of
-    rise -- what :mod:`precis.pcb.cost`'s ``thermal_rise`` term scores the
+    rise -- what :mod:`precis_pcb.cost`'s ``thermal_rise`` term scores the
     net's ACTUAL current draw against, so the term reasons about the same
     width the geometry will actually carry (the exact bug this module
     closes, restated: an optimizer scoring against a width the realizer
@@ -628,7 +628,7 @@ class RuleContext:
     each net's resolved rules by NAME, the outer copper layer names (the
     IPC-2221B external/internal split; empty = unknown, read as outer, the
     larger figure), the annotated net voltages, and whether the board takes
-    the conformal coat (:func:`precis.pcb.gerber.declares_parylene_coat`),
+    the conformal coat (:func:`precis_pcb.gerber.declares_parylene_coat`),
     which picks B4 over B2 on outer layers."""
 
     fab_caps: CapabilityRow
@@ -726,7 +726,7 @@ def voltage_spacing_mm(delta_v: float, *, outer: bool) -> float | None:
     """IPC-2221B Table 6-1 spacing for a potential difference (uncoated
     column), or ``None`` when the table cannot answer.
 
-    :func:`precis.pcb.capabilities.conductor_spacing_mm` RAISES above its
+    :func:`precis_pcb.capabilities.conductor_spacing_mm` RAISES above its
     500 V top band rather than extrapolating (its own documented rule).
     That is right for a generator computing one electrode gap and wrong
     for a check: a single mis-typed annotation would take the whole
@@ -840,7 +840,7 @@ def net_current_a_or_none(value: float | None) -> float | None:
 
 def seg_current_a_or_none(ir: PcbIR, seg_id: int) -> float | None:
     """The current segment ``seg_id`` carries — its own resolved figure
-    (:attr:`precis.pcb.ir.PcbIR.seg_current_a`, gr497904: a trunk carries
+    (:attr:`precis_pcb.ir.PcbIR.seg_current_a`, gr497904: a trunk carries
     the sum of its downstream loads, a branch its own pin's), falling
     back to the net's ``est_current_a`` annotation when the IR has no
     per-pin model for it. Same ``None`` = "no annotation" contract as
@@ -853,7 +853,7 @@ def seg_current_a_or_none(ir: PcbIR, seg_id: int) -> float | None:
 
 def pin_current_a_or_none(ir: PcbIR, pin_id: int) -> float | None:
     """The current pin ``pin_id`` exchanges with its net — the resolved
-    per-pin figure (:attr:`precis.pcb.ir.PcbIR.pin_current_a`), falling
+    per-pin figure (:attr:`precis_pcb.ir.PcbIR.pin_current_a`), falling
     back to the net's ``est_current_a``. What a pad's drop vias or stub
     must carry (gr497904); ``None`` = "no annotation", same contract as
     :func:`net_current_a_or_none`."""
@@ -869,13 +869,13 @@ def pin_current_a_or_none(ir: PcbIR, pin_id: int) -> float | None:
 #: The ROUTER's own fixed reference layer for via-transition bookkeeping —
 #: NOT "which copper layer a pad's real land sits on" (gr341516 split that
 #: question off, once the IR gained a real per-instance mount-side field:
-#: see :attr:`precis.pcb.ir.PcbIR.inst_bottom`, populated by
-#: :func:`~precis.pcb.ir.from_graph` from ``pcb_instances.layer``, and
-#: :func:`precis.pcb.realize.pads_for_ir`, which now emits each pad's own
+#: see :attr:`precis_pcb.ir.PcbIR.inst_bottom`, populated by
+#: :func:`~precis_pcb.ir.from_graph` from ``pcb_instances.layer``, and
+#: :func:`precis_pcb.realize.pads_for_ir`, which now emits each pad's own
 #: ``layer`` key off that field instead of this constant). This constant
 #: remains index 0 (the first outer layer, F.Cu in
-#: :data:`precis.pcb.DEFAULT_STACKUP`) as the one fixed frame every via
-#: transition the ROUTER draws (both :mod:`precis.pcb.realize`'s vector
+#: :data:`precis_pcb.DEFAULT_STACKUP`) as the one fixed frame every via
+#: transition the ROUTER draws (both :mod:`precis_pcb.realize`'s vector
 #: plane-fanout/drop-via geometry and :func:`implied_via_count`'s count
 #: below) is computed against — the router still routes every net as if
 #: every pad started from the SAME outer layer regardless of its
@@ -883,23 +883,23 @@ def pin_current_a_or_none(ir: PcbIR, pin_id: int) -> float | None:
 #: bottom-side part's stub/via geometry is anchored to the wrong physical
 #: layer today), which is a routing-engine change, not a DRC/IR-shape one,
 #: and out of this constant's own scope to fix by renaming it away. Lives
-#: here (not :mod:`precis.pcb.realize`, its original home) so
-#: :mod:`precis.pcb.cost` can share the exact same "did this segment
+#: here (not :mod:`precis_pcb.realize`, its original home) so
+#: :mod:`precis_pcb.cost` can share the exact same "did this segment
 #: change layer" test without importing the realizer (see
 #: :func:`implied_via_count`'s docstring for why that import would
-#: cycle); :mod:`precis.pcb.realize` re-exports this same object rather
+#: cycle); :mod:`precis_pcb.realize` re-exports this same object rather
 #: than keeping a second definition.
 PAD_LAYER = 0
 
 
 def layer_is_outer(ir: PcbIR, layer: int) -> bool:
     """Whether ``layer`` is an OUTER stackup layer (index 0 or the last
-    index — F.Cu/B.Cu in :data:`precis.pcb.DEFAULT_STACKUP`; "layers are
+    index — F.Cu/B.Cu in :data:`precis_pcb.DEFAULT_STACKUP`; "layers are
     integer indexes" per ``ir.py``'s own discipline, never a name compare).
     ``UNSET_LAYER`` (no L1 assignment yet) or an empty stackup default to
     ``True``: the common case, and IPC-2221's more generous (lower-
     required-width-for-the-same-current) assumption. Shared by
-    :func:`resolve_net_rules`'s callers in both :mod:`precis.pcb.realize`
+    :func:`resolve_net_rules`'s callers in both :mod:`precis_pcb.realize`
     (this module's original home for this predicate) and
     :func:`implied_via_count` below, so a track's realized width tier and
     its implied via sizing always agree on which side of the stackup a
@@ -920,8 +920,8 @@ def implied_via_count(
     copper_oz: float = 1.0,
 ) -> int:
     """The number of vias segment ``seg_id``'s realized track will actually
-    need — the ONE rule :mod:`precis.pcb.realize`'s ``_vias_for_track``
-    applies to real geometry, hoisted here so :mod:`precis.pcb.cost``'s
+    need — the ONE rule :mod:`precis_pcb.realize`'s ``_vias_for_track``
+    applies to real geometry, hoisted here so :mod:`precis_pcb.cost``'s
     ``via_count`` MONEY term and the realizer's actual via output can never
     drift apart again. This closes a real, live defect (found 2026-08-28):
     ``via_count`` was reading ``PcbIR.n_vias``, a field ``PcbIR.add_via``
@@ -936,7 +936,7 @@ def implied_via_count(
     segment's or instance's state — so recomputing this for ONE touched
     segment after a ``LAYER_ASSIGN``/``PLANE_PROMOTE``/``PLANE_DEMOTE``
     move is an O(1) bounded delta, never a board rescan (the SA locality
-    contract :mod:`precis.pcb.optimize`'s other cost terms already obey —
+    contract :mod:`precis_pcb.optimize`'s other cost terms already obey —
     see that module's ``_refresh_via_count_for_segment``). Deliberately
     NEVER materializes a :class:`PcbIR` via row (``add_via`` uses
     ``np.append``, O(n) per call, and SA rejects most proposed moves — a

@@ -1,4 +1,4 @@
-"""``precis.pcb.probe`` — the board-design probe resolver
+"""``precis_pcb.probe`` — the board-design probe resolver
 (gr522028, shared-core-layers S1c).
 
 The pcb half of :func:`precis_diag.probe`: ask what a design-time
@@ -11,17 +11,17 @@ Selectors (strings):
 * ``pads_of('<refdes>')`` — every pad of one instance: the component's
   declared pins plus pins its connections mint, each an entity
   ``(refdes, pin)``. The digest's ids use the
-  :func:`~precis.pcb.handles.pad_handle` spelling (``U3.1``).
+  :func:`~precis_pcb.handles.pad_handle` spelling (``U3.1``).
 * ``nets:<pattern>`` — the nets whose name matches the glob
   (``*``/``?``, :func:`fnmatch.fnmatchcase`; no wildcard matches the
   name exactly). Authored ``nets[]`` rows and connection-minted nets
   both count. The digest's ids use
-  :func:`~precis.pcb.handles.net_handle` (``net:LED_A``); the entity
-  kinds follow :mod:`~precis.pcb.selectables`' catalogue spelling
+  :func:`~precis_pcb.handles.net_handle` (``net:LED_A``); the entity
+  kinds follow :mod:`~precis_pcb.selectables`' catalogue spelling
   (``pad`` / ``net``).
 
 :func:`resolver_for` binds a resolver to one board;
-:func:`precis.pcb.local.probe` is the script-facing door — same name
+:func:`precis_pcb.local.probe` is the script-facing door — same name
 and line shape as ``out.probe`` on the CAD side.
 """
 
@@ -30,7 +30,7 @@ from __future__ import annotations
 import fnmatch
 from typing import Any
 
-from precis.pcb.handles import net_handle, pad_handle
+from precis_pcb.handles import net_handle, pad_handle
 
 #: The selector spellings this resolver owns.
 _PADS_PREFIX = "pads_of("

@@ -1,16 +1,16 @@
 """Silkscreen draws for a board — the ONE builder every silk consumer calls.
 
-Closes the gap :mod:`precis.handlers.pcb` used to document explicitly:
+Closes the gap :mod:`precis_pcb.handler` used to document explicitly:
 ``model["silkscreen"]`` was always ``{"top": [], "bottom": []}`` because
 "there is no silkscreen table yet". This module is the generator half —
-a pure function of a settled :class:`precis.pcb.ir.PcbIR` (refdes, pose,
+a pure function of a settled :class:`precis_pcb.ir.PcbIR` (refdes, pose,
 pin offsets) plus the board's real flashed pad geometry, same
-"regenerate, don't hand-author" discipline :mod:`precis.pcb.realize`
+"regenerate, don't hand-author" discipline :mod:`precis_pcb.realize`
 already applies to copper.
 
 **Per placed instance, three kinds of silk:**
 
-1. a **reference-designator label** (:mod:`precis.pcb.stroke_font`), sized
+1. a **reference-designator label** (:mod:`precis_pcb.stroke_font`), sized
    from ``height_mm``. **Outside the part's outline, always** (gr495394,
    Reto 2026-10-17: "label outside white line, say to the bottom left
    corner of the component. Unless unavailable." — the default moved to
@@ -40,18 +40,18 @@ already applies to copper.
    with board-frame text put a rot-180 0402's label above it, overlapping
    it, and labelled a 180-symmetric part differently at rot 0 and rot 180
    (heater-base-test, 2026-10-02). Bottom-side text is still
-   mirrored (``mirror=True`` into :func:`precis.pcb.stroke_font.layout_text`)
+   mirrored (``mirror=True`` into :func:`precis_pcb.stroke_font.layout_text`)
    because ``B.Silkscreen`` is viewed through the board — "one orientation
    per side" is the rule, not "bottom silk reads from the top".
 2. a **courtyard/body outline** — the POLYGON
-   :func:`precis.pcb.ir.instance_courtyard_polygon` derives from this
+   :func:`precis_pcb.ir.instance_courtyard_polygon` derives from this
    instance's OWN pad outlines (their union, offset outward — concavity
    kept since gr524238), never
    a fixed constant tuned to nothing and, since 2026-08-30, never a
    square either: a square sized by a pin-offset RADIUS over-reserves a
    1x20 edge connector 8-fold while UNDER-reserving a SOIC-8, and no
    single radius fixes both (that function's own docstring carries the
-   measured table). See :attr:`precis.pcb.ir.PcbIR.pin_w`'s docstring for
+   measured table). See :attr:`precis_pcb.ir.PcbIR.pin_w`'s docstring for
    the neighbouring defect class ("every pad the same 0.4mm disc") the
    pad-size term sidesteps.
    The offset is walked down the fab chain (:func:`silk_clearance_mm`:
@@ -74,7 +74,7 @@ already applies to copper.
    40mm fixture, all 20 ticked parts sat 0.0000mm from their own courtyard
    — and ink that coincides with the line it annotates conveys nothing.
    Being inside the courtyard, it is also under the part once assembled.
-   :func:`precis.pcb.drc.check_silk_missing` scored all 20 as present
+   :func:`precis_pcb.drc.check_silk_missing` scored all 20 as present
    throughout, because it proves a draw EXISTS and cannot see that it is
    invisible.
 
@@ -86,14 +86,14 @@ already applies to copper.
    ``polarized`` set names it (an electrolytic/tantalum cap, a polarized
    inductor): see :func:`build_silk`'s own ``polarized`` parameter. The
    skip still gets a census row (``outcome="not_applicable"``), never a
-   silent absence, so :func:`precis.pcb.drc.check_silk_missing` and a
+   silent absence, so :func:`precis_pcb.drc.check_silk_missing` and a
    human reading the report both see a deliberate policy, not a dropped
    mark.
 
 **Suppression, not silent loss.** Every drawn stroke — text, outline,
 tick alike — is checked against the passed-in ``pads`` (real flashed pad
-geometry, e.g. :func:`precis.pcb.padplace.board_pads`'s output, or the
-synthesized-bound fallback :func:`precis.pcb.realize.pads_for_ir`) AND
+geometry, e.g. :func:`precis_pcb.padplace.board_pads`'s output, or the
+synthesized-bound fallback :func:`precis_pcb.realize.pads_for_ir`) AND
 ``vias`` (realized copper's ``ctype == 'via'`` items — same "a fab scrapes
 silk off exposed copper" hazard a pad has, and just as silently lost if
 skipped) before it survives into the result. A pad is checked at its
@@ -113,13 +113,13 @@ board edge used to print silk past it with no margin at all. An optional
 primitives with somewhere else to go: a refdes candidate and a pin-1 dot
 candidate are now also rejected when they would land outside ``outline``
 or inside its silk-to-edge margin (:func:`_silk_edge_margin_mm`, the same
-``board_edge_clearance_vcut_mm`` figure :func:`precis.pcb.drc.
+``board_edge_clearance_vcut_mm`` figure :func:`precis_pcb.drc.
 check_board_edge_clearance` grades copper against). The courtyard ring
 has no candidates to choose among; since gr495293 it yields to the same
 margin when it is settled (:func:`part_outlines`), and where its floor
 offset still crosses the margin (an edge-mated connector) the stretch past
-it is cut away as one gap. :func:`precis.pcb.drc.check_outline_containment`
-and :func:`~precis.pcb.drc.check_silk_edge_clearance` still check every
+it is cut away as one gap. :func:`precis_pcb.drc.check_outline_containment`
+and :func:`~precis_pcb.drc.check_silk_edge_clearance` still check every
 draw at DRC time.
 :class:`SilkResult` carries a structured ``census`` (one
 :class:`SilkPlacement` per courtyard/pin-1/refdes item considered) plus
@@ -227,11 +227,11 @@ gets no mark, reported in ``dropped`` as before.
 
 **Provenance, for a future ingested-silk merge.** Every draw this module
 emits carries ``"source": "synthesized"`` (an extra key both
-:func:`precis.pcb.gerber.silkscreen_gerber` and
-:mod:`precis.pcb.svg`'s ``_stroke_el`` already ignore — neither reads
+:func:`precis_pcb.gerber.silkscreen_gerber` and
+:mod:`precis_pcb.svg`'s ``_stroke_el`` already ignore — neither reads
 anything but ``width_mm``/``segments``). A refdes label derived from a
 land-pattern BOUND is cosmetic, not a fabrication hazard the way a
-synthesized pad is (:func:`precis.pcb.gerber.export_fab` refuses those
+synthesized pad is (:func:`precis_pcb.gerber.export_fab` refuses those
 outright) — but real silk primitives already sit unparsed in
 ``part_footprints.raw`` (EasyEDA ``TEXT``/``CIRCLE``/``ARC``/
 ``SOLIDREGION``, a separate future slice — see
@@ -240,14 +240,14 @@ tell a generated refdes apart from an ingested outline on the same side.
 This flag is that seam, not a promise anything reads it yet.
 
 **Per-instance board side in the IR (gr341516, landed).**
-:class:`precis.pcb.ir.PcbIR` now carries it —
-:attr:`~precis.pcb.ir.PcbIR.inst_bottom`, read off ``pcb_instances.layer``
-at :func:`precis.pcb.ir.from_graph` time — and
-:func:`precis.pcb.realize.pads_for_ir` flashes each pad on the real outer
+:class:`precis_pcb.ir.PcbIR` now carries it —
+:attr:`~precis_pcb.ir.PcbIR.inst_bottom`, read off ``pcb_instances.layer``
+at :func:`precis_pcb.ir.from_graph` time — and
+:func:`precis_pcb.realize.pads_for_ir` flashes each pad on the real outer
 layer for its own instance's side instead of a single hardcoded one.
 ``instance_sides`` here stays a SEPARATE lookup this module accepts
 (refdes -> ``'top'``/``'bottom'``, the same string convention
-:func:`precis.pcb.padplace.is_bottom_instance` uses) rather than reading
+:func:`precis_pcb.padplace.is_bottom_instance` uses) rather than reading
 the IR directly — this module builds silk from the design's own
 ``instances`` list, not an IR object — with an instance missing from it
 defaulting to ``'top'``.
@@ -259,13 +259,13 @@ above — see :func:`build_fiducials` and :func:`build_title_block`.
 
 - A fiducial is an optical alignment target a pick-and-place machine
   locates the board with — copper, so it needs a mask opening AND has to
-  stay clear of a pour the same way a real pad does (:mod:`precis.pcb.
+  stay clear of a pour the same way a real pad does (:mod:`precis_pcb.
   planes`' antipad mechanism doesn't know about ``pcb_features`` at all;
   see :func:`build_fiducials`'s own docstring for exactly what a caller
   still has to wire up for that guarantee to reach a poured layer).
   Conventionally they belong on ``pcb_features`` (``ftype`` is already
   the board-level discriminator ``outline``/``mounting_hole`` use) — but
-  :func:`precis.pcb.session.outline_from_features` reads ONLY
+  :func:`precis_pcb.session.outline_from_features` reads ONLY
   ``ftype == 'outline'`` and silently drops every other feature type, so
   a caller that stores an ``ftype='fiducial'`` row and expects it back
   out of THAT function gets nothing. This module never round-trips
@@ -273,7 +273,7 @@ above — see :func:`build_fiducials` and :func:`build_title_block`.
   directly from the outline + real pads, the same "regenerate, don't
   hand-author" discipline every other draw in this module already
   follows.
-- A title block is silk text (:mod:`precis.pcb.stroke_font`) naming the
+- A title block is silk text (:mod:`precis_pcb.stroke_font`) naming the
   board, so it is physically legible on the fabricated part — never a
   ``datetime.now()`` call (this renderer's determinism tests require two
   renders of the same input to be byte-identical; the caller must pass a
@@ -301,27 +301,27 @@ from shapely.geometry.polygon import orient as _shapely_orient
 from shapely.ops import linemerge as _shapely_linemerge
 from shapely.ops import unary_union as _shapely_unary_union
 
-from precis.pcb import stroke_font
-from precis.pcb.capabilities import CapabilityRow, design_value
-from precis.pcb.geom import (
+from precis_pcb import stroke_font
+from precis_pcb.capabilities import CapabilityRow, design_value
+from precis_pcb.geom import (
     convex_polygons_overlap,
     dist_point_to_segment,
     point_in_polygon,
 )
-from precis.pcb.gerber import (
+from precis_pcb.gerber import (
     DEFAULT_SILK_WIDTH_MM,
     SOLDERMASK_EXPANSION_MM,
     _expand_pad,
 )
-from precis.pcb.ir import COURTYARD_MITRE_LIMIT, PcbIR, instance_courtyard_polygon
-from precis.pcb.landpattern import place_points
-from precis.pcb.padplace import pad_world_rot
-from precis.pcb.pose import rotate_cw
+from precis_pcb.ir import COURTYARD_MITRE_LIMIT, PcbIR, instance_courtyard_polygon
+from precis_pcb.landpattern import place_points
+from precis_pcb.padplace import pad_world_rot
+from precis_pcb.pose import rotate_cw
 
 Point = tuple[float, float]
 
 #: Typical fab-default refdes silk height (mm) — the same status as
-#: :data:`precis.pcb.gerber.DEFAULT_SILK_WIDTH_MM`: a documented default,
+#: :data:`precis_pcb.gerber.DEFAULT_SILK_WIDTH_MM`: a documented default,
 #: not a courtyard-class "tuned to nothing" constant (this sizes TEXT, a
 #: cosmetic/typographic choice every silk generator makes, not a part's
 #: physical footprint).
@@ -572,7 +572,7 @@ class SilkPlacement:
     (here, "what silk got dropped and why") implemented at two
     independently-maintained call sites that then drift apart, and a
     human-readable prose tuple built ALONGSIDE a structured record, rather
-    than FROM it, is exactly that shape. :mod:`precis.pcb.drc`'s
+    than FROM it, is exactly that shape. :mod:`precis_pcb.drc`'s
     ``check_silk_missing``/``check_silk_printability`` read this census
     directly — a DRC rule that had to re-derive "what got dropped" by
     re-parsing prose strings would be a second implementation of the same
@@ -585,11 +585,11 @@ class SilkPlacement:
     multi-candidate ladder; a courtyard/pin-1 tick has no such ladder, only
     placed-or-dropped), ``"relocated"`` (a refdes label landed on a
     candidate other than the default bottom-left one), ``"dropped"``
-    (never drawn at all — the fact :func:`precis.pcb.drc.
+    (never drawn at all — the fact :func:`precis_pcb.drc.
     check_silk_missing` turns into a DRC error), or, ``kind="pin1"`` only,
     ``"not_applicable"`` (never ATTEMPTED — an unpolarized R/C/L/FB, see
     the module docstring's "Not every part needs one" — deliberately NOT
-    ``"dropped"``, so :func:`~precis.pcb.drc.check_silk_missing` never
+    ``"dropped"``, so :func:`~precis_pcb.drc.check_silk_missing` never
     turns a policy decision into a DRC error).
 
     ``reason`` is populated whenever ``outcome`` is not ``"placed"`` — the
@@ -601,7 +601,7 @@ class SilkPlacement:
 
     ``stroke_width_mm`` is the pen width this item was drawn (or, for a
     dropped item, would have been drawn) with — always populated, the
-    field :func:`precis.pcb.drc.check_silk_printability` reads against a
+    field :func:`precis_pcb.drc.check_silk_printability` reads against a
     fab's declared minimum printable silk width. ``height_mm`` is the text
     cap height an item was drawn at — populated ONLY for ``kind="refdes"``
     (a courtyard/pin-1 tick is a stroke, not text; "height" carries no
@@ -646,7 +646,7 @@ def _prose_from_census(
 
 @dataclass(frozen=True, slots=True)
 class SilkResult:
-    """``draws`` is exactly :mod:`precis.pcb.gerber`'s
+    """``draws`` is exactly :mod:`precis_pcb.gerber`'s
     ``model["silkscreen"]`` shape (``{"top": [<draw>, ...], "bottom": [...]}``,
     see that module's docstring for ``<draw>``). ``census`` is one
     :class:`SilkPlacement` per courtyard/pin-1/refdes item this build
@@ -664,7 +664,7 @@ class SilkResult:
 # ─────────────────────────────────────────────────────────────────────
 # pure 2D overlap primitives — no shapely; a rotated text/outline box
 # against an axis-aligned circle/rect pad is exactly SAT + point-to-
-# polygon distance (both from :mod:`precis.pcb.geom`), both a few lines.
+# polygon distance (both from :mod:`precis_pcb.geom`), both a few lines.
 # ─────────────────────────────────────────────────────────────────────
 def _polygon_overlaps_circle(poly: list[Point], center: Point, radius: float) -> bool:
     if radius <= 0:
@@ -711,7 +711,7 @@ def _obstacle_bounds(pad: dict[str, Any]) -> tuple[float, float, float, float]:
 
 def _mask_opening(pad: dict[str, Any], expansion_mm: float) -> dict[str, Any]:
     """A pad widened to its soldermask OPENING — ``expansion_mm`` per
-    side, the same swell :func:`precis.pcb.gerber.soldermask_gerber`
+    side, the same swell :func:`precis_pcb.gerber.soldermask_gerber`
     writes the mask film with.
 
     **This is the shape silk actually has to clear, and checking against
@@ -740,7 +740,7 @@ def soldermask_expansion_mm(capability: CapabilityRow | None) -> float:
     Public, and read from BOTH ends of the same physical edge: the silk
     side (:func:`_mask_openings`, :func:`silk_clearance_mm`) and the mask
     film itself (``model["soldermask_expansion_mm"]``, which
-    :func:`precis.pcb.gerber.soldermask_gerber` draws the openings with).
+    :func:`precis_pcb.gerber.soldermask_gerber` draws the openings with).
     A board whose mask was drawn at one expansion while its silk was
     cleared for another has two numbers for one edge, and neither DRC nor
     a render can see the disagreement — so there is one function."""
@@ -858,7 +858,7 @@ _CLIP_MIN_RUN_STROKES = 4.0
 #: How much of a courtyard's own perimeter must survive clipping before
 #: the broken outline is still worth drawing. Below it the remains no
 #: longer read as a body outline and the courtyard is dropped whole — the
-#: honest outcome, and the one :func:`precis.pcb.drc.check_silk_missing`
+#: honest outcome, and the one :func:`precis_pcb.drc.check_silk_missing`
 #: reports. Not zero: "draw whatever is left" would turn a genuinely
 #: buried part into scattered ink and report success.
 _COURTYARD_MIN_KEPT_FRACTION = 0.5
@@ -1165,9 +1165,9 @@ def _mounting_hole_obstacles(
     hole at (133,30) -- the silk pass never learned holes exist. The
     obstacle's diameter is the hole's widest feature -- the drill, the
     plated annulus, or the hardware envelope above the board
-    (:attr:`~precis.pcb.ir.MountingHole.head_dia_mm`) -- the same
+    (:attr:`~precis_pcb.ir.MountingHole.head_dia_mm`) -- the same
     ``max(drill, ring, head)`` semantics as
-    ``precis.pcb.optimize._hole_keepout_radius_mm`` (reimplemented, not
+    ``precis_pcb.optimize._hole_keepout_radius_mm`` (reimplemented, not
     imported: silk sits below optimize in the pcb module layering, and
     the import would cycle through cost/drc), then widened by this
     board's soldermask expansion, the same swell every pad obstacle gets
@@ -1193,10 +1193,10 @@ def _mounting_hole_obstacles(
 
 def _via_reaches_side(span: Any, layer_names: list[str]) -> tuple[bool, bool]:
     """``(reaches_top, reaches_bottom)`` for a via's plating barrel, off
-    its ``span`` layer-NAME pair (:func:`precis.pcb.realize.to_gerber_model`'s
+    its ``span`` layer-NAME pair (:func:`precis_pcb.realize.to_gerber_model`'s
     shape — index 0 of the stackup is the top copper layer, the last index
-    is the bottom, same convention :mod:`precis.pcb.svg`'s
-    ``_via_layer_names`` and :mod:`precis.pcb.drc`'s twin already use). A
+    is the bottom, same convention :mod:`precis_pcb.svg`'s
+    ``_via_layer_names`` and :mod:`precis_pcb.drc`'s twin already use). A
     through via (span covers index 0 to the last index) reaches both; a
     blind/buried via that never touches index 0 does not threaten TOP silk,
     and likewise for the bottom. A malformed/unrecognised span (schema
@@ -1349,7 +1349,7 @@ def _pin1_tick(
 #: up. 3x the pen is the smallest blob that still reads as a deliberate
 #: mark rather than a printing defect, and it is drawn as a wider STROKE
 #: rather than a filled region so it rides the same width/printability
-#: checks (:func:`precis.pcb.drc.check_silk_printability`) as every other
+#: checks (:func:`precis_pcb.drc.check_silk_printability`) as every other
 #: mark here — a wider pen clears the fab's minimum, never undercuts it.
 _PIN1_DOT_STROKES = 3.0
 _PIN1_DOT_DIRECTIONS = 8
@@ -1456,7 +1456,7 @@ def _jlc_min_value(
     capability: CapabilityRow | None, field: str, *, fallback: float
 ) -> float:
     """``capability.jlc_min[field]``, or ``fallback`` — the JLC-minimum
-    tier answer where :func:`~precis.pcb.capabilities.design_value`
+    tier answer where :func:`~precis_pcb.capabilities.design_value`
     deliberately reads ``house_default`` first."""
     if capability is not None:
         value = (capability.jlc_min or {}).get(field)
@@ -1502,12 +1502,12 @@ def silk_clearance_mm(
     for a different question).
 
     The last term is the *drawn* stroke width, ``stroke_width_mm``, NOT
-    :data:`~precis.pcb.capabilities.FIELDS`' ``silk_width_mm``: that field
+    :data:`~precis_pcb.capabilities.FIELDS`' ``silk_width_mm``: that field
     is the printability FLOOR (what the fab can hold), this is what the
     pen actually lays down. They are numerically coincident at
     ``house_default`` today and would silently swap without notice.
 
-    Tier is pinned by :func:`~precis.pcb.capabilities.design_value`
+    Tier is pinned by :func:`~precis_pcb.capabilities.design_value`
     (``house_default``, then ``jlc_min``); a ``None`` figure or a ``None``
     row falls back to this module's own constants. ~0.375mm at 4-layer
     house-default numbers (0.05 + 0.25 + 0.075).
@@ -1526,10 +1526,10 @@ def silk_clearance_mm(
 def _place(
     points: list[Point], *, cx: float, cy: float, rot: float, mirror: bool
 ) -> list[Point]:
-    """This module's spelling of :func:`precis.pcb.landpattern.place_points`
+    """This module's spelling of :func:`precis_pcb.landpattern.place_points`
     — a thin alias, not a second implementation. The affine path a
     courtyard travels has to be the one its pads travel, and
-    :mod:`precis.pcb.optimize` now reserves the same polygon this module
+    :mod:`precis_pcb.optimize` now reserves the same polygon this module
     draws."""
     return place_points(points, cx=cx, cy=cy, rot_deg=rot, mirrored=mirror)
 
@@ -1545,7 +1545,7 @@ def _side_for(inst_sides: dict[str, str], refdes: str) -> str:
 #: caller's ``polarized`` set (:func:`build_silk`) is the escape hatch for
 #: the members of these families that DO carry real polarity (an
 #: electrolytic/tantalum cap, a polarized inductor) — see
-#: :mod:`precis.handlers.pcb`'s ``polarized`` build (``"polarized": true``
+#: :mod:`precis_pcb.handler`'s ``polarized`` build (``"polarized": true``
 #: or a label matching ``ELEC|TANT|POL``).
 _PIN1_EXEMPT_FAMILIES = frozenset({"R", "C", "L", "FB"})
 
@@ -1650,7 +1650,7 @@ class PartOutline:
     #: identical parts however their drawn outlines then shrunk (the
     #: aligned-group sharing depends on that),
     #: and carrying the same decimate growth
-    #: (:data:`precis.pcb.ir.COURTYARD_SIMPLIFY_MM`) the drawn ring does —
+    #: (:data:`precis_pcb.ir.COURTYARD_SIMPLIFY_MM`) the drawn ring does —
     #: keying the spots off the exact analytic offset priced every named
     #: spot out under the label-gap check, which reads the drawn ring
     #: (gr537483).
@@ -1983,7 +1983,7 @@ def _obstacle_geom(o: dict[str, Any]) -> Any:
     if o.get("shape") == "obround":
         # DRC imports SilkPlacement; defer this import until both modules
         # are loaded, and keep stadium construction in its one owner.
-        from precis.pcb.drc import _copper_item_polygon
+        from precis_pcb.drc import _copper_item_polygon
 
         return _copper_item_polygon({**o, "ctype": "pad"})
     return _ShapelyPolygon(_pad_rect_polygon(o))
@@ -2056,9 +2056,9 @@ def part_outlines(
 
     ``instance_sides`` is refdes -> ``'top'``/``'bottom'`` as
     :func:`build_silk` takes it; ``None`` reads the IR's own
-    :attr:`~precis.pcb.ir.PcbIR.inst_bottom` (the router's view). Uses
+    :attr:`~precis_pcb.ir.PcbIR.inst_bottom` (the router's view). Uses
     shapely: a hull clipped to its Voronoi cell is a polygon boolean, and
-    :func:`precis.pcb.ir.instance_courtyard_polygon` already builds the
+    :func:`precis_pcb.ir.instance_courtyard_polygon` already builds the
     ring with it."""
     floor, target = outline_offsets_mm(capability, stroke_width_mm=stroke_width_mm)
     spacing = (1.0 + OUTLINE_GAP_STROKES) * stroke_width_mm
@@ -2772,7 +2772,7 @@ class FiducialResult:
     :class:`SilkResult` (a fiducial belongs to the board, not to a placed
     instance; see the module docstring).
 
-    ``pads`` is exactly :mod:`precis.pcb.gerber`'s ``model["pads"]``
+    ``pads`` is exactly :mod:`precis_pcb.gerber`'s ``model["pads"]``
     shape — fold it into the pads list a caller already builds and both
     the copper flash AND the (uniformly-swelled) soldermask opening fall
     out of the EXISTING pad pipeline for free (``copper_gerber``/
@@ -2788,26 +2788,26 @@ class FiducialResult:
 
     ``plane_blockers`` is a SEPARATE list, in the same "pad reshaped as a
     multi-layer fake via" ``ctype='via'`` shape
-    :func:`precis.pcb.realize._pad_blockers` already uses to feed a real
-    component pad into :func:`precis.pcb.planes.plane_pours` as an
+    :func:`precis_pcb.realize._pad_blockers` already uses to feed a real
+    component pad into :func:`precis_pcb.planes.plane_pours` as an
     antipad obstacle (see that function's own docstring for why a pad
     has to be a blocker at all — an unlisted pad gets flooded straight
     over). ``layers`` names EVERY layer in ``layers`` (the module's own
-    ``layers`` argument, not a single one) so :func:`precis.pcb.planes.
+    ``layers`` argument, not a single one) so :func:`precis_pcb.planes.
     cut_antipads` (which already reads a blocker's full ``layers`` list,
-    see :func:`~precis.pcb.planes._blocker_layers`) cuts the ring into a
+    see :func:`~precis_pcb.planes._blocker_layers`) cuts the ring into a
     pour on ANY of them, not just the one the copper flash used to sit
     on. Sized to ``mask_dia_mm``, not the bare copper disc, so the
     antipad clears the whole mask opening, not just the copper underneath
     it. **This module cannot fold it into ``plane_pours`` itself**:
-    ``plane_pours`` runs at REALIZE time (:func:`precis.pcb.realize.
+    ``plane_pours`` runs at REALIZE time (:func:`precis_pcb.realize.
     _pour_planes`, before a pour is ever written to ``pcb_copper``), while
     this module only ever runs at render time, off already-realized
     copper — a fiducial does not exist yet when the plane it would need
     to avoid is poured. That gap does NOT leave a plane-poured fiducial
-    flooded, though: :meth:`precis.handlers.pcb.PcbHandler.
+    flooded, though: :meth:`precis_pcb.handler.PcbHandler.
     _board_furniture` (the one caller of :func:`build_fiducials`) feeds
-    this same list straight into :func:`precis.pcb.planes.cut_antipads`
+    this same list straight into :func:`precis_pcb.planes.cut_antipads`
     immediately afterward, which punches the ring into the ALREADY-BUILT
     pour dicts instead — a second, render-time-shaped cut rather than the
     realize-time one ``plane_pours`` would have done, landing in the
@@ -2875,7 +2875,7 @@ def fiducial_candidate_sites(
     (:func:`build_fiducials` consumes this list and applies its pad-
     overlap/spacing/count checks on top — every one of which only ever
     REJECTS candidates, so the chosen fiducials are always a subset) and
-    the ROUTER's pre-claim (``precis.pcb.realize._claim_fiducial_
+    the ROUTER's pre-claim (``precis_pcb.realize._claim_fiducial_
     keepouts``). Fiducials are minted at render/DRC time, AFTER routing;
     without a route-time claim of these sites, a legally-routed track or
     via could cross the corner the mint later lands on — found live
@@ -2963,7 +2963,7 @@ def build_fiducials(
     on every entry of ``layers`` (see ``FiducialResult.pads``'s own
     docstring for how the outer two of those double as the top/bottom
     mask openings) and one router keep-out — sized once, off ``layers``
-    as a whole, in ``plane_blockers`` — that :func:`precis.pcb.planes.
+    as a whole, in ``plane_blockers`` — that :func:`precis_pcb.planes.
     cut_antipads` applies per-layer against whatever pour actually exists
     there.
 
@@ -3093,7 +3093,7 @@ TITLE_MARGIN_MM = 2.0
 #:   :data:`_FIDUCIAL_CORNER_SIGNS` uses for fiducials, just spelled as
 #:   bools instead of +-1 since every consumer here wants a branch, not
 #:   arithmetic.
-#: - ``h_align``/``v_align`` are the :mod:`precis.pcb.stroke_font` alignment
+#: - ``h_align``/``v_align`` are the :mod:`precis_pcb.stroke_font` alignment
 #:   that keeps a line's advance box growing AWAY from the corner's own
 #:   edges and into the board — ``"right"`` at a right-hand corner (text
 #:   ends at the anchor, extends left), ``"left"`` at a left-hand corner
@@ -3175,7 +3175,7 @@ def build_title_block(
 ) -> TitleBlockResult:
     """The board's name (required), revision and date (each OPTIONAL —
     only rendered when the caller actually has one), stacked in
-    :mod:`precis.pcb.stroke_font`, anchored at an outline bbox CORNER —
+    :mod:`precis_pcb.stroke_font`, anchored at an outline bbox CORNER —
     tried in :data:`_TITLE_CORNERS` order (bottom-right first, the
     conventional drawing-title-block spot, then the remaining three) with
     the existing per-corner margin ladder (``margin_mm``, ``1.5x``,
@@ -3353,18 +3353,18 @@ def build_title_block(
 # built as this module's first NON-stroke-only silk primitive:
 #
 # - a solid ``G36``/``G37`` REGION for the box (:func:`_region_draw`) --
-#   :func:`precis.pcb.gerber._emit_region` already writes exactly this
+#   :func:`precis_pcb.gerber._emit_region` already writes exactly this
 #   for a copper pour, and a region is legal on any layer, silkscreen
-#   included; :func:`precis.pcb.gerber.silkscreen_gerber` recognises this
+#   included; :func:`precis_pcb.gerber.silkscreen_gerber` recognises this
 #   shape and reuses that same writer rather than a second one.
-# - the letters, drawn with :mod:`precis.pcb.stroke_font` same as every
+# - the letters, drawn with :mod:`precis_pcb.stroke_font` same as every
 #   other text in this module, but each stroke carries
 #   ``"polarity": "clear"`` (:func:`_clear_draw`) so
 #   ``silkscreen_gerber`` wraps it in ``%LPC*%``/``%LPD*%`` -- the same
 #   dark-then-clear-then-back-to-dark idiom ``_emit_region`` already uses
 #   for a pour's antipad holes, just spelled with a stroke instead of a
 #   hole ring (a knocked-out letter is a hole shaped like a glyph, not a
-#   filled polygon). See :mod:`precis.pcb.gerber_view`'s module docstring
+#   filled polygon). See :mod:`precis_pcb.gerber_view`'s module docstring
 #   for why the VIEWER has to track ``%LPC*%`` on a stroke too, not only
 #   on a region, for this to render correctly rather than diverging from
 #   the gerber it was rendered from.
@@ -3446,7 +3446,7 @@ def _region_draw(polygon: list[Point]) -> dict[str, Any]:
 
 def _clear_draw(points: list[Point], width_mm: float) -> dict[str, Any]:
     """A knockout-letter stroke -- exactly :func:`_draw`'s shape, plus
-    the one extra key :func:`precis.pcb.gerber.silkscreen_gerber` reads
+    the one extra key :func:`precis_pcb.gerber.silkscreen_gerber` reads
     to wrap it in ``%LPC*%``/``%LPD*%`` instead of drawing it dark."""
     draw = _draw(points, width_mm, role="sn-text", refdes="")
     draw["polarity"] = "clear"
@@ -3676,7 +3676,7 @@ def _refdes_sort_key(refdes: str) -> tuple[str, int, str]:
 #: capability-derived figure in this module already follows
 #: (:func:`silk_clearance_mm`, :func:`soldermask_expansion_mm`). JLC's
 #: 4-layer house-default V-cut figure — the same number
-#: :func:`precis.pcb.realize._board_edge_min_mm` sizes the routing grid's
+#: :func:`precis_pcb.realize._board_edge_min_mm` sizes the routing grid's
 #: own inset with.
 DEFAULT_BOARD_EDGE_CLEARANCE_MM = 0.6
 
@@ -3685,17 +3685,17 @@ def _silk_edge_margin_mm(capability: CapabilityRow | None) -> float:
     """How far silk must sit from the board's own cut edge, mm.
 
     Reads this board's ``board_edge_clearance_vcut_mm`` at
-    :func:`~precis.pcb.capabilities.design_value`'s usual tier (house
+    :func:`~precis_pcb.capabilities.design_value`'s usual tier (house
     default, then JLC's published minimum, then
     :data:`DEFAULT_BOARD_EDGE_CLEARANCE_MM`) — the SAME field
-    :func:`precis.pcb.realize._board_edge_min_mm` reads to inset the
-    routing grid and :func:`precis.pcb.drc.check_board_edge_clearance`
+    :func:`precis_pcb.realize._board_edge_min_mm` reads to inset the
+    routing grid and :func:`precis_pcb.drc.check_board_edge_clearance`
     reads to grade copper, so a candidate this module accepts and the
     checker that grades the finished board never disagree about what
     "too close to the edge" means.
 
-    **Re-derived here, not imported.** :mod:`precis.pcb.realize` does not
-    import this module today, but :mod:`precis.handlers.pcb` calls both,
+    **Re-derived here, not imported.** :mod:`precis_pcb.realize` does not
+    import this module today, but :mod:`precis_pcb.handler` calls both,
     and title-block/fiducial placement already lives here — a future
     ``realize -> silk`` import would turn a ``silk -> realize`` import
     back into a real cycle. A second small reader of the same capability
@@ -3717,7 +3717,7 @@ def _box_inside_outline(
     The containment-plus-clearance test a generation-side candidate uses
     so silk never lands outside the board or hugs its cut edge.
     Corner-only, not the full stroke: ``corners`` is
-    :func:`~precis.pcb.stroke_font.text_bbox_corners`'s bounding box (or
+    :func:`~precis_pcb.stroke_font.text_bbox_corners`'s bounding box (or
     an equivalent axis box a caller already built), which bounds every
     stroke a label draws — the same "check the box, not each glyph"
     shortcut :func:`_box_overlaps_pad` already takes at the very same call
@@ -3872,7 +3872,7 @@ def _ring_geoms(rings: dict[int, tuple[str, list[Point]]]) -> dict[int, _RingGeo
 
 
 #: How far, in em, any glyph's centreline leaves its advance box (the
-#: box :func:`~precis.pcb.stroke_font.text_bbox_corners` returns): '#',
+#: box :func:`~precis_pcb.stroke_font.text_bbox_corners` returns): '#',
 #: '(' and ')' reach 1/3 em below the baseline. A label box at least this
 #: far inside the edge margin needs no per-stroke edge check. No glyph
 #: leaves its box sideways today; ``-x`` still guards the left side.
@@ -4265,7 +4265,7 @@ def build_silk(
     label_spots: dict[str, str] | None = None,
 ) -> SilkResult:
     """Build ``{"top": [...], "bottom": [...]}`` silk draws for every
-    PLACED instance in ``ir`` — the one builder :mod:`precis.handlers.pcb`
+    PLACED instance in ``ir`` — the one builder :mod:`precis_pcb.handler`
     calls for every gerber/svg-fab site that needs silk (module
     docstring's "one silk builder, never duplicated" discipline).
 
@@ -4278,7 +4278,7 @@ def build_silk(
     behaviour is unchanged for non-R/C/L/FB parts, and an R/C/L/FB part
     now gets ``outcome="not_applicable"`` instead of a pin-1 attempt.
     Determining WHICH refdes are polarized is the caller's job
-    (:mod:`precis.handlers.pcb` reads it off a ``"polarized": true``
+    (:mod:`precis_pcb.handler` reads it off a ``"polarized": true``
     component flag or a label match) — this module only knows refdes and
     geometry, never labels.
 
@@ -4290,13 +4290,13 @@ def build_silk(
     accident of refdes prefix. ``None`` = empty, unchanged behaviour.
 
     ``pads`` is the board's real flashed pad geometry, in
-    :mod:`precis.pcb.gerber`'s ``model["pads"]`` shape — used ONLY to
+    :mod:`precis_pcb.gerber`'s ``model["pads"]`` shape — used ONLY to
     decide what silk would be scraped off, never to place anything (pad
     positions come from ``pads``, everything else comes from ``ir``).
 
     ``vias`` is a SEPARATE obstacle set, not folded into ``pads``: a via is
     round (``x``, ``y``, ``dia_mm``, ``drill_mm``) and carries a ``span``
-    layer-name pair (:mod:`precis.pcb.realize`'s ``to_gerber_model``/
+    layer-name pair (:mod:`precis_pcb.realize`'s ``to_gerber_model``/
     ``pcb_copper_list`` shape) rather than a rectangular ``w``/``h`` —
     different enough geometry that folding it into ``pads`` would either
     lose the span or force every ``pads`` consumer to learn a new key. Same
@@ -4330,7 +4330,7 @@ def build_silk(
     clearance test runs (:func:`_mask_opening`). ``None`` falls back to
     this module's own documented constants, so a caller that has no row
     (a stackup with no published process) still gets a board rather than
-    a crash — see :func:`~precis.pcb.capabilities.design_value`.
+    a crash — see :func:`~precis_pcb.capabilities.design_value`.
 
     ``outline`` is this board's cut-edge polygon, world coordinates, the
     same shape :func:`build_title_block`/:func:`build_fiducials` already

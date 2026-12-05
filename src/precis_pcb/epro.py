@@ -2,7 +2,7 @@
 
 ``bytes`` in, dataclasses out: no DB, no network, no path handling, so
 every branch is testable from an in-memory fixture. The Store-facing half
-lives in :mod:`precis.ingest.pcb_epro`; the writer half is
+lives in :mod:`precis_pcb.ingest.pcb_epro`; the writer half is
 `docs/backlog/pcb-epro-export.md`.
 
 **This is not the format KiCad's importer documents.** KiCad's dev-docs
@@ -44,7 +44,7 @@ vocabulary and almost nothing else. Everything below is spike-verified
   the transform from the outline rather than assuming it.
   ONE exception, and it is a trap: ``POURED.pourFill`` paths are in
   **10-mil units** (the EasyEDA *Standard* unit, cf.
-  :data:`precis.pcb.easyeda._MM_PER_UNIT`) — a silent factor of ten
+  :data:`precis_pcb.easyeda._MM_PER_UNIT`) — a silent factor of ten
   against every other coordinate in the same document.
   :func:`extract_pours` keeps the fill as a display cache for the
   export; it scales by ten into mils before :class:`Frame`, and it
@@ -71,7 +71,7 @@ vocabulary and almost nothing else. Everything below is spike-verified
   **Y**, and the two reflections differ by exactly 180°. So a pad's local
   ``y`` is negated (the same reflection :class:`Frame` applies) and a
   bottom-side instance's rotation becomes ``(angle + 180) % 360``.
-  Verified against :func:`precis.pcb.padplace.place_pad_point` itself
+  Verified against :func:`precis_pcb.padplace.place_pad_point` itself
   over every side × rotation × pad combination rather than by hand
   algebra — see :func:`extract_components`.
 """
@@ -87,7 +87,7 @@ import zipfile
 from dataclasses import dataclass, field
 from typing import Any
 
-from precis.pcb import MAX_FOOTPRINT_GRAPHICS, MAX_GRAPHIC_POINTS, PIN_ETYPES
+from precis_pcb import MAX_FOOTPRINT_GRAPHICS, MAX_GRAPHIC_POINTS, PIN_ETYPES
 
 #: 1 mil = 0.0254 mm. The ``.epru`` document body's unit, everywhere
 #: except ``POURED.pourFill`` (see the module docstring).
@@ -107,7 +107,7 @@ _TOP, _BOTTOM, _INNER = "TOP", "BOTTOM", "SIGNAL"
 _OUTLINE = "OUTLINE"
 
 #: Pad-number prefix of the free ``PAD`` the writer files a board fiducial as
-#: (``precis.pcb.epro_write``); the reader recognises it and imports nothing.
+#: (``precis_pcb.epro_write``); the reader recognises it and imports nothing.
 FIDUCIAL_PAD_PREFIX = "FID"
 
 
@@ -367,7 +367,7 @@ def board_outline(pcb: EproDocument) -> tuple[list[tuple[float, float]], Frame]:
 
     Raises when there is no outline: every downstream consumer silently
     falls back to a synthetic rectangle around the placed parts
-    (:func:`precis.pcb.export.board_bbox`), which is a board shape that is
+    (:func:`precis_pcb.export.board_bbox`), which is a board shape that is
     a lie. Refusing at import is the only honest option.
     """
     layers = layer_map(pcb)
@@ -543,7 +543,7 @@ class Extraction:
     """Copper rows (``{"ctype", "layer", "net", "geom"}``), plus every
     judgement call the reader made on the way. The measurement workflow
     (Reto, 2026-09-30) still uses :func:`measured_copper` and
-    :mod:`precis.pcb.copper_report`. Fresh intake also preserves this as
+    :mod:`precis_pcb.copper_report`. Fresh intake also preserves this as
     fixed geometry (gr470192, 2026-10-06), not an inferred routing sketch."""
 
     tracks: list[dict[str, Any]] = field(default_factory=list)
@@ -555,9 +555,9 @@ def measured_copper(
     pcb: EproDocument, frame: Frame
 ) -> tuple[list[dict[str, Any]], list[str]]:
     """Every track and via on ``pcb`` in the flat item shape
-    :mod:`precis.pcb.drc` reads (``{"ctype", "layer", "net", ...geom}``),
+    :mod:`precis_pcb.drc` reads (``{"ctype", "layer", "net", ...geom}``),
     plus the reader's warnings — the input
-    :func:`precis.pcb.copper_report.report` measures."""
+    :func:`precis_pcb.copper_report.report` measures."""
     tracks, vias = extract_tracks(pcb, frame), extract_vias(pcb, frame)
     flat = [
         {"ctype": r["ctype"], "layer": r["layer"], "net": r["net"], **r["geom"]}
@@ -1282,7 +1282,7 @@ def live_nets(pcb: EproDocument) -> tuple[list[str], list[str]]:
 _COMP_TOP, _COMP_BOTTOM = 1, 2
 
 #: ``defaultPad.padType`` -> the precis pad shape
-#: ``precis.pcb.rows.normalize_pad`` accepts.
+#: ``precis_pcb.rows.normalize_pad`` accepts.
 #: ``ELLIPSE`` maps to ``circle`` only when it is actually circular; an
 #: ellipse with width != height has no precis shape at all and degrades
 #: to ``obround`` with a warning. ``RECT`` carries a corner ``radius``
@@ -1723,7 +1723,7 @@ class Design:
     """Everything ``Store.pcb_apply`` needs, plus every judgement call.
 
     The pure reader's whole output for the netlist/placement half —
-    :mod:`precis.ingest.pcb_epro` turns this into DB rows and adds
+    :mod:`precis_pcb.ingest.pcb_epro` turns this into DB rows and adds
     nothing to it, so what a ``--dry-run`` prints and what an import
     writes cannot drift apart.
     """
@@ -1993,7 +1993,7 @@ _FP_LAYER_TYPE_NAMES = {
 
 #: ``layerId`` -> precis layer name for a footprint doc carrying no LAYER
 #: records of its own (the small library fixtures) — the palette Pro
-#: writes on every document (:data:`precis.pcb.epro_write._LAYER_TABLE`),
+#: writes on every document (:data:`precis_pcb.epro_write._LAYER_TABLE`),
 #: minus copper, which ids 15-46 spell out per position anyway.
 _FP_LAYER_ID_NAMES = {
     3: "F.SilkS",
@@ -2035,7 +2035,7 @@ _FP_GRAPHIC_SKIP = frozenset(
 )
 
 #: The region-family record types — Pro's keepout/rule-area vocabulary
-#: (:data:`precis.pcb.epro_write._PRIMITIVE_TABLE` names PROHIBITEDREGION,
+#: (:data:`precis_pcb.epro_write._PRIMITIVE_TABLE` names PROHIBITEDREGION,
 #: SLOTREGION, FILLREGIEN, CONSTRAINT; a footprint keepout record itself
 #: is unobserved, so the decode accepts a ``path`` on any of these).
 _FP_REGION_TYPES = frozenset(
@@ -2097,8 +2097,8 @@ def _footprint_graphics(
     def emit(item: dict[str, Any]) -> None:
         """Append a graphic unless it breaches a cap — a >2000-point
         path or >500 graphics per footprint are reported as dropped, not
-        stored (:data:`precis.pcb.MAX_GRAPHIC_POINTS`,
-        :data:`precis.pcb.MAX_FOOTPRINT_GRAPHICS`)."""
+        stored (:data:`precis_pcb.MAX_GRAPHIC_POINTS`,
+        :data:`precis_pcb.MAX_FOOTPRINT_GRAPHICS`)."""
         nonlocal over_points, over_cap
         pts = item.get("points")
         if isinstance(pts, list) and len(pts) > MAX_GRAPHIC_POINTS:
@@ -2717,7 +2717,7 @@ def placed_footprint_hole_count(
 ) -> int:
     """How many footprint holes the placed components carry in total. The
     holes themselves stay on the footprint (footprint-local, mapped to the
-    board per instance through :mod:`precis.pcb.pose`), never baked into a
+    board per instance through :mod:`precis_pcb.pose`), never baked into a
     board-level feature at the part's import pose."""
     holes_by_fp = {f["name"]: len(f.get("holes") or []) for f in footprints}
     return sum(holes_by_fp.get(str(c.get("footprint") or ""), 0) for c in components)

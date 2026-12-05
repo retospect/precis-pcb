@@ -2,9 +2,9 @@
 
 ``view='epro' args={'verify': true}`` answers "does the file I just wrote
 read back as the board I have?" without moving the file anywhere: the
-bytes :func:`precis.pcb.epro_write.zip_epro` produced go straight back
-through the importer's own reader (:func:`precis.pcb.epro.read_archive` +
-:func:`~precis.pcb.epro.build_design`), and the design that comes out is
+bytes :func:`precis_pcb.epro_write.zip_epro` produced go straight back
+through the importer's own reader (:func:`precis_pcb.epro.read_archive` +
+:func:`~precis_pcb.epro.build_design`), and the design that comes out is
 compared with the model the writer was handed. An agent cannot fetch the
 file from the serving host (me690047), so
 this is the round trip it can run.
@@ -19,7 +19,7 @@ reported a second time as a failure. Counts the writer reports in
 ``EproExport.stats`` are checked against what reads back.
 
 **Frame.** The reader puts its origin at the outline's bounding-box
-corner (:class:`precis.pcb.epro.Frame`), the writer keeps precis' own
+corner (:class:`precis_pcb.epro.Frame`), the writer keeps precis' own
 frame. Re-read coordinates are shifted by the model outline's minimum
 corner before any comparison — a native board whose outline does not
 start at ``(0, 0)`` would otherwise fail every position check.
@@ -45,8 +45,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-from precis.pcb import epro, padplace, pose
-from precis.pcb.epro_write import arc_sweep_deg, fiducial_pads
+from precis_pcb import epro, padplace, pose
+from precis_pcb.epro_write import arc_sweep_deg, fiducial_pads
 
 #: Pairing window, mm.
 MATCH_MM = 0.005
@@ -109,7 +109,7 @@ def verify_export(
     model: dict[str, Any], blob: bytes, *, stats: dict[str, int]
 ) -> Verdict:
     """Diff the ``.epro2`` ``blob`` against ``model`` (the dict handed to
-    :func:`precis.pcb.epro_write.epro_files`; ``stats`` is its
+    :func:`precis_pcb.epro_write.epro_files`; ``stats`` is its
     ``EproExport.stats``). Never raises on a bad file: an unreadable one is
     the first failure."""
     v = Verdict()
@@ -299,7 +299,7 @@ def _pad_geometry_matches(
     tolerates quantisation and ring start/winding changes, while detecting
     equal-size shapes with different angles or vertices.
     """
-    from precis.pcb.drc import _copper_item_polygon
+    from precis_pcb.drc import _copper_item_polygon
 
     shifted = {**got, "ctype": "pad"}
     shifted["x"], shifted["y"] = at(got["x"], got["y"])

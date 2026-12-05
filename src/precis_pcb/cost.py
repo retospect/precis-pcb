@@ -82,7 +82,7 @@ one "right" value.
 2026-09-30 on Reto's ruling; this paragraph used to say "no wirelength
 term ... don't add one back"). The old ban was right that raw length is
 not a cost: length matters electrically only through
-resistance/inductance/delay, which :mod:`precis.pcb.objectives` already
+resistance/inductance/delay, which :mod:`precis_pcb.objectives` already
 owns. What the ban missed is that a strand still CONSUMES BOARD AREA,
 and area is money this module already prices. So ``routing_area`` is
 not a re-declared length penalty with a free weight — it is
@@ -106,19 +106,19 @@ errors only, not near-optimal tuning.
 SAME boundary the hard checks enforce, never a re-declared one.
 ``courtyard_overlap`` (since 2026-08-31) reads the real courtyard
 POLYGONS, measured exactly since gr536411 by
-:func:`precis.pcb.geom.polygon_signed_separation_mm` over the raw
+:func:`precis_pcb.geom.polygon_signed_separation_mm` over the raw
 (possibly concave) pad unions the legality tests and DRC check — a
 relaxation that hits "at budget" exactly at contact, the legality/DRC
-line — with :data:`precis.pcb.drc.DEFAULT_COURTYARD_RADIUS_MM`
+line — with :data:`precis_pcb.drc.DEFAULT_COURTYARD_RADIUS_MM`
 surviving only as the pinless-part fallback scale.
 ``board_edge_clearance`` reads
-:class:`precis.pcb.capabilities.CapabilityRow`'s
+:class:`precis_pcb.capabilities.CapabilityRow`'s
 ``board_edge_clearance_vcut_mm`` (via :data:`CostConfig.fab_caps`),
 measured against the zero-clearance pad-union BODY since gr536411 (the
 ruling the DRC applies: the fab bar prices the body; the 0.4mm house
 courtyard margin is between-parts breathing room only). The
 ``cost.py -> drc.py`` import stays one-directional and constant-only (no
-cycle; shapely crosses only through :mod:`precis.pcb.geom`, never as an
+cycle; shapely crosses only through :mod:`precis_pcb.geom`, never as an
 STRtree/spatial index).
 
 **``alignment`` (2026-09-01) is the first "preference field"**
@@ -143,11 +143,11 @@ from typing import Any
 
 import numpy as np
 
-from precis.pcb import objectives as obj
-from precis.pcb.capabilities import CapabilityRow, capability_for
-from precis.pcb.drc import DEFAULT_COURTYARD_RADIUS_MM
-from precis.pcb.geom import polygon_signed_separation_mm
-from precis.pcb.ir import (
+from precis_pcb import objectives as obj
+from precis_pcb.capabilities import CapabilityRow, capability_for
+from precis_pcb.drc import DEFAULT_COURTYARD_RADIUS_MM
+from precis_pcb.geom import polygon_signed_separation_mm
+from precis_pcb.ir import (
     COURTYARD_CLEARANCE_MM,
     UNSET_LAYER,
     Level,
@@ -160,8 +160,8 @@ from precis.pcb.ir import (
     same_layer_crossing_count,
     segment_points,
 )
-from precis.pcb.landpattern import place_points
-from precis.pcb.rules import (
+from precis_pcb.landpattern import place_points
+from precis_pcb.rules import (
     implied_via_count,
     ipc2221_capacity_a,
     net_current_a_or_none,
@@ -296,12 +296,12 @@ class CostConfig:
         default_factory=lambda: {"power": 0.4, "ground": 0.3}
     )  # net_class fallback ONLY for a net with no current annotation -- see _thermal_rise
     #: The fab this design realizes against — same field, same default, as
-    #: :class:`precis.pcb.realize.RealizeConfig.fab_caps`; ``thermal_rise``
-    #: reads it to resolve the SAME per-net width :mod:`precis.pcb.realize`
-    #: will actually draw (:mod:`precis.pcb.rules`).
+    #: :class:`precis_pcb.realize.RealizeConfig.fab_caps`; ``thermal_rise``
+    #: reads it to resolve the SAME per-net width :mod:`precis_pcb.realize`
+    #: will actually draw (:mod:`precis_pcb.rules`).
     fab_caps: CapabilityRow = field(default_factory=lambda: capability_for("4layer"))
     #: ``pcb_net_classes.rules`` overrides, keyed by net_class name — the
-    #: same dict :class:`precis.pcb.realize.RealizeConfig.class_rules`
+    #: same dict :class:`precis_pcb.realize.RealizeConfig.class_rules`
     #: takes, so a class-rule-authored width is what BOTH the realizer and
     #: this cost term reason about.
     class_rules: dict[str, dict[str, Any]] | None = None
@@ -462,7 +462,7 @@ def evaluate_cost(
 def board_area_term(ir: PcbIR, level: Level, config: CostConfig) -> TermValue:
     """The single ``board_area`` :class:`TermValue` — extracted out of
     :func:`_board_area`'s list-returning wrapper so
-    :mod:`precis.pcb.optimize` has one call it can re-run after a move
+    :mod:`precis_pcb.optimize` has one call it can re-run after a move
     without going through the full-registry :func:`evaluate_cost`. This is
     the one registered term that stays honestly whole-board (a bounding
     box is not decomposable into per-segment contributions) — the
@@ -531,7 +531,7 @@ def _board_area(ir: PcbIR, level: Level, config: CostConfig) -> list[TermValue]:
 def layer_count_term(ir: PcbIR, level: Level, config: CostConfig) -> TermValue:
     """The single ``layer_count`` :class:`TermValue` — extracted the same
     way :func:`board_area_term` was (module docstring's per-item pattern)
-    so :mod:`precis.pcb.optimize` can recompute it after a LAYER_ASSIGN or
+    so :mod:`precis_pcb.optimize` can recompute it after a LAYER_ASSIGN or
     plane promote/demote move without re-running the full registry. Unlike
     ``board_area``, this is genuinely cheap to recompute in full (a set
     over segment/net layer fields, not a geometry re-derivation) — slice
@@ -652,7 +652,7 @@ def routing_area_term(
     for the price). See the module docstring for what forced the reversal.
 
     Per-segment, like :func:`gap_capacity_term`, so
-    :mod:`precis.pcb.optimize` can recompute exactly this for the segments
+    :mod:`precis_pcb.optimize` can recompute exactly this for the segments
     one move touched instead of re-scanning the board.
 
     **Zero below L3 is a bound, not a measurement.** No instance has a
@@ -704,7 +704,7 @@ def gap_capacity_term(
 ) -> TermValue:
     """One segment's ``gap_capacity`` :class:`TermValue` — the body
     :func:`_gap_capacity` loops over every segment to build; extracted so
-    :mod:`precis.pcb.optimize` can recompute exactly this term for one
+    :mod:`precis_pcb.optimize` can recompute exactly this term for one
     moved segment (its per-move delta) without re-scanning the board, the
     same math either way.
 
@@ -770,8 +770,8 @@ def _gap_capacity(ir: PcbIR, level: Level, config: CostConfig) -> list[TermValue
 
 
 def _annotation(net_id: int, ir: PcbIR, config: CostConfig) -> obj.NetAnnotation:
-    """This net's :class:`~precis.pcb.objectives.NetAnnotation`, in the
-    resolution order :func:`precis.pcb.objectives.annotation_for` names:
+    """This net's :class:`~precis_pcb.objectives.NetAnnotation`, in the
+    resolution order :func:`precis_pcb.objectives.annotation_for` names:
     an explicit per-run ``config.net_annotations`` override, else the
     design's own stored annotation (``pcb_nets.impedance_ohm`` /
     ``edge_rate_v_per_ns``, migration 0171, carried on the IR), else the
@@ -817,7 +817,7 @@ def loop_inductance_term(
     """One segment's ``loop_inductance`` :class:`TermValue`, or ``None``
     when this segment's connection carries no loop-inductance objective
     (most logic nets) — the per-segment body :func:`_loop_inductance`
-    loops over the board to build, extracted so :mod:`precis.pcb.optimize`
+    loops over the board to build, extracted so :mod:`precis_pcb.optimize`
     can recompute exactly this term for one moved segment. Purely local
     by construction: unlike ``gap_capacity``, this only ever reads
     ``seg_id``'s own two endpoints, never another instance's position, so
@@ -825,7 +825,7 @@ def loop_inductance_term(
 
     Only meaningful for connections whose objective vector names a
     ``return_net`` (power/ground loop connections — see
-    :mod:`precis.pcb.objectives`). Before L3, the coarse bound assumes
+    :mod:`precis_pcb.objectives`). Before L3, the coarse bound assumes
     the physically smallest possible loop (about a via's own diameter);
     that is always <= any real placement's loop, so it never overstates
     how much margin is consumed."""
@@ -885,7 +885,7 @@ def coupling_candidates(ir: PcbIR, config: CostConfig) -> list[int]:
     """The segment ids the ``coupling`` term considers at all — position-
     independent (depends only on net class/annotation, never on
     placement), so this list is stable across every move in an anneal.
-    :mod:`precis.pcb.optimize` computes it once and reuses it: a move
+    :mod:`precis_pcb.optimize` computes it once and reuses it: a move
     only ever changes *which pairs of these* are close, never the list
     itself. "Most nets are neither strong aggressors nor sensitive
     victims" (backlog) — this is what keeps the list itself short."""
@@ -898,7 +898,7 @@ def coupling_pair_term(
     """One candidate pair's ``coupling`` :class:`TermValue`, or ``None``
     when both segments happen to share a net (not a coupling pair) — the
     per-pair body :func:`_coupling` loops over every candidate pair to
-    build, extracted so :mod:`precis.pcb.optimize` can recompute exactly
+    build, extracted so :mod:`precis_pcb.optimize` can recompute exactly
     the pairs touched by a move (any pair naming a moved segment) instead
     of the full O(candidates^2) sweep.
 
@@ -1018,9 +1018,9 @@ def _thermal_rise(ir: PcbIR, level: Level, config: CostConfig) -> list[TermValue
     component-to-component heat-spreading term the backlog explicitly
     excludes (open items: "no board-level thermal term... known-absent
     by decision"). This is narrower and local: how much of a net's ACTUAL
-    current draw exceeds the ampacity of the width :mod:`precis.pcb.rules`
+    current draw exceeds the ampacity of the width :mod:`precis_pcb.rules`
     will actually resolve for it — the SAME resolver
-    :mod:`precis.pcb.realize` uses to draw the copper, closing the exact
+    :mod:`precis_pcb.realize` uses to draw the copper, closing the exact
     bug this term exists to catch (an optimizer reasoning about current
     while the geometry it scores ignores it).
 
@@ -1088,12 +1088,12 @@ def crossings_term_for_layer(
 ) -> TermValue:
     """One layer's ``crossings`` :class:`TermValue` — extracted the same
     way :func:`board_area_term`/:func:`layer_count_term` were (module
-    docstring's per-item pattern) so :mod:`precis.pcb.optimize` can
+    docstring's per-item pattern) so :mod:`precis_pcb.optimize` can
     recompute exactly this term for the (at most two) layers a
     ``LAYER_ASSIGN`` move touches, never the whole board.
 
-    **Backed by** :func:`precis.pcb.ir.same_layer_crossing_count` (see
-    :func:`precis.pcb.ir.same_layer_crossing_bound`'s docstring for the
+    **Backed by** :func:`precis_pcb.ir.same_layer_crossing_count` (see
+    :func:`precis_pcb.ir.same_layer_crossing_bound`'s docstring for the
     forest proof of why an Euler-bound is provably always zero on a
     real, star-decomposed board and therefore cannot be a cost signal at
     all): a sweep-line count of ACTUAL straight-line segment
@@ -1144,7 +1144,7 @@ def crossings_term_for_layer(
     above it grow with schedule — see :func:`hardened_penalty`), which is
     what makes early passes able to walk through a crossing state and
     late passes unable to — not a literally shrinking denominator, which
-    would duplicate the mechanism :mod:`precis.pcb.cost` already owns.
+    would duplicate the mechanism :mod:`precis_pcb.cost` already owns.
 
     **Known, unchanged gap: plane-served nets are NOT excluded here.**
     The architecture section's "signal-net crossings (plane-served nets
@@ -1152,7 +1152,7 @@ def crossings_term_for_layer(
     and after this fix) does not yet read ``net_plane_layers`` — carried
     over unchanged rather than folded into this fix's scope, exactly the
     same honest-deferral shape as ``SIDE_FLIP``'s known inertness in
-    :mod:`precis.pcb.optimize`.
+    :mod:`precis_pcb.optimize`.
     """
     if level >= Level.L3:
         count = same_layer_crossing_count(ir, layer)
@@ -1194,7 +1194,7 @@ def _crossings(ir: PcbIR, level: Level, config: CostConfig) -> list[TermValue]:
 #: it survives as the nominal fallback scale a PINLESS part's courtyard
 #: square is floored to (``ir.instance_courtyard_polygon``'s
 #: ``fallback_half_extent_mm`` — both here and in
-#: :mod:`precis.pcb.optimize`'s keep-outs, one figure, two consumers).
+#: :mod:`precis_pcb.optimize`'s keep-outs, one figure, two consumers).
 COURTYARD_MIN_SEPARATION_MM = 2.0 * DEFAULT_COURTYARD_RADIUS_MM
 
 _COURTYARD_JUSTIFICATION = (
@@ -1238,7 +1238,7 @@ def courtyard_overlap_pair_term(
     since 2026-08-31 a true RELAXATION of it: the same courtyard POLYGONS
     legality tests (``OptimizeEngine._placement_is_legal``) and DRC checks
     (``drc.check_courtyard_overlap``), measured by
-    :func:`precis.pcb.geom.polygon_signed_separation_mm` instead of a
+    :func:`precis_pcb.geom.polygon_signed_separation_mm` instead of a
     boolean. A flat 2.0mm centre-distance circle stood here until then —
     a constant predating every real courtyard in this subsystem, so the
     annealer descended a slope defined by one geometry while legality
@@ -1360,7 +1360,7 @@ def _world_courtyard_polygon(
     """``inst``'s courtyard polygon in BOARD coordinates — the SLOW,
     IR-derived fallback behind :func:`courtyard_overlap_pair_term`'s
     ``poly_a``/``poly_b`` parameters, built from the same helpers with the
-    same constants :mod:`precis.pcb.optimize` uses for its cached
+    same constants :mod:`precis_pcb.optimize` uses for its cached
     keep-outs (``COURTYARD_CLEARANCE_MM`` clearance, the nominal
     half-courtyard floor for a pinless part, ``place_points`` for the
     affine) so the cached and derived answers are the same shape. RAW —
@@ -1415,7 +1415,7 @@ def _courtyard_overlap(ir: PcbIR, level: Level, config: CostConfig) -> list[Term
     """Every instance PAIR's ``courtyard_overlap`` value — genuinely
     O(n_instances^2), same carve-out as ``coupling``'s own full double
     loop (module docstring's "what is NOT claimed local" section):
-    :mod:`precis.pcb.optimize` never calls this full-board version per
+    :mod:`precis_pcb.optimize` never calls this full-board version per
     move, it maintains its own grid-bucketed incremental cache instead
     (see that module's docstring). Each placed instance's world polygon is
     resolved ONCE here, not once per pair — the union derivation is the
@@ -1460,7 +1460,7 @@ def outline_bbox(
 ) -> tuple[float, float, float, float]:
     """The axis-aligned bounding box (``x0, y0, x1, y1``) of a polygon
     ring — shared, not duplicated, between this module's
-    ``board_edge_clearance`` term and :mod:`precis.pcb.optimize`'s
+    ``board_edge_clearance`` term and :mod:`precis_pcb.optimize`'s
     TRANSLATE-move clamp (both approximate ``ir.outline`` the same way;
     see :func:`board_edge_clearance_term`'s docstring)."""
     xs = [p[0] for p in outline]
@@ -1553,12 +1553,12 @@ def board_edge_clearance_term(
     against — every reference board this build targets is rectangular,
     so the approximation is exact for the common case and still a
     same-direction (never risk-hiding) proxy elsewhere. Mirrors
-    :mod:`precis.pcb.optimize`'s own TRANSLATE-clamp simplification — one
+    :mod:`precis_pcb.optimize`'s own TRANSLATE-clamp simplification — one
     approximation of the outline, not two independently invented ones.
 
     Reads the SAME two-tier clearance figure ``drc.check_board_edge_
     clearance`` does — :data:`_BOARD_EDGE_FIELD` off the shared, already-
-    resolved :class:`~precis.pcb.capabilities.CapabilityRow`
+    resolved :class:`~precis_pcb.capabilities.CapabilityRow`
     (:data:`CostConfig.fab_caps`, the same row ``thermal_rise``/
     ``via_count`` already use) — never a re-declared figure. Prefers the
     house-default tier (the deliberate-margin target) as the term's
@@ -1640,19 +1640,19 @@ def _board_edge_clearance(
 
 def _label_room_need_mm(capability: CapabilityRow | None) -> float:
     """The courtyard-to-cut-edge band a refdes label needs, mm — one
-    label height (:data:`~precis.pcb.silk.DEFAULT_REFDES_HEIGHT_MM`,
+    label height (:data:`~precis_pcb.silk.DEFAULT_REFDES_HEIGHT_MM`,
     the text box the draw lays out) plus the existing silk clearance
     its acceptance test charges: the label's gap off the courtyard
-    ring (:func:`~precis.pcb.silk._label_gap_mm`), the silk edge
-    margin (:func:`~precis.pcb.silk._silk_edge_margin_mm` — the same
+    ring (:func:`~precis_pcb.silk._label_gap_mm`), the silk edge
+    margin (:func:`~precis_pcb.silk._silk_edge_margin_mm` — the same
     capability field ``board_edge_clearance`` and the DRC's ink check
     read), half a stroke, and the glyph overhang the ink may reach
-    past its box (:data:`~precis.pcb.silk._GLYPH_OVERHANG_EM`). A
+    past its box (:data:`~precis_pcb.silk._GLYPH_OVERHANG_EM`). A
     courtyard kept this far off the outline leaves a full label box
     between them on every side, so an edge-squished side can never be
     the reason the draw drops the label (``silk_missing``)."""
-    from precis.pcb.gerber import DEFAULT_SILK_WIDTH_MM
-    from precis.pcb.silk import (
+    from precis_pcb.gerber import DEFAULT_SILK_WIDTH_MM
+    from precis_pcb.silk import (
         _GLYPH_OVERHANG_EM,
         DEFAULT_REFDES_HEIGHT_MM,
         _label_gap_mm,
@@ -1791,14 +1791,14 @@ _ALIGNMENT_JUSTIFICATION = (
 def _alignment_neighbourhood_mm(ir: PcbIR, config: CostConfig) -> float:
     """The maximum instance-centre distance ``alignment_pair_term`` will
     ever score nonzero for -- computed by the EXACT SAME formula
-    :meth:`precis.pcb.optimize.OptimizeEngine.__init__` uses for its own
+    :meth:`precis_pcb.optimize.OptimizeEngine.__init__` uses for its own
     ``_courtyard_cell_mm`` (same courtyard polygons, same clearance and
     pinless-fallback constants, same ``default_pitch_mm``), duplicated
     here rather than imported because ``cost.py -> optimize.py`` would be
     a cycle (``optimize.py`` already imports plenty from ``cost.py``).
     Identical inputs make this an EXACT match, not merely a contained
     bound: any pair this function's caller can score nonzero is exactly
-    the set :meth:`~precis.pcb.optimize.OptimizeEngine.
+    the set :meth:`~precis_pcb.optimize.OptimizeEngine.
     _courtyard_candidates_near` already finds for ``courtyard_overlap``,
     never fewer (a silently-dead pair) or more (an engine/full-board
     mismatch the delta-correctness tests would catch).
@@ -1927,7 +1927,7 @@ def alignment_pair_term(
 def _alignment(ir: PcbIR, level: Level, config: CostConfig) -> list[TermValue]:
     """Every instance PAIR's ``alignment`` value -- the same O(n_instances
     ^2) whole-board carve-out :func:`_courtyard_overlap` documents (that
-    function's own docstring): :mod:`precis.pcb.optimize` never calls
+    function's own docstring): :mod:`precis_pcb.optimize` never calls
     this per move, it maintains its own grid-bucketed incremental running
     total instead (see that module's docstring). ``_alignment_
     neighbourhood_mm`` is resolved ONCE here, not once per pair -- the

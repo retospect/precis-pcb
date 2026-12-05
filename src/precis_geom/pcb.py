@@ -102,7 +102,7 @@ _PIN_MARKERS = ("unused", "nc", "must_terminate")
 #: the paper/datasheet handlers resolve.
 _SOURCE_HANDLE_RE = re.compile(r"^ds:([^\s~]+)~([^\s~]+)$")
 
-#: Mirror of ``precis.pcb.PIN_ETYPES`` / ``PIN_POWER_ETYPES`` (the
+#: Mirror of ``precis_pcb.PIN_ETYPES`` / ``PIN_POWER_ETYPES`` (the
 #: authority) — this module is stdlib-only and cannot read them, so keep
 #: in sync (same contract as ``_PRESET_LAYER_COUNTS``; gr520810 added
 #: ``analog_in``/``analog_out``).
@@ -297,11 +297,11 @@ class PcbBuilderError(ValueError):
 
     ``refs=`` names the entities the error is about — the
     ``part:<refdes>``/``pad:<refdes>/<pin>``/``net:<name>`` vocabulary
-    ``precis.pcb.drc._object_identity`` uses — and ``code=`` overrides
+    ``precis_pcb.drc._object_identity`` uses — and ``code=`` overrides
     the derived ``pcb.<type-slug>`` code. Both ride ``diag_refs``/
     ``diag_code`` (gr522027): :func:`precis_geom.out._error_entry`
     serializes them onto a failed manifest's ``error`` for the Diag
-    adapter, and ``precis.pcb.diag.op`` reads them when stamping
+    adapter, and ``precis_pcb.diag.op`` reads them when stamping
     ``exc.diag`` — named ``diag_*`` so they can never collide with a
     caller's own attribute."""
 
@@ -614,12 +614,12 @@ class FlexPin:
 
 #: Layer counts of the named stackup presets, for index→name resolution
 #: in ``plane()``/``keepout()``. Mirrors the authority,
-#: ``precis.pcb.STACKUP_PRESETS`` — this module is stdlib-only and
+#: ``precis_pcb.STACKUP_PRESETS`` — this module is stdlib-only and
 #: cannot read it, so keep in sync (2l → 2, both 4l presets → 4).
 _PRESET_LAYER_COUNTS = {"2l": 2, "4l-two-sided": 4, "4l-top-only": 4}
 
 #: Copper-layer count when ``stackup=`` is omitted — the semantic
-#: default is ``precis.pcb.DEFAULT_STACKUP`` (4 layers, all routable).
+#: default is ``precis_pcb.DEFAULT_STACKUP`` (4 layers, all routable).
 #: ``Board()`` emits no stackup key at all: the store/local kernel
 #: defaults the same way and a hard-coded list would desync goldens.
 _DEFAULT_LAYER_COUNT = 4
@@ -627,7 +627,7 @@ _DEFAULT_LAYER_COUNT = 4
 
 def _layer_name(index: int, n_layers: int) -> str:
     """Index → standard copper name — a byte-identical mirror of
-    :func:`precis.pcb.ir.layer_name` (the authority), duplicated because
+    :func:`precis_pcb.ir.layer_name` (the authority), duplicated because
     this module stays stdlib-only. ``0`` → ``"F.Cu"``,
     ``n_layers - 1`` → ``"B.Cu"``, else ``"In<i>.Cu"`` on the normalised
     index; negative indexes count from the bottom."""
@@ -1568,7 +1568,7 @@ def pad(
     mask: Any = None,
     paste: Any = None,
 ) -> dict[str, Any]:
-    """One footprint pad (``precis.pcb.rows.normalize_pad``
+    """One footprint pad (``precis_pcb.rows.normalize_pad``
     shape: ``{pin, shape, x, y, w?, h?, poly?, drill?, role?, mask?,
     paste?}``)."""
     d: dict[str, Any] = {"pin": pin, "shape": shape, "x": x, "y": y}
@@ -2044,7 +2044,7 @@ def rect(w: float, h: float, *, corner_mm: float | None = None) -> dict[str, Any
 
 
 #: Objective-share terms :func:`objective` accepts today — the ones
-#: ``precis.pcb.topoplace.design.ObjectiveShares`` actually prices
+#: ``precis_pcb.topoplace.design.ObjectiveShares`` actually prices
 #: (pcb-intent-api §Weights, Decision 18) — one entry per field, pinned by
 #: ``tests/workspaces/test_pcb_board.py::test_objective_terms_match_shares``.
 #: ``wirelength`` and the other ``CostConfig`` USD terms are not share
@@ -2227,7 +2227,7 @@ class Board:
 
     ``stackup=`` is a copper-layer COUNT (``stackup=4``) or a preset
     name (``'2l'``, ``'4l-two-sided'``, ``'4l-top-only'``). Omitted means
-    the semantic default, 4 layers — ``precis.pcb.DEFAULT_STACKUP``:
+    the semantic default, 4 layers — ``precis_pcb.DEFAULT_STACKUP``:
     F.Cu/In1.Cu/In2.Cu/B.Cu, all routable — and emits no stackup key.
     A list of names is refused: say ``stackup=4`` or a preset; the dict
     form belongs to ``op='stackup'`` (R-d, gr514459). Copper layers are
@@ -2716,7 +2716,7 @@ class Board:
     def _layer_count(self) -> int:
         """Copper layers for index→name resolution: an int ``stackup``
         is the count, a preset reads ``_PRESET_LAYER_COUNTS`` (mirroring
-        ``precis.pcb.STACKUP_PRESETS``), no stackup means the semantic
+        ``precis_pcb.STACKUP_PRESETS``), no stackup means the semantic
         default — ``_DEFAULT_LAYER_COUNT``."""
         if isinstance(self.stackup, int):
             return self.stackup
@@ -2941,7 +2941,7 @@ class Board:
     # Flex/rigid-flex fabrication layers and the bend zone, as typed
     # ``features[]`` rows — the same path ``keepout``/``outline`` take, so
     # ``_pcb_insert_feature`` stores them unchanged and the gerber writer
-    # (``precis.pcb.gerber``) emits each to its conventional layer file.
+    # (``precis_pcb.gerber``) emits each to its conventional layer file.
     # Hatched copper pours inside a bend zone are deliberately out of scope
     # for this slice (noted in ``check_bend_zones``).
 
@@ -3148,7 +3148,7 @@ class Board:
         line widened by the bend allowance (``radius_mm * |angle_deg|``
         in radians of arc); vias and parts inside it, and traces
         crossing it far off perpendicular, are findings
-        (:func:`precis.pcb.drc.check_bend_zones`). Exports as a
+        (:func:`precis_pcb.drc.check_bend_zones`). Exports as a
         ``Dwgs.User`` line plus a stroked radius/angle note.
 
         Args:
@@ -3781,7 +3781,7 @@ class Board:
     def _pin_intent(pin: Pin) -> str | None:
         """The §1j marker a pin carries — ``"nc"``/``"must_terminate"``/
         ``"unused"``/``None``, the same resolution order
-        ``precis.pcb.drc._pin_marker`` uses on the store side: the
+        ``precis_pcb.drc._pin_marker`` uses on the store side: the
         builder's ``markers`` bools OR ``meta`` bools OR the word in
         ``tags``; ``nc`` outranks ``must_terminate`` (a no-internal-
         connection pad cannot be terminated), which outranks
@@ -3796,7 +3796,7 @@ class Board:
         batch — declared (``pins=``/``pin()``/``declare()``/swap group/
         flex candidate) or annotated — but tied to no net needs a stated
         reason. Mirrors the server's ``unconnected_pin`` rule
-        (:func:`precis.pcb.drc.check_unconnected_pins`): ``nc`` and
+        (:func:`precis_pcb.drc.check_unconnected_pins`): ``nc`` and
         ``unused`` silence, ``must_terminate`` always complains, and a
         candidate of a *bound* flex slot waits on the solver so it does
         not complain. A slot that was never tied flags once by name —
@@ -4104,7 +4104,7 @@ class Board:
 
     def _over_voltage_findings(self) -> list[CheckFinding]:
         """``over_voltage`` (gr521607) — the voltage-axis mirror the
-        server ERC keeps (:func:`precis.pcb.drc.check_over_voltage`),
+        server ERC keeps (:func:`precis_pcb.drc.check_over_voltage`),
         same rule name: a pin on a net whose working voltage exceeds
         the pin's declared ``max_voltage_v``. The net's voltage is
         ``b.net(voltage=)`` else its class's ``working_voltage_v``;
@@ -4598,6 +4598,18 @@ class Board:
         b._used_prefixes = set(st.get("used_prefixes") or ())
         return b
 
+    def probe(self, selector: str, *, label: str | None = None) -> dict[str, Any]:
+        """Resolve a design-time selector against this board; no op runs.
+
+        ``pads_of('<refdes>')`` for one instance's pads or ``nets:<glob>``
+        for the matching nets, through :func:`precis_pcb.local.probe` (the
+        geometric kernel). This is the method ``precis_ws.out.probe(board,
+        ...)`` calls: the sandbox ``out`` module names no pcb module.
+        Deliberately not ``@traced``: the record lands on the calling
+        frame."""
+        result: dict[str, Any] = _kernel().probe(self, selector, label=label)
+        return result
+
     def manifest(
         self,
         requests: Iterable[dict[str, Any]] = (),
@@ -4732,14 +4744,14 @@ def write_manifest(
 
 
 def _kernel() -> Any:
-    """``precis.pcb.local``, resolved lazily — the geometric kernel behind
+    """``precis_pcb.local``, resolved lazily — the geometric kernel behind
     the offline ``place``/``route``/``drc``/``gerbers`` calls (the
     ``precis-geom[pcb-kernel]`` extra). A missing kernel raises with the
     install instruction, not a bare module error."""
     import importlib
 
     try:
-        return importlib.import_module("precis.pcb.local")
+        return importlib.import_module("precis_pcb.local")
     except ImportError as exc:  # pragma: no cover - depends on install
         raise ImportError(
             "pcb.local needs the geometric kernel — install "
@@ -4751,7 +4763,7 @@ if TYPE_CHECKING:
     # The lazy-alias pattern (gr514458): a lazy submodule whose target
     # can't be imported at all — this module is stdlib-only and
     # ``test_pcb_board._imports`` walks ``TYPE_CHECKING`` blocks too, so
-    # a ``from precis.pcb import local`` here would trip the belt even
+    # a ``from precis_pcb import local`` here would trip the belt even
     # though it never runs — is *declared* for checkers instead. With
     # this binding ``from precis_geom.pcb import local`` type-checks and
     # lints clean in an agent's own script; ``__getattr__`` below stays
@@ -4762,7 +4774,7 @@ if TYPE_CHECKING:
 
 
 def __getattr__(name: str) -> Any:
-    """``pcb.local`` resolves to :mod:`precis.pcb.local` on demand —
+    """``pcb.local`` resolves to :mod:`precis_pcb.local` on demand —
     ``pcb.local.place(b)`` reads like the spec's table while the builder
     itself stays dependency-light (a wheel without ``[pcb-kernel]`` can
     still run ``to_batch``/``check``/``write_manifest``). The next lazy

@@ -10,7 +10,7 @@ reuse it rather than re-derive:
 
 - ``mechanical_profile(instances, features, ...)`` — the 0041-bridge
   profile dict (``{units, thickness_mm, outline, holes, blocks,
-  keepouts}``). ``precis.pcb.export.mechanical_profile`` is a thin
+  keepouts}``). ``precis_pcb.export.mechanical_profile`` is a thin
   adapter over this (its ``model`` argument is just ``{"instances": …}``).
 - ``derive_shape(profile, …)`` — the itemised shape: one
   :class:`Prism` per placed part (height + ``origin`` honesty flag),
@@ -46,7 +46,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 #: JLCPCB 4-layer default — the canonical home moved here with the
-#: derivation; ``precis.pcb.export`` re-exports it for its callers.
+#: derivation; ``precis_pcb.export`` re-exports it for its callers.
 DEFAULT_THICKNESS_MM = 1.6
 
 #: Outline-fallback margin when no ``outline`` feature exists (the same
@@ -233,7 +233,7 @@ def placed_bbox(
 ) -> tuple[float, float, float, float]:
     """Bounding box (x0, y0, x1, y1) of the placed parts + a margin —
     the fallback board boundary when no explicit outline feature
-    exists. ``precis.pcb.export.board_bbox`` is this over a model."""
+    exists. ``precis_pcb.export.board_bbox`` is this over a model."""
     xs = [float(i["x"]) for i in instances if i.get("x") is not None]
     ys = [float(i["y"]) for i in instances if i.get("y") is not None]
     if not xs or not ys:
@@ -395,7 +395,7 @@ class Hole:
 @dataclass(frozen=True)
 class Keepout:
     """A ``keepout`` feature: a layer-scoped polygon (board frame, mm).
-    Binding for copper — ``precis.pcb.drc.check_keepout_copper`` errors on
+    Binding for copper — ``precis_pcb.drc.check_keepout_copper`` errors on
     a track/via/pour inside it on a scoped layer; this module's own fit
     check still reports overlaps as warnings only (a fit warning is
     mechanical context, not a DRC rule)."""

@@ -1,11 +1,11 @@
-"""The store-backed half of :mod:`precis.pcb.session` — split out for
+"""The store-backed half of :mod:`precis_pcb.session` — split out for
 pcb-workspace-code slice 4 so ``session.py`` itself stays wheel-clean
 (``precis-geom[pcb-kernel]`` carries the pure IR glue; this module is the
 MCP/DB side, excluded from the wheel by ``packaging/geom/pyproject.toml``).
 
 :func:`load_snapshot` is the ONE read of the graph plus every hashed
 surface the ``pcb_place``/``pcb_route`` jobs and the enqueue-side
-idempotency digest share — see :func:`precis.pcb.session.content_hash`'s
+idempotency digest share — see :func:`precis_pcb.session.content_hash`'s
 docstring for why the read list and the hashed list must be one call.
 """
 

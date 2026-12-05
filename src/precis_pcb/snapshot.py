@@ -148,9 +148,9 @@ def route_config(tables: dict[str, Any], params: dict[str, Any]) -> dict[str, An
     Only a first capture reaches this: a replay's params carry the recorded
     config and normalize echoes it, so post-capture config fields are inert.
     """
-    from precis.pcb.optimize import OptimizeConfig
-    from precis.pcb.realize import RealizeConfig
-    from precis.pcb.session import board_capability
+    from precis_pcb.optimize import OptimizeConfig
+    from precis_pcb.realize import RealizeConfig
+    from precis_pcb.session import board_capability
 
     board_row = tables["pcb_boards"][0]
     stackup = board_row["stackup"]

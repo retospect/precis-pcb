@@ -12,7 +12,7 @@ itself at all.
 That is not a rendering complaint. It was invisible for as long as it was,
 because every check the engine had asks about *proximity* (clearance,
 width, annular ring, board edge) and a net with no copper passes all of
-them comfortably. :func:`precis.pcb.connectivity.net_islands` found it on
+them comfortably. :func:`precis_pcb.connectivity.net_islands` found it on
 its first run: on seed 2 the ``SDA`` net, promoted to ``In1.Cu``, came back
 in five pieces.
 
@@ -55,10 +55,10 @@ exactly two treatments and this module must never blur them:
 
 Neither mistake is visible by inspecting the pour polygon alone — both
 render as "a solid-looking fill". The check that can actually tell the
-two apart is :func:`precis.pcb.connectivity.net_islands`: run against a
+two apart is :func:`precis_pcb.connectivity.net_islands`: run against a
 board with a routed net sharing a filled layer, it must report the
 poured net as ONE connected island (proving the merge happened) while
-DRC (:mod:`precis.pcb.drc`) independently proves no clearance violation
+DRC (:mod:`precis_pcb.drc`) independently proves no clearance violation
 exists between the pour and the foreign net's copper (proving the
 antipad happened) — see ``tests/test_pcb_planes.py``'s
 ``test_plane_pour_merges_same_net_copper_and_islands_foreign_net``
@@ -82,9 +82,9 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union, voronoi_diagram
 
 from precis.errors import BadInput
-from precis.pcb import clearance as clearance_kernel
-from precis.pcb.drc import _copper_item_polygon, _via_layer_names
-from precis.pcb.profiles import ProfileRules
+from precis_pcb import clearance as clearance_kernel
+from precis_pcb.drc import _copper_item_polygon, _via_layer_names
+from precis_pcb.profiles import ProfileRules
 
 #: Shapely buffer resolution for round caps/joins. Matches drc.py's own
 #: choice so a pour's boundary and the clearance check's idea of that
@@ -286,7 +286,7 @@ def plane_rows_from_features(
     declaration is the human's instruction, exactly what ``op='plane_net'``
     writes). The ONE converter both batch consumers read the feature
     through: ``pcb.local._design`` hands the rows to
-    :func:`precis.pcb.session.apply_plane_assignments`, the batch put
+    :func:`precis_pcb.session.apply_plane_assignments`, the batch put
     writes them through ``Store.pcb_assign_plane`` — so a board script's
     ``b.plane()`` means the same thing on the bench and in the job
     (topo-route-geometry-truth root cause 4: the store path filed the
@@ -406,12 +406,12 @@ def _thermal_reliefs(
     ``region`` (the pour with every foreign blocker already subtracted)
     and bridge it back with :class:`ThermalSpec` spokes.
 
-    ``pads`` are :func:`precis.pcb.realize.pads_for_ir`-shaped dicts; a
+    ``pads`` are :func:`precis_pcb.realize.pads_for_ir`-shaped dicts; a
     drilled pad's land exists on every layer, an undrilled one only on its
     own ``layer``. A pad the pour never reached is not pour-connected and
     is left alone. A pad whose relief would keep fewer than two bridges
     stays SOLID — the starved entry returned beside the region is what
-    :func:`precis.pcb.drc.check_starved_thermal` reports, rather than a
+    :func:`precis_pcb.drc.check_starved_thermal` reports, rather than a
     pad silently isolated from its own plane."""
     antipads: list[tuple[dict[str, Any], BaseGeometry, BaseGeometry]] = []
     for pad in pads:
@@ -481,8 +481,8 @@ def plane_pours(
     bitmask now: one net may be the value for SEVERAL layer keys at once,
     since a net can be poured on more than one layer), because this
     module deliberately knows nothing about the IR (same boundary
-    :mod:`precis.pcb.session` keeps). ``copper`` is the already-realized
-    tracks and vias in :mod:`precis.pcb.gerber` model shape.
+    :mod:`precis_pcb.session` keeps). ``copper`` is the already-realized
+    tracks and vias in :mod:`precis_pcb.gerber` model shape.
 
     ``specs`` (pcb-stackup-regions slice 4) is the general form: several
     nets per layer, each with a region and a priority (:class:`PourSpec`).
@@ -655,12 +655,12 @@ _LAND_TOL_MM = 0.05
 
 def _blocker_layers(item: dict[str, Any]) -> list[str]:
     """The layer name(s) one ``cut_antipads`` blocker occupies. A
-    ``ctype='via'`` blocker (the only shape :func:`precis.pcb.silk.
+    ``ctype='via'`` blocker (the only shape :func:`precis_pcb.silk.
     build_fiducials` ever mints into ``FiducialResult.plane_blockers``,
     see that dataclass's own docstring) already carries a ``layers`` list
     of real stackup NAMES, not indices — unlike the copper vias
     :func:`plane_pours` reads off ``ir.stackup``, this list needs no
-    resolution through :func:`precis.pcb.drc._via_layer_names`, because
+    resolution through :func:`precis_pcb.drc._via_layer_names`, because
     the caller that built it already knew which single layer the
     fiducial's flash sits on. A track/pad-shaped blocker (not used today,
     but ``_copper_item_polygon`` accepts the shape) falls back to its
@@ -682,9 +682,9 @@ def cut_antipads(
     """Punch a no-pour ring around each of ``blockers`` into ``pours`` —
     the antipad :func:`plane_pours` itself cannot cut for a board-level
     obstacle that does not exist yet when a plane is realized and
-    persisted (a fiducial, see :class:`precis.pcb.silk.FiducialResult`'s
+    persisted (a fiducial, see :class:`precis_pcb.silk.FiducialResult`'s
     own docstring for exactly why: fiducials are synthesised at RENDER
-    time, in :meth:`precis.handlers.pcb.PcbHandler._board_furniture`,
+    time, in :meth:`precis_pcb.handler.PcbHandler._board_furniture`,
     which runs after ``plane_pours`` has already run and its output has
     already been written to ``pcb_copper`` at realize time). This is the
     one place that knows how to subtract a keep-out from an already-built
@@ -697,7 +697,7 @@ def cut_antipads(
     any dict in it; it returns a NEW list, one entry per surviving
     fragment, in the same emit shape (:func:`_pour_item`, shared with
     ``plane_pours`` so the two never drift on what a pour dict means).
-    ``blockers`` is :class:`precis.pcb.silk.FiducialResult`'s own
+    ``blockers`` is :class:`precis_pcb.silk.FiducialResult`'s own
     ``plane_blockers`` shape today (a ``ctype='via'`` disc per fiducial,
     already sized to ``mask_dia_mm`` — the swelled MASK opening, not the
     bare copper disc, so the ring this cuts clears the whole opening a
@@ -707,8 +707,8 @@ def cut_antipads(
     ``clearance_mm`` before subtracting it, so a fiducial's antipad is
     sized by the SAME rule as every other keep-out this module cuts, not
     a second constant invented here (the caller resolves ``clearance_mm``
-    from :mod:`precis.pcb.capabilities`, same as ``plane_pours``'s own
-    callers do — see :func:`precis.pcb.rules.resolve_net_rules`).
+    from :mod:`precis_pcb.capabilities`, same as ``plane_pours``'s own
+    callers do — see :func:`precis_pcb.rules.resolve_net_rules`).
 
     Only a blocker on the SAME layer as a pour is ever cut into it — a
     ``layers``/``layer`` mismatch (:func:`_blocker_layers`) leaves that
@@ -718,7 +718,7 @@ def cut_antipads(
     no matching blocker is likewise passed through unchanged. Existing
     ``holes`` on an affected pour survive: the polygon this reads off a
     pour dict already carries them as interior rings
-    (:func:`precis.pcb.drc._copper_item_polygon`'s own ``ctype='pour'``
+    (:func:`precis_pcb.drc._copper_item_polygon`'s own ``ctype='pour'``
     handling), so subtracting a blocker's ring is one more difference
     against a shape that already has holes in it, not a fresh one that
     forgets them."""
@@ -776,7 +776,7 @@ class PourQuality:
 
     ``fragments`` counts the separate pieces of copper on this layer alone
     (stitching vias and other layers can still join them into one net —
-    :func:`precis.pcb.connectivity.net_islands` answers that).
+    :func:`precis_pcb.connectivity.net_islands` answers that).
     ``largest_share`` is the largest piece's area over the layer's total
     poured area, 1.0 for a single piece. ``min_neck_mm`` is the narrowest
     waist found in any piece: the erosion diameter at which a piece first
@@ -1180,7 +1180,7 @@ def point_in_pour(pour: dict[str, Any], x: float, y: float) -> bool:
     """Is ``(x, y)`` on this pour's copper? Exterior ring minus holes.
 
     Ray casting, no shapely: this is called from
-    :mod:`precis.pcb.connectivity`, which exists to catch the geometry
+    :mod:`precis_pcb.connectivity`, which exists to catch the geometry
     engine being wrong and so must not be built on it. Boundary cases go
     to "inside" — a via centred exactly on a pour edge is connected, and
     over-reporting connection here would need a real gap elsewhere to

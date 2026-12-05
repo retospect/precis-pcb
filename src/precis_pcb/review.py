@@ -38,7 +38,7 @@ none), and the nets. The model answers strict JSON:
   fingerprint, or an input revision such as a newly extracted datasheet
   facts rev), so a re-run on an unchanged design makes no model call.
 
-The job runs the fresh check itself (:func:`precis.pcb.check_run.run`,
+The job runs the fresh check itself (:func:`precis_pcb.check_run.run`,
 persisted; Reto 2026-10-16 (3a)) once the queue has work, then quotes
 that run by id.
 """
@@ -52,8 +52,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from precis import pcb as _pcb_pkg
-from precis.checklist.pcb import MECH_ENV_CHECKLIST, MECH_ENV_INPUT, mech_env_design
+import precis_pcb as _pcb_pkg
 from precis.checklist.status import (
     NOT_CHECKABLE,
     ItemStatus,
@@ -62,8 +61,13 @@ from precis.checklist.status import (
     default_applies,
 )
 from precis.mcpd.verbcall import render_verb
-from precis.pcb import datasheet_facts as ds_facts
-from precis.pcb.catalog import parse_passive_description
+from precis.vendor import datasheet_facts as ds_facts
+from precis.vendor.catalog import parse_passive_description
+from precis_pcb.checklist_bridge import (
+    MECH_ENV_CHECKLIST,
+    MECH_ENV_INPUT,
+    mech_env_design,
+)
 
 if TYPE_CHECKING:
     from precis.store import Store
@@ -495,7 +499,7 @@ def _mechanical_missing(store: Store, ref_id: int, name: str) -> str | None:
         "coating-keepoff": "tape_masks",
     }.get(name)
     if feature:
-        from precis.pcb.session import fab_layers_from_features
+        from precis_pcb.session import fab_layers_from_features
 
         design = mech_env_design(store, ref_id)
         if not fab_layers_from_features(design["features"]).get(feature):

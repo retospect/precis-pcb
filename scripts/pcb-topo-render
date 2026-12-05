@@ -29,10 +29,10 @@ import numpy as np
 
 def _load_design(fixture: Path, slug: str, dsn: str):
     """Snapshot → (TopoDesign, pose, graph). Reuses an existing slug."""
-    from precis.pcb import local
-    from precis.pcb.board_script import board_batch
-    from precis.pcb.snapshot import load_snapshot, read_snapshot
-    from precis.pcb.topoplace import design_from_ir
+    from precis_pcb import local
+    from precis_pcb.board_script import board_batch
+    from precis_pcb.snapshot import load_snapshot, read_snapshot
+    from precis_pcb.topoplace import design_from_ir
     from precis.store import Store
 
     store = Store.connect(dsn, min_size=1, max_size=2)
@@ -53,7 +53,7 @@ def _load_design(fixture: Path, slug: str, dsn: str):
         features=design.features,
         fixed_copper=design.fixed_copper,
     )
-    from precis.pcb import session as pcb_session
+    from precis_pcb import session as pcb_session
 
     rules_map = pcb_session.clearance_net_rules(design.graph, design.fab_caps)
     net_rules = tuple(
@@ -95,7 +95,7 @@ def _frame(mesh):
 def _underlay(td, pose, X, Y) -> list[str]:
     """Courtyards, zones and the board outline — the shared base every
     stage draws its subject on top of."""
-    from precis.pcb.topoplace.mesh import _place
+    from precis_pcb.topoplace.mesh import _place
 
     body: list[str] = []
     for part in range(len(td.parts)):
@@ -126,7 +126,7 @@ def _underlay(td, pose, X, Y) -> list[str]:
 
 def _pads(td, pose, X, Y) -> str:
     """Pad dots — drawn last so they sit on top of any stage's lines."""
-    from precis.pcb.topoplace.proxy import all_pin_world
+    from precis_pcb.topoplace.proxy import all_pin_world
 
     pw = all_pin_world(td, pose)
     return (
@@ -142,7 +142,7 @@ def _pads(td, pose, X, Y) -> str:
 def _render_mesh(td, pose, mesh, out: Path, label: str) -> str:
     """Mesh SVG: free edges grey, courtyards orange, outline black, pads
     red, airwires (net MST over pad vertices) dashed blue."""
-    from precis.pcb.topoplace.proxy import all_pin_world
+    from precis_pcb.topoplace.proxy import all_pin_world
 
     X, Y, w_mm, h_mm = _frame(mesh)
 
@@ -253,13 +253,13 @@ def main() -> int:
     td, pose, net_rules, n_layers = _load_design(args.fixture, slug, args.dsn)
     load_s = time.monotonic() - t0
 
-    from precis.pcb.topoplace.mesh import build_mesh
+    from precis_pcb.topoplace.mesh import build_mesh
 
     t0 = time.monotonic()
     mesh = build_mesh(td, pose)
     mesh_ms = (time.monotonic() - t0) * 1000
     if args.stage == "wires":
-        from precis.pcb.topoplace.wires import build_wires
+        from precis_pcb.topoplace.wires import build_wires
 
         t0 = time.monotonic()
         wires = build_wires(mesh, td, n_layers, net_rules=net_rules)

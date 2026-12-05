@@ -7,7 +7,7 @@ This module owns **geometric DRC** (L5, on realized copper) — class-rule
 clearance, trace width, annular ring, via-to-pad keep-out, via-to-via
 keep-out, courtyard overlap, board-edge clearance, silk rendering/
 printability (:func:`check_silk_missing`/:func:`check_silk_printability`,
-off :mod:`precis.pcb.silk`'s own ``SilkPlacement`` census) — the *final*
+off :mod:`precis_pcb.silk`'s own ``SilkPlacement`` census) — the *final*
 check, not the main event. Both emit
 ``pcb_drc_findings`` rows and share ``view='drc'`` (``handlers/pcb.py``);
 ``eyes.drc_lite`` is superseded and retired.
@@ -19,22 +19,22 @@ two — an ERC finding is the same row with ``margin_mm`` empty):
 :func:`derive_phase`/``PHASES``, and :func:`check_undeclared_pads`, the
 declare-all completion's safety net.
 
-**Input model**: the same copper-model dict :mod:`precis.pcb.realize`
-produces (:func:`precis.pcb.realize.to_gerber_model`) that
-:mod:`precis.pcb.gerber` consumes — ``{"layers": [...], "outline": [...],
+**Input model**: the same copper-model dict :mod:`precis_pcb.realize`
+produces (:func:`precis_pcb.realize.to_gerber_model`) that
+:mod:`precis_pcb.gerber` consumes — ``{"layers": [...], "outline": [...],
 "copper": [{"ctype": "track"|"via"|"pour", ...}]}`` (exact per-``ctype``
 shape: that module's docstring). Never a second geometry representation
 for the same board.
 
 ``realize.py`` emits ``ctype='via'`` copper wherever a track's routed
 layer differs from its pads' layer, always carrying ``span``/``layers``,
-never a scalar ``layer`` (:class:`~precis.pcb.realize.RealizedVia`'s
+never a scalar ``layer`` (:class:`~precis_pcb.realize.RealizedVia`'s
 docstring: why that distinction is load-bearing here) — real input for
 :func:`check_annular_ring` and the via halves of
 :func:`check_clearance`/:func:`check_npth_clearance`.
 
 **Two-tier margin, not bare pass/fail.** Every rule reads both tiers off
-:mod:`precis.pcb.capabilities`: ``jlc_min`` (fab's published,
+:mod:`precis_pcb.capabilities`: ``jlc_min`` (fab's published,
 unmanufacturable-below floor) and ``house_default`` (our margin above
 it). A finding fires **error** below ``jlc_min`` (unmanufacturable) or
 **warn** clearing ``jlc_min`` but eating ``house_default`` margin — either
@@ -46,13 +46,13 @@ means the rule doesn't apply — silently skipped, never a violated zero.
 ``pcb_net_classes`` override, through ONE resolver.** ``trace_spacing_mm``
 is JLC's name for copper-to-copper clearance, keyed by process
 (2-layer/4-layer/aluminum — the "class"), same precedent as
-:func:`precis.pcb.escape.compute_gaps`; that stays the absolute floor. A
+:func:`precis_pcb.escape.compute_gaps`; that stays the absolute floor. A
 net whose class carries an authored ``pcb_net_classes.rules.clearance_mm``
 (or whose current annotation implies a wider IPC-2221 trace, hence more
-room) resolves through :func:`precis.pcb.rules.resolve_net_rules` — the
-SAME resolver :mod:`precis.pcb.realize` uses for track width and
-:mod:`precis.pcb.cost` uses for ``thermal_rise``. :func:`check_clearance`'s
-caller supplies the resolved :class:`~precis.pcb.rules.NetRules` per net
+room) resolves through :func:`precis_pcb.rules.resolve_net_rules` — the
+SAME resolver :mod:`precis_pcb.realize` uses for track width and
+:mod:`precis_pcb.cost` uses for ``thermal_rise``. :func:`check_clearance`'s
+caller supplies the resolved :class:`~precis_pcb.rules.NetRules` per net
 name via ``net_rules=``; ``None`` (default) keeps capability-only
 behaviour.
 
@@ -127,7 +127,13 @@ from shapely.ops import nearest_points, unary_union
 from shapely.strtree import STRtree
 
 from precis.finding_id import finding_hash
-from precis.pcb import (
+from precis.vendor.passive import (
+    params_passive_fields,
+    params_passive_kind,
+    parse_passive_description,
+)
+from precis_geom.pcb_shape import Keepout
+from precis_pcb import (
     CAP_DIELECTRIC_RANK,
     PASSIVE_CAP_VOLTAGE_FACTOR,
     PASSIVE_CAP_VOLTAGE_FACTOR_DEFAULT,
@@ -137,35 +143,29 @@ from precis.pcb import (
     PIN_CURRENT_ROLES,
     PIN_ETYPES,
 )
-from precis.pcb import clearance as clearance_kernel
-from precis.pcb.capabilities import (
+from precis_pcb import clearance as clearance_kernel
+from precis_pcb.capabilities import (
     CapabilityRow,
     strict_fields_of,
     via_mask_web_mm,
 )
-from precis.pcb.geom import _orient, dist_point_to_segment
-from precis.pcb.geom import dist as _dist
-from precis.pcb.gerber import declares_parylene_coat
-from precis.pcb.ir import COURTYARD_MITRE_LIMIT
-from precis.pcb.padplace import pad_world_rot
-from precis.pcb.passive import (
-    params_passive_fields,
-    params_passive_kind,
-    parse_passive_description,
-)
-from precis.pcb.pose import rotate_cw as _rotate_cw
-from precis.pcb.profiles import ProfileRules
-from precis.pcb.rules import JLC_VIA_HOLE_TO_HOLE_MM as rules_hole_to_hole_mm
-from precis.pcb.rules import (
+from precis_pcb.geom import _orient, dist_point_to_segment
+from precis_pcb.geom import dist as _dist
+from precis_pcb.gerber import declares_parylene_coat
+from precis_pcb.ir import COURTYARD_MITRE_LIMIT
+from precis_pcb.padplace import pad_world_rot
+from precis_pcb.pose import rotate_cw as _rotate_cw
+from precis_pcb.profiles import ProfileRules
+from precis_pcb.rules import JLC_VIA_HOLE_TO_HOLE_MM as rules_hole_to_hole_mm
+from precis_pcb.rules import (
     NetRules,
     Owner,
     Requirement,
     RuleContext,
     voltage_spacing_mm,
 )
-from precis.pcb.rules import required as rules_required
-from precis.pcb.silk import SilkPlacement
-from precis_geom.pcb_shape import Keepout
+from precis_pcb.rules import required as rules_required
+from precis_pcb.silk import SilkPlacement
 
 Coord = tuple[float, float]
 
@@ -183,7 +183,7 @@ _TIER_EPS = 1e-4
 
 #: A generic courtyard fallback radius for an instance with no real
 #: footprint courtyard data supplied — the same honest fallback
-#: :class:`precis.pcb.realize.RealizeConfig`'s ``default_obstacle_radius_mm``
+#: :class:`precis_pcb.realize.RealizeConfig`'s ``default_obstacle_radius_mm``
 #: uses, for the same reason (no per-footprint courtyard wired in yet).
 DEFAULT_COURTYARD_RADIUS_MM = 1.0
 
@@ -481,7 +481,7 @@ def process_for_stackup(stackup: list[dict[str, Any]]) -> str:
     """The capability-table process row for a board's layer COUNT — v1 is
     4-layer-only (backlog decision); 2-layer is kept as a hedge since the
     capability table already carries that row. Raises rather than
-    silently guessing for a layer count with no row (:func:`precis.pcb.
+    silently guessing for a layer count with no row (:func:`precis_pcb.
     capabilities.capability_for`'s own "raise, don't default" precedent)."""
     n = len(stackup)
     if n == 2:
@@ -559,7 +559,7 @@ def _arc_points(
 ) -> list[Coord]:
     """A gerber-shaped ``{"shape": "arc", ...}`` segment flattened into a
     polyline (start..end inclusive) — the SAME sweep-direction convention
-    :mod:`precis.pcb.realize`'s own arcs are generated with and
+    :mod:`precis_pcb.realize`'s own arcs are generated with and
     ``tests/test_pcb_realize.py``'s sampler already verifies: recompute the
     raw modular angle difference, then take the ``cw`` flag literally
     rather than assuming every arc is the "short way" (defensive: correct
@@ -598,7 +598,7 @@ def _flatten_segments(segments: list[dict[str, Any]]) -> list[Coord]:
 
 
 def _via_layer_names(item: dict[str, Any], all_layers: list[str]) -> list[str]:
-    """Copper layers a via flashes on — mirrors :func:`precis.pcb.gerber.
+    """Copper layers a via flashes on — mirrors :func:`precis_pcb.gerber.
     _via_layers` (duplicated, not imported: that helper is private to its
     own module, and this one is small enough that owning it here beats
     coupling to another module's internal). An explicit ``layers``
@@ -635,22 +635,22 @@ def _copper_item_polygon(item: dict[str, Any]) -> BaseGeometry | None:
     approximation — that divergence (two functions independently deciding
     "what shape is this thing", answering differently) is this
     subsystem's own most-repeated defect (see :func:`pads_for_ir`'s own
-    docstring in :mod:`precis.pcb.realize` for the pad-geometry half of
+    docstring in :mod:`precis_pcb.realize` for the pad-geometry half of
     the same lesson). ``check_via_pad_keepout`` (gr346004) and
     ``check_outline_containment`` (gr450064/gr449709) both now read a pad's
     real outline through this SAME function too — the disc either used
     before over-stated a non-square pad's reach past its actual land,
     firing on vias/off-board findings against copper that, on the real
     board, clears them by a wide margin. Native pad geometry comes from
-    :func:`precis.pcb.clearance.body_of`; connectivity consumes those same
+    :func:`precis_pcb.clearance.body_of`; connectivity consumes those same
     analytic bodies, retaining stadium caps instead of using this polygon
     representation for electrical contact.
 
-    **A pour's ``holes`` are antipads, not decoration.** :mod:`precis.pcb.
-    planes` (:func:`~precis.pcb.planes.plane_pours`, its own docstring)
+    **A pour's ``holes`` are antipads, not decoration.** :mod:`precis_pcb.
+    planes` (:func:`~precis_pcb.planes.plane_pours`, its own docstring)
     punches a hole around every foreign-net via/track that passes through a
     poured layer specifically so the fill does not short it — the same
-    reason :mod:`precis.pcb.gerber`'s ``_emit_region`` images a hole's
+    reason :mod:`precis_pcb.gerber`'s ``_emit_region`` images a hole's
     interior as clear-polarity copper rather than solid. Reading only
     ``polygon`` here made every consumer of this function see a pour as a
     SOLID sheet where the real copper has a hole cut in it — so a trace
@@ -760,7 +760,7 @@ def clearance_pairs_indexed(
 
     **A drilled (through-hole) pad has no single ``item["layer"]`` either**
     (gr341516) — its plated land is real copper on every board layer, not
-    only the one side :func:`precis.pcb.realize.pads_for_ir` reports for
+    only the one side :func:`precis_pcb.realize.pads_for_ir` reports for
     it (that field means "this pad's OUTER flash", see that function's own
     docstring), exactly the physical fact :func:`check_annular_ring`
     already treats a drilled pad and a router via as the same construct
@@ -774,7 +774,7 @@ def clearance_pairs_indexed(
     the same pair can pass on one layer and fail on another, so the
     caller picks the strictest layer (:func:`check_clearance`).
 
-    **The gap is the clearance kernel's** (:mod:`precis.pcb.clearance`,
+    **The gap is the clearance kernel's** (:mod:`precis_pcb.clearance`,
     vector-router slice 2): exact centreline distances minus radii, arcs in
     closed form — no buffered polygon, no 15° arc chords."""
     items = _clearance_items(model)
@@ -863,7 +863,7 @@ def _derived_tag(item: dict[str, Any]) -> dict[str, Any]:
     """``{"derived": True}`` for a ROUTER-drawn copper row, else ``{}``.
 
     A caller that must tell router copper from authored (``fixed``) copper in
-    a finding's ``objects`` (:func:`precis.pcb.session.
+    a finding's ``objects`` (:func:`precis_pcb.session.
     strip_drc_violating_nets`) tags the model's router rows ``derived: True``;
     this carries that tag through to the finding. Absent for every other
     caller, so existing finding shapes are unchanged."""
@@ -930,8 +930,8 @@ def check_clearance(
     own pad) and checked on the same terms otherwise (a foreign pad, pour,
     track or via too close is exactly what this rule exists to catch).
 
-    ``net_rules`` (net NAME -> :class:`~precis.pcb.rules.NetRules`, the
-    same resolved rules :mod:`precis.pcb.realize` used to draw the copper)
+    ``net_rules`` (net NAME -> :class:`~precis_pcb.rules.NetRules`, the
+    same resolved rules :mod:`precis_pcb.realize` used to draw the copper)
     supplies a PER-NET required clearance in place of the flat
     ``house_default`` — a pair's actual threshold is the STRICTER
     (larger) of its two nets' own resolved clearance, since a net that
@@ -944,7 +944,7 @@ def check_clearance(
     working_voltage_v``) adds the PAIRWISE term
     `me693086` §E-1 specifies:
     required spacing is a function of ``|V_a - V_b|`` (IPC-2221B Table 6-1,
-    via :func:`precis.pcb.capabilities.conductor_spacing_mm`), a property
+    via :func:`precis_pcb.capabilities.conductor_spacing_mm`), a property
     of the *pair*, not of either net — a 20 V net beside another 20 V net
     needs nothing special, the same net beside ground needs the full
     spacing. It is folded into the same ``max`` as the per-net floors,
@@ -965,7 +965,7 @@ def check_clearance(
     The ``coated`` PARAMETER is a separate thing: it only gates the
     intra-footprint class-floor WARN (Reto 2026-10-16, parylene-coated
     boards only). ``None`` derives it from ``model`` via
-    :func:`precis.pcb.gerber.declares_parylene_coat`; a caller handing in
+    :func:`precis_pcb.gerber.declares_parylene_coat`; a caller handing in
     a FILTERED pad set passes the full board's answer instead."""
     field = "trace_spacing_mm"
     jlc_min = capability.jlc_min[field]
@@ -1209,8 +1209,8 @@ def _outer_layers(model: dict[str, Any]) -> frozenset[str]:
 
 
 def _voltage_spacing_mm(delta_v: float, *, outer: bool) -> float | None:
-    """:func:`precis.pcb.rules.voltage_spacing_mm` — the pairwise term
-    :func:`precis.pcb.rules.required` applies, read here for the coverage
+    """:func:`precis_pcb.rules.voltage_spacing_mm` — the pairwise term
+    :func:`precis_pcb.rules.required` applies, read here for the coverage
     report and the query radius."""
     return voltage_spacing_mm(delta_v, outer=outer)
 
@@ -1245,7 +1245,7 @@ class _Prim:
     parent item's index in :func:`_clearance_items`'s list (two primitives
     of the SAME group, e.g. two segments of one track, never count as a
     clearance pair against each other, mirroring
-    :func:`precis.pcb.geom.sweep_line_crossings`'s ``group_id`` exclusion)."""
+    :func:`precis_pcb.geom.sweep_line_crossings`'s ``group_id`` exclusion)."""
 
     a: Coord
     b: Coord | None
@@ -1534,8 +1534,8 @@ def clearance_violations_naive(
     ``.layer`` is not enough to decide "do these two items share a layer
     at all": that's correct for a track (every sub-primitive on the same
     single layer) or a single-layer via, but a real multi-layer via
-    (:mod:`precis.pcb.realize`'s own
-    :class:`~precis.pcb.realize.RealizedVia`, e.g. a blind via spanning
+    (:mod:`precis_pcb.realize`'s own
+    :class:`~precis_pcb.realize.RealizedVia`, e.g. a blind via spanning
     F.Cu..In1.Cu) breaks that shortcut: two vias with only a PARTIALLY
     overlapping span (say F.Cu..In1.Cu and In1.Cu..B.Cu) can have first
     primitives on different layers even though they DO share In1.Cu and
@@ -1715,7 +1715,7 @@ def _slot_lateral_ring_mm(pad: dict[str, Any], slot: Any, drill: float) -> float
     axis: the pad boundary's nearest approach to the slot's end-centre
     line within the slot's own span, minus the cutter radius (``drill``
     is already the slot's minor dimension, the round cutter width — the
-    same convention :func:`precis.pcb.padplace._slot_centre_line`
+    same convention :func:`precis_pcb.padplace._slot_centre_line`
     authors).
 
     The ring at the slot's ENDS is deliberately not part of this figure.
@@ -1781,7 +1781,7 @@ def _slot_lateral_ring_mm(pad: dict[str, Any], slot: Any, drill: float) -> float
 
 def _drilled_pad_ring_items(model: dict[str, Any]) -> list[dict[str, Any]]:
     """Every drilled THT footprint pad's own physical hole, deduplicated to
-    ONE entry per hole. :func:`precis.pcb.padplace.place_footprint_pads`
+    ONE entry per hole. :func:`precis_pcb.padplace.place_footprint_pads`
     flashes a drilled pad once PER COPPER LAYER (a real annular ring runs
     the full stack, that module's own docstring) — the SAME hole would
     otherwise be ring-checked once per layer here, an inflated finding
@@ -1809,7 +1809,7 @@ def check_annular_ring(
     """A plated hole's annular ring, checked for BOTH constructs this
     codebase drills a hole through the board for: a router-placed
     ``model["copper"]`` via, and an authored THT footprint pad
-    (``pad["drill"]`` set — :mod:`precis.pcb.generators`'s EWOD plaza via
+    (``pad["drill"]`` set — :mod:`precis_pcb.generators`'s EWOD plaza via
     is exactly this: a real, fabricable drilled pad, never a ``copper``
     via row by design — see that module's docstring). Before
     pcb-ewod-multitile Slice 2 this rule only ever saw router vias, so a
@@ -2038,7 +2038,7 @@ def check_via_pad_keepout(
     **A same-net FIXED (authored) via is exempted** (docs/backlog/
     pcb-pre-place-route-blocks.md geometry residues) — a NARROWER
     carve-out than the paragraph above argues against, and deliberately
-    scoped to ``item.get("fixed")`` (:meth:`precis.store._pcb_ops.
+    scoped to ``item.get("fixed")`` (:meth:`precis_pcb.store_ops.
     PcbMixin.pcb_fixed_copper_list`'s own "authored rows carry
     ``fixed: True```, absent/``False`` on derived ones" marker) so it
     NEVER reaches a router-PLACED via: that argument above is about a via
@@ -2050,8 +2050,8 @@ def check_via_pad_keepout(
     red on a router-placed via-in-pad). What actually reached this rule
     is a plaza via against its OWN net's electrode BODY — an AUTHORED
     fixed-copper row, that electrode's own designed drop point, placed
-    just outside the body by :mod:`precis.pcb.generators`'s own derived
-    spacing (:func:`~precis.pcb.generators._plaza_capacity`) — and the
+    just outside the body by :mod:`precis_pcb.generators`'s own derived
+    spacing (:func:`~precis_pcb.generators._plaza_capacity`) — and the
     circumscribed-circle pad approximation this rule used to use (not the
     electrode's real crenellated/chamfered outline) over-stated how close
     the body actually reaches there, a false positive on real geometry,
@@ -2311,7 +2311,7 @@ def check_via_mask_web(
     copper edge — pad mask expansion + minimum soldermask dam + via mask
     expansion — or no mask web prints between the two openings and solder
     wicks down the barrel (Reto 2026-11-03: vias are NOT tented —
-    :func:`precis.pcb.capabilities.via_mask_web_mm`, JLC-min figures,
+    :func:`precis_pcb.capabilities.via_mask_web_mm`, JLC-min figures,
     0.20mm on the FR-4 rows). Net-blind like
     :func:`check_via_pad_keepout` — the pad on the via's OWN net wicks
     identically — and stricter than it: the keepout's
@@ -2469,7 +2469,7 @@ def same_net(a: dict[str, Any], b: dict[str, Any]) -> bool:
     return bool(a_net) and a_net == b_net
 
 
-#: Re-exported: the rule lives in :func:`precis.pcb.rules.required`.
+#: Re-exported: the rule lives in :func:`precis_pcb.rules.required`.
 JLC_VIA_HOLE_TO_HOLE_MM = rules_hole_to_hole_mm
 
 
@@ -2508,7 +2508,7 @@ def check_via_via_keepout(
       physical overlap; there is no ``house_default`` tier for either.
 
     **A correctly-spread stitched group stays quiet.**
-    :mod:`precis.pcb.realize` (``_route_pass``) spreads a same-net
+    :mod:`precis_pcb.realize` (``_route_pass``) spreads a same-net
     ampacity-sized via group along a pitch of ``via_dia_mm +
     clearance_mm`` — a copper gap of exactly ``clearance_mm`` (the
     resolved net/house clearance, which is always at or above this rule's
@@ -2654,16 +2654,16 @@ def check_via_via_keepout(
 def check_synthesized_footprint(model: dict[str, Any]) -> list[DrcFinding]:
     """One finding per REFDES that is a real catalog part (a ``part_lcsc``
     C-number, carried on the pad since gr341532's scoping fix — see
-    :func:`precis.pcb.realize.pads_for_ir`) with any ``synthesized=True``
+    :func:`precis_pcb.realize.pads_for_ir`) with any ``synthesized=True``
     pad — a catalog part with no cached footprint, silently DRC'd at
-    :mod:`precis.pcb.landpattern`'s fabricated ``_quad``/``_dual_row``/etc.
-    bound instead of its real geometry (:func:`precis.pcb.session.
+    :mod:`precis_pcb.landpattern`'s fabricated ``_quad``/``_dual_row``/etc.
+    bound instead of its real geometry (:func:`precis_pcb.session.
     apply_real_pin_offsets` no-ops for that instance; every pin of it then
-    falls back through :func:`precis.pcb.landpattern.offsets_for`).
+    falls back through :func:`precis_pcb.landpattern.offsets_for`).
 
     **Scoped to catalog parts only.** A design-local/hand-authored pad
     (a generator's own copper, a mounting hole, a wire) is ALSO
-    ``synthesized=True`` — :mod:`precis.pcb.landpattern` sizes it the same
+    ``synthesized=True`` — :mod:`precis_pcb.landpattern` sizes it the same
     way — but it has no LCSC C-number and no cache to ever fill, so it can
     never stop being "synthesized"; flagging it produced a permanent,
     unfixable finding on every generic/generated board (the ESP32C3
@@ -2672,13 +2672,13 @@ def check_synthesized_footprint(model: dict[str, Any]) -> list[DrcFinding]:
     empty) is actionable, so only those pads count here.
 
     Before this rule, that fallback was silent everywhere ``view='drc'``
-    could see: :func:`precis.pcb.realize.pads_for_ir` sets
+    could see: :func:`precis_pcb.realize.pads_for_ir` sets
     ``pad["synthesized"]`` but nothing in this module read it, so a whole
     part placed at a fabricated bound produced clearance/connectivity
     findings that READ as real shorts — on the prod dogfood board, 196 of
-    them, for one uncached LCSC part. :func:`precis.pcb.gerber.export_fab`
+    them, for one uncached LCSC part. :func:`precis_pcb.gerber.export_fab`
     already refuses a ``view='gerber'`` export over synthesized geometry
-    (:class:`~precis.pcb.gerber.SynthesizedPadError`); this is that same
+    (:class:`~precis_pcb.gerber.SynthesizedPadError`); this is that same
     refusal's ``view='drc'`` counterpart — not a refusal (a DRC view
     reports, it does not block), but a finding loud enough that the
     findings list around it is read correctly: every other rule's verdict
@@ -2768,8 +2768,8 @@ def vias_in_courtyard_count(
     is on, so there is no ``courtyard_bottom`` split here.
 
     ``courtyards`` is the world-coordinate polygon list
-    :func:`precis.pcb.ir.world_courtyard_polygons` returns — the SAME
-    geometry :func:`precis.pcb.realize._via_body_zones` hands the
+    :func:`precis_pcb.ir.world_courtyard_polygons` returns — the SAME
+    geometry :func:`precis_pcb.realize._via_body_zones` hands the
     router's ``via_body_cost_mm`` soft cost, so the count and the cost
     cannot drift."""
     polys = [Polygon(ring) for ring in courtyards if len(ring) >= 4]
@@ -2809,12 +2809,12 @@ def check_courtyard_overlap(
     can be inside another part's courtyard"): the zero-clearance
     occupied union per part — the same ``(refdes, poly)`` shape as
     ``courtyards``, what
-    :func:`precis.pcb.ir.world_courtyard_polygons` returns at
+    :func:`precis_pcb.ir.world_courtyard_polygons` returns at
     ``clearance_mm=0`` (gr529963's pad-and-body union) — and the refdes
     subset whose union carries a VERIFIED BODY extent
-    (:attr:`precis.pcb.ir.PcbIR.inst_body_bbox`, from
-    :func:`precis.pcb.ir.verified_bodied_refdes` — the proven-collision
-    grading set; :func:`precis.pcb.ir.bodied_refdes` is the wider
+    (:attr:`precis_pcb.ir.PcbIR.inst_body_bbox`, from
+    :func:`precis_pcb.ir.verified_bodied_refdes` — the proven-collision
+    grading set; :func:`precis_pcb.ir.bodied_refdes` is the wider
     keep-out reservation, inferred graphic hints included, which does not
     grade collisions by itself, gr565552). Given both, a pair in which a
     verified body participates is graded on real geometry, not the
@@ -2840,7 +2840,7 @@ def check_courtyard_overlap(
 
     ``rigid_pairs`` is the explicit authored exemption — unordered
     refdes pairs of one rigid ``inst_group`` assembly
-    (:func:`precis.pcb.ir.rigid_refdes_pairs`), the placer's
+    (:func:`precis_pcb.ir.rigid_refdes_pairs`), the placer's
     ``rigid_pairs`` ruling (round 3, 2026-11-02): the shape is authored,
     no pair rule applies at all, so the pair is skipped outright rather
     than downgraded. A hard-measure carry (a decap nested under its
@@ -2848,7 +2848,7 @@ def check_courtyard_overlap(
     such a pair grades exactly like any other.
 
     ``clearance_mm`` is the offset the caller inflated each courtyard by
-    (:data:`precis.pcb.ir.COURTYARD_CLEARANCE_MM` for every placer/DRC
+    (:data:`precis_pcb.ir.COURTYARD_CLEARANCE_MM` for every placer/DRC
     caller). Given, the rule deflates both polygons by it to recover the
     pad outlines and grades the pair on THOSE: outlines that intersect are
     two parts physically on top of each other (error); outlines that clear
@@ -2863,7 +2863,7 @@ def check_courtyard_overlap(
     overlap is the categorical error it always was (the courtyards' own
     offset is unknown, so nothing can be deflated).
 
-    The polygons are :func:`precis.pcb.ir.instance_courtyard_polygon`
+    The polygons are :func:`precis_pcb.ir.instance_courtyard_polygon`
     placed into board coordinates — **the same objects the placer reserves
     and the silkscreen draws.** That identity is the point of this
     signature: DRC on circles while the placer went polygon would recreate
@@ -2890,7 +2890,7 @@ def check_courtyard_overlap(
     for e.g. an EWOD sink grid) is not two parts colliding, it is two parts
     facing each other across the board's own thickness. A refdes absent
     from the map (an instance the caller never resolved a side for)
-    defaults to top, same as :func:`precis.pcb.padplace.is_bottom_instance`
+    defaults to top, same as :func:`precis_pcb.padplace.is_bottom_instance`
     itself defaults an unset ``layer`` to top."""
     if len(courtyards) < 2:
         return []
@@ -3073,7 +3073,7 @@ def _land_hull_gap_mm(
 ) -> float | None:
     """The edge-to-edge gap between two courtyards' LAND outlines — each
     polygon deflated by the ``clearance_mm`` it was inflated by (mitred,
-    the approximate inverse of :func:`precis.pcb.ir.instance_courtyard_
+    the approximate inverse of :func:`precis_pcb.ir.instance_courtyard_
     polygon`'s offset — erosion does not exactly undo a dilated union,
     but it lands close enough to grade on). ``None`` when no clearance is
     known or a deflated outline
@@ -3126,7 +3126,7 @@ def check_courtyard_hole(
     hard error, on either side of the board — the hole and its hardware
     go through it. ``holes`` are ``(label, polygon, owner)`` triples, the
     polygon built by
-    :func:`precis.pcb.optimize.mounting_hole_keepout_polygon`; legality
+    :func:`precis_pcb.optimize.mounting_hole_keepout_polygon`; legality
     here is the body's exact distance to the hole CENTRE against the
     keep-out radius the polygon circumscribes — the same rule the
     placer's ``_placement_is_legal`` applies, so the two cannot drift.
@@ -3134,7 +3134,7 @@ def check_courtyard_hole(
     plated solder-nut hole while its pads miss it was DRC-clean:
     :func:`check_npth_clearance` tests copper, and only against unplated
     holes. ``owner`` is the refdes whose footprint the hole is cut from
-    (:attr:`precis.pcb.ir.MountingHole.part`): that part's own courtyard
+    (:attr:`precis_pcb.ir.MountingHole.part`): that part's own courtyard
     covers it by design and is skipped; every other part is still
     checked.
 
@@ -3329,11 +3329,11 @@ def check_outline_missing(outline: list[list[float]] | None) -> list[DrcFinding]
     """A board must have a closed outline, otherwise nothing goes (Reto
     2026-10-20). Fires one ``error`` when there is no outline, fewer than 3
     distinct points, or a ring that is not a simple polygon (shared
-    predicate :func:`precis.pcb.session.outline_defect`). Every other
+    predicate :func:`precis_pcb.session.outline_defect`). Every other
     outline rule goes silent without a usable ring, so this is the one
     finding that says why. ``margin_mm`` is ``None``: the defect is
     categorical, not a distance."""
-    from precis.pcb.session import OUTLINE_FIX_HINT, outline_defect
+    from precis_pcb.session import OUTLINE_FIX_HINT, outline_defect
 
     defect = outline_defect(outline)
     if defect is None:
@@ -3492,7 +3492,7 @@ def check_outline_containment(
     # Silkscreen ink is imaged too — a refdes label or a courtyard drawn
     # past the outline is exactly as absent from the delivered board as
     # copper would be, and until this loop existed `view='drc'` never saw
-    # it: `precis.pcb.silk.build_silk` checked a candidate against pads/
+    # it: `precis_pcb.silk.build_silk` checked a candidate against pads/
     # vias/committed silk but never against the board itself (silk.py's
     # own module docstring). `_silk_item_polygon` reads the SAME
     # ``model["silkscreen"]`` shape :func:`check_silk_missing` already
@@ -3677,14 +3677,14 @@ def check_edge_mating(
     (parts stay INSIDE it), neither of which can say a USB receptacle 10mm
     inside the board is unbuildable: the cable cannot reach it.
 
-    ``edge_mates`` is :func:`precis.pcb.edge_mate.records` — one placed
+    ``edge_mates`` is :func:`precis_pcb.edge_mate.records` — one placed
     courtyard + outward direction per part that authored an ``edge_mate``;
     ``None``/empty (every board without one) and no outline are silent.
     ``require='required'`` is an ``error``, ``'preferred'`` a ``warn``.
     ``margin_mm`` is the negative distance the face sits from the edge
     (interior), or ``-EDGE_TOL`` for a part on the edge but facing in.
     """
-    from precis.pcb import edge_mate as em
+    from precis_pcb import edge_mate as em
 
     edges = em.outline_edges(outline)
     if not edges or not edge_mates:
@@ -3723,7 +3723,7 @@ def check_edge_mating(
 
 # ── silkscreen: a label/courtyard that never rendered is a DRC error ─────
 #
-# `precis.pcb.silk.build_silk` DROPS a refdes label, a courtyard outline or
+# `precis_pcb.silk.build_silk` DROPS a refdes label, a courtyard outline or
 # a pin-1 tick outright when it cannot be placed without colliding with a
 # pad/via/other silk. Before this section that fact lived ONLY in
 # `SilkResult.dropped`/`.relocated` -- human-readable prose nothing checked
@@ -3735,7 +3735,7 @@ def check_edge_mating(
 def _silk_item_polygon(item: dict[str, Any]) -> BaseGeometry | None:
     """One ``model["silkscreen"]`` draw's physical ink footprint.
 
-    ``precis.pcb.silk._draw`` emits ``segments``/``width_mm`` in exactly
+    ``precis_pcb.silk._draw`` emits ``segments``/``width_mm`` in exactly
     the shape :func:`_copper_item_polygon`'s ``ctype == "track"`` branch
     already reads (a polyline buffered by its half-width, round caps) —
     so this is that branch, not a second implementation of "what shape is
@@ -3757,7 +3757,7 @@ def _silk_item_polygon(item: dict[str, Any]) -> BaseGeometry | None:
 #: opinion this codebase is stating for itself).
 SILK_LEGIBILITY_HEIGHT_MM = 0.8
 
-#: `precis.pcb.silk._draw`'s own `role=` convention, inverted: which
+#: `precis_pcb.silk._draw`'s own `role=` convention, inverted: which
 #: `SilkPlacement.kind` a given `model["silkscreen"]` draw's `role` proves
 #: was actually rendered. `"title"`/`"sn-text"`/`"sn-box"` (board-level
 #: furniture -- title block, S/N patch) are deliberately absent: they carry
@@ -3770,7 +3770,7 @@ _ROLE_TO_SILK_KIND = {"outline": "courtyard", "pin1": "pin1", "refdes": "refdes"
 def check_silk_missing(
     census: Sequence[SilkPlacement], model: dict[str, Any]
 ) -> list[DrcFinding]:
-    """An error per :class:`~precis.pcb.silk.SilkPlacement` the builder
+    """An error per :class:`~precis_pcb.silk.SilkPlacement` the builder
     never rendered (``outcome == "dropped"``) -- a refdes nobody can read
     off the assembled board, a courtyard silently absent, or a pin-1 tick
     that never got drawn is exactly as real a defect as a clearance
@@ -3780,7 +3780,7 @@ def check_silk_missing(
     **The cross-check this rule ALSO runs is not optional (task brief,
     verbatim: "this is the guard; do not skip it").** A dropped item
     reported here is a REPORTING channel — it repeats what
-    :func:`~precis.pcb.silk.build_silk` already knew when it built the
+    :func:`~precis_pcb.silk.build_silk` already knew when it built the
     census, so a bug that makes the census claim success when nothing was
     actually drawn would sail straight through it. So this function
     independently reads ``model["silkscreen"]`` (the same
@@ -3852,8 +3852,8 @@ def check_silk_printability(
       minimum printable silk width (``capabilities.py``'s
       ``silk_width_mm``, ``jlc_min`` tier) — a line the process cannot
       physically resolve, the exact gap this rule closes: ``silk_width_mm``
-      was declared in :data:`precis.pcb.capabilities.FIELDS` and read by
-      nothing (see that field's own docstring), while :mod:`precis.pcb.silk`
+      was declared in :data:`precis_pcb.capabilities.FIELDS` and read by
+      nothing (see that field's own docstring), while :mod:`precis_pcb.silk`
       carried its own ``stroke_width_mm`` default and never consulted it.
     - **warn** when a refdes label's ``height_mm`` is below
       :data:`SILK_LEGIBILITY_HEIGHT_MM` — a READABILITY judgement, not a
@@ -3928,7 +3928,7 @@ def check_silk_edge_clearance(
     silkscreen ink, off the same ``board_edge_clearance_vcut_mm`` field
     and the same :func:`_two_tier`/:func:`_margin_detail` machinery.
 
-    ``precis.pcb.silk.build_silk`` already keeps a caller-supplied
+    ``precis_pcb.silk.build_silk`` already keeps a caller-supplied
     ``outline`` clear of this margin at CANDIDATE time
     (``silk._silk_edge_margin_mm``) for the refdes label and the pin-1
     dot — but only for those two, and only when it was given an outline
@@ -3937,7 +3937,7 @@ def check_silk_edge_clearance(
     corner tick, which the generator deliberately never relocates (silk.py's
     own module docstring — their footprint is the part's own, not a
     candidate choice), a render built with no ``outline`` passed to
-    :func:`~precis.pcb.silk.build_silk` at all, and a genuine regression in
+    :func:`~precis_pcb.silk.build_silk` at all, and a genuine regression in
     the generator itself. A candidate that this module's own generation
     side already rejected should never fire this rule; one that does is
     the two disagreeing about the one board-edge number the module
@@ -4023,7 +4023,7 @@ def check_courtyard_edge_clearance(
     byte-identical to before — the "silent about a thing this module was
     never told" contract.
 
-    ``edge_mates`` (:func:`precis.pcb.edge_mate.records`) exempts the
+    ``edge_mates`` (:func:`precis_pcb.edge_mate.records`) exempts the
     declared side-insertion connectors whose courtyards are SUPPOSED to
     touch the edge — :func:`check_edge_mating` owns their verdict.
 
@@ -4119,7 +4119,7 @@ def check_connectivity(model: dict[str, Any]) -> list[DrcFinding]:
     The rule that makes "zero DRC errors" mean something. Every other rule
     here checks that copper is not too close, too thin, or too near an
     edge — all of which a board with a severed net passes. See
-    :mod:`precis.pcb.connectivity` for the two shipped defects this catches
+    :mod:`precis_pcb.connectivity` for the two shipped defects this catches
     and why they were invisible to the rest of this module.
     """
     # Lazy, to break a genuine cycle rather than paper over one: the
@@ -4128,7 +4128,7 @@ def check_connectivity(model: dict[str, Any]) -> list[DrcFinding]:
     # clearance and connectivity would be a defect generator of its own),
     # so it imports drc and drc cannot import it at module scope. Same
     # idiom, same reason, as handlers/_paper_search.py.
-    from precis.pcb.connectivity import net_islands
+    from precis_pcb.connectivity import net_islands
 
     # A net with no copper at all is the ``unrouted`` question (gr488909):
     # its pads are each "a piece", so asking here too reported every
@@ -4162,7 +4162,7 @@ def check_pour_fragmented(model: dict[str, Any]) -> list[DrcFinding]:
     track or pad joins to the rest, floating pieces included. A warning —
     the net may still reach every pin through other layers, which is
     ``connectivity``'s question; this one says the fill itself is cut."""
-    from precis.pcb.connectivity import pour_components
+    from precis_pcb.connectivity import pour_components
 
     return [
         DrcFinding(
@@ -4188,7 +4188,7 @@ def nets_routed_by_copper(model: dict[str, Any]) -> set[str]:
     declared pour (``model["pending_pours"]``) counts when the pour joins it, with
     or without track copper. A net with no copper and no declared pour, or
     whose pieces stay several, is not in the set."""
-    from precis.pcb.connectivity import net_islands
+    from precis_pcb.connectivity import net_islands
 
     split = {island.net for island in net_islands(model)}
     return {
@@ -4221,7 +4221,7 @@ def _touches_any(land: BaseGeometry, geoms: Iterable[BaseGeometry]) -> bool:
 def check_pour_reaches_pad(model: dict[str, Any]) -> list[DrcFinding]:
     """A pad left to its net's pour must actually be touched by that pour.
 
-    The plane fan-out (:func:`precis.pcb.realize._plane_fanout`) and the
+    The plane fan-out (:func:`precis_pcb.realize._plane_fanout`) and the
     drop-via prune (``_prune_redundant_drop_vias``) both let a pad rely on
     the fill instead of a stub and via. The fill is cut around every foreign
     pad and track, so among fine-pitch neighbours a pad can sit in a hole
@@ -4437,7 +4437,7 @@ def display_severity(f: DrcFinding, phase: str) -> str:
 
 
 # ``PIN_ETYPES`` (the closed §1i pin etype vocabulary) is imported at
-# the top from ``precis.pcb`` — ``ir.py`` reads it too, and
+# the top from ``precis_pcb`` — ``ir.py`` reads it too, and
 # ``ir → drc → rules → ir`` would be a cycle — and re-exported here in
 # ``__all__`` since the ERC rules below are its primary reader.
 
@@ -4626,7 +4626,7 @@ def check_undeclared_pads(
 
     ``_pcb_apply`` completes pin declarations from the cached footprint's
     ``pin_map``, so a pad reaches ``model["pads"]`` carrying
-    ``undeclared`` (:func:`precis.pcb.realize._footprint_pad_rows`) only
+    ``undeclared`` (:func:`precis_pcb.realize._footprint_pad_rows`) only
     when completion could not run: the footprint was cached AFTER the
     component was applied (``op='footprint'`` — a re-put completes the
     declarations), or the design predates declare-all. The pad is still
@@ -4840,7 +4840,7 @@ def check_fine_pitch_pad(model: dict[str, Any]) -> list[DrcFinding]:
 def check_starved_thermal(model: dict[str, Any]) -> list[DrcFinding]:
     """WARN: a pour-connected pad whose thermal relief would leave fewer
     than two spokes after other-net copper is cut — it stays solid
-    (:func:`precis.pcb.planes._thermal_reliefs`), which is the safe
+    (:func:`precis_pcb.planes._thermal_reliefs`), which is the safe
     failure but also a pad that hand-solders like a plane, so it is named.
     One finding per pad, off the ``starved_thermal`` markers the pour
     pass records on its pour items (and ``pcb_copper.geom`` persists)."""
@@ -4941,7 +4941,7 @@ def check_bend_zones(
     """Flex bend-zone rules (gr520329; gr689726's
     fold-zone DRC), off ``model["bend_zones"]`` — the builder's
     ``bend_zone`` features as extracted by
-    :func:`precis.pcb.session.fab_layers_from_features`:
+    :func:`precis_pcb.session.fab_layers_from_features`:
 
     - a via whose barrel lands inside the zone is an ``bend_zone_via``
       ERROR (a barrel cannot survive the fold);
@@ -5112,7 +5112,7 @@ def run_geometric_drc(
     ``view='drc'`` and the ``netlist_drc_clean`` gate evaluator both run.
     ``courtyard_clearance_mm`` is the offset ``courtyards`` were inflated
     by, threaded to :func:`check_courtyard_overlap`'s land-hull grading.
-    ``net_rules`` (net name -> resolved :class:`~precis.pcb.rules.NetRules`)
+    ``net_rules`` (net name -> resolved :class:`~precis_pcb.rules.NetRules`)
     threads the per-net clearance override into :func:`check_clearance`
     only — the other rules stay capability-only (module docstring: they
     check the fab's own hard limits, not an authored class preference).
@@ -5127,13 +5127,13 @@ def run_geometric_drc(
     of copper is not evidence of failure, and guessing here would either
     invent errors or hide them.
 
-    ``census`` is :func:`precis.pcb.silk.build_silk`'s own per-item
-    placement record (:class:`~precis.pcb.silk.SilkPlacement`) — an
+    ``census`` is :func:`precis_pcb.silk.build_silk`'s own per-item
+    placement record (:class:`~precis_pcb.silk.SilkPlacement`) — an
     argument for the exact same reason ``unrouted`` is one: this module
     cannot derive "was label X actually rendered, and if not, why" from
     ``model["silkscreen"]`` alone, since an absent draw there is
     indistinguishable from "never attempted" versus "dropped for a stated
-    reason" without the record :func:`~precis.pcb.silk.build_silk` already
+    reason" without the record :func:`~precis_pcb.silk.build_silk` already
     produced while deciding. ``census=None`` (the default) keeps every
     existing caller — none of which built a census before this rule
     existed — DRC-clean on this axis exactly as before, the identical
@@ -5148,7 +5148,7 @@ def run_geometric_drc(
     ``holes`` (mounting-hole keep-out polygons) feeds
     :func:`check_courtyard_hole`; empty by default.
 
-    ``edge_mates`` (:func:`precis.pcb.edge_mate.records`) feeds
+    ``edge_mates`` (:func:`precis_pcb.edge_mate.records`) feeds
     :func:`check_edge_mating`; ``None`` keeps a caller that does not pass it
     silent on that axis.
 
@@ -5163,12 +5163,12 @@ def run_geometric_drc(
     ``undeclared_unchecked`` names). ``None``/empty keeps a caller that
     never built them silent on that axis — same contract as ``unrouted``.
 
-    ``keepouts`` (:func:`precis.pcb.session.keepouts_from_features`'s
+    ``keepouts`` (:func:`precis_pcb.session.keepouts_from_features`'s
     authored ``ftype='keepout'`` rows) feeds :func:`check_keepout_copper`;
     empty by default, so a caller that does not pass it stays silent on
     that axis — same contract as ``unrouted``.
 
-    ``profile_rules`` (:func:`precis.pcb.profiles.profile_rules` for the
+    ``profile_rules`` (:func:`precis_pcb.profiles.profile_rules` for the
     board's authored profile) gates the prototype-only rules
     (:func:`check_via_density`, :func:`check_via_under_part`,
     :func:`check_fine_pitch_pad`) by its ``checks`` set — ``None`` (the
@@ -5280,7 +5280,7 @@ def check_coating_extent(
     Only a board carrying an ``ewod_pad_array`` is coated, so
     ``ewod_components`` (the generator component names) empty means no
     finding either way. ``extent_mm`` is
-    :func:`precis.pcb.capabilities.coating_extent_mm`; ``None`` is UNKNOWN,
+    :func:`precis_pcb.capabilities.coating_extent_mm`; ``None`` is UNKNOWN,
     never "no limit", so it yields a ``warn`` that the board size has NOT
     been screened. With a limit, the outline bounding box must fit in either
     orientation, else an ``error`` whose ``margin_mm`` is the (negative)
@@ -5587,9 +5587,9 @@ def check_unsupplied_client(
 ) -> list[DrcFinding]:
     """A ``client_of`` pin no supplier terminal can serve: runs the same
     capacity/voltage gate the route job uses (distance-free
-    :func:`precis.pcb.matching.solve`) and errors once per unsupplied
+    :func:`precis_pcb.matching.solve`) and errors once per unsupplied
     client. No clients -> no findings."""
-    from precis.pcb import matching
+    from precis_pcb import matching
 
     if not clients:
         return []
@@ -5951,7 +5951,7 @@ def check_passive_rating(
     """A catalog passive whose parsed rating fails the margin policy —
     me692814 slice 3 (in-scope 4's parse + 5's
     ``passive_rating``): ``C1525``'s description parses to
-    ``100nF 16V X7R`` (:func:`precis.pcb.catalog.parse_passive_description`)
+    ``100nF 16V X7R`` (:func:`precis.vendor.catalog.parse_passive_description`)
     and the named policy (``PASSIVE_MARGIN_POLICY`` r
     ``PASSIVE_MARGIN_REVISION``) then asks rated ≥ factor × the voltage
     across it, dielectric rank ≥ any ``min_dielectric`` a member pin

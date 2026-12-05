@@ -64,16 +64,16 @@ from scipy.sparse import vstack as sparse_vstack
 from shapely.geometry import Point, Polygon
 from shapely.ops import nearest_points
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace.contain import (
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace.contain import (
     board_polygon,
     outside_mm2,
     part_outside_mm2,
     stays_on_board,
 )
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.legalize import (
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.legalize import (
     _board_layers,
     _mtv,
     _pad_polys,
@@ -83,8 +83,8 @@ from precis.pcb.topoplace.legalize import (
     _zone_blocks_part,
     legalize_pose,
 )
-from precis.pcb.topoplace.mesh import MeshConflictError, TopoMesh, build_mesh
-from precis.pcb.topoplace.proxy import (
+from precis_pcb.topoplace.mesh import MeshConflictError, TopoMesh, build_mesh
+from precis_pcb.topoplace.proxy import (
     _EPS,
     _body_geom,
     _ring_geom,

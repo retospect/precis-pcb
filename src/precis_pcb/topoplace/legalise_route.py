@@ -4,7 +4,7 @@ Reto's model: the wire search routes completely in math space, then a
 legalisation round shoves things slightly — planted via centres, per-
 crossing wire offsets along their edges, and unfrozen part translations —
 to make the embedding realisable, before emission. One LP per round,
-extending :func:`precis.pcb.topoplace.shove.shove_pose`'s idiom: min
+extending :func:`precis_pcb.topoplace.shove.shove_pose`'s idiom: min
 Σ|Δ| (L1 through epigraph variables), soft driver rows priced by slack,
 hard guards, ≤``_CAP_MM`` per round, re-linearised each round.
 
@@ -41,14 +41,14 @@ from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import nearest_points
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import wires as _wires
-from precis.pcb.topoplace.contain import board_polygon
-from precis.pcb.topoplace.copper_index import ANY_NET, NO_OWN_NET
-from precis.pcb.topoplace.crossings import edge_xy
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.legalize import (
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import wires as _wires
+from precis_pcb.topoplace.contain import board_polygon
+from precis_pcb.topoplace.copper_index import ANY_NET, NO_OWN_NET
+from precis_pcb.topoplace.crossings import edge_xy
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.legalize import (
     _mtv,
     _pad_polys,
     _part_nets,
@@ -56,8 +56,8 @@ from precis.pcb.topoplace.legalize import (
     _via_zone_exempt,
     _zone_blocks_part,
 )
-from precis.pcb.topoplace.mesh import MeshConflictError, TopoMesh, build_mesh
-from precis.pcb.topoplace.proxy import (
+from precis_pcb.topoplace.mesh import MeshConflictError, TopoMesh, build_mesh
+from precis_pcb.topoplace.proxy import (
     _EPS,
     _body_geom,
     _ring_geom,
@@ -67,8 +67,8 @@ from precis.pcb.topoplace.proxy import (
     zone_world_circle,
     zone_world_ring,
 )
-from precis.pcb.topoplace.realise import _SHARP_TURN_DEG, _turn_deg
-from precis.pcb.topoplace.shove import (
+from precis_pcb.topoplace.realise import _SHARP_TURN_DEG, _turn_deg
+from precis_pcb.topoplace.shove import (
     _CAP_MM,
     _CLR_MM,
     _SLACK_W,

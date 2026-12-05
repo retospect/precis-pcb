@@ -6,8 +6,8 @@ on the board page accumulates *handles* as the user clicks the render —
 form an agent resolves without guessing. This module is the kind-side
 half: what a handle is, how it resolves against the stored board, and
 how the argument is put to the model. The web route
-(:mod:`precis_web.routes.pcb`) and the fab renderer
-(:func:`precis.pcb.gerber_view.render_fab_svg`, which stamps the same
+(:mod:`precis_pcb.web.routes`) and the fab renderer
+(:func:`precis_pcb.gerber_view.render_fab_svg`, which stamps the same
 grammar onto its elements as ``data-handle``) both lean on it.
 
 **Grammar — one notation, no synonyms.** ``U_TEMP`` is
@@ -17,7 +17,7 @@ notation); ``net:HV_RAIL`` is ``pcb_nets.name``; ``feature:outline`` is
 a ``pcb_features.ftype``. A via, silkscreen label, outline segment or
 fiducial has no database name; its handle is the board viewer's selection
 key verbatim (``via:<x>:<y>``, ``silk:<layer>:<role>:<refdes>``,
-``outline:<index>``, ``fiducial:<ordinal>`` — :mod:`precis.pcb.selectables`)
+``outline:<index>``, ``fiducial:<ordinal>`` — :mod:`precis_pcb.selectables`)
 and resolves against the live selection catalogue the caller passes as
 ``objects``. :data:`HANDLE_RE` is the tokenizer that picks
 candidate handles out of free text; :func:`resolve` decides which of
@@ -55,8 +55,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from precis.pcb.handles import net_handle as net_handle
-from precis.pcb.handles import pad_handle as pad_handle
+from precis_pcb.handles import net_handle as net_handle
+from precis_pcb.handles import pad_handle as pad_handle
 
 #: Candidate-handle tokenizer. Prefixed forms take everything up to
 #: whitespace (net names carry ``/``, ``+``, ``-``); bare forms are an

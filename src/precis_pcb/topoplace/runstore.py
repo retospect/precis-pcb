@@ -29,12 +29,12 @@ from typing import Any
 import numpy as np
 
 import precis_geom
-from precis.pcb.topoplace.design import ObjectiveShares, TopoDesign
-from precis.pcb.topoplace.pairmap import PairMap
-from precis.pcb.topoplace.pins import PinAssignment
-from precis.pcb.topoplace.placer import TopoPlaceResult
-from precis.pcb.topoplace.summary import crossing_info
-from precis.pcb.topoplace.writeback import lock_payload
+from precis_pcb.topoplace.design import ObjectiveShares, TopoDesign
+from precis_pcb.topoplace.pairmap import PairMap
+from precis_pcb.topoplace.pins import PinAssignment
+from precis_pcb.topoplace.placer import TopoPlaceResult
+from precis_pcb.topoplace.summary import crossing_info
+from precis_pcb.topoplace.writeback import lock_payload
 
 #: ``manifest.json``'s schema tag — bump on any shape change (the
 #: objective dict gained ``silkroom`` at /2, ``margin`` at /3,
@@ -290,7 +290,7 @@ def _overlap_refdes(d: TopoDesign, pose: np.ndarray) -> set[str]:
     """Refdes of every part in a same-side courtyard collision — the
     figure's red-fill set. Computed pairwise (not read off the legalize
     report) so the mark reflects the pose actually drawn."""
-    from precis.pcb.topoplace.proxy import (
+    from precis_pcb.topoplace.proxy import (
         _EPS,
         _collides,
         _ring_geom,
@@ -322,11 +322,11 @@ def placement_svg(d: TopoDesign, result: TopoPlaceResult, pm: PairMap) -> str:
     """``placement.svg`` — the best pose's MST airwires coloured by pair
     strength (the heatmap), each proper crossing marked, parts as their
     courtyard outlines through the shared figure
-    (:func:`precis.pcb.topoplace.render.courtyard_figure`): bottom-side
+    (:func:`precis_pcb.topoplace.render.courtyard_figure`): bottom-side
     orange, same-side overlap filled red, the outline behind."""
-    from precis.pcb.topoplace.proxy import local_to_world
-    from precis.pcb.topoplace.render import courtyard_figure
-    from precis.pcb.topoplace.summary import _wire_model
+    from precis_pcb.topoplace.proxy import local_to_world
+    from precis_pcb.topoplace.render import courtyard_figure
+    from precis_pcb.topoplace.summary import _wire_model
 
     wires, ends, _nets = _wire_model(d, result.best_pose)
     cross_pts, _counts = crossing_info(d, result.best_pose)

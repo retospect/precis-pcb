@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 if TYPE_CHECKING:
-    from precis.pcb.topoplace.design import TopoDesign
+    from precis_pcb.topoplace.design import TopoDesign
 
 
 def _rotate_xy(pins: np.ndarray, rot_q: int, mirror: bool) -> np.ndarray:

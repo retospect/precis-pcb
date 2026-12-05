@@ -30,8 +30,8 @@ import numpy as np
 import shapely
 from shapely.geometry import Polygon
 
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.proxy import _EPS, _ring_geom
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.proxy import _EPS, _ring_geom
 
 #: Courtyard area (mm²) off the outline that still counts as on the
 #: board — a decade under the floor ``mesh`` reports an outline

@@ -1,7 +1,7 @@
 """Ratsnest/crossings, proximity, signal-trace, and measure evaluation.
 
 Pure folds over the graph dict the store hands up
-(:meth:`precis.store._pcb_ops.PcbMixin.pcb_graph`):
+(:meth:`precis_pcb.store_ops.PcbMixin.pcb_graph`):
 
     {
       "instances":  [{refdes, x, y, layer, roles, label, height_mm, n_pins}],
@@ -10,9 +10,9 @@ Pure folds over the graph dict the store hands up
     }
 
 ``drc_lite`` is RETIRED (pcb-guided-place-route Slice 8) — ``view='drc'``
-is now backed by :mod:`precis.pcb.drc` (geometric DRC on realized copper,
+is now backed by :mod:`precis_pcb.drc` (geometric DRC on realized copper,
 L5); the graph-shape half of what ``drc_lite`` checked (unconnected pins,
-dangling nets) lives in :mod:`precis.pcb.ir`'s graph-feasibility functions
+dangling nets) lives in :mod:`precis_pcb.ir`'s graph-feasibility functions
 instead. This module also inspects pinout without changing the graph. It
 walks stored physical pads, not synthesized IR pins: duplicate and unclaimed
 lands are real, while inferred bounds cannot prove connector numbering.
@@ -27,10 +27,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from precis.pcb import generators as pcb_generators
-from precis.pcb import padplace, pose
-from precis.pcb.geom import Point, dist
 from precis.utils.coerce import num_finite
+from precis_pcb import generators as pcb_generators
+from precis_pcb import padplace, pose
+from precis_pcb.geom import Point, dist
 
 
 def _pinout_number(value: Any) -> float | None:
@@ -177,7 +177,7 @@ def _pinout_holes(
     instance: dict[str, Any], footprint: dict[str, Any], *, placed: bool
 ) -> list[dict[str, Any]]:
     """One row per footprint-owned non-plated hole, board position through
-    :mod:`precis.pcb.pose` (the same transform as the pads)."""
+    :mod:`precis_pcb.pose` (the same transform as the pads)."""
     rows = []
     for index, raw in enumerate(footprint.get("holes") or [], 1):
         hole = raw if isinstance(raw, dict) else {}
@@ -230,7 +230,7 @@ def footprint_graphics(
 ) -> dict[str, Any]:
     """One row per stored footprint graphic (silk/courtyard/fab/doc
     primitives, text, regions — gr520150), local and board geometry side
-    by side. Board coordinates map through :mod:`precis.pcb.pose`, the
+    by side. Board coordinates map through :mod:`precis_pcb.pose`, the
     same transform the pads use; a bottom instance additionally flips an
     arc's ``cw`` and a text's ``mirror`` (mirror-X runs before rotate,
     so a local CW sense reads reversed and the text stays legible).
@@ -705,7 +705,7 @@ def _judge(values: list[float], bound: str, goal: Any) -> tuple[float, bool]:
 
 
 #: ``(refdes, pin) -> board-space pad centres`` — what a pin operand of a
-#: pair measure is measured from (:func:`precis.pcb.ir.pin_pad_points`).
+#: pair measure is measured from (:func:`precis_pcb.ir.pin_pad_points`).
 PinPoints = Callable[[str, str], Sequence[Point]]
 
 
@@ -753,10 +753,10 @@ def evaluate_measures(
     row also carries ``pair`` (the binding pair's two ends: refdes, or an
     align datum's ``(x, y)``), ``parts`` (the refdes among them) and
     ``excess`` (mm past the limit, 0 when ok) — what the check surface's
-    ``measure`` finding reports (:mod:`precis.pcb.measure_check`).
+    ``measure`` finding reports (:mod:`precis_pcb.measure_check`).
 
     The generator-declared invariant metrics
-    (:data:`precis.pcb.generators.INVARIANT_METRICS` — gr345859 §F) are
+    (:data:`precis_pcb.generators.INVARIANT_METRICS` — gr345859 §F) are
     NOT graph facts: they read pads and copper, which arrive via
     ``fabric`` (``{"generators": Store.pcb_generators_for's dict, "pads":
     realize.pads_for_ir rows, "copper": Store.pcb_copper_list rows,

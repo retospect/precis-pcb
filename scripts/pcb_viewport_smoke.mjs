@@ -8,7 +8,17 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 
 const require = createRequire(import.meta.url);
-const V = require('../src/precis_web/static/viewport.js');
+import {resolve} from 'node:path';
+
+// The precis web app's own scripts (viewport.js) are not in this repository:
+// PRECIS_WEB_STATIC names the static directory of the installed precis_web
+// package (tests/_static.py sets it).
+const coreStatic = process.env.PRECIS_WEB_STATIC;
+if (!coreStatic) {
+  throw new Error('set PRECIS_WEB_STATIC to the static directory of the '
+    + 'installed precis_web package');
+}
+const V = require(resolve(coreStatic, 'viewport.js'));
 
 function fakeSvg() {
   const attrs = {viewBox: '0 0 200 100', width: '1600', height: '800'};

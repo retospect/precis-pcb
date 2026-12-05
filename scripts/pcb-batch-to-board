@@ -2,7 +2,7 @@
 """scripts/pcb-batch-to-board — a pcb batch dict (the ``put(kind='pcb')``
 payload) -> an ``examples/boards/<name>/main.py``-style workspace script
 that rebuilds it through ``precis_geom.pcb``. Thin CLI over
-:mod:`precis.pcb.board_script` (gr514048).
+:mod:`precis_pcb.board_script` (gr514048).
 
 Usage::
 
@@ -12,7 +12,7 @@ Usage::
 
 ``SOURCE`` is a ``.json`` file holding the batch dict, or
 ``path/to/module.py:callable`` returning it. ``--epro`` instead imports
-the ``.epro2`` into the dev DB (:func:`precis.ingest.pcb_epro.import_epro`,
+the ``.epro2`` into the dev DB (:func:`precis_pcb.ingest.pcb_epro.import_epro`,
 ``PRECIS_DATABASE_URL`` via ``resolve_dsn``), reads the stored board back
 with :func:`board_batch`, and emits that — annotations (``pn<id>``
 handles) included. After writing, the script re-imports the result and
@@ -66,7 +66,7 @@ def _verify(main_py: Path, expected: dict[str, Any]) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    from precis.pcb.board_script import BoardScriptError, board_batch, emit
+    from precis_pcb.board_script import BoardScriptError, board_batch, emit
 
     allow_loss = "--allow-loss" in argv
     argv = [a for a in argv if a != "--allow-loss"]
@@ -85,7 +85,7 @@ def main(argv: list[str]) -> int:
             return 2
         slug, out_dir = argv[1:]
         from precis.cli._common import resolve_dsn
-        from precis.ingest.pcb_epro import import_epro
+        from precis_pcb.ingest.pcb_epro import import_epro
         from precis.store import Store
 
         store = Store.connect(resolve_dsn(None))

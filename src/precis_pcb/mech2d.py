@@ -8,7 +8,7 @@ that physically register against the board. The pattern is solder paste's:
 a layer derived from the board model, emitted for a different machine.
 
 **Never reaches fab.** Nothing here is called by
-:func:`precis.pcb.gerber.export_fab` / ``export_gerbers`` and the layers add
+:func:`precis_pcb.gerber.export_fab` / ``export_gerbers`` and the layers add
 no key to the board model, so the fab bundle is byte-identical with or
 without this module. Export is its own call, :func:`export_mechanical`.
 
@@ -59,7 +59,7 @@ from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.geometry.base import BaseGeometry
 from shapely.validation import make_valid
 
-from precis.pcb.clearance import body_of, outward_polygon
+from precis_pcb.clearance import body_of, outward_polygon
 
 # Defaults (mm). The sheet is inset from the board edge so it never
 # overhangs the board.

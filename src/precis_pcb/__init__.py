@@ -7,7 +7,7 @@ board already placed rectangles — and keep every stage a pure function
 over it so each is unit-testable in isolation. Export is the one place a
 design leaves the relational graph.
 
-Inspection and run intake: :mod:`~precis.pcb.inspection`, :mod:`~precis.pcb.workspace`.
+Inspection and run intake: :mod:`~precis_pcb.inspection`, :mod:`~precis_pcb.workspace`.
 
 Mechanical review is declaration-driven and consumes the whole-board
 ``pcb:mech-env`` revision because the graph omits fabrication geometry.
@@ -15,7 +15,7 @@ Missing geometry is not checkable, never an inferred pass. Ledger and metadata
 details: ``docs/reference/pcb-kernel-contracts.md#mechanical-review``.
 
 Placement and route refuse an unset net current (gr520545 —
-:mod:`~precis.pcb.currents`).
+:mod:`~precis_pcb.currents`).
 Placement also refuses negative outline coordinates (gr520794).
 ``session.require_layout_ready`` owns both checks for handler enqueue,
 worker dispatch and offline place/topo-place (gr543693): a direct local
@@ -23,14 +23,14 @@ job must not bypass input gates, nor may a queued job trust an earlier
 check of board geometry that could have changed before it runs.
 
 **Routing is topological** (Reto 2026-10-25): the vector router
-(:mod:`~precis.pcb.vroute`) was deleted — main keeps tag ``vroute-final``
+(:mod:`~precis_pcb.vroute`) was deleted — main keeps tag ``vroute-final``
 for its last build. Topological routing (topo slice 2,
-:mod:`~precis.pcb.topo`, realiser :mod:`~precis.pcb.topoplace.realise`)
+:mod:`~precis_pcb.topo`, realiser :mod:`~precis_pcb.topoplace.realise`)
 is the only router: it runs inside the ``placer='topo'`` job
 (``route=True``) and offline through ``pcb.local.route``/``topo_place``.
 The standalone ``put(kind='pcb', args={'op':'route'})`` job is retired —
 it refuses with :data:`ROUTE_RETIRED` — and
-:mod:`~precis.pcb.realize` keeps only the pad geometry + stored-copper
+:mod:`~precis_pcb.realize` keeps only the pad geometry + stored-copper
 model + gerber-model slice that placement, DRC, fab render/export and
 stored runs still need.
 
@@ -38,7 +38,7 @@ Stored warm-start status fields:
 ``docs/reference/pcb-kernel-contracts.md#stored-route-status``.
 
 Footprint-owned geometry (pads, polygon vertices, holes, courtyard) is
-stored footprint-local and only mapped to world through :mod:`~precis.pcb.pose`
+stored footprint-local and only mapped to world through :mod:`~precis_pcb.pose`
 (mirror-X for bottom, rotate clockwise, translate); never persist a part-owned
 absolute position, or the part moves and it stays behind.
 
@@ -46,31 +46,31 @@ Map, in pipeline order (design spec ``pcb-guided-place-route`` retired
 2026-10-25, deleted 2026-11 — git history; open items
 `gr689738`):
 
-* **IR** — :mod:`~precis.pcb.ir` (L0-L5 enrichment levels, per-net rules
-  via :mod:`~precis.pcb.rules`, objective vectors in
-  :mod:`~precis.pcb.objectives`).
-* **Eyes** — :mod:`~precis.pcb.eyes` / :mod:`~precis.pcb.ratsnest`:
+* **IR** — :mod:`~precis_pcb.ir` (L0-L5 enrichment levels, per-net rules
+  via :mod:`~precis_pcb.rules`, objective vectors in
+  :mod:`~precis_pcb.objectives`).
+* **Eyes** — :mod:`~precis_pcb.eyes` / :mod:`~precis_pcb.ratsnest`:
   ratsnest + crossing count, proximity, signal trace, measures — the
   pre-routing objective, folded over
-  :meth:`precis.store._pcb_ops.PcbMixin.pcb_graph`.
-* **Parts + footprints** — :mod:`~precis.pcb.catalog` (jlcparts),
-  :mod:`~precis.pcb.jlc_api` (stock), :mod:`~precis.pcb.easyeda` /
-  :mod:`~precis.pcb.footprint` (geometry), :mod:`~precis.pcb.padplace`
-  (world placement), :mod:`~precis.pcb.landpattern` (synthesized fallback),
-  :mod:`~precis.pcb.escape` (intrinsic escape precompute),
-  :mod:`~precis.pcb.capabilities` (versioned fab rules),
-  :mod:`~precis.pcb.datasheets` / :mod:`~precis.pcb.datasheet_facts`
+  :meth:`precis_pcb.store_ops.PcbMixin.pcb_graph`.
+* **Parts + footprints** — :mod:`~precis.vendor.catalog` (jlcparts),
+  :mod:`~precis.vendor.jlc_api` (stock), :mod:`~precis_pcb.easyeda` /
+  :mod:`~precis_pcb.footprint` (geometry), :mod:`~precis_pcb.padplace`
+  (world placement), :mod:`~precis_pcb.landpattern` (synthesized fallback),
+  :mod:`~precis_pcb.escape` (intrinsic escape precompute),
+  :mod:`~precis_pcb.capabilities` (versioned fab rules),
+  :mod:`~precis.vendor.datasheets` / :mod:`~precis.vendor.datasheet_facts`
   (datasheet pull and extracted facts).
   Copper and physical drills stay distinct: a filled envelope cannot prove
   contact in a bore. DRC approves the boundary actually emitted; analytic
   contact and outward blockers prevent facets from inventing or erasing joins.
   Full geometry contract:
   ``docs/reference/pcb-kernel-contracts.md#footprint-geometry``.
-* **Place** — :mod:`~precis.pcb.place` (force-directed seed),
-  :mod:`~precis.pcb.optimize` (the placement annealer, the
-  package's largest engine), :mod:`~precis.pcb.cost` (its one cost
-  function), :mod:`~precis.pcb.pinswap`, :mod:`~precis.pcb.generators`
-  (computed components such as EWOD arrays), :mod:`~precis.pcb.session`
+* **Place** — :mod:`~precis_pcb.place` (force-directed seed),
+  :mod:`~precis_pcb.optimize` (the placement annealer, the
+  package's largest engine), :mod:`~precis_pcb.cost` (its one cost
+  function), :mod:`~precis_pcb.pinswap`, :mod:`~precis_pcb.generators`
+  (computed components such as EWOD arrays), :mod:`~precis_pcb.session`
   (IR↔DB glue for the ``pcb_place`` job).
   A fully placed, legal input stays the incumbent: when the placed
   result's T1+D14 wirelength lands >2% worse than the input's,
@@ -86,37 +86,37 @@ Map, in pipeline order (design spec ``pcb-guided-place-route`` retired
   back; the assert then guards the checkpoint's completeness, and the
   guarantee ends at that read — ``cost_after`` is measured later, after
   the post-anneal passes.
-* **Copper** — :mod:`~precis.pcb.realize` (pad geometry, the
+* **Copper** — :mod:`~precis_pcb.realize` (pad geometry, the
   stored-copper model, the gerber-model assembly — the router that drew
   new copper is deleted),
-  :mod:`~precis.pcb.planes` (pours), :mod:`~precis.pcb.tiling` (a net
-  owns a region on a layer), :mod:`~precis.pcb.silk` +
-  :mod:`~precis.pcb.stroke_font` (silkscreen), :mod:`~precis.pcb.geom`
+  :mod:`~precis_pcb.planes` (pours), :mod:`~precis_pcb.tiling` (a net
+  owns a region on a layer), :mod:`~precis_pcb.silk` +
+  :mod:`~precis_pcb.stroke_font` (silkscreen), :mod:`~precis_pcb.geom`
   (segment/fillet/quantization primitives).
   Silk's Voronoi guard sites prevent macOS outer-ray clipping defects; see
-  :mod:`~precis.pcb.silk`.
+  :mod:`~precis_pcb.silk`.
   Vendor silk selection measures printable, geometrically surviving ink
   against the ORIGINAL submitted length, including strokes below the fab's
   ``jlc_min.silk_width_mm``. Removing thin ink from that denominator would
   let a tiny legal tail suppress the existing minimal-ring fallback.
   Accepted vendor strokes retain their authored widths; callers without
   an authoritative minimum keep their existing behavior.
-* **Checks** — :mod:`~precis.pcb.drc` (geometric DRC on realized copper;
-  its graph-level half lives in ``ir.py``), :mod:`~precis.pcb.connectivity`
+* **Checks** — :mod:`~precis_pcb.drc` (geometric DRC on realized copper;
+  its graph-level half lives in ``ir.py``), :mod:`~precis_pcb.connectivity`
   (is each net's copper one piece).
-* **Out** — :mod:`~precis.pcb.gerber` (Gerber X2 + Excellon),
-  :mod:`~precis.pcb.svg`, :mod:`~precis.pcb.gerber_view` (render the board
-  from its gerbers), :mod:`~precis.pcb.schematic`, :mod:`~precis.pcb.export`
+* **Out** — :mod:`~precis_pcb.gerber` (Gerber X2 + Excellon),
+  :mod:`~precis_pcb.svg`, :mod:`~precis_pcb.gerber_view` (render the board
+  from its gerbers), :mod:`~precis_pcb.schematic`, :mod:`~precis_pcb.export`
   (the text/dict exporters, Specctra ``.dsn`` included),
-  :mod:`~precis.pcb.jlc_order` (JLCPCB upload → quote →
+  :mod:`~precis_pcb.jlc_order` (JLCPCB upload → quote →
   create — the guarded unpaid-order step; docs/backlog/pcb-jlc-order.md).
-  :mod:`~precis.pcb.board_script` also emits local workspace Python from
+  :mod:`~precis_pcb.board_script` also emits local workspace Python from
   a batch without DB or catalog access (``scripts/pcb-batch-to-script``);
   its module docstring owns the placement/plane/measure normalization,
   footprint-cache and provenance rules. ``examples/boards/nano`` is the
   generated offline dogfood workspace; the former ``nano_usb_pd`` path
   delegates to it after batch/check golden equivalence was established.
-* **Argue** — :mod:`~precis.pcb.argue`: the handle grammar (``U1``,
+* **Argue** — :mod:`~precis_pcb.argue`: the handle grammar (``U1``,
   ``U1.3``, ``net:GND``, ``feature:outline``) the fab render stamps as
   ``data-handle`` and the board page's text box submits; resolution
   against the stored board, the one LLM turn, the ``pcb_notes`` ledger
@@ -144,7 +144,7 @@ Unsaved label overlays remain proposals, never inferred vendor pinouts.
 
 ``geom.py`` stays dependency-free for its closed-form primitives; shapely is
 a core package dependency. The handler renders TOON; this package owns the
-algorithms. Internal :mod:`~precis.pcb.snapshot` owns raw-input replay rules.
+algorithms. Internal :mod:`~precis_pcb.snapshot` owns raw-input replay rules.
 The route pitch cap retains two-thirds of clearance: finer grids change
 deterministic competition and do not monotonically improve routing yield.
 Existing floors, rules and budgets remain authoritative.
@@ -165,7 +165,7 @@ DANGLING_NET_NOTE = f"{DANGLING_NET_NOTE_PREFIX} (<2 members) — nothing to rou
 
 #: Reto 2026-10-25: the vector router (vroute) is deleted (tag
 #: ``vroute-final``); topological routing (topo slice 2,
-#: :mod:`precis.pcb.topoplace.realise`) is the only router — it runs
+#: :mod:`precis_pcb.topoplace.realise`) is the only router — it runs
 #: inside the ``placer='topo'`` job (``route=True``) and offline via
 #: ``pcb.local.route``/``topo_place``. The standalone ``op='route'``
 #: job stays refused with this pair — stored copper and stored route
@@ -237,7 +237,7 @@ PIN_CURRENT_ROLES: tuple[str, ...] = ("series", "shunt", "signal")
 #: thousands of primitives per footprint — past these caps the overflow
 #: is reported as dropped rather than stored or rendered. Enforced by
 #: both decoders (epro/easyeda) and by
-#: :func:`precis.pcb.rows.normalize_footprint_graphics`.
+#: :func:`precis_pcb.rows.normalize_footprint_graphics`.
 MAX_FOOTPRINT_GRAPHICS = 500
 MAX_GRAPHIC_POINTS = 2000
 
@@ -444,18 +444,18 @@ def stackup_preset(
 #: literal is the even older v1 one; no column default reads this.
 #:
 #: **``role`` answers two questions; the explicit flags split them.**
-#: :func:`precis.pcb.ir.layer_is_routable`/:func:`~precis.pcb.ir.
+#: :func:`precis_pcb.ir.layer_is_routable`/:func:`~precis_pcb.ir.
 #: layer_is_pourable` answer "may this layer carry a routed trace" and
 #: "may the AUTOMATIC annealer choose this layer to pour on its own" as
 #: two INDEPENDENT questions, falling back to ``role`` when the key is
 #: absent. A human ``op='plane_net'`` instruction is honoured on any layer
 #: regardless of either flag; only the annealer's own guesses are gated.
 #:
-#: The other entry keys (:data:`precis.pcb.ir.STACKUP_LAYER_KEYS`):
+#: The other entry keys (:data:`precis_pcb.ir.STACKUP_LAYER_KEYS`):
 #: ``plane_net`` (the layer's whole-board plane), ``fill`` (the net that
 #: pours whatever area no plane or region claims, after routing),
 #: ``power_regions`` (derive power-net regions here,
-#: :func:`precis.pcb.planes.derive_regions`), ``direction``, ``reference``,
+#: :func:`precis_pcb.planes.derive_regions`), ``direction``, ``reference``,
 #: ``route_cost``, and ``pour_nets`` — net(s) an import found carried by a
 #: board-covering fill on a signal layer (gr486958).
 DEFAULT_STACKUP: list[dict[str, Any]] = [

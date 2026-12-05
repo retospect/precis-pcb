@@ -27,15 +27,15 @@ import math
 import random
 from dataclasses import dataclass
 
-from precis.pcb import ratsnest
-from precis.pcb.eyes import (
+from precis_pcb import ratsnest
+from precis_pcb.eyes import (
     AlignSpec,
     align_residual,
     bind_feature_operands,
     measure_bound,
     parse_align,
 )
-from precis.pcb.geom import Point, bbox, bboxes_disjoint, dist, segments_cross
+from precis_pcb.geom import Point, bbox, bboxes_disjoint, dist, segments_cross
 
 # Objective weights: a crossing is expensive (it's the headline), length is the
 # tie-breaker, a violated soft measure sits between.

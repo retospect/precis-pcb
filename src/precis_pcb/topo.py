@@ -11,12 +11,12 @@ an obstacle and the board edge). The dual graph has one node per free
 triangle and one edge per portal. Two domains share the machinery:
 
 - **The portal graph** (copper level, shared by every net): each copper
-  item's exact kernel :class:`~precis.pcb.clearance.Body` drawn outward
-  by at most ``δ`` = 5 µm (:func:`precis.pcb.clearance.outward_polygon`,
+  item's exact kernel :class:`~precis_pcb.clearance.Body` drawn outward
+  by at most ``δ`` = 5 µm (:func:`precis_pcb.clearance.outward_polygon`,
   Decision 7), so a portal is a physical gap and :func:`portal_capacity`
   prices it: ``n`` tracks of width ``w`` cross when
   ``n·w + s_a + s_b + (n−1)·s ≤ L`` — the end clearances priced per pair
-  by :func:`precis.pcb.rules.required`
+  by :func:`precis_pcb.rules.required`
   (:meth:`RegionGraph.capacity_for`; Liu et al., D-PCDT, doi
   10.1109/TCAD.2008.2009154).
 - **The net domain** (one per ``(net, layer)``): every foreign obstacle
@@ -53,9 +53,9 @@ from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 from shapely.strtree import STRtree
 
-from precis.pcb import clearance as kernel
-from precis.pcb import rules
-from precis.pcb.drc import _clearance_items, _via_layer_names
+from precis_pcb import clearance as kernel
+from precis_pcb import rules
+from precis_pcb.drc import _clearance_items, _via_layer_names
 
 #: Outward polygonisation tolerance, mm (Decision 6/7).
 DELTA_MM = kernel.DELTA_MM
@@ -98,9 +98,9 @@ def board_obstacles(
 ) -> list[Obstacle]:
     """Every copper item of a gerber-shaped ``model`` (pads, tracks, vias,
     pours) that has copper on ``layer``, as its exact kernel
-    :class:`~precis.pcb.clearance.Body` plus that body's outward polygon
+    :class:`~precis_pcb.clearance.Body` plus that body's outward polygon
     (``delta_mm`` sagitta, Decision 7). A drilled pad and a via span
-    their layers (the rule :func:`precis.pcb.drc.clearance_pairs_indexed`
+    their layers (the rule :func:`precis_pcb.drc.clearance_pairs_indexed`
     applies); a pour keeps its antipad holes."""
     layers = [str(x) for x in model.get("layers") or []]
     out: list[Obstacle] = []
@@ -195,7 +195,7 @@ class RegionGraph:
         edge_mm: float | None = None,
     ) -> int:
         """Lanes of ``net``'s track across ``portal``, priced by
-        :func:`precis.pcb.rules.required`: each end owes the requirement
+        :func:`precis_pcb.rules.required`: each end owes the requirement
         against the obstacle there — an own-net end owes nothing
         (same-net merge), ``OUTLINE`` takes ``edge_mm`` or the graph's
         figure (the board-edge kind rule is not in ``required()`` yet) —

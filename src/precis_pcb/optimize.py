@@ -6,14 +6,14 @@ swap-pair); slice 7 adds topology/layer/pin-swap moves as new
 :data:`MOVE_GENERATORS` entries — the state, cost plumbing and SA loop
 below don't change shape for that.
 
-One engine, not place-then-route, because under :mod:`precis.pcb.ir`'s
+One engine, not place-then-route, because under :mod:`precis_pcb.ir`'s
 rubber-band sketch topology (L0-L2) is invariant to a placement (L3)
 perturbation — a move dirties L3/L4/L5 only (see ``PcbIR.move_instance``).
 
 **Hard locality constraint**: every cost term must decompose into a
 bounded per-move delta; a term needing board-wide re-evaluation is
 disqualified regardless of cost. This module never calls
-:func:`precis.pcb.cost.evaluate_cost` per move. Per-term locality:
+:func:`precis_pcb.cost.evaluate_cost` per move. Per-term locality:
 
 - ``layer_count``, ``via_count``, ``extended_part_fees``,
   ``thermal_rise``: invariant under slice-6 moves (read only
@@ -24,13 +24,13 @@ disqualified regardless of cost. This module never calls
   aggregate, same carve-out as ``board_area``); :meth:`OptimizeEngine.
   _refresh_via_count_for_segment` (O(1) bounded per-segment delta — a via
   count depends only on its own segment's net/layer, see
-  :func:`precis.pcb.rules.implied_via_count`).
+  :func:`precis_pcb.rules.implied_via_count`).
 - ``board_area``: cannot decompose locally (a bbox is a whole-board
-  aggregate) — recomputed via :func:`~precis.pcb.cost.board_area_term`,
+  aggregate) — recomputed via :func:`~precis_pcb.cost.board_area_term`,
   O(n_instances), every move. Flagged rather than silently claimed
   compliant with the locality rule.
 - ``gap_capacity``: the nearest-other-instance search
-  (:func:`precis.pcb.ir.nearest_other_instance`) is O(n_instances) per
+  (:func:`precis_pcb.ir.nearest_other_instance`) is O(n_instances) per
   segment, no spatial index. ``_seg_nearest_instance`` caches the last
   answer per segment; a moved instance ``M`` only invalidates segment
   ``s`` if (a) ``s`` is incident to ``M``, (b) ``s``'s cached nearest
@@ -41,12 +41,12 @@ disqualified regardless of cost. This module never calls
 - ``loop_inductance``: depends only on a segment's own endpoints —
   recompute only segments incident to the moved instance(s).
 - ``coupling``: the candidate list
-  (:func:`~precis.pcb.cost.coupling_candidates`) is position-independent,
+  (:func:`~precis_pcb.cost.coupling_candidates`) is position-independent,
   computed once; only pairwise proximity is re-scored, only for pairs
   naming a moved segment — bounded by candidate-list size ("dozens, not
   thousands"), never by segment count.
-- ``crossings`` (:func:`precis.pcb.cost.crossings_term_for_layer`, backed
-  by :func:`precis.pcb.ir.same_layer_crossing_count`'s geometric
+- ``crossings`` (:func:`precis_pcb.cost.crossings_term_for_layer`, backed
+  by :func:`precis_pcb.ir.same_layer_crossing_count`'s geometric
   sweep-line count): ``_segments_by_layer`` (segment-membership index per
   layer) + ``_seg_crossing_partners`` (symmetric same-layer-crossing
   adjacency cache per segment) + ``_layer_crossing_count`` (running int,
@@ -81,9 +81,9 @@ disqualified regardless of cost. This module never calls
 - ``alignment`` (2026-09-01, the first SUMMED "preference field" —
   `me569391` invariant 3):
   piggybacks courtyard_overlap's OWN grid/3x3-neighbourhood query rather
-  than a second spatial index — :func:`~precis.pcb.cost.
+  than a second spatial index — :func:`~precis_pcb.cost.
   alignment_pair_term`'s "nearby" gate is the SAME ``_courtyard_cell_mm``
-  radius (see that function's and :func:`~precis.pcb.cost.
+  radius (see that function's and :func:`~precis_pcb.cost.
   _alignment_neighbourhood_mm`'s docstrings for why the two are an EXACT
   match, not merely overlapping). :meth:`OptimizeEngine.
   _refresh_alignment` mirrors :meth:`_refresh_courtyard`'s discard-then-
@@ -97,9 +97,9 @@ disqualified regardless of cost. This module never calls
 - ``board_edge_clearance`` (gr267456): depends only on the moved instance
   + ``ir.outline`` — O(1) delta, no grid: :meth:`OptimizeEngine.
   _refresh_board_edge` re-evaluates
-  :func:`~precis.pcb.cost.board_edge_clearance_term` for that instance.
+  :func:`~precis_pcb.cost.board_edge_clearance_term` for that instance.
   When ``ir.outline`` exists, ``_placement_bounds`` (via
-  :func:`~precis.pcb.cost.outline_bbox`, the same approximation the cost
+  :func:`~precis_pcb.cost.outline_bbox`, the same approximation the cost
   term uses) is the seed extent padded by ``board_side``, CLIPPED to the
   outline bbox inset by :data:`_EDGE_MARGIN_MM` — the outline caps the
   domain, it never expands it. Handing the anneal the full bbox of an
@@ -124,7 +124,7 @@ disqualified regardless of cost. This module never calls
   ``inst``) and needs no candidate search at all: :meth:`OptimizeEngine.
   _refresh_measures` just recomputes those, O(measures on this instance),
   every move. A SUMMED (``Family.MONEY``-shaped, though not a registered
-  ``cost.py`` :class:`~precis.pcb.cost.TermSpec` — see
+  ``cost.py`` :class:`~precis_pcb.cost.TermSpec` — see
   :data:`_MEASURE_SOFT_USD_PER_MM`'s docstring for why) running total,
   the same running-dollar shape ``alignment`` uses, kept in its own
   ``_money_measures`` channel. Never a legality rejection: the penalty is
@@ -137,9 +137,9 @@ disqualified regardless of cost. This module never calls
   :meth:`OptimizeEngine.snap_hard_aligns`, a deterministic post-anneal pass.
 
 **Aggregation is maintained, not scanned**: the margin family's sum
-(:func:`precis.pcb.cost.aggregate_margin`) rides on per-criticality-weight
+(:func:`precis_pcb.cost.aggregate_margin`) rides on per-criticality-weight
 running totals inside :class:`_MarginTable` — :meth:`OptimizeEngine.risk`
-is O(1) at any schedule because :func:`~precis.pcb.cost.hardened_penalty`
+is O(1) at any schedule because :func:`~precis_pcb.cost.hardened_penalty`
 is affine in its schedule (its own docstring's decomposition contract),
 so each cached entry contributes an ``(a, b)`` pair the table sums
 incrementally. A full O(cached entries) scan per annealing step — the
@@ -147,12 +147,12 @@ pre-heap state — measured ~118 s of a 2000-iteration route on a real
 board; neither it nor a heap is needed for a sum.
 
 **Constraint hardening is the schedule**: this engine drives
-:func:`precis.pcb.cost.hardened_penalty`'s ``schedule`` linearly 0
+:func:`precis_pcb.cost.hardened_penalty`'s ``schedule`` linearly 0
 (exploratory) → 1 (barrier) over the anneal's iteration count — no second
 hardening mechanism.
 
 **Soft pins** (``max_travel_mm`` — instance meta, on the IR as
-:attr:`~precis.pcb.ir.PcbIR.inst_max_travel_mm`): an authored leash on how
+:attr:`~precis_pcb.ir.PcbIR.inst_max_travel_mm`): an authored leash on how
 far an instance's centre may travel from the pose it held at engine
 construction. It is not a cost term — it works through the same machinery
 ``fixed`` does: :meth:`OptimizeEngine.bounds_for` intersects the board
@@ -193,10 +193,10 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from precis.format import toon
-from precis.pcb import pose
-from precis.pcb import support_groups as pcb_support_groups
-from precis.pcb.capabilities import CapabilityRow
-from precis.pcb.cost import (
+from precis_pcb import pose
+from precis_pcb import support_groups as pcb_support_groups
+from precis_pcb.capabilities import CapabilityRow
+from precis_pcb.cost import (
     _BOARD_EDGE_FIELD,
     _BY_NAME,
     _CRITICALITY_WEIGHT,
@@ -221,19 +221,19 @@ from precis.pcb.cost import (
     outline_bbox,
     routing_area_term,
 )
-from precis.pcb.edge_mate import required_pose_depth, snap_to_edges
-from precis.pcb.eyes import (
+from precis_pcb.edge_mate import required_pose_depth, snap_to_edges
+from precis_pcb.eyes import (
     align_residual,
     bind_feature_operands,
     measure_bound,
     parse_align,
 )
-from precis.pcb.geom import (
+from precis_pcb.geom import (
     convex_hull_ring,
     polygon_signed_separation_mm,
     segments_cross,
 )
-from precis.pcb.ir import (
+from precis_pcb.ir import (
     COURTYARD_CLEARANCE_MM,
     UNSET_LAYER,
     Level,
@@ -251,8 +251,8 @@ from precis.pcb.ir import (
     routable_layers,
     segment_points,
 )
-from precis.pcb.landpattern import place_points, rotate_offset
-from precis.pcb.rules import implied_via_count
+from precis_pcb.landpattern import place_points, rotate_offset
+from precis_pcb.rules import implied_via_count
 
 # ── move set (slice 6: placement only) ──────────────────────────────────
 
@@ -379,7 +379,7 @@ DEFAULT_SCHEDULE: tuple[ScheduleStage, ...] = (
 #: TRANSLATE/ROTATE/SWAP territory (mirrors ``DEFAULT_SCHEDULE``'s first
 #: stage, just extended to ``through_fraction=1.0`` instead of handing off
 #: to topology/layer moves, which is the joint run's). Canonical here so
-#: the ``pcb_place`` worker and the offline ``precis.pcb.local`` wrapper
+#: the ``pcb_place`` worker and the offline ``precis_pcb.local`` wrapper
 #: share the one definition (pcb-workspace-code slice 4).
 PLACE_ONLY_SCHEDULE: tuple[ScheduleStage, ...] = (
     ScheduleStage(
@@ -389,7 +389,7 @@ PLACE_ONLY_SCHEDULE: tuple[ScheduleStage, ...] = (
 )
 
 #: The anneal's OWN code version, stamped into every ``pcb_place`` run
-#: record (``precis.pcb.run_record``'s ``placer_code_version``) — bump it
+#: record (``precis_pcb.run_record``'s ``placer_code_version``) — bump it
 #: whenever the anneal or its cost changes, so a placement stored by
 #: different code is skipped, never silently replayed.
 #: Version 4 keeps native analytic lands through fabrication and rounds
@@ -402,7 +402,7 @@ ANNEAL_CODE_VERSION = 5
 PLACE_ITERS = 2000
 
 #: **ROTATE is priced** — ``crossings`` reads segment endpoints at PAD
-#: granularity (:func:`precis.pcb.ir.segment_points`), so spinning a part
+#: granularity (:func:`precis_pcb.ir.segment_points`), so spinning a part
 #: moves every pad it owns and reprices each incident segment (rot 0 and
 #: rot 180 no longer score identically, gr499239).
 #:
@@ -418,14 +418,14 @@ PLACE_ITERS = 2000
 #: ``net_plane_layers``) AND ``gap_capacity`` (the plane-exclusion branch)
 #: respond to those moves — see :meth:`OptimizeEngine._refresh_layer_count`,
 #: :meth:`OptimizeEngine._recompute_seg_crossings` and
-#: :func:`precis.pcb.cost.gap_capacity_term`.
-#: Pin assignment is not an anneal move: ``precis.pcb.matching`` solves it
+#: :func:`precis_pcb.cost.gap_capacity_term`.
+#: Pin assignment is not an anneal move: ``precis_pcb.matching`` solves it
 #: before routing (``pcb_route._resolve_supply_matching``).
 
 
 #: Linear USD-per-mm-of-violation scale for a `soft` measure — a gradient
 #: toward the authored goal, NOT a fab-cost figure. Deliberately NOT a
-#: registered `cost.py` :class:`~precis.pcb.cost.TermSpec` (unlike
+#: registered `cost.py` :class:`~precis_pcb.cost.TermSpec` (unlike
 #: `alignment`, this module's other MONEY "preference field"): an authored
 #: `pcb_measures` row is per-DESIGN intent that lives outside `PcbIR`/
 #: `CostConfig`'s board-physics catalogue entirely (it isn't even data the
@@ -465,7 +465,7 @@ _MEASURE_HARD_USD_PER_MM = 40.0
 _SNAP_MAX_MM = 0.5
 
 #: :meth:`OptimizeEngine.digest`'s hand-built justification for the
-#: "measures" row — there is no `cost.py` :class:`~precis.pcb.cost.TermSpec`
+#: "measures" row — there is no `cost.py` :class:`~precis_pcb.cost.TermSpec`
 #: to read one from (:data:`_MEASURE_SOFT_USD_PER_MM`'s own docstring), so
 #: this is the one place that text lives.
 _MEASURES_JUSTIFICATION = (
@@ -488,7 +488,7 @@ class MeasureSpec:
     exactly two ``{'instance': refdes}`` operands resolve to one of these:
     `height` measures are `eyes.py`-evaluated only (not a pair-distance
     bound), and role-based (``{'role': ...}``) operands can't resolve here
-    at all — bare :class:`~precis.pcb.ir.PcbIR` carries no role data (that
+    at all — bare :class:`~precis_pcb.ir.PcbIR` carries no role data (that
     lives only on the graph dict `store.pcb_graph` hands `eyes.py`/
     `place.py`, never on the IR this engine anneals), so a role-based
     measure is still evaluated read-only (``get(view='measures')``) but
@@ -497,7 +497,7 @@ class MeasureSpec:
 
     `align` (``metric == "align"``) rides the same dataclass: ``goal_mm`` is
     its tolerance, ``bound`` is always ``"upper"`` and the penalty is on the
-    constrained-axes residual :func:`precis.pcb.eyes.align_residual`. It is
+    constrained-axes residual :func:`precis_pcb.eyes.align_residual`. It is
     a PAIR term exactly like proximity; its second end is either another
     instance (``refdes_b``) or a FIXED PSEUDO-INSTANCE — ``datum``, a
     ``point`` operand or a ``feature_id`` bound to its feature's x/y
@@ -514,13 +514,13 @@ class MeasureSpec:
 
     ``pin_a``/``pin_b`` name a pin operand's pin (topo-route-review A7);
     each engine resolves it to footprint-local pad centres
-    (:func:`precis.pcb.ir.pin_pad_offsets`) into ``pts_a``/``pts_b``, and
+    (:func:`precis_pcb.ir.pin_pad_offsets`) into ``pts_a``/``pts_b``, and
     the pair's distance is the least over both ends' points. An end with
     no ``pts`` is the part's origin, as before."""
 
     refdes_a: str
     refdes_b: str
-    bound: str  # "lower" | "upper" | "target" — precis.pcb.eyes.measure_bound
+    bound: str  # "lower" | "upper" | "target" — precis_pcb.eyes.measure_bound
     goal_mm: float
     hard: bool
     weight: float
@@ -561,7 +561,7 @@ def resolve_measures(
 ) -> tuple[MeasureSpec, ...]:
     """Raw `pcb_measures` rows (`store.pcb_measures_list`'s own shape) ->
     the pair-distance bounds this engine can enforce. Mirrors
-    :func:`precis.pcb.place._measure_specs`'s own filtering — skip
+    :func:`precis_pcb.place._measure_specs`'s own filtering — skip
     `strength='gauge'` (report-only, never drives placement per
     precis-measures-help, verbatim) or `'invariant'` (gates through the
     always-valid gate instead — gr345859 §F, never a priced objective);
@@ -572,7 +572,7 @@ def resolve_measures(
     EXACTLY two distinct refdes — a measure naming more or fewer operands
     doesn't name a pair-distance bound this engine's move-local delta
     machinery can express. `align` rows resolve through
-    :func:`precis.pcb.eyes.parse_align` (instance↔instance, or
+    :func:`precis_pcb.eyes.parse_align` (instance↔instance, or
     instance↔``point``/``feature_id`` — ``features`` are the
     ``Store.pcb_features_list`` rows a ``feature_id`` is looked up in; an
     unknown id drops the measure) and a null goal means the 0.05 mm default
@@ -634,12 +634,12 @@ def resolve_measures(
 def _measure_pair_usd(ir: PcbIR, ia: int, ib: int, spec: MeasureSpec) -> float:
     """One measure's current USD contribution — 0.0 when its bound is
     satisfied, growing LINEARLY with the violation distance (the same
-    linear-in-fraction shape :func:`~precis.pcb.cost.alignment_pair_term`
+    linear-in-fraction shape :func:`~precis_pcb.cost.alignment_pair_term`
     uses for this module's other summed preference term), scaled by
     :data:`_MEASURE_HARD_USD_PER_MM`/:data:`_MEASURE_SOFT_USD_PER_MM` and
     the measure's own author-supplied ``weight`` (``weight: 0`` records a
     measure without letting it steer placement, same convention
-    :func:`precis.pcb.place._measure_specs` documents). Never a legality
+    :func:`precis_pcb.place._measure_specs` documents). Never a legality
     rejection — a violating pair always keeps a nonzero gradient pulling
     it back toward ``goal_mm``, at every distance, so a badly-seeded pair
     can always walk in."""
@@ -693,7 +693,7 @@ _ROT_SNAP_DEG = 45.0
 
 def _snap_rotation_deg(rot: float) -> float:
     """``rot`` snapped to the nearest :data:`_ROT_SNAP_DEG` point,
-    normalised to [0, 360) — was ``precis.pcb.field.snap_rotation_deg``."""
+    normalised to [0, 360) — was ``precis_pcb.field.snap_rotation_deg``."""
     return round(rot / _ROT_SNAP_DEG) * _ROT_SNAP_DEG % 360.0
 
 
@@ -954,7 +954,7 @@ def _merge_pattern_clusters(ir: PcbIR, clusters: list[list[int]]) -> list[list[i
 
     That is fatal once the anneal starts: :meth:`OptimizeEngine.
     _rigid_members` moves every member of a group in ONE proposal sharing
-    ONE small delta (:func:`~precis.pcb.optimize._gen_translate`'s own
+    ONE small delta (:func:`~precis_pcb.optimize._gen_translate`'s own
     "the SAME delta for every member" contract), so a tile spanning tens
     of millimetres can never find a legal move at all — every proposal
     either leaves the far member stranded outside `bounds_for` or
@@ -1020,7 +1020,7 @@ def _hole_owned_by(ir: PcbIR, hole: MountingHole, inst: int) -> bool:
     """True when ``hole`` is a cutout of ``inst``'s own footprint (a
     connector standoff, a SATA peg): the part's courtyard covers it by
     design, so no hole check applies to that pair. The same hole still
-    blocks every other part (:attr:`precis.pcb.ir.MountingHole.part`)."""
+    blocks every other part (:attr:`precis_pcb.ir.MountingHole.part`)."""
     return hole.part is not None and hole.part == str(ir.instance_refdes[inst])
 
 
@@ -1044,7 +1044,7 @@ def _hole_world_xy(
 ) -> tuple[float, float]:
     """World centre of ``hole``: for a footprint-derived hole, its local
     offset placed at the owner's pose (``pose_xyr`` if given, else the IR's
-    CURRENT pose) through :mod:`precis.pcb.pose` -- the seam pads use; else
+    CURRENT pose) through :mod:`precis_pcb.pose` -- the seam pads use; else
     the stored ``x``/``y``. An unplaced (NaN) owner falls back to the stored
     position."""
     if owner is None or hole.local_x is None or hole.local_y is None:
@@ -1259,7 +1259,7 @@ def seed_placement(
     it — only the graded term can move it, and a graded term can lose.
 
     **Rigid groups seed as ONE unit.** An AUTHORED group (``"group"``/
-    ``"group_offset"`` — see :attr:`~precis.pcb.ir.PcbIR.inst_group`'s own
+    ``"group_offset"`` — see :attr:`~precis_pcb.ir.PcbIR.inst_group`'s own
     docstring) packs as a single shelf entry sized to circumscribe every
     member's own courtyard at its authored offset, then every member is
     placed at ``anchor + rotate(offset, anchor_rot)`` — never seeded
@@ -1821,7 +1821,7 @@ def _stamp_pattern_tiles(
     coincidence of independent seeding. Runs at the end of
     :func:`seed_placement`, after every pattern member has already been
     seeded individually there (a pattern group carries no authored
-    ``group_offset`` to seed FROM — see :attr:`~precis.pcb.ir.PcbIR.
+    ``group_offset`` to seed FROM — see :attr:`~precis_pcb.ir.PcbIR.
     inst_group`'s own docstring for the group/pattern split).
 
     **Positional correspondence, not label matching.** Tile K's Nth
@@ -2054,7 +2054,7 @@ class _MarginTable(dict[tuple[str, MarginKey], TermValue]):
     ``risk()`` is a SUM over ``weight * hardened_penalty(raw, schedule)``
     (gr689737: the margin family aggregates by sum, like money), and
     ``hardened_penalty`` is affine in its schedule — ``a + schedule * b``
-    per raw fraction, via :func:`precis.pcb.cost._penalty_affine`, itself
+    per raw fraction, via :func:`precis_pcb.cost._penalty_affine`, itself
     the same formula the direct cost path evaluates. So each weight class
     needs only two running totals, ``Σa`` and ``Σb``, updated on every
     set/pop; risk at any schedule is ``Σ weight * (Σa + schedule * Σb)``.
@@ -2112,10 +2112,10 @@ class _MarginTable(dict[tuple[str, MarginKey], TermValue]):
     def risk_sum(self, schedule: float) -> float:
         """The margin aggregate — ``Σ weight * (Σa + schedule * Σb)`` over
         every live entry's weight class. Equals
-        :func:`precis.pcb.cost.aggregate_margin` over
-        :func:`~precis.pcb.cost.margin_penalties` of the same entries (the
+        :func:`precis_pcb.cost.aggregate_margin` over
+        :func:`~precis_pcb.cost.margin_penalties` of the same entries (the
         delta-correctness tests pin the two to 1e-9); the schedule is
-        clamped exactly where :func:`~precis.pcb.cost.hardened_penalty`
+        clamped exactly where :func:`~precis_pcb.cost.hardened_penalty`
         clamps it."""
         s = max(0.0, min(1.0, schedule))
         return sum(w * (ab[0] + s * ab[1]) for w, ab in self._ab.items())
@@ -2191,7 +2191,7 @@ _HOLE_KEY_BASE = 10_000_000
 _VIA_KEY_BASE = 20_000_000
 
 #: The copper gap a solder land must keep from an authored via's annulus.
-#: The ROUTER's own clearance (:attr:`precis.pcb.realize.RealizeConfig.
+#: The ROUTER's own clearance (:attr:`precis_pcb.realize.RealizeConfig.
 #: clearance_mm`'s default), not the looser fab floor ``via_pad_keepout``
 #: checks at: a land that merely passes DRC against a via can still sit
 #: inside the cells the router has claimed for that via, and the placer's
@@ -2202,7 +2202,7 @@ _FIXED_VIA_CLEARANCE_MM = 0.15
 #: How many sides approximate a mounting hole's circular keep-out where
 #: a polygon is still wanted — the broad phase, the mesh rings and the
 #: render path, plus the hole margin term's signed-separation measure
-#: (:func:`~precis.pcb.geom.polygon_signed_separation_mm`, gr536411).
+#: (:func:`~precis_pcb.geom.polygon_signed_separation_mm`, gr536411).
 #: Legality itself is the exact circle test (gr529963 fix1): the body's
 #: distance to the hole centre against the keep-out radius, so the
 #: circumscribing vertices only over-cover those consumers. A circle
@@ -2214,7 +2214,7 @@ _HOLE_POLY_SIDES = 16
 #: :meth:`OptimizeEngine._placement_is_legal` and
 #: :meth:`OptimizeEngine.pose_conflicts` (gr525380). A measure-zero touch
 #: (shared edge or vertex) is CLEAR: that is what DRC's exact rules do
-#: (:data:`precis.pcb.drc._EPS`), and the placer and DRC must not answer
+#: (:data:`precis_pcb.drc._EPS`), and the placer and DRC must not answer
 #: the same question differently.
 _EXACT_OVERLAP_AREA_MM2 = 1e-9
 
@@ -2225,7 +2225,7 @@ def _hole_polygon(cx: float, cy: float, r: float) -> list[tuple[float, float]]:
     vertices pushed out to ``r / cos(pi/sides)`` so every edge stays
     tangent to (or outside) the true circle. Over-covering a keep-out is
     always the safe direction (the same argument
-    :func:`~precis.pcb.ir.instance_courtyard_polygon`'s own bounding-
+    :func:`~precis_pcb.ir.instance_courtyard_polygon`'s own bounding-
     square pad approximation already makes for a round pad)."""
     sides = _HOLE_POLY_SIDES
     vr = r / math.cos(math.pi / sides)
@@ -2244,10 +2244,10 @@ def hole_fab_clearance_mm(fab_caps: CapabilityRow | None) -> float:
     """The clearance a part body owes a mounting hole's keep-out — the
     process row's ``npth_annular_ring_mm`` JLC minimum, the fab's
     hole-edge-to-copper figure and the bar
-    :func:`precis.pcb.drc.check_courtyard_hole` holds (gr529963: the
+    :func:`precis_pcb.drc.check_courtyard_hole` holds (gr529963: the
     part-to-part courtyard margin does not stack on it). A row that
     publishes none (aluminum) keeps
-    :data:`~precis.pcb.ir.COURTYARD_CLEARANCE_MM` — the keep-out still
+    :data:`~precis_pcb.ir.COURTYARD_CLEARANCE_MM` — the keep-out still
     reserves something rather than relaxing to the bare feature edge."""
     margin = (
         fab_caps.jlc_min.get("npth_annular_ring_mm") if fab_caps is not None else None
@@ -2258,7 +2258,7 @@ def hole_fab_clearance_mm(fab_caps: CapabilityRow | None) -> float:
 def _hole_keepout_radius_mm(hole: MountingHole, margin_mm: float) -> float:
     """A mounting hole's placement keep-out radius: half its widest
     feature — the plated annulus, the bare drill, or the authored
-    hardware envelope (:attr:`~precis.pcb.ir.MountingHole.head_dia_mm`,
+    hardware envelope (:attr:`~precis_pcb.ir.MountingHole.head_dia_mm`,
     the screw head / solder-nut flange / washer sitting above the board,
     which can be wider than the copper) — PLUS ``margin_mm``, the
     clearance a part body owes it (:func:`hole_fab_clearance_mm`)."""
@@ -2270,7 +2270,7 @@ def mounting_hole_keepout_polygon(
     hole: MountingHole, margin_mm: float
 ) -> list[tuple[float, float]]:
     """The keep-out polygon a part BODY is held out of — public so
-    :func:`precis.pcb.drc.check_courtyard_hole` judges the same shape.
+    :func:`precis_pcb.drc.check_courtyard_hole` judges the same shape.
     It CIRCUMSCRIBES the true keep-out circle (vertices at
     r/cos(pi/16)): since gr529963 fix1 legality on both sides is the
     body's exact distance to the hole centre against
@@ -2386,7 +2386,7 @@ class OptimizeEngine:
         self.board_side = max(20.0, 6.0 * math.sqrt(max(n, 1)))
         #: TRANSLATE's clamp bounds (module docstring's board_edge_
         #: clearance section) — the real outline's bounding box when the
-        #: design has authored one (:func:`~precis.pcb.cost.outline_bbox`,
+        #: design has authored one (:func:`~precis_pcb.cost.outline_bbox`,
         #: the SAME approximation the ``board_edge_clearance`` cost term
         #: uses), else the synthetic origin-anchored square this engine
         #: has always used, unchanged for a design with no outline.
@@ -2421,17 +2421,17 @@ class OptimizeEngine:
         #: whose partner sits outside the bounds is rejected forever) — a
         #: pile-up that produces overlapping courtyards.
         #: Per-instance courtyard POLYGON in the part's own local frame —
-        #: the hull of its pads offset by :data:`~precis.pcb.ir.
+        #: the hull of its pads offset by :data:`~precis_pcb.ir.
         #: COURTYARD_CLEARANCE_MM`, floored to a square at the nominal
         #: half-courtyard so a pinless part (mounting hole, fiducial) still
-        #: occupies space. **The same shape** :mod:`precis.pcb.silk` draws
+        #: occupies space. **The same shape** :mod:`precis_pcb.silk` draws
         #: and ``courtyard_overlap`` DRC checks: one definition, three
         #: consumers, so a part's placement legality and the boundary a
         #: DRC run enforces cannot drift into two different answers for
         #: the same part. A RADIUS stood here until 2026-08-30 and could
         #: not do that job — it over-reserves an edge connector eightfold
         #: while UNDER-reserving a SOIC-8, and no single radius fixes both
-        #: (:func:`~precis.pcb.ir.instance_courtyard_polygon` carries the
+        #: (:func:`~precis_pcb.ir.instance_courtyard_polygon` carries the
         #: measured table). Computed once: only a part's POSE changes
         #: during the anneal, never its footprint.
         #:
@@ -2446,7 +2446,7 @@ class OptimizeEngine:
         #: bridges a concave notch, so a mounting hole parked inside one
         #: (the taz leaf comb's zip-tie hole) read as a
         #: ``courtyard_hole`` conflict that DRC's exact
-        #: :func:`~precis.pcb.drc.check_courtyard_hole` does not report.
+        #: :func:`~precis_pcb.drc.check_courtyard_hole` does not report.
         self._keepout_poly_raw = instance_courtyard_polygons(
             ir,
             clearance_mm=COURTYARD_CLEARANCE_MM,
@@ -2476,7 +2476,7 @@ class OptimizeEngine:
         self._body_r = courtyard_bound_radius_mm(self._body_poly)
         #: The broad phase for :meth:`_placement_is_legal`, derived FROM
         #: the polygon rather than independently: a rotation-invariant
-        #: circumscribed radius (:func:`~precis.pcb.ir.
+        #: circumscribed radius (:func:`~precis_pcb.ir.
         #: courtyard_bound_radius_mm`). This is the same vectorized
         #: ``d2 < (r_i + r_j)^2`` sweep that used to BE the legality test;
         #: it is now the filter in front of the exact polygon test, so the
@@ -2536,7 +2536,7 @@ class OptimizeEngine:
                 tuple[float, float, list[tuple[float, float]]],
             ],
         ] = {}
-        #: Every AUTHORED via (:attr:`~precis.pcb.ir.PcbIR.fixed_vias`) as
+        #: Every AUTHORED via (:attr:`~precis_pcb.ir.PcbIR.fixed_vias`) as
         #: a static obstacle to a part's solder LANDS — not to its
         #: courtyard. A via under a part's body is harmless and, for a
         #: driver nested under the array it serves, unavoidable: its hull
@@ -2552,7 +2552,7 @@ class OptimizeEngine:
             [v.dia_mm / 2.0 for v in ir.fixed_vias], dtype=np.float64
         )
         #: The real footprint's lands when the caller hydrated them
-        #: (:func:`precis.pcb.session.land_rects_by_instance`), else the
+        #: (:func:`precis_pcb.session.land_rects_by_instance`), else the
         #: pin-derived ones — every pad the fab flashes, not only the
         #: pins the netlist names.
         self._land_rects = (
@@ -2562,7 +2562,7 @@ class OptimizeEngine:
         )
         #: gr491326 — the pair's net clearance floor, as the EXTRA gap a
         #: land owes a via beyond :data:`_FIXED_VIA_CLEARANCE_MM`: the
-        #: larger of the two nets' :attr:`~precis.pcb.ir.PcbIR.
+        #: larger of the two nets' :attr:`~precis_pcb.ir.PcbIR.
         #: net_clearance_floor_mm` minus that constant, never below 0. A
         #: land on the via's OWN net owes none (same-net copper cannot
         #: short), so each side also carries a net id (-1: unnetted or
@@ -2620,7 +2620,7 @@ class OptimizeEngine:
         #: The courtyard grid's cell size — the maximum distance at which
         #: any pair can have a nonzero graded ``courtyard_overlap`` value.
         #: The graded term reads polygon separation against a routing-
-        #: corridor budget (:func:`~precis.pcb.cost.courtyard_overlap_
+        #: corridor budget (:func:`~precis_pcb.cost.courtyard_overlap_
         #: pair_term`), so two instances interact iff their centres are
         #: within ``r_i + r_j + corridor`` — bounded by ``2*max(r) +
         #: corridor``. Cell size >= that bound is what keeps the
@@ -2725,7 +2725,7 @@ class OptimizeEngine:
         # docstrings for why this term stays outside the `_BY_NAME`-keyed
         # catalogue). An unresolvable measure (a refdes not on this design,
         # or naming an instance twice) is silently dropped here, mirroring
-        # `precis.pcb.eyes._resolve`'s own leniency — a design changing
+        # `precis_pcb.eyes._resolve`'s own leniency — a design changing
         # underneath a stale measure should not crash placement.
         refdes_to_inst = {str(ir.instance_refdes[i]): i for i in range(ir.n_instances)}
         self._measure_pairs: list[tuple[int, int, MeasureSpec]] = []
@@ -2803,7 +2803,7 @@ class OptimizeEngine:
         # decision. Falls back to "every layer is eligible" for a
         # stackup that never declared roles, rather than making every
         # LAYER_ASSIGN/PLANE_PROMOTE move silently inert.
-        # Both read :mod:`precis.pcb.ir`'s routable/pourable predicates. A
+        # Both read :mod:`precis_pcb.ir`'s routable/pourable predicates. A
         # layer used to be either/or via ``role`` alone; a stackup can now
         # mark one BOTH (explicit ``routable``/``pourable`` keys), which is
         # what lets an inner layer carry traces while an outer one carries
@@ -2917,9 +2917,9 @@ class OptimizeEngine:
         (star spokes off one hub) never counts regardless of geometry, an
         unplaced (NaN) endpoint on EITHER segment excludes the pair rather
         than manufacturing a phantom crossing at the origin, and
-        :func:`~precis.pcb.geom.segments_cross` supplies the rest
+        :func:`~precis_pcb.geom.segments_cross` supplies the rest
         (shared-endpoint / collinear / touch-only exclusion) — the same
-        primitive :func:`precis.pcb.ir.same_layer_crossing_count` uses for
+        primitive :func:`precis_pcb.ir.same_layer_crossing_count` uses for
         the full-board sweep, so the incremental and from-scratch paths
         can never silently diverge on what counts as a crossing."""
         ir = self.ir
@@ -2931,9 +2931,9 @@ class OptimizeEngine:
         return segments_cross(pa[0], pa[1], pb[0], pb[1])
 
     def _refresh_crossings_term(self, layer: int) -> None:
-        """Recompute the ``crossings`` :class:`~precis.pcb.cost.TermValue`
+        """Recompute the ``crossings`` :class:`~precis_pcb.cost.TermValue`
         for one layer from the cached running total — O(1), never a
-        rescan. Mirrors :func:`precis.pcb.cost.crossings_term_for_layer`'s
+        rescan. Mirrors :func:`precis_pcb.cost.crossings_term_for_layer`'s
         L3+ (geometric) branch exactly (same formula, same
         fraction/justification shape) so the two stay provably identical
         — see the delta-correctness tests."""
@@ -2964,7 +2964,7 @@ class OptimizeEngine:
         counterpart, so whichever segment is processed second simply
         rediscovers the first's already-current state — see the
         delta-correctness tests, which pin this down against a full
-        :func:`~precis.pcb.cost.evaluate_cost` re-run after every move,
+        :func:`~precis_pcb.cost.evaluate_cost` re-run after every move,
         including moves that touch more than one segment at once."""
         old_partners = self._seg_crossing_partners.get(seg_id, set())
         touched_layers: set[int] = set()
@@ -3222,7 +3222,7 @@ class OptimizeEngine:
 
         Exact, not a bound: each via centre is carried into the
         instance's own footprint frame (the inverse of
-        :func:`~precis.pcb.landpattern.rotate_offset`, mirror included —
+        :func:`~precis_pcb.landpattern.rotate_offset`, mirror included —
         a bottom-side part's lands are reflected, and unlike
         :meth:`_world_courtyard` this cannot ignore that), where every
         land is an axis-aligned rect and point-to-rect distance is closed
@@ -3287,8 +3287,8 @@ class OptimizeEngine:
         this immediately after :meth:`_refresh_courtyard` has moved
         ``inst`` to its current cell) rather than a second spatial index,
         and passes this engine's OWN ``_courtyard_cell_mm`` as
-        :func:`~precis.pcb.cost.alignment_pair_term`'s ``neighbourhood_mm``
-        — see that function's and :func:`~precis.pcb.cost.
+        :func:`~precis_pcb.cost.alignment_pair_term`'s ``neighbourhood_mm``
+        — see that function's and :func:`~precis_pcb.cost.
         _alignment_neighbourhood_mm`'s docstrings for why the two are an
         EXACT match (same formula, same inputs), not merely a
         conveniently-overlapping bound: this candidate search can never
@@ -3594,7 +3594,7 @@ class OptimizeEngine:
         (opt-in via :attr:`OptimizeConfig.support_groups`, spec and
         measurement in docs/backlog/pcb-placement-groups.md).
 
-        :func:`precis.pcb.support_groups.detect_support_groups` finds
+        :func:`precis_pcb.support_groups.detect_support_groups` finds
         the netlist support structure (pull-up/pull-down banks
         sub-clustered per bus stop, per-IC decoupling rows, LED+resistor
         and series pairs); this pass re-lays each group as one organised
@@ -3625,7 +3625,7 @@ class OptimizeEngine:
         (NaN) are skipped as well.
 
         Returns the moved groups — the caller reports them
-        (:func:`precis.pcb.support_groups.summary_lines`); empty when
+        (:func:`precis_pcb.support_groups.summary_lines`); empty when
         the netlist carries no support structure or no row could be
         placed legally."""
         ir = self.ir
@@ -3752,7 +3752,7 @@ class OptimizeEngine:
         """One-time seed (mirrors :func:`seed_placement`'s "seed then
         refine" shape, at L1 instead of L3): every segment still at
         ``UNSET_LAYER`` is assigned the first eligible signal layer.
-        Needed so :meth:`precis.pcb.ir.PcbIR.set_layer` — which rejects a
+        Needed so :meth:`precis_pcb.ir.PcbIR.set_layer` — which rejects a
         negative layer index — always has a valid value to restore on
         :meth:`undo_move`; a LAYER_ASSIGN move's ``old_int`` must never be
         ``UNSET_LAYER``. Cheap (``n_segments`` calls, once) and harmless
@@ -3804,7 +3804,7 @@ class OptimizeEngine:
         """Recompute segment ``seg_id``'s own ``routing_area`` dollars and
         fold the delta into the cached total — O(1), never a board rescan.
 
-        Sound because :func:`precis.pcb.cost.routing_area_term` reads only
+        Sound because :func:`precis_pcb.cost.routing_area_term` reads only
         this segment's two endpoint positions and its own net's pitch, so
         no OTHER segment's cached value can go stale as a side effect.
         That is the mirror image of
@@ -3821,7 +3821,7 @@ class OptimizeEngine:
 
     def _refresh_via_count_for_segment(self, seg_id: int) -> None:
         """Recompute segment ``seg_id``'s OWN implied via count
-        (:func:`precis.pcb.rules.implied_via_count`) and fold the delta
+        (:func:`precis_pcb.rules.implied_via_count`) and fold the delta
         into the cached ``via_count`` money total — O(1), never a board
         rescan. Sound because ``implied_via_count`` reads only ``seg_id``'s
         own ``seg_net``/``seg_layer``/``net_plane_layers`` fields (see that
@@ -3998,7 +3998,7 @@ class OptimizeEngine:
     def _rigid_members(self, inst: int) -> tuple[int, ...]:
         """``inst``'s whole rigid body — every OTHER instance that must
         move with it (a ``"group"``/``"pattern"`` declaration,
-        :attr:`~precis.pcb.ir.PcbIR.inst_group`), or just ``(inst,)`` when
+        :attr:`~precis_pcb.ir.PcbIR.inst_group`), or just ``(inst,)`` when
         it names no group — the one place TRANSLATE/ROTATE/SWAP's move
         generators resolve "which instance did I pick" into "which
         instances does this move actually touch"."""
@@ -4026,7 +4026,7 @@ class OptimizeEngine:
         be at least ``r_i + r_j`` apart where ``r`` is
         :attr:`_keepout_r` — the part's own land-pattern extent, floored
         at the nominal courtyard. A fixed
-        :data:`~precis.pcb.cost.COURTYARD_MIN_SEPARATION_MM` (2.0mm) is
+        :data:`~precis_pcb.cost.COURTYARD_MIN_SEPARATION_MM` (2.0mm) is
         not conservative-but-imprecise here, it is *wrong*: a 14-pin
         dual-row land pattern reaches 2.27mm from its own centre, so two
         of them at the nominal 2.0mm have interleaved pads — copper of
@@ -4056,7 +4056,7 @@ class OptimizeEngine:
         claim in its radius (``widest/2 + COURTYARD_CLEARANCE_MM``), so
         intersecting the +0.4mm courtyard double-stacked the margin and
         refused notch poses DRC's body-measured
-        :func:`~precis.pcb.drc.check_courtyard_hole` accepts (the taz
+        :func:`~precis_pcb.drc.check_courtyard_hole` accepts (the taz
         combs' zip-tie holes). Part-vs-part stays the courtyard.
 
         Placement move generators call this and return ``None`` rather
@@ -4197,7 +4197,7 @@ class OptimizeEngine:
         on their hulls (gr525380): since gr524238 a courtyard can have a
         notch, and a hull bridges it — a mounting hole sitting inside the
         notch then read as ``courtyard_hole`` here while DRC's exact
-        :func:`~precis.pcb.drc.check_courtyard_hole` accepted the pose.
+        :func:`~precis_pcb.drc.check_courtyard_hole` accepted the pose.
         The hole test is the body's exact distance to the hole centre
         against the keep-out radius the polygon circumscribes (gr529963
         fix1) — the same rule DRC applies."""
@@ -4265,7 +4265,7 @@ class OptimizeEngine:
         (``_FIXED_VIA_CLEARANCE_MM`` minus the land-to-annulus gap), and
         ``("edge_mating", "board edge", mm)`` (outline boards only) is how
         far a ``required`` edge-mated part misses its edge
-        (:func:`precis.pcb.edge_mate.required_pose_depth`)."""
+        (:func:`precis_pcb.edge_mate.required_pose_depth`)."""
         from shapely.geometry import Point, Polygon
 
         ir = self.ir
@@ -4443,8 +4443,8 @@ class OptimizeEngine:
         clears the JLC floor is untouched, and the search uses no RNG.
 
         The margin tiers are the SAME field and precedence
-        :func:`~precis.pcb.cost.board_edge_clearance_term` prices and
-        :func:`precis.pcb.drc.check_courtyard_edge_clearance` enforces
+        :func:`~precis_pcb.cost.board_edge_clearance_term` prices and
+        :func:`precis_pcb.drc.check_courtyard_edge_clearance` enforces
         (V-cut while the panelization is unknown), measured against the
         BODY since gr536411 — the fab bar the DRC rule applies, not the
         +0.4mm courtyard (a body 0.5mm off the edge clears JLC's 0.4mm
@@ -4566,14 +4566,14 @@ class OptimizeEngine:
         """``inst``'s courtyard polygon in BOARD coordinates, at its
         current pose or at a proposed ``(x, y)`` / ``rot``.
 
-        Through :func:`precis.pcb.landpattern.place_points`, the same
+        Through :func:`precis_pcb.landpattern.place_points`, the same
         affine path a PAD travels — a courtyard derived from pad geometry
         that rotated by a different convention would reserve space where
         the part's own copper is not, and look entirely plausible doing it.
 
         Mirroring follows ``inst_bottom``: a bottom-side part's
         courtyard mirrors like its pads do — the physical occupancy,
-        same as :func:`precis.pcb.ir.world_courtyard_polygons` since
+        same as :func:`precis_pcb.ir.world_courtyard_polygons` since
         2026-10-25 (topo-place slice-2a seam item 4). Before that the
         reserved area for an asymmetric bottom part was its unmirrored
         twin — same extent, reflected — which only mattered for
@@ -4761,7 +4761,7 @@ class OptimizeEngine:
     def _rescan_net(self, net_id: int) -> None:
         """Local refresh for PLANE_PROMOTE/PLANE_DEMOTE: every segment of
         ``net_id`` (its ``gap_capacity`` value depends on
-        ``net_plane_layers`` now — see :func:`precis.pcb.cost.
+        ``net_plane_layers`` now — see :func:`precis_pcb.cost.
         gap_capacity_term`'s plane-exclusion branch, and its
         ``implied_via_count`` does too — a plane-promoted net's segments
         dog-bone instead of transitioning layers), scoped to that net's

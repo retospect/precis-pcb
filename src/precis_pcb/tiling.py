@@ -23,7 +23,7 @@ what an uncapped multi-source expansion converges to anyway and computing
 it directly is exact instead of asymptotic.
 
 Per-net expansion weight comes from the connection's
-:class:`precis.pcb.objectives.ObjectiveVector` — see
+:class:`precis_pcb.objectives.ObjectiveVector` — see
 :func:`expansion_rate_from_objective` — never a bespoke width-policy enum
 (objectives.py's module docstring: "it absorbs the width-policy enum too").
 
@@ -33,7 +33,7 @@ etches away or, worse, stays as a resist bridge) and
 :func:`find_floating_pieces` / :func:`drop_floating_pieces` (every tile
 must connect to its own net, or the "copper" is worse than no copper —
 unstitched pours become coupling paths). The floating-tile check is the
-geometric sibling of :func:`precis.pcb.ir.plane_connectivity`'s stitch-via
+geometric sibling of :func:`precis_pcb.ir.plane_connectivity`'s stitch-via
 count, but it is a fresh implementation, not a shared one: ``ir.py``'s
 version is a topological proxy over the via/segment graph (no geometry at
 all, by design — see its own module docstring), while this one operates on
@@ -64,7 +64,7 @@ from shapely.geometry import (
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
-from precis.pcb.objectives import ObjectiveVector
+from precis_pcb.objectives import ObjectiveVector
 
 #: Growth-comparison tolerance — shapely polygon areas carry float noise
 #: from repeated buffer ops; without this, "did it grow?" flickers on
@@ -83,7 +83,7 @@ class NetTilingSpec:
     #: since sketch.py doesn't exist yet at this slice; see the module
     #: docstring's scope note).
     skeleton: BaseGeometry
-    #: Class-minimum trace half-width (precis.pcb.capabilities house
+    #: Class-minimum trace half-width (precis_pcb.capabilities house
     #: default) — the width a net never shrinks below, growth or not.
     min_half_width_mm: float
     #: mm of half-width grown per :func:`grow_tiles` step; 0 means this

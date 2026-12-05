@@ -64,9 +64,9 @@ from shapely.geometry import Point, Polygon
 from shapely.ops import nearest_points, unary_union
 
 from precis.errors import BadInput
-from precis.pcb.clearance import FAB_QUANTUM_MM, outward_circle
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.proxy import zone_world_circle, zone_world_ring
+from precis_pcb.clearance import FAB_QUANTUM_MM, outward_circle
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.proxy import zone_world_circle, zone_world_ring
 
 #: Orientation epsilon (mm²). Courtyard coordinates carry transform dust
 #: at ~1e-13; 1e-9 keeps true collinearities (shared pad rows) exact while
@@ -661,7 +661,7 @@ def _ear_clip(verts: _Verts, poly: list[int]) -> list[tuple[int, int, int]]:
 def _place(pts: np.ndarray, row: np.ndarray) -> np.ndarray:
     """Footprint-local points → world under a ``(x, y, rot_quarter,
     side)`` pose row — the same mirror-then-quarter-turn transform as
-    :func:`precis.pcb.topoplace.proxy.pin_world`, on arbitrary points
+    :func:`precis_pcb.topoplace.proxy.pin_world`, on arbitrary points
     (courtyard rings, not only pins)."""
     x, y, rot_q, side = (float(v) for v in row[:4])
     mx = np.where(side >= 0.5, -pts[:, 0], pts[:, 0])
@@ -695,7 +695,7 @@ def world_pads(
 ) -> tuple[MeshPad, ...]:
     """Every pad at ``pose`` — each pin's land, then the non-primary
     lands (``pad_extra_*``) — in the shape the DRC flashes
-    (:func:`precis.pcb.connectivity._pad_primitives`'s convention: a
+    (:func:`precis_pcb.connectivity._pad_primitives`'s convention: a
     ``'circle'`` encloses its disk, a ``'polygon'`` uses its authored
     ring, a ring-less polygon the circumscribed disk, everything else
     the ``*_wh`` rectangle). Never the ``pin_wh`` bounding box of a
@@ -814,7 +814,7 @@ def _has_ring(poly_pts: Any) -> bool:
 def _fallback_outline(d: TopoDesign) -> np.ndarray:
     """The placer's domain square as a closed ring — used when the
     design carries no board outline (synthetic designs)."""
-    from precis.pcb.topoplace.placer import _domain
+    from precis_pcb.topoplace.placer import _domain
 
     lo, hi = _domain(d)
     return np.asarray([[lo[0], lo[1]], [hi[0], lo[1]], [hi[0], hi[1]], [lo[0], hi[1]]])

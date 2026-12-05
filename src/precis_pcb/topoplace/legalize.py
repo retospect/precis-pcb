@@ -35,10 +35,10 @@ from shapely import box as shapely_box
 from shapely.geometry import Point, Polygon
 from shapely.ops import nearest_points
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.topoplace.contain import board_polygon, on_board, outside_mm2
-from precis.pcb.topoplace.design import TopoDesign, TopoZone
-from precis.pcb.topoplace.proxy import (
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.topoplace.contain import board_polygon, on_board, outside_mm2
+from precis_pcb.topoplace.design import TopoDesign, TopoZone
+from precis_pcb.topoplace.proxy import (
     _EPS,
     _body_geom,
     _measure_violation,
@@ -270,7 +270,7 @@ def _via_zone_exempt(
     if z.kind != "fixed_via":
         return False
 
-    from precis.pcb.drc import (
+    from precis_pcb.drc import (
         _COPPER_FIELD_PAD_ROLES,
         _VIA_ANCHOR_TOL_MM,
         _via_anchor_ok,

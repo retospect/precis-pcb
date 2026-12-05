@@ -78,8 +78,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from precis.pcb import landpattern
-from precis.pcb.ir import PcbIR, pin_point
+from precis_pcb import landpattern
+from precis_pcb.ir import PcbIR, pin_point
 
 #: A 2-pin passive by schematic refdes convention — the same family rule
 #: ``drc.check_no_decoupling`` applies (``^C\d+$`` names a capacitor),

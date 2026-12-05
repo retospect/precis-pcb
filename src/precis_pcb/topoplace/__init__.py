@@ -99,8 +99,8 @@ placement-audit contracts:
 ``docs/reference/pcb-kernel-contracts.md#ownership-and-fabrication-reserve``.
 """
 
-from precis.pcb.topoplace.archive import Elite, EliteArchive
-from precis.pcb.topoplace.design import (
+from precis_pcb.topoplace.archive import Elite, EliteArchive
+from precis_pcb.topoplace.design import (
     FREEDOM_BACK_SIDE,
     FREEDOM_ROTATE,
     PRESETS,
@@ -112,17 +112,17 @@ from precis.pcb.topoplace.design import (
     TopoZone,
     design_from_ir,
 )
-from precis.pcb.topoplace.mesh import (
+from precis_pcb.topoplace.mesh import (
     MeshConflict,
     MeshConflictError,
     TopoMesh,
     build_mesh,
     edge_blocks_layer,
 )
-from precis.pcb.topoplace.pairmap import PairMap, PairStat, PairSummary, pair_map
-from precis.pcb.topoplace.pins import PinAssignment, assign_pins, check_slots
-from precis.pcb.topoplace.placer import Ladder, TopoPlaceResult, topo_place
-from precis.pcb.topoplace.proxy import (
+from precis_pcb.topoplace.pairmap import PairMap, PairStat, PairSummary, pair_map
+from precis_pcb.topoplace.pins import PinAssignment, assign_pins, check_slots
+from precis_pcb.topoplace.placer import Ladder, TopoPlaceResult, topo_place
+from precis_pcb.topoplace.proxy import (
     ProxyState,
     backtrack_total,
     cutcap_total,

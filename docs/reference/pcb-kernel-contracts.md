@@ -31,9 +31,9 @@ carry `cost_mm`/`prior_cost_mm`, which `format_warm_start` renders into
 
 ## Footprint geometry
 
-* **Parts + footprints** — :mod:`~precis.pcb.catalog` (jlcparts dump),
-  :mod:`~precis.pcb.jlc_api` (live stock), :mod:`~precis.pcb.easyeda` +
-  :mod:`~precis.pcb.footprint` (pad geometry), :mod:`~precis.pcb.padplace`
+* **Parts + footprints** — :mod:`~precis.vendor.catalog` (jlcparts dump),
+  :mod:`~precis.vendor.jlc_api` (live stock), :mod:`~precis_pcb.easyeda` +
+  :mod:`~precis_pcb.footprint` (pad geometry), :mod:`~precis_pcb.padplace`
   (pads in board coordinates: both centres and pad axes follow mirror,
   then instance rotation; bottom pad angles subtract from the instance
   angle). Router size probes use that same side and angle so their
@@ -72,12 +72,12 @@ carry `cost_mm`/`prior_cost_mm`, which `format_warm_start` renders into
   archive verification compares those boundaries and hole/slot geometry
   so equal dimensions cannot hide a rotated or damaged land. Anneal and
   topo replay versions invalidate verdicts from the earlier geometry.
-  :mod:`~precis.pcb.landpattern`
+  :mod:`~precis_pcb.landpattern`
   (synthesized pads when no footprint is cached),
-  :mod:`~precis.pcb.escape` (footprint-intrinsic escape precompute),
-  :mod:`~precis.pcb.capabilities` (fab rules as versioned data),
-  :mod:`~precis.pcb.datasheets` (the ``datasheet_pull`` trigger + read
-  side) and :mod:`~precis.pcb.datasheet_facts` (the extracted pin table /
+  :mod:`~precis_pcb.escape` (footprint-intrinsic escape precompute),
+  :mod:`~precis_pcb.capabilities` (fab rules as versioned data),
+  :mod:`~precis.vendor.datasheets` (the ``datasheet_pull`` trigger + read
+  side) and :mod:`~precis.vendor.datasheet_facts` (the extracted pin table /
   required externals / conditional-table block on the part ref —
   ``get {"path": "part/get", "view": "facts"}`` reads it, the ``datasheet_facts``
   job writes it).
@@ -106,7 +106,7 @@ Instance pointer fallbacks follow the union of their represented artwork
 layers; both selection overlays and legacy body handles need that visibility
 because their hit targets sit outside the toggleable layer groups.
 
-Internal :mod:`~precis.pcb.snapshot` captures raw relational routing inputs and
+Internal :mod:`~precis_pcb.snapshot` captures raw relational routing inputs and
 checkpoints for dev/test replay; its module docstring owns the replay rules.
 
 Dependencies: shapely is imported at module top by ``drc``, ``generators``,
@@ -114,7 +114,7 @@ Dependencies: shapely is imported at module top by ``drc``, ``generators``,
 dependency (pyproject), not confined to the tiling pass any more.
 ``geom.py`` stays dependency-free by convention because its primitives
 are closed-form, not because the package as a whole is. No GL, no
-meshing, no embedder. The handler (:mod:`precis.handlers.pcb`) renders
+meshing, no embedder. The handler (:mod:`precis_pcb.handler`) renders
 results as TOON; this package owns the algorithms.
 
 The route pitch cap retains two-thirds of clearance, bounded by

@@ -1,7 +1,7 @@
 """The exact clearance kernel (``docs/backlog/pcb-vector-router.md`` step 1,
 slice 2): one definition of "how far apart are these two pieces of copper",
-built once per board from the same :func:`precis.pcb.realize.to_gerber_model`
-dict :mod:`precis.pcb.drc` reads.
+built once per board from the same :func:`precis_pcb.realize.to_gerber_model`
+dict :mod:`precis_pcb.drc` reads.
 
 **Bodies, not polygons.** Every copper item becomes a :class:`Body`: a
 *core* (a shapely point, line string or polygon holding the item's straight
@@ -29,7 +29,7 @@ its radius. A box is a superset of the body, so pruning never drops a pair
 the exact test would keep.
 
 The independent check of this module is
-:func:`precis.pcb.drc.clearance_violations_naive` (separate distance math
+:func:`precis_pcb.drc.clearance_violations_naive` (separate distance math
 and pair enumeration, shared placed pad geometry), asserted equal to it over
 randomized layouts in ``tests/test_pcb_clearance.py``. Independent authored
 geometry tests additionally check native pad placement.
@@ -49,8 +49,8 @@ from shapely import STRtree, box
 from shapely.geometry import LineString, MultiLineString, Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
-from precis.pcb.padplace import pad_world_rot
-from precis.pcb.pose import rotate_cw as _rotate_cw
+from precis_pcb.padplace import pad_world_rot
+from precis_pcb.pose import rotate_cw as _rotate_cw
 
 Coord = tuple[float, float]
 

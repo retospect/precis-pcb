@@ -1,11 +1,11 @@
 """The one row-shaping layer for ``pcb`` batch authoring (gr514460, R-e).
 
 Two writers shape the same authored dicts — :meth:`Store.pcb_apply` at
-``put`` time and the wheel-side ``precis.pcb.local.batch_to_graph``
+``put`` time and the wheel-side ``precis_pcb.local.batch_to_graph``
 preview — and they had drifted into two implementations ("Not DRY … It
 should see prod to get stuff the normal way"). This module is the single
 normaliser both call. It ships inside the ``[pcb-kernel]`` wheel subset
-(stdlib + ``precis.errors`` + ``precis.pcb`` consts only), so the offline
+(stdlib + ``precis.errors`` + ``precis_pcb`` consts only), so the offline
 path uses the store's own rules byte-for-byte rather than a mirror.
 
 Contents, by seam:
@@ -43,9 +43,9 @@ from collections.abc import Iterable
 from typing import Any
 
 from precis.errors import BadInput
-from precis.pcb import MAX_FOOTPRINT_GRAPHICS, MAX_GRAPHIC_POINTS, PIN_ETYPES
-from precis.pcb import padplace as pcb_padplace
 from precis.utils.units import parse_angle_deg
+from precis_pcb import MAX_FOOTPRINT_GRAPHICS, MAX_GRAPHIC_POINTS, PIN_ETYPES
+from precis_pcb import padplace as pcb_padplace
 
 # ── authored-row validators (moved from store/_pcb_ops.py) ──────────────
 
@@ -381,7 +381,7 @@ _VENDOR_PAD_SHAPES = {
 
 def normalize_pad(p: dict[str, Any]) -> dict[str, Any]:
     """One authored footprint pad -> the exact dict
-    :func:`precis.pcb.padplace.place_footprint_pads` already consumes for
+    :func:`precis_pcb.padplace.place_footprint_pads` already consumes for
     an EasyEDA-cached one (``number``/``shape``/``x``/``y``/``w``/``h``/
     ``rot``/``layer``/``drill``), plus the ``role``/``mask``/``paste``
     intent and, for ``shape: "polygon"``, the vertex ``poly`` ring
@@ -397,7 +397,7 @@ def normalize_pad(p: dict[str, Any]) -> dict[str, Any]:
     ``paste`` defaults to ``"none"`` for an ``electrode`` or
     ``tape_land`` pad and ``"full"`` otherwise when the author omits it —
     resolved HERE, once, so every downstream reader
-    (:mod:`precis.pcb.padplace`, :mod:`precis.pcb.gerber`) can treat the
+    (:mod:`precis_pcb.padplace`, :mod:`precis_pcb.gerber`) can treat the
     field as always-explicit rather than re-deriving the same default
     (acceptance criterion 3: "no paste on any role: electrode pad"; a
     tape land takes copper tape, never stencil-printed solder —
@@ -466,7 +466,7 @@ def normalize_pad(p: dict[str, Any]) -> dict[str, Any]:
         # A slotted hole (EasyEDA holeType SLOT, a USB-C shield tab) is a
         # footprint-local ``{w, h}`` extent beside the round cutter
         # diameter in ``drill`` — the shape
-        # :func:`precis.pcb.padplace._slot_centre_line` reads. Dropping it
+        # :func:`precis_pcb.padplace._slot_centre_line` reads. Dropping it
         # here stored the slot as a plain round hole of its short axis.
         slot = p.get("slot")
         if slot is not None:
@@ -777,7 +777,7 @@ def normalize_footprint(f: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
     ``pin_map`` is identity by default (pad number == pin name —
     :func:`normalize_pad` already made ``number`` the pin name), matching
-    :mod:`precis.pcb.easyeda`'s own construction. An authored ``pin_map``
+    :mod:`precis_pcb.easyeda`'s own construction. An authored ``pin_map``
     is honoured when given, which is what lets a SEMANTIC pin name reach
     real copper: ``padplace.pad_label`` resolves a netlist pin name
     through this map, so without it the only way to name a pad ``"VDD"``
@@ -1233,7 +1233,7 @@ def map_pad_numbers(
 
 #: The builder's measure verbs (``precis_geom.pcb`` ``Board.near`` /
 #: ``Board.apart``) -> the stored metric. The stored metric's natural sense
-#: (:func:`precis.pcb.eyes.measure_bound`) already reads the builder's
+#: (:func:`precis_pcb.eyes.measure_bound`) already reads the builder's
 #: ``bound`` right — a proximity goal is a ceiling ("within"), a separation
 #: goal a floor ("at least") — so the converted row carries no
 #: ``direction``.
@@ -1299,8 +1299,8 @@ def _measure_mm(value: Any, metric: str, key: str) -> float:
 
 def measure_row(m: dict[str, Any]) -> dict[str, Any]:
     """One authored ``measures[]`` row in the stored ``pcb_measures``
-    shape — the only shape :func:`precis.pcb.optimize.resolve_measures`,
-    :func:`precis.pcb.eyes.evaluate_measures` and the ``measure`` check
+    shape — the only shape :func:`precis_pcb.optimize.resolve_measures`,
+    :func:`precis_pcb.eyes.evaluate_measures` and the ``measure`` check
     read.
 
     The builder (``precis_geom.pcb`` ``Board.near``/``apart``/``align``/

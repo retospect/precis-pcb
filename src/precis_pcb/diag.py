@@ -1,4 +1,4 @@
-"""``precis.pcb.diag`` — the pcb domain's Diag adapter
+"""``precis_pcb.diag`` — the pcb domain's Diag adapter
 (gr522027, shared-core-layers S1b).
 
 Two failure surfaces, one record:
@@ -20,17 +20,17 @@ Two failure surfaces, one record:
   step failed records ``place``, the failing step).
 
 Findings convert both ways: :func:`drc_to_diag` maps a
-:class:`~precis.pcb.drc.DrcFinding` onto ``pcb.<rule>`` codes with the
+:class:`~precis_pcb.drc.DrcFinding` onto ``pcb.<rule>`` codes with the
 finding's participants as ``refs`` (``part:<refdes>``,
 ``pad:<refdes>/<pin>``, ``fixed:<id>``… — the
-:func:`~precis.pcb.drc.finding_identity` vocabulary), ``objects`` and
+:func:`~precis_pcb.drc.finding_identity` vocabulary), ``objects`` and
 ``margin_mm`` riding ``data`` so :func:`drc_from_diag` restores the
 finding verbatim.
 
 This module ships in the ``precis-geom`` wheel (it is not in
 ``packaging/geom/pyproject.toml``'s exclude list), so module-level
 imports stay stdlib + ``precis_diag``; the domain imports
-(``precis.pcb.drc``, ``precis_geom``) are lazy — ``drc.py`` needs the
+(``precis_pcb.drc``, ``precis_geom``) are lazy — ``drc.py`` needs the
 ``pcb-kernel`` extra's shapely.
 """
 
@@ -63,7 +63,7 @@ _CODE_RE = re.compile(r"[a-z][a-z0-9_-]*\.[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
 def drc_to_diag(f: Any) -> Diag:
-    """One :class:`~precis.pcb.drc.DrcFinding` → its ``pcb.``-namespaced
+    """One :class:`~precis_pcb.drc.DrcFinding` → its ``pcb.``-namespaced
     Diag: ``status`` from ``severity``, ``message`` the ``detail``,
     ``refs`` the finding's sorted participant identities, ``data``
     carrying ``objects`` (and ``margin_mm`` when set) so
@@ -75,7 +75,7 @@ def drc_to_diag(f: Any) -> Diag:
             f"drc_to_diag: severity {f.severity!r} — "
             f"options: {', '.join(sorted(_STATUS_FROM_SEVERITY))}"
         ) from None
-    from precis.pcb import drc as _drc
+    from precis_pcb import drc as _drc
 
     _rule, ids, _layer = _drc.finding_identity(f)
     data: list[tuple[str, Any]] = [
@@ -94,7 +94,7 @@ def drc_to_diag(f: Any) -> Diag:
 
 
 def drc_from_diag(d: Diag) -> Any:
-    """A ``pcb.`` Diag back to a :class:`~precis.pcb.drc.DrcFinding` —
+    """A ``pcb.`` Diag back to a :class:`~precis_pcb.drc.DrcFinding` —
     refuses non-``pcb.`` codes and statuses with no severity
     (``ok``/``info``/``not_checked`` are not findings), mirroring
     :func:`hexfold.diag.finding_from_diag`."""
@@ -105,7 +105,7 @@ def drc_from_diag(d: Diag) -> Any:
             f"drc_from_diag: status {d.status.name.lower()!r} has no DRC "
             "severity — ok/info/not_checked are not findings"
         )
-    from precis.pcb.drc import DrcFinding
+    from precis_pcb.drc import DrcFinding
 
     data = dict(d.data)
     raw = data.get("objects") or ()

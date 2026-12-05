@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-from precis.pcb import format_route_summary, route_summary_status
+from precis_pcb import format_route_summary, route_summary_status
 
 
 class RouteState(StrEnum):

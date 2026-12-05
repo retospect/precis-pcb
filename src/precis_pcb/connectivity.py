@@ -32,7 +32,7 @@ Union-find over that relation; a net is healthy when its primitives form
 exactly one component.
 
 The primitive alphabet and the gap arithmetic are deliberately the same
-ones :mod:`precis.pcb.drc`'s O(n^2) reference oracle uses — connectivity
+ones :mod:`precis_pcb.drc`'s O(n^2) reference oracle uses — connectivity
 and clearance are the same geometry asked in opposite directions, and two
 different notions of "touching" between them would be a defect generator of
 its own.
@@ -47,16 +47,16 @@ from typing import Any
 from shapely.geometry import LineString, Polygon
 from shapely.geometry import Point as ShapelyPoint
 
-from precis.pcb.clearance import Body, body_of, region_touches_land, signed_gap
-from precis.pcb.drc import (
+from precis_pcb.clearance import Body, body_of, region_touches_land, signed_gap
+from precis_pcb.drc import (
     _arc_points,
     _capsule_capsule_gap,
     _Prim,
     _segments_intersect,
     _via_layer_names,
 )
-from precis.pcb.geom import Point, dist_point_to_segment, point_in_polygon
-from precis.pcb.planes import point_in_pour, region_polygon
+from precis_pcb.geom import Point, dist_point_to_segment, point_in_polygon
+from precis_pcb.planes import point_in_pour, region_polygon
 
 #: Copper closer than this is treated as touching. Pure float-noise slack:
 #: the realizer emits coordinates that are meant to be identical (a via at
@@ -79,7 +79,7 @@ class NetIslands:
 
 
 #: A pad's ``(refdes, pin)`` identity, or ``None`` when it carries none
-#: (the mounting-hole rings :func:`~precis.pcb.realize.pads_for_ir` emits).
+#: (the mounting-hole rings :func:`~precis_pcb.realize.pads_for_ir` emits).
 _PadKey = tuple[str, str] | None
 
 
@@ -96,7 +96,7 @@ def _union_same_pin_pads(
     numbers four tabs ``1``, a QFP bonds two GND leads to one rail, an
     EWOD electrode is a body plus its stub — and the part joins them
     internally, so the board's copper need not. Without this, the IR's
-    full pad set (:func:`~precis.pcb.realize.pads_for_ir` emits every
+    full pad set (:func:`~precis_pcb.realize.pads_for_ir` emits every
     footprint pad, not one per pin) would make each extra pad an island of
     its net until a track happened to land on it. Keyed by PIN identity,
     never by net: two different pins on one net are still two terminals
@@ -139,7 +139,7 @@ def _pad_primitives(
     of the opposite polarity is exactly today's defect, just relocated one
     level down to the pads this fix cannot make exact — so that one
     degenerate case uses the CIRCUMSCRIBED disk (``hypot(w, h) / 2``,
-    :mod:`precis.pcb.realize`'s own enclosing-radius fallback for the
+    :mod:`precis_pcb.realize`'s own enclosing-radius fallback for the
     same "cannot represent exactly" situation) instead."""
     prims: list[_Prim] = []
     polys: dict[int, tuple[Point, ...]] = {}
@@ -246,8 +246,8 @@ def _prim_polygon_gap(prim: _Prim, poly: tuple[Point, ...]) -> float:
     centreline enters or crosses the polygon, else the closed-form
     distance to the nearest edge minus the primitive's own radius.
 
-    Built from :mod:`precis.pcb.geom`'s point-in-polygon and
-    point-to-segment primitives and :mod:`precis.pcb.drc`'s segment
+    Built from :mod:`precis_pcb.geom`'s point-in-polygon and
+    point-to-segment primitives and :mod:`precis_pcb.drc`'s segment
     intersection test — the same pieces :func:`_capsule_capsule_gap` and
     ``drc.py``'s own ``shape == 'polygon'`` pad handling already use,
     rather than a third distance implementation for one more shape."""
@@ -581,7 +581,7 @@ def connected_pin_pairs(
     runs, restated at PIN granularity for a caller asking a different
     question: not "is this net whole" but "are these two SPECIFIC pins
     already one piece of copper, whatever else is going on with the rest
-    of their net". :mod:`precis.pcb.realize`'s fixed-copper short-circuit
+    of their net". :mod:`precis_pcb.realize`'s fixed-copper short-circuit
     (pcb-pre-place-route-blocks Slice 1, "Realize seam") is the intended
     caller: a ratsnest segment whose two pins land in one returned pair
     needs no route, because authored fabric already carries the
@@ -592,12 +592,12 @@ def connected_pin_pairs(
     pour-containment and capsule-gap passes :func:`net_islands` runs) — a
     second connectivity reasoning path here would be exactly the
     producer/checker drift this module's docstring warns
-    :mod:`precis.pcb.realize` itself away from; this function differs from
+    :mod:`precis_pcb.realize` itself away from; this function differs from
     :func:`net_islands` only in what it reads back out of the same
     union-find, never in how the union-find is built.
 
     A pad with no ``net``, or missing ``refdes``/``pin`` identity (the
-    mounting-hole rings :func:`~precis.pcb.realize.pads_for_ir` emits
+    mounting-hole rings :func:`~precis_pcb.realize.pads_for_ir` emits
     carry neither), contributes no pair — same "nothing to check against"
     convention :func:`_pad_primitives` already applies to a netless pad.
     Drilled pads are one primitive per board layer there (gr489175).
@@ -690,9 +690,9 @@ def connected_pin_pairs(
 #: coordinate, the stackup LAYER NAME it sits on, and what kind of fixed
 #: copper it came from (``'via'`` or ``'track'``) — the ``kind`` carries no
 #: weight in this module's own union-find, it exists purely so a caller
-#: (:mod:`precis.pcb.realize`'s island-terminal seam) can report WHICH
+#: (:mod:`precis_pcb.realize`'s island-terminal seam) can report WHICH
 #: piece of authored copper a route actually used, in the same
-#: "fail/succeed legibly" spirit :class:`~precis.pcb.realize.UnroutedReason`
+#: "fail/succeed legibly" spirit :class:`~precis_pcb.realize.UnroutedReason`
 #: already applies to the router's failure side.
 @dataclass(frozen=True, slots=True)
 class FixedTerminal:
@@ -714,7 +714,7 @@ def fixed_copper_pin_terminals(
     falls out for free), and a track's segment endpoints on its own layer.
 
     **The router's alternate start/target set, restated per pin.**
-    :mod:`precis.pcb.realize`'s route search normally has exactly one
+    :mod:`precis_pcb.realize`'s route search normally has exactly one
     start/goal point per connection: the pin's own pad centre. A pin whose
     fixed-copper island reaches somewhere the pad-to-pad grid search cannot
     walk to (a dense field of foreign claims with no corridor, even though

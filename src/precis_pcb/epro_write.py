@@ -1,9 +1,9 @@
 """EasyEDA Pro ``.epro2`` writer — pure half (pcb-epro-export slice 2b).
 
-Model dict in (the one :meth:`precis.handlers.pcb.PcbHandler._fab_model`
+Model dict in (the one :meth:`precis_pcb.handler.PcbHandler._fab_model`
 assembles), ``{filename: text}`` / ``bytes`` out: no DB, no clock, no
 network, no path handling. The format record is the reader,
-:mod:`precis.pcb.epro`; this module emits exactly the shapes that module's
+:mod:`precis_pcb.epro`; this module emits exactly the shapes that module's
 docstring and the hand-written ``tests/fixtures/pcb_epro_tiny`` fixture
 record, and the test suite reads every file back through that reader.
 
@@ -38,7 +38,7 @@ documents:
 * copper (slice 2c): every ``ctype='track'`` segment as a ``LINE`` or
   ``ARC`` on its copper layer, every ``ctype='via'`` as a through-hole
   ``VIA``. The records are the ones the reader decodes
-  (:func:`precis.pcb.epro.extract_tracks` / :func:`extract_vias`), so a
+  (:func:`precis_pcb.epro.extract_tracks` / :func:`extract_vias`), so a
   written board reads back through it; ``tests/test_pcb_epro_export.py``
   holds that round trip to 0.5 um. An ``ARC`` stores a SIGNED sweep in
   the Y-down frame; the Y flip reverses handedness, so a precis ``cw``
@@ -103,7 +103,7 @@ of that convention: a bottom part's pads land where Pro puts them only if
 Pro mirrors the footprint in Y on READ. What the convention was verified
 against: Pro 3.2.149's own WRITE of ``heaterBaseTest.epro2`` (Reto's
 board, bottom-side parts included), by net agreement of 573 track
-endpoints with zero cross-net hits (:mod:`precis.pcb.epro`). Pro reading
+endpoints with zero cross-net hits (:mod:`precis_pcb.epro`). Pro reading
 our file the same way is assumed, not observed; the tests here check the
 writer against the same reader, so they cannot catch it. A human opening
 an asymmetric bottom-side part in Pro is the check.
@@ -135,9 +135,9 @@ import zipfile
 from dataclasses import dataclass, field
 from typing import Any
 
-from precis.pcb import padplace, pose
-from precis.pcb.epro import FIDUCIAL_PAD_PREFIX
-from precis.pcb.gerber import (
+from precis_pcb import padplace, pose
+from precis_pcb.epro import FIDUCIAL_PAD_PREFIX
+from precis_pcb.gerber import (
     SYNTHESIZED_PAD_FIX,
     SynthesizedPadError,
     synthesized_pad_reasons,
@@ -148,7 +148,7 @@ from precis.pcb.gerber import (
 MM_PER_MIL = 0.0254
 
 #: Decimal places kept on a mil value: 0.0001 mil = 2.54 nm, the format's
-#: own storage precision (:func:`precis.pcb.epro._nm`) and 200x finer than
+#: own storage precision (:func:`precis_pcb.epro._nm`) and 200x finer than
 #: the 0.5 um the round-trip test asserts.
 _MIL_DECIMALS = 4
 
@@ -164,7 +164,7 @@ _USER_OBJ = {"uuid": "0" * 32, "username": "precis", "nickname": "precis"}
 
 _NS = uuid.uuid5(uuid.NAMESPACE_DNS, "precis-mcp.epro2")
 
-#: ``COMPONENT.layerId`` — see :data:`precis.pcb.epro._COMP_TOP`.
+#: ``COMPONENT.layerId`` — see :data:`precis_pcb.epro._COMP_TOP`.
 _COMP_TOP, _COMP_BOTTOM = 1, 2
 #: Layer ids. ``1``/``2`` copper, ``11`` outline, ``15``+ inner and ``3``/
 #: ``4`` silk are spike-observed; the rest follow Pro's own id order.
@@ -199,7 +199,7 @@ class EproFrame:
     ``x0_mm`` is the board-frame X that lands on mil X = 0, ``y1_mm`` the
     board-frame Y that lands on mil Y = 0 (Y flips, so it is the TOP of
     the drawn extent). Chosen so every written coordinate is positive;
-    :class:`precis.pcb.epro.Frame` re-derives its own offsets from the
+    :class:`precis_pcb.epro.Frame` re-derives its own offsets from the
     outline, so the exact values never matter on the way back in.
     """
 
@@ -209,7 +209,7 @@ class EproFrame:
 
 def to_epro_xy(x_mm: float, y_mm: float, frame: EproFrame) -> tuple[float, float]:
     """Board mm (+Y up) -> file mil (+Y down), the exact inverse of
-    :meth:`precis.pcb.epro.Frame.xy` up to the origin translation."""
+    :meth:`precis_pcb.epro.Frame.xy` up to the origin translation."""
     return to_mils(x_mm - frame.x0_mm), to_mils(frame.y1_mm - y_mm)
 
 
@@ -217,7 +217,7 @@ def to_footprint_xy(
     pad_xy_mm: tuple[float, float], inst: dict[str, Any]
 ) -> tuple[float, float]:
     """A board-frame position as AUTHORED footprint-local mm (+Y up): the
-    exact inverse of :func:`precis.pcb.pose.point_to_world` — un-rotate by
+    exact inverse of :func:`precis_pcb.pose.point_to_world` — un-rotate by
     the instance's (clockwise) ``rot``, then un-mirror X for a bottom
     part. The footprint document stores ``(x, -y)`` of this in mils.
     """
@@ -231,7 +231,7 @@ def epro_angle(inst: dict[str, Any]) -> float:
     """The ``COMPONENT.angle`` for an instance: precis ``rot`` on top,
     ``(rot + 180) % 360`` on the bottom — the exact inverse of the
     reader's ``rot = (angle + 180 if bottom) % 360``
-    (:func:`precis.pcb.epro.extract_components`)."""
+    (:func:`precis_pcb.epro.extract_components`)."""
     rot = float(inst.get("rot") or 0.0) % 360.0
     return (rot + 180.0) % 360.0 if padplace.is_bottom_instance(inst) else rot
 
@@ -245,7 +245,7 @@ def arc_sweep_deg(
 ) -> float:
     """The signed ``ARC.angle`` for a precis arc segment (board mm, +Y up).
 
-    The reader (:func:`precis.pcb.epro._segment`) decides ``cw`` from the
+    The reader (:func:`precis_pcb.epro._segment`) decides ``cw`` from the
     stored sign alone — ``cw = sweep > 0`` — because the Y flip is a
     reflection and reverses handedness. So the magnitude is the angle
     swept around ``center`` from ``start`` to ``end`` in the arc's own
@@ -264,7 +264,7 @@ def arc_sweep_deg(
 
 def copper_layer_ids(layers: list[str]) -> dict[str, int]:
     """precis layer name -> ``layerId``, the inverse of
-    :func:`precis.pcb.epro.copper_layers` over the ids
+    :func:`precis_pcb.epro.copper_layers` over the ids
     :func:`_layer_records` declares: top 1, bottom 2, inner ``i`` at
     ``15 + i`` (spike-observed on the real 4-layer board: 1, 15, 16, 2)."""
     if len(layers) < 2:
@@ -1420,7 +1420,7 @@ def _pad_body(local: _LocalPad, z_index: int) -> dict[str, Any]:
 def _fp_hole_fill(hole: dict[str, Any], z_index: int) -> dict[str, Any]:
     """A footprint-owned non-plated hole as the ``FILL`` ``CIRCLE`` on
     ``MULTI`` the reader's ``_footprint_holes`` parses back
-    (:func:`precis.pcb.epro._footprint_holes` — the shape Pro itself
+    (:func:`precis_pcb.epro._footprint_holes` — the shape Pro itself
     writes for a footprint's NPTH). ``hole`` is authored-local
     ``{"x","y","dia_mm"}`` in mm."""
     return {
@@ -1864,7 +1864,7 @@ class _SilkOut:
 def _write_silk(
     s: _Stream, model: dict[str, Any], *, slug: str, frame: EproFrame
 ) -> _SilkOut:
-    """Every silk stroke draw (:mod:`precis.pcb.silk`'s courtyard outlines,
+    """Every silk stroke draw (:mod:`precis_pcb.silk`'s courtyard outlines,
     pin-1 marks, board-frame text) as a ``POLY`` on the side's silk layer.
     A ``role == "refdes"`` draw is SUPPRESSED: its text travels as the
     editable ``Designator`` ``ATTR`` instead, anchored where these strokes
@@ -1955,7 +1955,7 @@ def epro_files(
 ) -> EproExport:
     """The ``.epro2`` members for ``model`` (a :meth:`_fab_model` dict).
 
-    Raises :class:`precis.pcb.gerber.SynthesizedPadError` when any pad is a
+    Raises :class:`precis_pcb.gerber.SynthesizedPadError` when any pad is a
     synthesized land-pattern bound, unless ``allow_synthesized`` — the
     colleague's likely next action is to order the board, and a bound
     solders to nothing. Permitted, the refdes are named in a ``STRING`` on

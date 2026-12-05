@@ -1,8 +1,8 @@
 """JLCPCB Open API ordering surface — upload → quote → create.
 
 Slice 9's order leg, on top of the slice-2 component client
-(:mod:`precis.pcb.jlc_api`): same host, same ``JOP`` HMAC-SHA256 signing,
-same :mod:`precis.pcb._http` politeness layer. Findings and the full
+(:mod:`precis.vendor.jlc_api`): same host, same ``JOP`` HMAC-SHA256 signing,
+same :mod:`precis.vendor._http` politeness layer. Findings and the full
 endpoint inventory live in ``docs/backlog/pcb-jlc-order.md``; the two that
 shape this file:
 
@@ -31,9 +31,9 @@ import uuid
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from precis.pcb import jlc_api
-from precis.pcb._http import DEFAULT_POLICY, VendorError
 from precis.utils.rate_limit import acquire
+from precis.vendor import jlc_api
+from precis.vendor._http import DEFAULT_POLICY, VendorError
 
 if TYPE_CHECKING:
     import httpx

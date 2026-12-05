@@ -8,9 +8,9 @@ margin legible — a DRC digest can say "JLC min 3.5 mil, house default 6,
 this trace spends 2.5 mil of headroom" instead of hiding a constant in code.
 Data (not code) because aluminum and non-4-layer processes have genuinely
 different capability rows, the same reason the stackup itself is data
-(:data:`precis.pcb.DEFAULT_STACKUP`).
+(:data:`precis_pcb.DEFAULT_STACKUP`).
 
-The numbers live in ``src/precis/data/pcb_capabilities.json``, each row
+The numbers live in ``precis_pcb/data/pcb_capabilities.json``, each row
 carrying ``source``/``retrieved`` (third-party figures that go stale) and a
 ``field_confidence`` map. Figures were checked directly against live JLCPCB
 capability pages on 2026-08-27 (see the JSON file's ``_note`` for the exact
@@ -39,10 +39,10 @@ figure that would silently under- or over-state it.
 ``soldermask_expansion_mm`` and ``silk_to_mask_clearance_mm`` are the two
 terms of the silk-clearance chain (``pad copper edge + expansion = mask
 opening; + silk-to-mask = silk line edge; + drawn stroke/2 = centreline``)
-that :func:`precis.pcb.silk.silk_clearance_mm` walks to size a courtyard.
+that :func:`precis_pcb.silk.silk_clearance_mm` walks to size a courtyard.
 Only the second is a *minimum to exceed*: ``soldermask_expansion_mm`` is a
 **design** value — the swell we draw the mask opening with, which
-:func:`precis.pcb.gerber.soldermask_gerber` writes — so, like
+:func:`precis_pcb.gerber.soldermask_gerber` writes — so, like
 ``via_diameter_mm``, the flat 1.5x ``house_default`` rule must NOT be
 applied to it; both tiers carry JLC's own applied default. Margining it up
 would enlarge every mask opening on every board while pretending to be a
@@ -63,7 +63,7 @@ one place this happens; no other consumer re-derives it.
 **Process selection is authored, not only derived.** ``meta.process`` on
 the board names a row directly (``'aluminum'``, ``'flex-2layer-35um'`` …)
 and overrides the layer-count derivation in
-:func:`precis.pcb.drc.process_for_stackup` — the only way a board says it
+:func:`precis_pcb.drc.process_for_stackup` — the only way a board says it
 is not FR-4 (gr520549: the rigid 4-layer gate had no way to hear "this is
 a flex board"). The ``flex-*`` rows carry JLC's flex process per outer
 copper weight (12um≈1/3oz, 18um≈0.5oz, 35um≈1oz) — only the figures the
@@ -93,9 +93,9 @@ from importlib import resources
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
-    from precis.pcb.profiles import ProfileRules
+    from precis_pcb.profiles import ProfileRules
 
-_PACKAGED_DATA = "precis.data"
+_PACKAGED_DATA = "precis_pcb.data"
 _FILE = "pcb_capabilities.json"
 
 #: The capability fields every row must define (a value may be ``None`` when
@@ -395,7 +395,7 @@ def coating_extent_mm() -> tuple[float, float] | None:
     ``None`` means UNKNOWN, never "no limit". A caller that treats an
     absent figure as a pass turns "we did not check" into "it is fine",
     which is this package's own recurring failure (see
-    :meth:`precis.store._pcb_ops.PcbMixin.pcb_drc_findings_latest`'s
+    :meth:`precis_pcb.store_ops.PcbMixin.pcb_drc_findings_latest`'s
     docstring: "no run yet means 'not yet', not 'clean'"). Every caller
     must therefore branch on ``None`` explicitly and SAY that the extent
     went unchecked.

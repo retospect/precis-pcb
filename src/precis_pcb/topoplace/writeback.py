@@ -20,8 +20,8 @@ import json
 import re
 from pathlib import Path
 
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.pins import PinAssignment
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.pins import PinAssignment
 
 #: ``pins.lock.json``'s schema tag — bump on any shape change.
 LOCK_SCHEMA = "precis.pins-lock/1"

@@ -3,7 +3,7 @@
 Turns the 2b wires (edge sequences on the mesh, taut ``points`` per
 branch) into copper: a per-branch layer assignment, via sites as
 ``(edge_id, t)`` positions, and ``RealizedTrack``/``RealizedVia`` rows
-emitted through the normal :mod:`precis.pcb.realize` store path —
+emitted through the normal :mod:`precis_pcb.realize` store path —
 never a second copper shape.
 
 The layer assignment is the minimal slice-5 form of phase-1's
@@ -34,7 +34,7 @@ Wires are any-angle with few segments (Reto 2026-11-01, superseding the
 spoke-offset polyline taut against the copper it must clear, and the
 anti-short guard and :func:`realize_result` both read that one shape.
 
-``net_rules`` keys net NAME → resolved :class:`~precis.pcb.rules.NetRules`
+``net_rules`` keys net NAME → resolved :class:`~precis_pcb.rules.NetRules`
 (the caller resolves per-net width/clearance the same way
 ``build_region_graph``'s consumers do); ``None`` takes the 2b default
 pair, matching ``build_wires``' own fallback.
@@ -68,23 +68,23 @@ import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.ratsnest import PLANE_CLASSES
-from precis.pcb.rules import (
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.ratsnest import PLANE_CLASSES
+from precis_pcb.rules import (
     JLC_VIA_HOLE_TO_HOLE_MM,
     NetRules,
     net_current_a_or_none,
     route_via,
     via_count_for_current,
 )
-from precis.pcb.topoplace import proxy as topo_proxy
-from precis.pcb.topoplace import wires as _wires
-from precis.pcb.topoplace.copper_index import (
+from precis_pcb.topoplace import proxy as topo_proxy
+from precis_pcb.topoplace import wires as _wires
+from precis_pcb.topoplace.copper_index import (
     ANY_NET,
     Body,
     CopperIndex,
 )
-from precis.pcb.topoplace.crossings import (
+from precis_pcb.topoplace.crossings import (
     CROSS_EPS,
     Cross,
     Pt,
@@ -94,15 +94,15 @@ from precis.pcb.topoplace.crossings import (
     resolve_crossings,
     seg_dist,
 )
-from precis.pcb.topoplace.design import (
+from precis_pcb.topoplace.design import (
     _COPPER_ZONE_SAG_MM,
     TopoDesign,
     TopoZone,
     _net_pin_force,
 )
-from precis.pcb.topoplace.masks import BoardMasks, corridor_score
-from precis.pcb.topoplace.mesh import TopoMesh
-from precis.pcb.topoplace.wires import (
+from precis_pcb.topoplace.masks import BoardMasks, corridor_score
+from precis_pcb.topoplace.mesh import TopoMesh
+from precis_pcb.topoplace.wires import (
     CorridorCut,
     CorridorOverflow,
     Unreachable,
@@ -543,7 +543,7 @@ def _geometric_regions(
 
 def _obstacle_xy(mesh: TopoMesh, d: TopoDesign, n_layers: int) -> np.ndarray:
     """World xy of the mesh's obstacle vertices
-    (:func:`~precis.pcb.topoplace.wires.obstacle_vertices`) — what
+    (:func:`~precis_pcb.topoplace.wires.obstacle_vertices`) — what
     a bigon between two wires must hold to stay a crossing."""
     vids = sorted(obstacle_vertices(mesh, d, n_layers))
     return np.asarray(mesh.verts, dtype=float)[np.asarray(vids, dtype=int)].reshape(
@@ -651,7 +651,7 @@ def _hv_pen_matrix(
     preference through. Edge ``i``'s cell prices the travel from its
     OWN crossing point back to the previous one (the pin start for
     ``i == 0``), the same "run arriving at edge i" the step-cost search
-    prices (:func:`~precis.pcb.topoplace.wires._direction_pen`)."""
+    prices (:func:`~precis_pcb.topoplace.wires._direction_pen`)."""
     pts = [br.points[0]] + [
         edge_xy(mesh, int(br.edges[i]), float(br.t[i])) for i in range(len(br.edges))
     ]
@@ -691,11 +691,11 @@ def assign_layers(
     A move is legal when every run sits on a layer its edges leave open
     (:func:`_runs_open`) and every cut holds a concrete via point — the
     branch's own planted via where one stands on that edge, else the
-    :class:`~precis.pcb.topoplace.wires._ViaPlanter`'s point judged
+    :class:`~precis_pcb.topoplace.wires._ViaPlanter`'s point judged
     against a :class:`CopperIndex` of the other branches' bodies and
     vias (rebuilt per accepted move). An accepted move's payload is the
     branch REBUILT through its hop points
-    (:func:`~precis.pcb.topoplace.wires._build_branch` — the via is the
+    (:func:`~precis_pcb.topoplace.wires._build_branch` — the via is the
     run funnel's endpoint, so the piece machinery never re-sites it),
     the pair regions re-evaluated on the new taut wire. The cheapest
     move by ``(live pairs, overflow, vias, length, mask)`` wins; a round
@@ -3202,14 +3202,14 @@ def realize_result(
     *,
     net_rules: Mapping[str, NetRules] | None = None,
 ) -> Any:
-    """The plan as a :class:`precis.pcb.realize.RealizeResult` — the one
+    """The plan as a :class:`precis_pcb.realize.RealizeResult` — the one
     shape the store path, ``result_copper_rows`` and the DRC gate all
     read. ``ir`` maps the design's ``net_name`` back to ir net ids. Each
     piece's points are written verbatim, at any angle (Reto 2026-11-01).
     The route stage coalesces and shapes the pieces before validation
     (:func:`_emit_shapes`); repeating simplification here could erase a
     bend the anti-short guard validated and change its clearance."""
-    from precis.pcb.realize import (
+    from precis_pcb.realize import (
         RealizedTrack,
         RealizedVia,
         RealizeResult,
@@ -3285,7 +3285,7 @@ class _PadBody(Body):
 
 def _pad_hole(raw: dict[str, Any], pose_row: np.ndarray) -> Body | None:
     """A router hole uses the same placed centre and slot ends as export."""
-    from precis.pcb.padplace import place_pad_drill, place_pad_point
+    from precis_pcb.padplace import place_pad_drill, place_pad_point
 
     inst = {
         "x": float(pose_row[0]),
@@ -3346,7 +3346,7 @@ def _pad_bodies(
     round land is not a join — gr537831 review). A disk stays an exact
     point swept by its radius: connectivity must not mistake an outward
     polygon's excess for a copper join."""
-    from precis.pcb.ir import NO_NET
+    from precis_pcb.ir import NO_NET
 
     # The IR extent arrays intentionally over-cover oblique pads. Read
     # their original dimensions and rotation when the raw pad set exists;
@@ -3521,7 +3521,7 @@ def _pad_polys(
     Connectivity reads :func:`_pad_bodies` instead: excess outside a pad
     cannot certify a copper join. Shared through-pad polygons stay shared
     across layers, so the via planter can deduplicate them."""
-    from precis.pcb.clearance import outward_circle
+    from precis_pcb.clearance import outward_circle
 
     polygons: dict[int, Any] = {}
     out: dict[int, list[tuple[str, Any, int]]] = {}
@@ -3553,8 +3553,8 @@ def _plane_copper_indices(
     remain reserved for connectivity. Same-net copper may join here;
     drill spacing and the own-pad mask web belong to the via planter.
     """
-    from precis.pcb import clearance as pcb_clearance
-    from precis.pcb import realize as pcb_realize
+    from precis_pcb import clearance as pcb_clearance
+    from precis_pcb import realize as pcb_realize
 
     net_ids = {str(n): k for k, n in enumerate(d.net_name)}
     n_layers = int(ir.n_layers)
@@ -3733,7 +3733,7 @@ def _guarded_branches(
     # frozen copper (route_design's re-route rounds: the survivors'
     # tracks and vias as net-tagged fixed_copper zones) — foreign to
     # every other net on its layers; a via zone spans all of them
-    from precis.pcb.topoplace.proxy import zone_world_ring
+    from precis_pcb.topoplace.proxy import zone_world_ring
 
     frozen: list[tuple[Polygon, tuple[int, ...], str]] = []
     keepouts: list[tuple[Polygon, tuple[int, ...], str]] = []
@@ -3918,7 +3918,7 @@ def _severed_nets(
     connect is worse than an honest failure. Joins are geometric, not
     by-construction: a piece touches a same-layer piece, a pad on its
     layer or a via barrel (spans every layer) within its swept radius —
-    the same gap arithmetic :mod:`precis.pcb.connectivity` judges the
+    the same gap arithmetic :mod:`precis_pcb.connectivity` judges the
     committed board by, over the exact pad shapes :func:`_pad_bodies`
     flashes (a corner touch on a round land is not a join).
 
@@ -4106,7 +4106,7 @@ def _fanout_vias(
     the ring now opens a gap at each in-band via instead):
 
     - **preferred**: sites at least ``outline_reach_mm`` (the furthest
-      :func:`precis.pcb.silk.part_outlines`' ring can sit off the pad
+      :func:`precis_pcb.silk.part_outlines`' ring can sit off the pad
       hull — the ``outline_target_mm`` offset plus the shared-wall
       extension) + half a stroke + ``via_to_silk_mm`` + the barrel's
       radius off EVERY part's pad hull — the same hulls the silk pass
@@ -4134,10 +4134,10 @@ def _fanout_vias(
     WITHOUT via-in-pad (Reto ruling, the G2h follow-on). And a pad no
     ring site serves is not yet ``missing``: it is deferred to a routed
     two-pin branch on its own layer to the nearest point the search's
-    via planter (:class:`~precis.pcb.topoplace.wires._ViaPlanter` —
+    via planter (:class:`~precis_pcb.topoplace.wires._ViaPlanter` —
     pads, the soldermask web, the outline margin and every via-barred
     zone, the soldermask-web own-pad bar included) admits, sited by
-    :func:`~precis.pcb.topoplace.wires.fanout_escape`. Only a pad the
+    :func:`~precis_pcb.topoplace.wires.fanout_escape`. Only a pad the
     escape cannot reach a plantable point from lands on ``missing`` —
     :func:`_emit_escapes` names that finding, not this pass.
     """
@@ -4145,10 +4145,10 @@ def _fanout_vias(
     from shapely.geometry import MultiPoint, box
     from shapely.ops import unary_union
 
-    from precis.pcb.gerber import DEFAULT_SILK_WIDTH_MM
-    from precis.pcb.ir import NO_NET
-    from precis.pcb.realize import RealizedTrack, RealizedVia, through_span
-    from precis.pcb.topoplace.proxy import local_to_world, zone_world_ring
+    from precis_pcb.gerber import DEFAULT_SILK_WIDTH_MM
+    from precis_pcb.ir import NO_NET
+    from precis_pcb.realize import RealizedTrack, RealizedVia, through_span
+    from precis_pcb.topoplace.proxy import local_to_world, zone_world_ring
 
     rules = net_rules or {}
     ir_net = {str(n): i for i, n in enumerate(ir.net_name)}
@@ -4666,9 +4666,9 @@ def _emit_escapes(
         return tracks_out, vias_out, still, done, need, reasons, spans
     from shapely.ops import unary_union
 
-    from precis.pcb.ir import NO_NET
-    from precis.pcb.realize import RealizedTrack, RealizedVia, through_span
-    from precis.pcb.topoplace.mesh import MeshConflictError, build_mesh
+    from precis_pcb.ir import NO_NET
+    from precis_pcb.realize import RealizedTrack, RealizedVia, through_span
+    from precis_pcb.topoplace.mesh import MeshConflictError, build_mesh
 
     rules_t = tuple(
         (
@@ -5311,7 +5311,7 @@ def _plane_pours(
     hole_clearance_mm: float,
 ) -> list[dict[str, Any]]:
     """The plane layers poured over the finished copper — the legacy
-    realizer's own pour pass (:func:`precis.pcb.realize._pour_planes`,
+    realizer's own pour pass (:func:`precis_pcb.realize._pour_planes`,
     antipads around every foreign barrel) plus its bare-island drop, so
     no fill fragment floats without a via of its net (gr524239; an
     interim, Reto 2026-11-01: "if we really need to make a pour on
@@ -5320,9 +5320,9 @@ def _plane_pours(
     zip-tie discs came back as five keepout_copper errors."""
     from shapely.ops import unary_union
 
-    from precis.pcb import planes as pcb_planes
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace.proxy import zone_world_ring
+    from precis_pcb import planes as pcb_planes
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace.proxy import zone_world_ring
 
     rules = net_rules or {}
     clearance = max(
@@ -5413,8 +5413,8 @@ def _joined_plane_pieces(
     pour pass when the caller already ran one over the same copper
     (route_design's pre-escape pour and — for the final-pour re-verify
     of round 8 — the post-escape one)."""
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.ir import plane_layers_of
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.ir import plane_layers_of
 
     out: dict[int, list[tuple[int, Any]]] = {k: [] for k in planes}
     if not planes or footprints is None:
@@ -5490,8 +5490,8 @@ def _pour_piece_joined(
     world geometry — the pad's REAL copper shape, not its circumradius:
     a fragment near a 4x1 pad's centre but off the rect does not join
     (round 8 — the half-diagonal reach admitted it)."""
-    from precis.pcb.clearance import Body as ExactBody
-    from precis.pcb.clearance import body_of, region_touches_land, signed_gap
+    from precis_pcb.clearance import Body as ExactBody
+    from precis_pcb.clearance import body_of, region_touches_land, signed_gap
 
     pour_body = ExactBody(poly, (), 0.0)
 
@@ -5644,8 +5644,8 @@ def _plane_trees(
     ok)`` — the tree's extra copper and the subset of ``planes`` keys
     it connected as ONE component spanning every landing; the caller
     drops those nets' pour fragments and leaves the rest to the pour."""
-    from precis.pcb.realize import RealizeResult
-    from precis.pcb.topoplace.mesh import MeshConflictError
+    from precis_pcb.realize import RealizeResult
+    from precis_pcb.topoplace.mesh import MeshConflictError
 
     ir_of = {str(n): i for i, n in enumerate(ir.net_name)}
     n_layers = int(ir.n_layers)
@@ -5743,7 +5743,7 @@ def _plane_trees(
     # connectivity check sees it as a dangling GND pad with no copper
     # and calls the whole tree severed. Disown it here: its real join
     # is the fanout via, already frozen outside d_gnd.
-    from precis.pcb.ir import NO_NET
+    from precis_pcb.ir import NO_NET
 
     pin_net = pin_net.copy()
     for k in attemptable:
@@ -5803,7 +5803,7 @@ def _sides_at_pose(d: TopoDesign, pose: np.ndarray, n_layers: int) -> TopoDesign
     off ``pose`` — the face the routed pose mounts the part on. The
     design's sides are baked from the IR at build time, so a part the
     placer flipped kept its authored face here while the mesh's pads
-    (:func:`~precis.pcb.topoplace.mesh.world_pads`) and the DRC sat it
+    (:func:`~precis_pcb.topoplace.mesh.world_pads`) and the DRC sat it
     on the other one: the search seeded its pads on the wrong layer and
     the terminal forcing pinned them there (usbc_attiny's bottom-side
     R1.2 under J1.5 stranded GND, td637902). Drilled pads stay drilled;
@@ -5910,7 +5910,7 @@ def _route_design_once(
             f"route: planes — {len(planes)} net(s) fan out by {len(f_vias)} via(s), "
             f"{len(fell_back)} inside a ring, {len(deferred)} deferred (G2d)"
         )
-    from precis.pcb.realize import RealizeResult
+    from precis_pcb.realize import RealizeResult
 
     fan = RealizeResult(tuple(f_tracks), tuple(f_vias), ())
     d_sig = dataclasses.replace(
@@ -6255,7 +6255,7 @@ def _route_signals(
     routed pose, not the authored one. ``net_rules`` feeds BOTH the wire
     corridor widths and the emitted track widths, per net name — pass
     the ROUTE-stage resolution
-    (:func:`precis.pcb.session.route_net_rules`), whose current-derived
+    (:func:`precis_pcb.session.route_net_rules`), whose current-derived
     IPC-2221 widths are dropped: those are ``widen_power`` targets, not
     routing demands.
 
@@ -6304,10 +6304,10 @@ def _route_signals(
     it — at most :data:`_LADDER_T1_ROUNDS` partner sets per board, and a
     swap stands only when every net lands and the merged copper fails
     no guard it passed before."""
-    from precis.pcb.currents import require_net_currents
-    from precis.pcb.realize import RealizeResult
-    from precis.pcb.topoplace import legalise_route as _tplegalise
-    from precis.pcb.topoplace.mesh import MeshConflictError
+    from precis_pcb.currents import require_net_currents
+    from precis_pcb.realize import RealizeResult
+    from precis_pcb.topoplace import legalise_route as _tplegalise
+    from precis_pcb.topoplace.mesh import MeshConflictError
 
     require_net_currents(zip(ir.net_name, ir.net_current_a))
     pose_a = np.asarray(d.pose0 if pose is None else pose, dtype=np.float64)
@@ -6850,7 +6850,7 @@ def _route_signals(
     # C4–C14 GND class). Its via hops and long detours are speculative
     # copper toward pads it never reached (RF_FEED: a 40-leg B.Cu snake
     # along the leaf edge) and go with the net.
-    from precis.pcb.ir import pin_point
+    from precis_pcb.ir import pin_point
 
     still_names = {str(d.net_name[k]) for k in still if k < len(d.net_name)}
     # a refused cut is a fact about the FAILED nets' demand — it
@@ -6971,12 +6971,12 @@ def _ripup_partners(
     blocks is no rip-up's to free. The sets that free a via site rank
     first, then the sets that only widen the pocket; smaller sets
     before larger, more cells before fewer, at most
-    :data:`~precis.pcb.topoplace.wires._SHOVE_PARTNERS` nets each. Not
+    :data:`~precis_pcb.topoplace.wires._SHOVE_PARTNERS` nets each. Not
     plain distance: a near net whose copper walls nothing is no
     partner, however close."""
     from scipy import ndimage
 
-    from precis.pcb.topoplace.mesh import world_pads
+    from precis_pcb.topoplace.mesh import world_pads
 
     name = str(d.net_name[k]) if k < len(d.net_name) else ""
     nr = rules.get(name, _DEFAULT)
@@ -7408,8 +7408,8 @@ def _copper_zones(
     obstacle."""
     from shapely.ops import unary_union
 
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace.mesh import world_pads
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace.mesh import world_pads
 
     layers = [str(layer.get("name") or "") for layer in ir.stackup]
     name_to_idx = {n: i for i, n in enumerate(layers)}
@@ -7436,7 +7436,7 @@ def _copper_zones(
             )
         return lands[layer]
 
-    from precis.pcb import clearance as pcb_clearance
+    from precis_pcb import clearance as pcb_clearance
 
     pieces: dict[tuple[str, int | None], list[Any]] = {}
     for row in pcb_realize.result_copper_rows(rres, ir, layers, derived=True):
@@ -7497,8 +7497,8 @@ def _via_choice_rules(
     min_via_ring: float | None = None,
 ) -> tuple[dict[str, NetRules], dict[str, float | None]]:
     """``rules`` with each net's ``via_dia_mm``/``via_drill_mm`` replaced
-    by the route-stage choice — :func:`precis.pcb.rules.route_via` on the
-    net's IR current (:attr:`precis.pcb.ir.PcbIR.net_current_a`) against
+    by the route-stage choice — :func:`precis_pcb.rules.route_via` on the
+    net's IR current (:attr:`precis_pcb.ir.PcbIR.net_current_a`) against
     the fab-floor pair ``(min_via_dia, min_via_drill)`` — and the
     per-net current map the choice read (``via_need`` re-rates a
     fallback-sited barrel at its own diameter after the plan exists).
@@ -7611,8 +7611,8 @@ def _route_head(
     Split from ``_route_pass`` for the rule ladder (td569571): the
     ladder legalises and re-cuts a carried embedding at each wider
     rule set and only ever re-searches the nets a step names."""
-    from precis.pcb.topoplace.mesh import build_mesh
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace.mesh import build_mesh
+    from precis_pcb.topoplace.wires import build_wires
 
     mesh_pose = d.pose0 if pose is None else pose
     rules, via_cur = _via_choice_rules(
@@ -7660,7 +7660,7 @@ def _route_head(
         # shoved pose — the same contract part moves already use. Only
         # when legalise cannot move anything does the cut stay a
         # refusal (gr520904): honest, naming owners and demanding nets.
-        from precis.pcb.topoplace import legalise_route as _tplegalise
+        from precis_pcb.topoplace import legalise_route as _tplegalise
 
         ov_poses: list[np.ndarray] = []
         _tplegalise.legalise_route(
@@ -7695,7 +7695,7 @@ def _route_head(
     # offsets go to ``_spoke_offsets`` as placements, which owns turning
     # them into polyline vertices under its own guards. Part
     # translations surface on legalise_sink for the caller's re-route.
-    from precis.pcb.topoplace import legalise_route as _tplegalise
+    from precis_pcb.topoplace import legalise_route as _tplegalise
 
     part_poses: list[np.ndarray] = []
     leg = _tplegalise.legalise_route(
@@ -7934,7 +7934,7 @@ def sketch_rows(
     per IR net, keyed by net name, in the ``{tree, topology,
     layer_assign, status, fail, note}`` shape the deleted job wrote.
     ``tree``/``layer_assign`` entries key a connection by its two pins
-    (``refdes.pin``, :func:`precis.pcb.session._pin_key`'s convention),
+    (``refdes.pin``, :func:`precis_pcb.session._pin_key`'s convention),
     never by the ephemeral branch index; ``topology`` stays empty — the
     topo placer's layer choice is a piece geometry fact, not a pinned
     side override for a later run to re-apply.
@@ -7954,9 +7954,9 @@ def sketch_rows(
     ``design_from_ir(route_planes=True)`` only <2-member nets drop, but
     this never guesses. A plane assignment realizes nothing (the
     no-pours ruling) — it is board-script metadata, not copper."""
-    from precis.pcb import DANGLING_NET_NOTE
-    from precis.pcb.ir import net_member_counts
-    from precis.pcb.session import _pin_key
+    from precis_pcb import DANGLING_NET_NOTE
+    from precis_pcb.ir import net_member_counts
+    from precis_pcb.session import _pin_key
 
     def pin_key(pin_id: int) -> str:
         return _pin_key(
@@ -8146,7 +8146,7 @@ def sketch_rows(
 
 def _error_keys(findings: Iterable[Any]) -> Counter:
     """A finding multiset keyed ``(rule, sorted participant identities,
-    layer)`` — :func:`precis.pcb.drc.finding_identity`, with the
+    layer)`` — :func:`precis_pcb.drc.finding_identity`, with the
     finding's ``where`` when it names no objects. A multiset, not a
     count: a widening step that erases one error and mints another must
     not hide behind an unchanged total (gr524392, reopened — widening a
@@ -8158,7 +8158,7 @@ def _error_keys(findings: Iterable[Any]) -> Counter:
     between the same pair on one layer), so keys count with
     multiplicity: a second hit on an already-faulted pair is a NEW
     finding, not the old one seen twice."""
-    from precis.pcb import drc as pcb_drc
+    from precis_pcb import drc as pcb_drc
 
     keys: Counter = Counter()
     for f in findings:
@@ -8180,7 +8180,7 @@ def widen_targets(
     ``targets`` maps IR net id → the net's current-derived IPC-2221
     width — the ``clearance_rules`` resolution — for nets carrying a
     real ``est_current_a`` annotation (the net's own, or the member
-    pin currents rolled up — :attr:`precis.pcb.ir.PcbIR.net_current_a`
+    pin currents rolled up — :attr:`precis_pcb.ir.PcbIR.net_current_a`
     already carries either). The widen set is the plane/power-class
     rails (``ratsnest.PLANE_CLASSES`` or ``net_domain == "power"`` —
     GND and power route as normal nets and widen in the final stage)
@@ -8237,7 +8237,7 @@ def widen_power(
     net's rule width.
 
     ``power_net_ids`` are IR net ids (``RealizedTrack.net_id``);
-    ``result``/the oracle traffic in :class:`precis.pcb.realize.
+    ``result``/the oracle traffic in :class:`precis_pcb.realize.
     RealizeResult`. ``drc_findings`` returns the ERROR findings of the
     caller's own DRC over the emitted copper, so "clearance allows" is
     exactly what the gate accepts. Baseline is the result AS GIVEN: a
@@ -8255,7 +8255,7 @@ def widen_power(
     just before a Gerber aperture rounds upward.
 
     ``targets`` is the per-net width the net's estimated current asks
-    for — the IPC-2221 width :func:`precis.pcb.session.
+    for — the IPC-2221 width :func:`precis_pcb.session.
     clearance_net_rules` resolves, keyed by IR net id, carrying ONLY
     nets with a real current annotation (the net's own ``est_current_a``
     or the member pin currents rolled up). A rail tries the ladder

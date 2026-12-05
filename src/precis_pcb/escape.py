@@ -4,9 +4,9 @@
 in spirit: escape routing is footprint-INTRINSIC and PRECOMPUTED.** Pad
 gaps, shell depth and per-gap escape capacity follow from the footprint
 alone — not the board, not placement, not rotation — so they are derived
-once per footprint from :func:`precis.pcb.easyeda.parse_component`'s
+once per footprint from :func:`precis_pcb.easyeda.parse_component`'s
 canonical pads and cached in ``part_footprints.escape``
-(:meth:`precis.store._pcb_ops.PcbMixin.part_footprint_get`/``_put``).
+(:meth:`precis_pcb.store_ops.PcbMixin.part_footprint_get`/``_put``).
 Available at L0/L1, before any placement exists. A placement move never
 touches this data; an instance rotation only *permutes* which physical
 corner holds which pad number, it does not change the multiset of shells
@@ -33,7 +33,7 @@ shell 0..k-1 to reach the board edge — exactly the property
 **Gap capacity** (:func:`compute_gaps`, :func:`gap_capacity`) follows the
 backlog formula verbatim: ``capacity = floor((pitch - pad_extent -
 2*clearance) / (trace_width + clearance))``, floored at 0. Trace width and
-clearance minimums come from :mod:`precis.pcb.capabilities`'
+clearance minimums come from :mod:`precis_pcb.capabilities`'
 ``house_default`` tier (never ``jlc_min`` — the deliberate margin above the
 fab's own minimum is the number that should bind here), and some
 capability fields are genuinely ``None`` (JLC publishes no figure for that
@@ -55,7 +55,7 @@ import math
 from dataclasses import dataclass
 from typing import Any
 
-from precis.pcb.capabilities import CapabilityRow, capability_for
+from precis_pcb.capabilities import CapabilityRow, capability_for
 
 #: Cross-product / collinearity tolerance for the hull peel — mm-scale
 #: coordinates, rounded to 4 decimals by easyeda.parse_component, so this
@@ -72,7 +72,7 @@ _ADJACENCY_SLOP = 1.05
 class EscapeGap:
     """One free channel between two adjacent pads that a routed strand may
     pass through to escape outward. ``capacity`` is strands-that-fit on ONE
-    layer — the same quantity :mod:`precis.pcb.ir`'s L4
+    layer — the same quantity :mod:`precis_pcb.ir`'s L4
     ``seg_gap_capacity`` estimates from placement geometry, computed here
     instead from the footprint alone, before any placement exists."""
 
@@ -262,7 +262,7 @@ def compute_gaps(
 ) -> list[EscapeGap]:
     """Every adjacent-pad gap (module docstring's "Adjacency" section) with
     its escape capacity. ``capability`` defaults to the 4-layer house
-    process (:data:`precis.pcb.DEFAULT_STACKUP`'s process)."""
+    process (:data:`precis_pcb.DEFAULT_STACKUP`'s process)."""
     if capability is None:
         capability = capability_for("4layer")
     trace_width_mm, clearance_mm = _trace_and_clearance(capability)

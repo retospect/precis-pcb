@@ -53,7 +53,7 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 #: ``meta.run_record``'s schema tag — bump on any shape change.
-RUN_RECORD_SCHEMA = "precis.pcb-run/1"
+RUN_RECORD_SCHEMA = "precis_pcb-run/1"
 #: The record-format version replay validates against. Bump when a stored
 #: record's meaning changes; older records are SKIPPED, never migrated
 #: (the event store refits, it does not pickle).
@@ -61,7 +61,7 @@ RUN_RECORD_CODE_VERSION = 1
 
 #: A record is only consultable on a TERMINAL job — same tuple
 #: ``precis.workers._mint.JOB_TERMINAL_STATUSES`` keeps (duplicated here:
-#: ``precis.pcb`` may not reach up into ``precis.workers``).
+#: ``precis_pcb`` may not reach up into ``precis.workers``).
 _TERMINAL = ("succeeded", "failed", "cancelled")
 
 
@@ -75,11 +75,11 @@ def placer_code_version(placer: str) -> int | None:
     unreadable either way. Imported lazily: this module is store-side
     while both versions live kernel-side."""
     if placer == "topo":
-        from precis.pcb.topoplace.runstore import CODE_VERSION
+        from precis_pcb.topoplace.runstore import CODE_VERSION
 
         return int(CODE_VERSION)
     if placer == "anneal":
-        from precis.pcb.optimize import ANNEAL_CODE_VERSION
+        from precis_pcb.optimize import ANNEAL_CODE_VERSION
 
         return int(ANNEAL_CODE_VERSION)
     return None

@@ -43,7 +43,7 @@ carry an ``envelope`` (:func:`_fabric_envelope`) — the capability floor
 (layer count, clearance/track-width/via-size) the fabric was solved
 under — so a re-apply into a design whose rules have since moved refuses
 honestly rather than silently keeping copper that may no longer be legal
-(:meth:`precis.store._pcb_ops.PcbMixin._pcb_fixed_copper_envelope_mismatch`).
+(:meth:`precis_pcb.store_ops.PcbMixin._pcb_fixed_copper_envelope_mismatch`).
 A merged pad may never cover a plaza (:func:`_parse_pad_sizes` refuses that
 whole apply outright — 8 OTHER nets' escapes live there); a ``reserve``'d
 slot suppresses its via/stub the same as it always suppressed the old pad
@@ -71,7 +71,7 @@ of freedom on the bottom layer and creates congestion there instead — the
 fixed geometry it was pre-solving for is no longer the router's binding
 constraint. The F.Cu neck and the plaza via are unaffected; only the third,
 B.Cu row is gone. The via's own terminal (:func:`_via_row`'s docstring;
-:func:`precis.pcb.connectivity.fixed_copper_pin_terminals`) still offers
+:func:`precis_pcb.connectivity.fixed_copper_pin_terminals`) still offers
 the router a B.Cu landing point at the via centre, so nothing about the
 escape's connectivity contract changed — only the pre-solved runout past
 it did.
@@ -116,11 +116,11 @@ in the same absolute frame and stored separately, so a placer move would
 desync instance from copper. A sink owns no authored copper.
 
 **Round 8 (gripe 338983 fixed), and what pcb-pre-place-route-blocks Slice 2
-closes on top of it.** The router/DRC pad source (``precis.pcb.realize.
+closes on top of it.** The router/DRC pad source (``precis_pcb.realize.
 pads_for_ir``) used to place every pin at ``ir.py``'s SYNTHESIZED
 ``pin_dx``/``pin_dy`` regardless of the real footprint, so for THIS
 module's own custom-grid component it measured and routed wildly wrong
-virtual positions. Real per-pin positions now reach the IR (``precis.pcb.
+virtual positions. Real per-pin positions now reach the IR (``precis_pcb.
 session.apply_real_pin_offsets``, wired into ``build_ir``), so escape
 routing IS driven off the real electrode copper — verified end-to-end on
 the ``ewod-dogfood-1`` fixture (``tests/test_pcb_ewod_dogfood.py``). Round
@@ -138,7 +138,7 @@ correct fabric, is done regardless of when that lands.
 
 **Idempotency contract.** :func:`expand` is a pure function of
 ``(generator, name, params)`` — same inputs, byte-identical output, no
-randomness, no DB reads. The store layer (:mod:`precis.store._pcb_ops`)
+randomness, no DB reads. The store layer (:mod:`precis_pcb.store_ops`)
 owns the "same params -> no-op, changed params -> retire + reinsert"
 policy by comparing this module's own :attr:`GeneratorExpansion.
 canonical_params` against the ``pcb_generators`` row from the PREVIOUS
@@ -160,7 +160,7 @@ necessarily still-open spec questions):
   of a pad-shaped via became load-bearing (gr339236: the IR's one-
   position-per-pin model makes a same-pin pad invisible the instant a
   BODY pad exists on that pin too) — real copper fixes the router gap by
-  construction (:mod:`precis.pcb.drc`'s existing ``check_annular_ring``
+  construction (:mod:`precis_pcb.drc`'s existing ``check_annular_ring``
   extension for drilled pads keeps working for every OTHER drilled pad in
   the kind; it simply has nothing left to check here, because this
   generator's own via is a ``copper`` row now, which
@@ -172,7 +172,7 @@ necessarily still-open spec questions):
 - **Electrode-gap net-class clearance floor — resolved round 3.** Every
   electrode net gets ``net_class = f"ewod_{name}"`` with a dedicated
   ``pcb_net_classes`` rule (``clearance_mm = gap``), upserted by
-  :meth:`precis.store._pcb_ops.PcbMixin._pcb_apply` in the same
+  :meth:`precis_pcb.store_ops.PcbMixin._pcb_apply` in the same
   transaction as the rest of the expansion. Without it, every ordinary
   electrode-adjacency pair would carry a spurious WARN against the fab's
   flat ``trace_spacing_mm`` house_default tier (0.15mm at the default
@@ -183,16 +183,16 @@ necessarily still-open spec questions):
 - **Escape net-class layer lock — Rulings 2026-09-19 item 7.** A pin that
   actually got a plaza via/stub is tagged ``f"ewod_{name}_escape"``
   instead — the SAME ``clearance_mm`` floor, plus ``"layers": ["B.Cu"]``,
-  which :func:`precis.pcb.realize._net_class_layers` resolves into a hard
+  which :func:`precis_pcb.realize._net_class_layers` resolves into a hard
   per-net routing constraint ("the escape is plaza via -> B.Cu track ->
   sink pad, nothing else", closing gr347037's congestion race together
   with the pin-swap feed below). A pin with no via (no adjacent plaza, or
   a reserved slot) has no B.Cu track to lock and keeps the plain
   electrode-gap class.
 - **Capability map — resolved round 5.** ``get(kind='pcb', view=
-  'capability')`` (:meth:`precis.handlers.pcb.PcbHandler._render_capability`)
+  'capability')`` (:meth:`precis_pcb.handler.PcbHandler._render_capability`)
   renders this module's own ``ledger`` dict (unchanged shape) as either an
-  SVG schematic (:func:`precis.pcb.svg.render_capability_map`) or a
+  SVG schematic (:func:`precis_pcb.svg.render_capability_map`) or a
   ``format='ledger'`` agent-facing table — this module itself emits
   nothing new; the ledger dict already returned here was always the
   "machine-readable ledger" the spec asked for, the gap was only that
@@ -234,8 +234,8 @@ necessarily still-open spec questions):
   landed) fixed the engine limitation this note used to describe**: a
   sink instance's own ``layer='bottom'`` is honest (gerber/silk already
   read ``pcb_instances.layer``), and ``ir.py::from_graph`` now reads it
-  too — into :attr:`~precis.pcb.ir.PcbIR.inst_bottom` — so every pad's IR
-  layer reflects the instance's real board side (:func:`precis.pcb.
+  too — into :attr:`~precis_pcb.ir.PcbIR.inst_bottom` — so every pad's IR
+  layer reflects the instance's real board side (:func:`precis_pcb.
   realize.pads_for_ir`). ``rules.py::PAD_LAYER`` still exists, but only as
   the router's own via F.Cu/B.Cu transition reference, not a pad-layer
   override; a sink placed directly under the array is correctly read as a
@@ -267,14 +267,14 @@ from typing import Any
 from shapely.geometry import LineString, box
 from shapely.geometry import Point as ShapelyPoint
 
-from precis.pcb import DEFAULT_STACKUP
-from precis.pcb.capabilities import (
+from precis_pcb import DEFAULT_STACKUP
+from precis_pcb.capabilities import (
     CapabilityRow,
     capability_for,
     coating_extent_mm,
     conductor_spacing_mm,
 )
-from precis.pcb.drc import _copper_item_polygon, _via_layer_names
+from precis_pcb.drc import _copper_item_polygon, _via_layer_names
 
 Point = tuple[float, float]
 
@@ -349,8 +349,8 @@ _DEFAULT_STUB_WIDTH_MM = 0.20
 #: 1 micron. The electrode-gap net class's ``clearance_mm`` (below) is set
 #: from the analytic ``gap`` value, but the ACTUAL manufactured gap DRC
 #: measures is the shapely distance between two polygons whose vertices
-#: :func:`precis.pcb.rows.normalize_pad` and
-#: :func:`precis.pcb.padplace.place_footprint_pads` both round to 4
+#: :func:`precis_pcb.rows.normalize_pad` and
+#: :func:`precis_pcb.padplace.place_footprint_pads` both round to 4
 #: decimal places (0.1um) — an accumulation of independent per-vertex
 #: rounding on BOTH sides of the gap that can shave a few 0.01um off the
 #: exact analytic value at some point along a zigzag wall (round-3
@@ -391,7 +391,7 @@ VERSIONS: dict[str, int] = {
 @dataclass
 class GeneratorExpansion:
     """One generator call's expansion — the exact shapes
-    :meth:`precis.store._pcb_ops.PcbMixin._pcb_apply` already accepts in
+    :meth:`precis_pcb.store_ops.PcbMixin._pcb_apply` already accepts in
     its ``components``/``nets``/``connections``/``footprints``/``features``
     batch args, plus the identity/idempotency bookkeeping the store layer
     needs and a plain-dict capability ledger for the caller to read back."""
@@ -399,7 +399,7 @@ class GeneratorExpansion:
     refdes: str
     generator: str
     #: Bump this whenever the expansion's OUTPUT SHAPE changes, even if no
-    #: param did. :meth:`precis.store._pcb_ops.PcbMixin._pcb_apply` decides
+    #: param did. :meth:`precis_pcb.store_ops.PcbMixin._pcb_apply` decides
     #: no-op vs. retire-and-reinsert on ``(generator, version,
     #: canonical_params)`` alone — it never compares the emitted rows — so a
     #: code change that emits different copper for identical params is
@@ -411,7 +411,7 @@ class GeneratorExpansion:
     #: otherwise; version 2 boards keep their locked sinks until they
     #: regenerate.
     version: int
-    #: JSON-safe, fully-defaulted params — what :mod:`precis.store._pcb_ops`
+    #: JSON-safe, fully-defaulted params — what :mod:`precis_pcb.store_ops`
     #: diffs against the PREVIOUS apply's stored row to decide no-op vs.
     #: retire-and-reinsert. Never re-derive this from ``params`` again once
     #: computed — the caller's raw ``params`` may omit fields this fills in.
@@ -424,7 +424,7 @@ class GeneratorExpansion:
     ledger: dict[str, Any]
     warnings: list[str] = field(default_factory=list)
     #: ``pcb_net_classes`` rows this expansion wants (name -> rules,
-    #: :meth:`precis.store._pcb_ops.PcbMixin._pcb_upsert_net_classes`'s own
+    #: :meth:`precis_pcb.store_ops.PcbMixin._pcb_upsert_net_classes`'s own
     #: shape) — ``ewod_pad_array`` uses this to give its electrode nets a
     #: DEDICATED clearance floor equal to the authored ``gap``, upserted
     #: alongside the rest of the expansion's rows rather than merely
@@ -434,7 +434,7 @@ class GeneratorExpansion:
     #: copper this expansion wants routed into ``pcb_fixed_copper`` (an
     #: AUTHORED input parallel to ``pcb_planes``, never ``pcb_copper``
     #: directly — that table is DERIVED and would have this fabric deleted
-    #: by the next realize run; see :meth:`precis.store._pcb_ops.PcbMixin.
+    #: by the next realize run; see :meth:`precis_pcb.store_ops.PcbMixin.
     #: _pcb_apply`'s routing of this field). Each dict: ``{ctype: 'track'|
     #: 'via', layer: <layer NAME, e.g. 'F.Cu'>, net: <net name>, geom:
     #: {...}, envelope?: {...}, meta?: {...}}``. ``geom`` uses the exact
@@ -463,7 +463,7 @@ class GeneratorExpansion:
     #: rows at ``strength='invariant'`` (``put``-insertable shape, keyed
     #: to this call by ``meta.generator``/``operands[{'generator':
     #: name}]`` so a changed-params re-apply retires exactly its own;
-    #: :meth:`precis.store._pcb_ops.PcbMixin._pcb_apply` merges them into
+    #: :meth:`precis_pcb.store_ops.PcbMixin._pcb_apply` merges them into
     #: the batch's measures). Unlike ``soft``/``hard`` an ``invariant``
     #: never steers the anneal — it is evaluated by
     #: :func:`evaluate_invariant` (the emitter-adjacent checker, so rule
@@ -697,7 +697,7 @@ def _plaza_capacity(
         "slot_b": b,
         # Alias for any reader still keyed on the pre-ruling-8 ring name
         # (me692460's own instruction) --
-        # `precis.pcb.svg`'s capability-map view draws a single schematic
+        # `precis_pcb.svg`'s capability-map view draws a single schematic
         # ring off this and is explicitly NOT the fab-accurate geometry
         # (its own docstring), so approximating every slot at radius `a`
         # there is an acceptable, unchanged simplification.
@@ -784,7 +784,7 @@ def resolve_ewod_sizing(params: dict[str, Any]) -> dict[str, Any]:
             f"ewod_pad_array: pitch={pitch}mm is under the derived plaza-"
             f"capacity floor {min_pitch:.3f}mm for gap={gap}mm, "
             f"via_dia={via_dia}mm, hv_separation={hv_separation}mm (see "
-            "precis.pcb.generators._plaza_capacity) -- the plaza cannot "
+            "precis_pcb.generators._plaza_capacity) -- the plaza cannot "
             "fit its 8-slot escape family at this pitch; raise pitch, or "
             "override via/gap/hv_separation explicitly"
         )
@@ -826,7 +826,7 @@ def resolve_ewod_sizing(params: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(
             f"ewod_pad_array: edge.tooth_pitch={tooth_pitch}mm must exceed "
             f"2x tooth_depth ({2.0 * tooth_depth}mm) -- a transition (see "
-            "precis.pcb.generators._s_curve) needs its own tooth_pitch-scale "
+            "precis_pcb.generators._s_curve) needs its own tooth_pitch-scale "
             "room to round smoothly, on top of the flat plateau either side"
         )
     if tooth_depth < gap / 2.0:
@@ -834,7 +834,7 @@ def resolve_ewod_sizing(params: dict[str, Any]) -> dict[str, Any]:
             f"ewod_pad_array: edge.tooth_depth={tooth_depth}mm must be >= "
             f"gap/2 ({gap / 2.0}mm) -- the crenellated centreline's own "
             "transition corners are rounded with radius=tooth_depth "
-            "(precis.pcb.generators._s_curve), and offsetting a curve by "
+            "(precis_pcb.generators._s_curve), and offsetting a curve by "
             "gap/2 on its concave side is only well-defined when the "
             "curve's own radius is at least that large; a shallower tooth "
             "would zero out the constant-gap channel at every transition"
@@ -1637,7 +1637,7 @@ def _electrode_polygon(
     return out, chamfer_count
 
 
-#: The rule-envelope keys :meth:`precis.store._pcb_ops.PcbMixin.
+#: The rule-envelope keys :meth:`precis_pcb.store_ops.PcbMixin.
 #: _pcb_fixed_copper_envelope_mismatch` reads off a copper row's own
 #: ``envelope`` dict -- built once per :func:`_expand_ewod_pad_array` call
 #: (the fabric is a pure function of the SAME capability floor
@@ -1914,7 +1914,7 @@ class _SinkGrid:
     ``pcb_local_footprints`` row would answer at IR-build time; the caller
     names them explicitly (``channel_pins``/``serial_in_pin``/
     ``serial_out_pin``/``top_plate_pin``/``power``). ``_pcb_pin_id``
-    (:mod:`precis.store._pcb_ops`) creates a referenced pin ad hoc if it
+    (:mod:`precis_pcb.store_ops`) creates a referenced pin ad hoc if it
     isn't already registered, so this module never needs to see the real
     footprint at all -- it just has to name pins consistently with
     whatever the real part/footprint calls them.
@@ -2149,7 +2149,7 @@ def _coating_verdict(name: str, width_mm: float, height_mm: float) -> dict[str, 
       claim stays the one actually tested.
 
     A ``None`` limit means the figure has not been supplied, NOT that
-    there is no limit — see :func:`precis.pcb.capabilities.
+    there is no limit — see :func:`precis_pcb.capabilities.
     coating_extent_mm`. That case returns ``checked: False`` with a reason
     rather than passing quietly, so a reader of the ledger can tell "we
     did not check" from "we checked and it is fine".
@@ -2164,7 +2164,7 @@ def _coating_verdict(name: str, width_mm: float, height_mm: float) -> dict[str, 
             "reason": (
                 "no coating extent configured -- this array's size has NOT "
                 "been screened against the parylene step; fill "
-                "coating_extent_mm in src/precis/data/pcb_capabilities.json "
+                "coating_extent_mm in precis_pcb/data/pcb_capabilities.json "
                 "to turn the check on"
             ),
         }
@@ -2931,7 +2931,7 @@ def _expand_ewod_pad_array(name: str, params: dict[str, Any]) -> GeneratorExpans
     # stays on the plain electrode-gap class above. Carries the SAME
     # `clearance_mm` (the electrode-to-electrode floor still applies to
     # this net's own copper) plus `"layers": ["B.Cu"]`, resolved by
-    # `precis.pcb.realize._net_class_layers` into the router's per-net
+    # `precis_pcb.realize._net_class_layers` into the router's per-net
     # `vroute.route`'s ``layers`` argument.
     escape_class = f"ewod_{name}_escape"
     nets: list[dict[str, Any]] = []
@@ -3160,7 +3160,7 @@ def _expand_ewod_pad_array(name: str, params: dict[str, Any]) -> GeneratorExpans
 # (priced ~40x soft), it never gates. Each generator now declares those
 # rules itself, as `pcb_measures` rows at the NEW strength `invariant`:
 # `hard` keeps steering; a violated `invariant` is never weighted — the
-# always-valid gate (`precis.pcb.session.invariant_measure_findings`,
+# always-valid gate (`precis_pcb.session.invariant_measure_findings`,
 # folded into `handlers/pcb.py::_validity_findings` and the route/place
 # jobs' `placement_drc_findings`) turns it into a finding that refuses the
 # put/route, or rips the ROUTER copper it names. The evaluator sits here,
@@ -3572,7 +3572,7 @@ def evaluate_invariant(
     generator, that generator is not on this design, or its stored params
     are incomplete) — callers render ``None`` as ``pending``, never
     ``ok``. ``objects`` carries the offending entities in the shape
-    :func:`precis.pcb.session.router_nets_of` reads, so router copper a
+    :func:`precis_pcb.session.router_nets_of` reads, so router copper a
     violation names yields and authored copper refuses.
 
     ``pads`` are ``realize.pads_for_ir`` rows (synthesized bounds ride
@@ -3608,7 +3608,7 @@ def stale_generators(
     rows: dict[str, dict[str, Any]],
 ) -> list[tuple[str, str, int, int]]:
     """``(name, generator, stored version, code version)`` for every stored
-    generator row (:meth:`precis.store._pcb_ops.PcbMixin.pcb_generators_for`'s
+    generator row (:meth:`precis_pcb.store_ops.PcbMixin.pcb_generators_for`'s
     shape) whose version is behind :data:`VERSIONS`. Such a board serves the
     copper an older build emitted until its generators entry is put again:
     ``op='place'``/``op='route'`` never re-expand, and a put that does not

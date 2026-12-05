@@ -1,7 +1,7 @@
 """Footprint resolution (Flow B) — lazy, per-selected-part.
 
 Footprints are the catalog's expensive half: pad geometry + the pin-name->pad
-map, fetched from EasyEDA (:mod:`precis.pcb.easyeda`) and parsed ourselves —
+map, fetched from EasyEDA (:mod:`precis_pcb.easyeda`) and parsed ourselves —
 no parametric generation (user decision 2026-08-27): footprints are pulled,
 never synthesized. Every JLCPCB-assemblable part has one by construction
 (JLC assembly places from it), so **no EasyEDA footprint means the part is
@@ -41,7 +41,7 @@ def _easyeda_fetch(lcsc: str) -> dict[str, Any] | None:  # pragma: no cover
     """Default fetcher: EasyEDA over the network, parsed into canonical
     pads/pin_map/courtyard/centroid. Exercised by the worker/CLI paths that
     have network; unit tests inject a fake fetcher instead of hitting it."""
-    from precis.pcb.easyeda import fetch_component, parse_component
+    from precis_pcb.easyeda import fetch_component, parse_component
 
     doc = fetch_component(lcsc)
     if doc is None:

@@ -5,9 +5,9 @@
 The script-side surface is ``precis_geom.pcb.local`` (a lazy alias for
 this module): ``pcb.local.place`` / ``pcb.local.drc`` /
 ``pcb.local.gerbers`` drive the SAME engines the ``pcb_place`` job type
-runs — :mod:`precis.pcb.optimize`, :mod:`precis.pcb.realize` (pad
-geometry and the stored-copper model), :mod:`precis.pcb.session`,
-:mod:`precis.pcb.drc`, :mod:`precis.pcb.gerber` — in-process, with the
+runs — :mod:`precis_pcb.optimize`, :mod:`precis_pcb.realize` (pad
+geometry and the stored-copper model), :mod:`precis_pcb.session`,
+:mod:`precis_pcb.drc`, :mod:`precis_pcb.gerber` — in-process, with the
 batch dict the builder emits standing in for the store rows. Nothing
 here reimplements an engine; what the store path gets from
 ``pcb_graph``/``pcb_planes``/``pcb_footprints`` this module derives from
@@ -21,7 +21,7 @@ the same slice-5 stage (:func:`_route_stage` — mesh → wires → plan →
 ``placer='topo'`` job and :func:`topo_place` share, either at an
 already-placed pose or after the topo placer. The store-side
 ``put(op='route')`` stays refused with
-:data:`precis.pcb.ROUTE_RETIRED` — routing a stored board rides
+:data:`precis_pcb.ROUTE_RETIRED` — routing a stored board rides
 ``op='place', placer='topo', route=True`` instead.
 
 **Preview, not board state.** A laptop run writes ``out/*.json`` /
@@ -60,22 +60,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from precis.pcb import (
+from precis_diag import Diag
+from precis_pcb import (
     DANGLING_NET_NOTE_PREFIX,
     DEFAULT_STACKUP,
     STACKUP_PRESETS,
 )
-from precis.pcb import diag as pcb_diag
-from precis.pcb import drc as pcb_drc
-from precis.pcb import padplace as pcb_padplace
-from precis.pcb import planes as pcb_planes
-from precis.pcb import profiles as pcb_profiles
-from precis.pcb import realize as pcb_realize
-from precis.pcb import route_digest as pcb_route_digest
-from precis.pcb import rows as pcb_rows
-from precis.pcb import session as pcb_session
-from precis.pcb.ir import PcbIR
-from precis.pcb.optimize import (
+from precis_pcb import diag as pcb_diag
+from precis_pcb import drc as pcb_drc
+from precis_pcb import padplace as pcb_padplace
+from precis_pcb import planes as pcb_planes
+from precis_pcb import profiles as pcb_profiles
+from precis_pcb import realize as pcb_realize
+from precis_pcb import route_digest as pcb_route_digest
+from precis_pcb import rows as pcb_rows
+from precis_pcb import session as pcb_session
+from precis_pcb.ir import PcbIR
+from precis_pcb.optimize import (
     PLACE_ITERS,
     PLACE_ONLY_SCHEDULE,
     OptimizeConfig,
@@ -83,7 +84,6 @@ from precis.pcb.optimize import (
     optimize,
     resolve_measures,
 )
-from precis_diag import Diag
 
 log = logging.getLogger(__name__)
 
@@ -128,10 +128,10 @@ def _stackup(batch: dict[str, Any]) -> list[dict[str, Any]]:
     """The board's stackup rows — ``meta.stackup_preset`` names a
     :data:`STACKUP_PRESETS` entry, ``meta.stackup_layers`` is the
     authored layer list verbatim, else the house default. All go
-    through :func:`precis.pcb.ir.validate_stackup`, the same normaliser
+    through :func:`precis_pcb.ir.validate_stackup`, the same normaliser
     ``op='stackup'`` runs (bare layer names become signal rows first —
     ``op='stackup'`` itself takes dicts only)."""
-    from precis.pcb.ir import OUTER_LAYER_NAMES, validate_stackup
+    from precis_pcb.ir import OUTER_LAYER_NAMES, validate_stackup
 
     meta = batch.get("meta") or {}
     preset = meta.get("stackup_preset")
@@ -192,14 +192,14 @@ def batch_to_graph(
     ``pcb_apply``-then-``pcb_graph`` twin compare literally.
 
     Generators in the batch are expanded first
-    (:func:`precis.pcb.generators.expand`, the trusted-side engine run
+    (:func:`precis_pcb.generators.expand`, the trusted-side engine run
     in-process for the preview). ``footprints=`` is the LCSC-keyed
     ``part_footprints`` stand-in (``_catalog_footprints``'s output) — it
     joins components via ``part_lcsc`` exactly as
     ``_pcb_footprint_ref`` resolves, AFTER a design-local footprint named
     by ``footprint``. Both feed the two store passes a preview otherwise
     misses: the pad-number → pin-name connection rewrite
-    (:func:`precis.pcb.rows.map_pad_numbers`, gr495291) and declare-all
+    (:func:`precis_pcb.rows.map_pad_numbers`, gr495291) and declare-all
     completion (every footprint pad label becomes a pin — the ghost pins
     in ``unconnected``'s count and ``n_pins``)."""
     batch = _expand_generators(batch)
@@ -377,7 +377,7 @@ def _expand_generators(batch: dict[str, Any]) -> dict[str, Any]:
     gens = batch.get("generators") or []
     if not gens:
         return batch
-    from precis.pcb import generators as pcb_generators
+    from precis_pcb import generators as pcb_generators
 
     merged = {
         k: (copy.deepcopy(v) if k != "generators" else v) for k, v in batch.items()
@@ -494,7 +494,7 @@ def _catalog_footprints(
 
 def _local_footprints(batch: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """``footprints[]`` as ``pcb_local_footprints_for``'s name-keyed map —
-    each entry through :func:`precis.pcb.rows.normalize_footprint`, the
+    each entry through :func:`precis_pcb.rows.normalize_footprint`, the
     store's insert-time normalisation itself (pad defaults, identity
     ``pin_map``, courtyard/centroid fallbacks), not a mirror."""
     out: dict[str, dict[str, Any]] = {}
@@ -512,7 +512,7 @@ def _uncached_lcscs(
     """The catalog C-numbers a run will synthesize — every instance whose
     ``part_lcsc`` resolves no ``part_footprints`` row and whose
     ``footprint`` names no design-local row either (the same precedence
-    :func:`precis.pcb.session.footprints_by_refdes` applies)."""
+    :func:`precis_pcb.session.footprints_by_refdes` applies)."""
     cached = {str(k).strip().upper() for k in by_lcsc}
     out: set[str] = set()
     for inst in graph.get("instances") or []:
@@ -547,7 +547,7 @@ def _fixed_copper_rows(batch: dict[str, Any]) -> list[dict[str, Any]]:
 @dataclass
 class _Design:
     """Everything the engines need, derived once per run — the offline
-    analogue of :class:`precis.pcb.session_store.DesignSnapshot`."""
+    analogue of :class:`precis_pcb.session_store.DesignSnapshot`."""
 
     batch: dict[str, Any]
     graph: dict[str, Any]
@@ -768,7 +768,7 @@ def place(
     catalog: dict[str, dict[str, Any]] | None = None,
 ) -> LocalPlacement:
     """The ``pcb_place`` job's anneal, in-process: placement-only moves
-    (:data:`precis.pcb.optimize.PLACE_ONLY_SCHEDULE`) on the board the
+    (:data:`precis_pcb.optimize.PLACE_ONLY_SCHEDULE`) on the board the
     batch describes. ``catalog=`` supplies LCSC-keyed footprint rows the
     laptop has no cache for."""
     design = _design(board, catalog)
@@ -783,7 +783,7 @@ def place(
     )
     result = optimize(ir, config)
     poses = pcb_session.positions(ir)
-    from precis.pcb.ir import same_layer_crossing_count
+    from precis_pcb.ir import same_layer_crossing_count
 
     crossings = sum(
         same_layer_crossing_count(ir, layer) for layer in pcb_session.signal_layers(ir)
@@ -845,15 +845,15 @@ def _route_stage(
     written into ``ir`` after the plan so the widen oracle and the final
     error count measure the board being routed. ``label_spots`` are the
     place half's refdes-label pins — threaded in as ``keepout`` zones
-    (:func:`precis.pcb.topoplace.label_boxes_for`, the same threading
+    (:func:`precis_pcb.topoplace.label_boxes_for`, the same threading
     the pcb_place job's route stage uses) so the router never sites a
     via where the silk pass will draw the label. ``ir`` is throwaway in
     every caller. ``hv_weight`` (pcb-topo-hv-preference, default 0.0/off)
     is forwarded to ``route_design`` unchanged. Raises on a
     corridor-overflow refusal — best-effort wrapping is the caller's
     choice, not this stage's."""
-    from precis.pcb import topoplace as _tp
-    from precis.pcb.topoplace import realise as _tprealise
+    from precis_pcb import topoplace as _tp
+    from precis_pcb.topoplace import realise as _tprealise
 
     td_route = _tp.design_from_ir(
         ir,
@@ -1119,7 +1119,7 @@ def route(
     overflow, a design the router cannot read) raises
     :class:`LocalError` — a refusal is a result the caller must see,
     never silent empty copper."""
-    from precis.pcb.topoplace.wires import CorridorOverflow
+    from precis_pcb.topoplace.wires import CorridorOverflow
 
     if placement is not None and not place:
         raise LocalError(
@@ -1264,7 +1264,7 @@ class TopoRun:
     #: place output still stands.
     route: Any = field(repr=False, default=None)
     #: The refdes-label pins for the winning pose
-    #: (:func:`precis.pcb.topoplace.label_spots_for`) — the job persists
+    #: (:func:`precis_pcb.topoplace.label_spots_for`) — the job persists
     #: these as instance ``meta.label_spot``; the in-process run exposes
     #: them here and in the run files' ``label_spots.json``.
     label_spots: dict[str, str] = field(default_factory=dict)
@@ -1295,7 +1295,7 @@ def _objective_shares(objective: Any, preset: str) -> Any:
     ``ObjectiveShares`` class default, so ``{"ratsnest": 1.0}`` is
     literally all-ratsnest, not ratsnest topped up against a hidden
     0.8 crossings floor."""
-    from precis.pcb import topoplace as _tp
+    from precis_pcb import topoplace as _tp
 
     if objective is None:
         if preset not in _tp.PRESETS:
@@ -1361,14 +1361,14 @@ def _objective_ref(objective: Any) -> str:
     self-measured R_i, else ``run:<sha16>`` — the referenced run's
     content hash, the manifest's footprint-shas convention (its
     ``run_hash`` key, or
-    :func:`precis.pcb.topoplace.runstore.manifest_run_hash` computed
+    :func:`precis_pcb.topoplace.runstore.manifest_run_hash` computed
     from a ``/6`` manifest that carries none; a manifest-less run
     object identifies by a hash of its ``ref_values``, the only run
     content it can name). The id is machine-portable where /6's
     ``run:<out dir>`` path was not; the referenced run's
     ``job``/``label`` live on its own manifest (gr599356) and resolve
     through the hash, never inside the ref."""
-    from precis.pcb.topoplace import runstore as _runstore
+    from precis_pcb.topoplace import runstore as _runstore
 
     ref = getattr(objective, "ref", "seed")
     if ref == "seed":
@@ -1405,7 +1405,7 @@ def topo_place(
     files under ``out`` (``manifest.json``/``elites.json``/``pairs.json``/
     ``pins.json``/``summary.txt``/``placement.svg``, byte-deterministic
     per Decision 22). ``preset`` names a share vector
-    (:data:`~precis.pcb.topoplace.design.PRESETS`); ``objective=``
+    (:data:`~precis_pcb.topoplace.design.PRESETS`); ``objective=``
     overrides it with an ``ObjectiveShares`` or the mapping
     :func:`precis_geom.pcb.objective` builds (any of the share keys,
     ``crossings``/``ratsnest``/``vias``/``overlap``/``spread``/
@@ -1420,9 +1420,9 @@ def topo_place(
     default 0.0/off) is forwarded to the route stage unchanged — the
     anneal itself never sees it. A :class:`PinConflict` surfaces
     unchanged — it is the board script's error, not the run's."""
-    from precis.pcb import topoplace as _tp
-    from precis.pcb.topoplace import runstore as _runstore
-    from precis.pcb.topoplace import summary as _tpsummary
+    from precis_pcb import topoplace as _tp
+    from precis_pcb.topoplace import runstore as _runstore
+    from precis_pcb.topoplace import summary as _tpsummary
 
     obj = _objective_shares(objective, preset)
     ref_values = _objective_ref_values(objective)
@@ -1656,7 +1656,7 @@ def _model(placement: LocalPlacement | LocalRoute) -> dict[str, Any]:
         for h in design.mounting_holes
     ]
     copper_vias = [c for c in model.get("copper") or [] if c.get("ctype") == "via"]
-    from precis.pcb import silk as pcb_silk
+    from precis_pcb import silk as pcb_silk
 
     instance_sides = {
         str(inst["refdes"]): str(inst.get("layer") or "top")
@@ -1771,9 +1771,9 @@ def probe(board: Any, selector: str, *, label: str | None = None) -> dict[str, A
     selector outside the grammar; a net pattern that matches nothing is
     not an error — it resolves to zero nets and the result carries a
     ``hint`` naming the pattern and the nets that do exist."""
-    from precis.pcb import probe as pcb_probe
     from precis_diag import probe as _probe
     from precis_geom import trace as _trace
+    from precis_pcb import probe as pcb_probe
 
     resolver = pcb_probe.resolver_for(_batch_of(board))
     text = label or str(selector)
@@ -1802,7 +1802,7 @@ def findings_text(findings: list[Any], *, header: str = "") -> str:
     """The ``drc.txt`` rendering — one ``rule  severity  where  detail``
     line per finding, errors first. Accepts ``Diag`` items too: a
     ``pcb.`` Diag converts back through
-    :func:`precis.pcb.diag.drc_from_diag` before rendering."""
+    :func:`precis_pcb.diag.drc_from_diag` before rendering."""
     findings = [
         pcb_diag.drc_from_diag(f) if isinstance(f, Diag) else f for f in findings
     ]
@@ -1829,14 +1829,14 @@ def gerbers(
     name: str = "board",
     allow_synthesized: bool = True,
 ) -> dict[str, str]:
-    """The fab bundle — :func:`precis.pcb.gerber.export_fab` over the
+    """The fab bundle — :func:`precis_pcb.gerber.export_fab` over the
     model (pads + fixed copper, plus routed copper on a
     :class:`LocalRoute`).
     ``allow_synthesized`` defaults True offline (a laptop
     has no ``part_footprints`` cache, so synthesized bounds are the rule,
     not the exception); the preview files are marked by the notes file
     when synthesized pads are present."""
-    from precis.pcb import gerber as pcb_gerber
+    from precis_pcb import gerber as pcb_gerber
 
     model = _model(placement)
     model.pop("_silk_census", None)
@@ -1847,14 +1847,14 @@ def gerbers_zip(
     placement: LocalPlacement | LocalRoute, *, name: str = "board"
 ) -> bytes:
     """``gerbers()`` zipped — the ``out/gerbers.zip`` payload."""
-    from precis.pcb import gerber as pcb_gerber
+    from precis_pcb import gerber as pcb_gerber
 
     return pcb_gerber.zip_fab(gerbers(placement, name=name))
 
 
 def netlist_net(design: _Design, *, name: str = "design") -> str:
     """``out/netlist.net`` — the KiCad s-expr netlist."""
-    from precis.pcb import export as pcb_export
+    from precis_pcb import export as pcb_export
 
     model = {
         "instances": design.graph.get("instances") or [],
@@ -1865,7 +1865,7 @@ def netlist_net(design: _Design, *, name: str = "design") -> str:
 
 def schematic_svg(design: _Design) -> str:
     """``out/schematic.svg`` — the net-label schematic."""
-    from precis.pcb import schematic as pcb_schematic
+    from precis_pcb import schematic as pcb_schematic
 
     return pcb_schematic.render_schematic_svg(
         design.graph, title=str(design.batch.get("meta", {}).get("slug") or "board")
@@ -1874,7 +1874,7 @@ def schematic_svg(design: _Design) -> str:
 
 def board_svg(placement: LocalPlacement | LocalRoute) -> str:
     """``out/board.svg`` — the placed-or-routed model rendered."""
-    from precis.pcb import svg as pcb_svg
+    from precis_pcb import svg as pcb_svg
 
     model = _model(placement)
     model.pop("_silk_census", None)
@@ -1883,8 +1883,8 @@ def board_svg(placement: LocalPlacement | LocalRoute) -> str:
 
 def ratsnest_svg(design: _Design, ir: PcbIR | None = None) -> str:
     """``out/ratsnest.svg`` — airwires over pads + outline."""
-    from precis.pcb import svg as pcb_svg
-    from precis.pcb.ir import pin_point
+    from precis_pcb import svg as pcb_svg
+    from precis_pcb.ir import pin_point
 
     ir = ir or _build_ir(design)
     layers = design.layer_names
@@ -2000,13 +2000,13 @@ def copper_json(
 
 
 def bom_csv(placement: LocalPlacement | LocalRoute) -> str:
-    from precis.pcb import export as pcb_export
+    from precis_pcb import export as pcb_export
 
     return pcb_export.bom_csv(_model(placement))
 
 
 def cpl_csv(placement: LocalPlacement | LocalRoute) -> str:
-    from precis.pcb import export as pcb_export
+    from precis_pcb import export as pcb_export
 
     return pcb_export.cpl_csv(_model(placement))
 
@@ -2077,12 +2077,12 @@ def run(
 
 
 def pcb_gerber_zip(files: dict[str, str]) -> bytes:
-    from precis.pcb import gerber as pcb_gerber
+    from precis_pcb import gerber as pcb_gerber
 
     return pcb_gerber.zip_fab(files)
 
 
-#: Re-exported conveniences — canonical in :mod:`precis.pcb.optimize`
+#: Re-exported conveniences — canonical in :mod:`precis_pcb.optimize`
 #: so this wrapper and the ``pcb_place`` worker share the one
 #: placement-only schedule and iteration default.
 

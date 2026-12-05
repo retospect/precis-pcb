@@ -35,20 +35,20 @@ from typing import Any
 
 import numpy as np
 
-from precis.pcb.topoplace.archive import Elite, EliteArchive
-from precis.pcb.topoplace.contain import (
+from precis_pcb.topoplace.archive import Elite, EliteArchive
+from precis_pcb.topoplace.contain import (
     board_polygon,
     part_outside_mm2,
     stays_on_board,
 )
-from precis.pcb.topoplace.design import (
+from precis_pcb.topoplace.design import (
     FREEDOM_BACK_SIDE,
     FREEDOM_ROTATE,
     ObjectiveShares,
     TopoDesign,
     qrot,
 )
-from precis.pcb.topoplace.proxy import ProxyState
+from precis_pcb.topoplace.proxy import ProxyState
 
 
 @dataclass(frozen=True, slots=True)
@@ -710,8 +710,8 @@ def _settle_pose(d: TopoDesign, pose: np.ndarray) -> tuple[np.ndarray, Any, Any]
     returned pose — the state the pose is actually in."""
     import dataclasses
 
-    from precis.pcb.topoplace.legalize import legalize_pose
-    from precis.pcb.topoplace.shove import shove_pose
+    from precis_pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.shove import shove_pose
 
     shove_mm = legalize_mm = 0.0
     shove_rounds = legalize_rounds = 0

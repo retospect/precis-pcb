@@ -73,25 +73,25 @@ from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import nearest_points
 
 from precis.errors import BadInput
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.geom import segments_cross
-from precis.pcb.rules import JLC_VIA_HOLE_TO_HOLE_MM
-from precis.pcb.topoplace import proxy as topo_proxy
-from precis.pcb.topoplace.copper_index import (
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.geom import segments_cross
+from precis_pcb.rules import JLC_VIA_HOLE_TO_HOLE_MM
+from precis_pcb.topoplace import proxy as topo_proxy
+from precis_pcb.topoplace.copper_index import (
     ANY_NET,
     NO_OWN_NET,
     Body,
     CopperIndex,
 )
-from precis.pcb.topoplace.crossings import (
+from precis_pcb.topoplace.crossings import (
     Geom,
     branch_geom,
     crossing_events,
     edge_xy,
     resolve_crossings,
 )
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.mesh import (
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.mesh import (
     _GROW_MARGIN,
     OWNER_BOARD,
     OWNER_NONE,
@@ -101,8 +101,8 @@ from precis.pcb.topoplace.mesh import (
 )
 
 if TYPE_CHECKING:
-    from precis.pcb.topoplace.masks import BoardMasks
-    from precis.pcb.topoplace.realise import RoutePlan
+    from precis_pcb.topoplace.masks import BoardMasks
+    from precis_pcb.topoplace.realise import RoutePlan
 
 _EPS = 1e-9
 
@@ -267,7 +267,7 @@ def finest_rule(rules: Sequence[Sequence[float]]) -> tuple[float, float]:
     """The ``(trace, clearance)`` of the finest rule in ``rules`` (rows
     starting ``trace, clearance``): the least ``trace/2 + clearance``, the
     centreline's stand-off from copper. The mesh grows its rings by it
-    (:func:`~precis.pcb.topoplace.realise.ring_rule`) and the corridor
+    (:func:`~precis_pcb.topoplace.realise.ring_rule`) and the corridor
     prices capacity against it (:func:`_corridor`), so both pick alike."""
     if not rules:
         return _DEFAULT_TRACE_MM, _DEFAULT_CLEAR_MM
@@ -596,11 +596,11 @@ def _pin_mask(pin_side: int, n_layers: int) -> int:
 @dataclass(frozen=True, slots=True)
 class GuardPads:
     """The pad set the wire guard's gap rule measures — the same pads
-    :func:`precis.pcb.realize.pads_for_ir` hands the DRC (gr524392):
+    :func:`precis_pcb.realize.pads_for_ir` hands the DRC (gr524392):
     each pin's pad plus every non-primary footprint pad
     (:attr:`TopoDesign.pad_extra_*` — a pin's second same-named land, a
     split slug half, an unpinned land), in their real shapes
-    (:func:`~precis.pcb.topoplace.mesh.world_pads`). ``pin`` is the
+    (:func:`~precis_pcb.topoplace.mesh.world_pads`). ``pin`` is the
     owning pin id, ``-1`` for an unpinned land — foreign copper to every
     net, the same ``net=""`` the DRC pad set gives it. ``part`` the
     owning instance for attribution; ``copper`` the ``_pin_mask`` layer
@@ -2718,7 +2718,7 @@ class _ViaPlanter:
         # feeds ``_pad_polys``' IR name lookup; ``pin_nets`` maps those
         # IDs to the filtered routed-net indices. Lazy import: realise
         # imports wires at module level.
-        from precis.pcb.topoplace import realise as _realise
+        from precis_pcb.topoplace import realise as _realise
 
         names = d.ir_net_name or tuple(d.net_name)
         need = int(d.pin_net.max()) + 1 if len(d.pin_net) else 0
@@ -5421,7 +5421,7 @@ class _Occupancy:
         if witness and gone:
             # Lazy: realise imports wires. Reuse the actual repair rather
             # than treating every same-layer empty bigon as repairable.
-            from precis.pcb.topoplace.realise import _repair_bigon
+            from precis_pcb.topoplace.realise import _repair_bigon
 
             # _spoke_offsets also refuses swaps that increase foreign-pad
             # overlap. Use its same cached pad geometry and pin ownership.
@@ -6582,7 +6582,7 @@ class _Shove:
         budget: int | None = None,
         hh_wall: bool = False,
     ) -> None:
-        from precis.pcb.rules import NetRules
+        from precis_pcb.rules import NetRules
 
         self.ctx = ctx
         self.mesh = mesh
@@ -6861,7 +6861,7 @@ class _Shove:
         ancestors without becoming a new offence. A branch dropped for a
         crossing or missing via never reaches the guard; preserve it too.
         """
-        from precis.pcb.topoplace.realise import _guarded_branches
+        from precis_pcb.topoplace.realise import _guarded_branches
 
         plan = self._plan(st, branches, shaped=True)
         identities = plan.branch_ids or tuple(branches)
@@ -7289,7 +7289,7 @@ class _Shove:
         via. Compare its failure set before the secondary copper costs, using
         exactly the rules and pose with which the branches were grown.
         """
-        from precis.pcb.topoplace.realise import _plan_failed_nets
+        from precis_pcb.topoplace.realise import _plan_failed_nets
 
         branches = [b.branch for bl in st.builts.values() for b in bl]
         plan = self._plan(st, branches)
@@ -7319,7 +7319,7 @@ class _Shove:
     def _plan_uncached(
         self, st: _ShoveState, branches: list[WirePath], *, shaped: bool
     ) -> RoutePlan:
-        from precis.pcb.topoplace.realise import (
+        from precis_pcb.topoplace.realise import (
             _emit_shapes,
             _spoke_offsets,
             plan_route,

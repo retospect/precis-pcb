@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from precis.errors import BadInput
-from precis.pcb.frames import vet_trace
+from precis_pcb.frames import vet_trace
 
 MAX_RUN_FILE_BYTES = 2_000_000
 RUN_NEXT = 'create {"path": "pcb/put", "id": "<slug>", "run": {"manifest.json": "<text>", "trace.json": "<text>"}}'

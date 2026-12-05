@@ -27,26 +27,26 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from precis.errors import BadInput
-from precis.pcb import cost as pcb_cost
-from precis.pcb import drc as pcb_drc
-from precis.pcb import edge_mate as pcb_edge_mate
-from precis.pcb import eyes as pcb_eyes
-from precis.pcb import furniture as pcb_furniture
-from precis.pcb import geom as pcb_geom
-from precis.pcb import ir as pcb_ir
-from precis.pcb import measure_check as pcb_measure_check
-from precis.pcb import optimize as pcb_optimize
-from precis.pcb import padplace
-from precis.pcb import planes as pcb_planes
-from precis.pcb import profiles as pcb_profiles
-from precis.pcb import realize as pcb_realize
-from precis.pcb import resolved as pcb_resolved
-from precis.pcb import route_state as pcb_route_state
-from precis.pcb import session as pcb_session
-from precis.pcb import silk as pcb_silk
-from precis.pcb.capabilities import CapabilityRow, coating_extent_mm
-from precis.pcb.landpattern import place_points
-from precis.pcb.rules import NetRules, resolve_net_rules
+from precis_pcb import cost as pcb_cost
+from precis_pcb import drc as pcb_drc
+from precis_pcb import edge_mate as pcb_edge_mate
+from precis_pcb import eyes as pcb_eyes
+from precis_pcb import furniture as pcb_furniture
+from precis_pcb import geom as pcb_geom
+from precis_pcb import ir as pcb_ir
+from precis_pcb import measure_check as pcb_measure_check
+from precis_pcb import optimize as pcb_optimize
+from precis_pcb import padplace
+from precis_pcb import planes as pcb_planes
+from precis_pcb import profiles as pcb_profiles
+from precis_pcb import realize as pcb_realize
+from precis_pcb import resolved as pcb_resolved
+from precis_pcb import route_state as pcb_route_state
+from precis_pcb import session as pcb_session
+from precis_pcb import silk as pcb_silk
+from precis_pcb.capabilities import CapabilityRow, coating_extent_mm
+from precis_pcb.landpattern import place_points
+from precis_pcb.rules import NetRules, resolve_net_rules
 
 if TYPE_CHECKING:
     from precis.store import Store
@@ -73,7 +73,7 @@ __all__ = [
 def export_date() -> str:
     """Today, UTC, for the silkscreen title block.
 
-    :func:`precis.pcb.silk.build_title_block` refuses to invent a date and
+    :func:`precis_pcb.silk.build_title_block` refuses to invent a date and
     requires the caller to supply one, which is right for a library: a
     date on a board is a claim about that artwork. The caller is the
     layer that legitimately holds one — this IS the export, so the export
@@ -111,7 +111,7 @@ class DrcRun(NamedTuple):
         records with the finding's participant refs (gr522027, S1b).
         DRC and ERC findings share the :class:`DrcFinding` shape, so
         ``erc_findings`` output converts identically."""
-        from precis.pcb import diag as pcb_diag
+        from precis_pcb import diag as pcb_diag
 
         return [pcb_diag.drc_to_diag(f) for f in self.findings]
 
@@ -121,7 +121,7 @@ def outline_from_features(store: Store, ref_id: int) -> list[list[float]] | None
     parse point every view/export reads (gerber, board/fab SVG, DRC,
     silk/fiducial furniture) so an ``outline`` feature's optional
     ``corner_radius_mm`` (fillet + polygonize, see
-    :func:`precis.pcb.geom.rounded_polygon`) applies exactly once and
+    :func:`precis_pcb.geom.rounded_polygon`) applies exactly once and
     every downstream consumer inherits the rounded corners for free —
     none of them special-case a radius, they just get more points.
     ``corner_radius_mm`` absent or ``<= 0`` returns the sharp-corner
@@ -161,25 +161,25 @@ def build_ir(
     with_fixed_copper: bool = False,
     fixed_copper: list[dict[str, Any]] | None = None,
 ) -> pcb_ir.PcbIR:
-    """:func:`precis.pcb.session.build_ir` with the board-config
+    """:func:`precis_pcb.session.build_ir` with the board-config
     features the store knows attached — one wrapper so no view can
     build an IR that forgot the mounting holes. A hole missing from
     the IR is invisible to the router's occupancy grid
-    (:func:`precis.pcb.realize._claim_mounting_holes`), which is the
+    (:func:`precis_pcb.realize._claim_mounting_holes`), which is the
     ``npth_clearance`` finding family: measured 2026-09-01 as all
     four nano-fixture corner holes violated, every seed.
 
     Both footprint caches ride along for the same "no view may build a
     forgetful IR" reason: they are what turn every pin's position from
     a landpattern GUESS into the real footprint's own coordinate
-    (:func:`precis.pcb.session.apply_real_pin_offsets`, gripe 338983).
+    (:func:`precis_pcb.session.apply_real_pin_offsets`, gripe 338983).
     Threading them here rather than at each view means ``view='drc'``,
     the ratsnest, the SVG previews and the place/route ops all measure
     the same board the gerber writer exports.
 
     The IR is built from the EFFECTIVE netlist: the authored graph
     with the latest resolved snapshot laid over it
-    (``pcb_netlist_snapshots``, :func:`precis.pcb.resolved.apply`,
+    (``pcb_netlist_snapshots``, :func:`precis_pcb.resolved.apply`,
     pcb-lazy-netlist-and-checks Slice 7). A view that read the
     authored nets alone would disagree with the routed copper about
     which supply pin carries which electrode.
@@ -227,26 +227,26 @@ def geometry(
     pad declared" from "footprint never cached — cannot check").
 
     **The shape is not computed here, and since 2026-08-30 there is
-    only one of it.** :func:`precis.pcb.ir.instance_courtyard_polygon`
+    only one of it.** :func:`precis_pcb.ir.instance_courtyard_polygon`
     — the union of the part's own pad outlines, offset outward —
     is what the placer reserves
     (``OptimizeEngine._keepout_poly``/``seed_placement``), what
     ``courtyard_overlap`` and ``outline_containment`` check, and what
-    :mod:`precis.pcb.silk` draws. Three consumers, one definition,
+    :mod:`precis_pcb.silk` draws. Three consumers, one definition,
     which is the whole point of the courtyard-polygon work.
 
     **The three differ only in the CLEARANCE they offset by, and that
     is a real difference, not drift.** The placer and this view use
-    :data:`~precis.pcb.ir.COURTYARD_CLEARANCE_MM` — how much room a router
+    :data:`~precis_pcb.ir.COURTYARD_CLEARANCE_MM` — how much room a router
     needs to escape between two land patterns. Silk uses
-    :func:`precis.pcb.silk.silk_clearance_mm`, walked down the fab
+    :func:`precis_pcb.silk.silk_clearance_mm`, walked down the fab
     chain — how far ink must sit from a mask opening it must not
     touch. Different questions against different standards, answered
     at different points in the pipeline; what must NOT differ is the
     shape they are offsets of.
 
     Before this, a circle stood in for all of it, and a flat
-    :data:`~precis.pcb.drc.DEFAULT_COURTYARD_RADIUS_MM` before that
+    :data:`~precis_pcb.drc.DEFAULT_COURTYARD_RADIUS_MM` before that
     made ``courtyard_overlap`` structurally dormant: smaller than any
     real part's keep-out, so placement always separated parts further
     than the check would ever flag — a TO-220's several-millimetre
@@ -297,8 +297,8 @@ def authored_plane_fills(
 ) -> list[dict[str, Any]]:
     """The fills this board's effective plane assignments pour over its
     AUTHORED copper — a fresh IR with its ``pcb_planes`` rows applied
-    (:func:`precis.pcb.session.apply_plane_assignments`), then
-    :func:`precis.pcb.realize.fixed_copper_pours` under the board's own
+    (:func:`precis_pcb.session.apply_plane_assignments`), then
+    :func:`precis_pcb.realize.fixed_copper_pours` under the board's own
     capability, thermal rule and pad geometry.
 
     One computation for the two places that need the same shape:
@@ -338,7 +338,7 @@ def authored_plane_fills(
 
 
 def drills(ir: pcb_ir.PcbIR) -> list[dict[str, Any]]:
-    """``model['drills']`` for :func:`precis.pcb.drc.
+    """``model['drills']`` for :func:`precis_pcb.drc.
     check_npth_clearance` — the IR's mounting holes (``mounting_hole``
     features plus every instance's footprint holes at its current
     pose), the mechanical holes that check exists to protect (a screw hole is never a
@@ -349,19 +349,19 @@ def drills(ir: pcb_ir.PcbIR) -> list[dict[str, Any]]:
     firing regardless of design content, on every board, every seed.
 
     Field names match BOTH of ``model['drills']``'s existing consumers
-    verbatim — :func:`precis.pcb.drc.check_npth_clearance`'s own
+    verbatim — :func:`precis_pcb.drc.check_npth_clearance`'s own
     ``{"x","y","dia_mm","plated"}`` reads and
-    :func:`precis.pcb.gerber.excellon_files` /
-    :func:`precis.pcb.padplace.place_footprint_pads`'s identical
+    :func:`precis_pcb.gerber.excellon_files` /
+    :func:`precis_pcb.padplace.place_footprint_pads`'s identical
     shape for a through-hole component pad's drill — so this never
     invents a third spelling.
 
     **A through-hole component pad's own drill is NOT included here**:
-    DRC's pad source (:func:`precis.pcb.realize.pads_for_ir`, the IR
+    DRC's pad source (:func:`precis_pcb.realize.pads_for_ir`, the IR
     path this view deliberately uses so pads and connectivity share
     ONE source — see :meth:`PcbHandler._render_drc`'s own comment) carries each
     pad's ``drill``/``slot`` on the pad itself, where the drilled-pad
-    rules already read it (:func:`precis.pcb.drc.check_annular_ring`'s
+    rules already read it (:func:`precis_pcb.drc.check_annular_ring`'s
     ``_drilled_pad_ring_items``, ``clearance_pairs_indexed``'s
     "spans every layer" signal). ``check_npth_clearance`` — this
     list's consumer — only wants the unplated holes anyway. The
@@ -482,7 +482,7 @@ def _fresh_route_status(
 def design_phase(design: dict[str, Any]) -> str:
     """The phase the check surface judges at (Slice 8): the author's
     claim (``pcb_boards.meta['phase']`` via ``op='phase'``) when one is
-    recorded, else :func:`precis.pcb.drc.derive_phase`'s read of what
+    recorded, else :func:`precis_pcb.drc.derive_phase`'s read of what
     exists. ``fab`` can ONLY come from the authored claim — nothing
     observable distinguishes "all routed" from "tape-out ready"."""
     board = design.get("board") or {}
@@ -500,7 +500,7 @@ def design_phase(design: dict[str, Any]) -> str:
 
 def _topo_pin_assign(store: Store, ref_id: int) -> dict[tuple[str, str], str]:
     """The newest topo-place run's pin assignment, ``(refdes, pin) ->
-    slot name`` — for :func:`precis.pcb.drc.check_unconnected_pins`'
+    slot name`` — for :func:`precis_pcb.drc.check_unconnected_pins`'
     ``topo_assign`` (gr520797). Read off the newest ``placer='topo'``
     job's ``meta.topo_run.files['pins.json']['pins']`` (``{name:
     {refdes, pin}}``; a numeric pin lands back as a str). ``{}`` when no
@@ -639,7 +639,7 @@ def erc_findings(
 
 
 def unsupplied_client_findings(graph: dict[str, Any]) -> list[pcb_drc.DrcFinding]:
-    from precis.pcb import matching as pcb_matching
+    from precis_pcb import matching as pcb_matching
 
     clients, supplies, roles = pcb_matching._matching_model(graph, [])
     return pcb_drc.check_unsupplied_client(clients, supplies, roles)
@@ -652,7 +652,7 @@ def measure_pin_points(
     measures: list[dict[str, Any]],
     ir: pcb_ir.PcbIR | None = None,
 ) -> pcb_eyes.PinPoints | None:
-    """Where a pin operand's pads sit (:func:`precis.pcb.ir.pin_pad_points`)
+    """Where a pin operand's pads sit (:func:`precis_pcb.ir.pin_pad_points`)
     — ``None`` when no measure names a pin, so a design without one never
     builds an IR for it. ``ir`` is the caller's already-built one, if any."""
     if not pcb_eyes.measures_name_pins(measures):
@@ -669,7 +669,7 @@ def _measure_findings(
     ir: pcb_ir.PcbIR | None = None,
 ) -> list[pcb_drc.DrcFinding]:
     """The ``measure`` rule over the design's stored measures
-    (:mod:`precis.pcb.measure_check`). It judges placement, so it rides
+    (:mod:`precis_pcb.measure_check`). It judges placement, so it rides
     every run but a claimed ``netlist`` one, on both views — not an
     ``ERC_RULES`` member. A design without measures reads no features."""
     measures = store.pcb_measures_list(ref_id)
@@ -685,8 +685,8 @@ def _measure_findings(
 
 def finding_from_row(row: dict[str, Any]) -> pcb_drc.DrcFinding:
     """Rehydrate one persisted ``pcb_drc_findings`` row into the
-    :class:`~precis.pcb.drc.DrcFinding` it was written from — the inverse
-    of :meth:`~precis.pcb.drc.DrcFinding.to_row` (``location`` is
+    :class:`~precis_pcb.drc.DrcFinding` it was written from — the inverse
+    of :meth:`~precis_pcb.drc.DrcFinding.to_row` (``location`` is
     ``where``). ``finding_key`` recomputes to the row's own key, so a
     delta of these findings against the run they came from reads all
     ``still``."""
@@ -767,7 +767,7 @@ def run(
     ``pcb_drc_runs`` row even when clean) — only the explicit paths
     pass it (``op='check'``, ``op='review'``; gr491591, Reto
     2026-10-16) — plus the delta against the board's last recorded
-    run (:func:`precis.pcb.drc.delta_against`, by ``finding_key``).
+    run (:func:`precis_pcb.drc.delta_against`, by ``finding_key``).
     ``None`` when there is nothing real to check — no realized copper
     and every placed pad a synthesized bound.
 
@@ -790,7 +790,7 @@ def run(
     ``erc=True`` adds Slice 5's netlist ERC rules — ``view='check'``
     passes it (the check surface is the superset); ``view='drc'`` is
     the preset and does not. The ``measure`` rule (a violated hard/soft
-    placement measure, :mod:`precis.pcb.measure_check`) is not ERC: both
+    placement measure, :mod:`precis_pcb.measure_check`) is not ERC: both
     views carry it, and only a claimed ``netlist`` eval skips it.
 
     Split out of :meth:`PcbHandler._render_drc` so ``view='gerber'`` asks the SAME
@@ -806,7 +806,7 @@ def run(
         )
     except ValueError as exc:
         refusal = BadInput(f"pcb: {exc}")
-        from precis.pcb import diag as pcb_diag
+        from precis_pcb import diag as pcb_diag
 
         pcb_diag._stamp(
             refusal,
@@ -815,7 +815,7 @@ def run(
         raise refusal from exc
     layer_names = [str(layer.get("name")) for layer in stackup]
     # Pads come from the IR, which is the SAME source the router and the
-    # realizer use (precis.pcb.landpattern via ir.pin_point). A second
+    # realizer use (precis_pcb.landpattern via ir.pin_point). A second
     # pad source is how this build's recurring defect works — one rule,
     # two call sites, drifted — and connectivity is precisely the check
     # that would be fooled by pads in the wrong place.
@@ -974,7 +974,7 @@ def run(
     # fill, and a model without it reads each such net as split. Pour
     # them the way realize would, before the furniture cuts its antipads.
     # A fresh IR: plane promotion is L1 state the route job re-applies
-    # (:func:`precis.pcb.session.apply_plane_assignments`), and ``ir``
+    # (:func:`precis_pcb.session.apply_plane_assignments`), and ``ir``
     # above stays the unpromoted one every other reader here was built on.
     fixed = [c for c in copper if c.get("fixed")]
     if fixed and outline and not any(c.get("ctype") == "pour" for c in copper):

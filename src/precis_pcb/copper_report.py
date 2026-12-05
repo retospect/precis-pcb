@@ -11,8 +11,8 @@ net, so a disagreement is visible BEFORE the board is re-routed from the
 spec.
 
 Pure: copper rows and pads in (the flat ``{"ctype", "layer", "net", ...}``
-item shape :mod:`precis.pcb.drc` reads), dataclasses out. The gaps come
-from :func:`precis.pcb.drc.clearance_pairs_indexed`, the same exact
+item shape :mod:`precis_pcb.drc` reads), dataclasses out. The gaps come
+from :func:`precis_pcb.drc.clearance_pairs_indexed`, the same exact
 polygon-distance engine the DRC view runs, so a gap here and a DRC finding
 there cannot disagree about the geometry.
 
@@ -33,9 +33,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from precis.pcb import drc
-from precis.pcb.capabilities import CapabilityRow
-from precis.pcb.rules import NetRules, resolve_net_rules
+from precis_pcb import drc
+from precis_pcb.capabilities import CapabilityRow
+from precis_pcb.rules import NetRules, resolve_net_rules
 
 #: How far to look for a foreign-net neighbour. Wider than any clearance
 #: rule precis resolves (the 4-layer house default is 0.15 mm), so every
@@ -118,7 +118,7 @@ def measure(
 ) -> tuple[dict[str, NetCopper], dict[str, tuple[float | None, float | None]]]:
     """Per-net and per-layer minima of ``copper`` (flat track/via items).
 
-    ``pads`` are the placed pads (:func:`precis.pcb.padplace.board_pads`'
+    ``pads`` are the placed pads (:func:`precis_pcb.padplace.board_pads`'
     shape); they take part in gaps as the far side of a track or via, never
     as a pad-to-pad pair (module docstring). Pass ``[]`` when there are none
     to hand and the gaps will cover track/via copper only.

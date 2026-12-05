@@ -2,7 +2,7 @@
 
 ``pcb_boards.meta['profile']`` is ``'prod'`` (absent, today's behaviour
 exactly) or ``'prototype'`` (tuned for hand assembly, probing and rework).
-The numbers live in ``src/precis/data/pcb_profiles.json``, one row per
+The numbers live in ``precis_pcb/data/pcb_profiles.json``, one row per
 profile, each rule carrying a one-line reason. Consumers read a profile
 through :func:`profile_rules` only; none branches on the profile name.
 
@@ -11,11 +11,11 @@ through :func:`profile_rules` only; none branches on the profile name.
 value is a floor/ceiling applied on top of the fab capability row, never
 below ``jlc_min``.
 
-The capability overlay (:func:`precis.pcb.capabilities.apply_profile`),
+The capability overlay (:func:`precis_pcb.capabilities.apply_profile`),
 DRC strictness, the router's via-under-body cost
 (``RealizeConfig.via_body_cost_mm``), silk refdes height and the pour
 thermal reliefs (``RealizeConfig.thermal`` ←
-:func:`precis.pcb.planes.thermal_spec`) consume it.
+:func:`precis_pcb.planes.thermal_spec`) consume it.
 """
 
 from __future__ import annotations
@@ -26,10 +26,10 @@ from functools import lru_cache
 from importlib import resources
 from typing import Any
 
-from precis.pcb.capabilities import FIELDS as _CAPABILITY_FIELDS
-from precis.pcb.capabilities import load_capabilities
+from precis_pcb.capabilities import FIELDS as _CAPABILITY_FIELDS
+from precis_pcb.capabilities import load_capabilities
 
-_PACKAGED_DATA = "precis.data"
+_PACKAGED_DATA = "precis_pcb.data"
 _FILE = "pcb_profiles.json"
 
 DEFAULT_PROFILE = "prod"
@@ -93,7 +93,7 @@ def _check_floors(rules: ProfileRules) -> None:
     """A profile figure below even the loosest fab row's ``jlc_min`` is a
     data error and is refused at load. A figure below a *stricter* row's
     floor (aluminum needs a 0.65 mm drill) is legal: the overlay only
-    raises (:func:`precis.pcb.capabilities.apply_profile`), so that row
+    raises (:func:`precis_pcb.capabilities.apply_profile`), so that row
     keeps its own floor."""
     rows = load_capabilities()
     for key in ("trace_width_mm", "trace_spacing_mm", "drill_mm", "annular_ring_mm"):

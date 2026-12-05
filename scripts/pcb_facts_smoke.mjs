@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const F = createRequire(import.meta.url)(
-  resolve(here, '../src/precis_web/static/pcb-facts.js'));
+  resolve(here, '../src/precis_pcb/web/static/pcb-facts.js'));
 
 const facts = {
   parts: {

@@ -10,7 +10,7 @@ instead of O(all wires²).
 
 Exactness contract: ``try_move`` + ``commit`` is bit-for-bit the full
 recompute — same crossing predicate as
-:func:`precis.pcb.geom.segments_cross` (proper straddle only:
+:func:`precis_pcb.geom.segments_cross` (proper straddle only:
 shared-endpoint, collinear and touch-only do not count; same-net pairs
 never count), same deterministic Prim order for the MST. The
 1000-random-move parity test pins that, because a placer optimising a
@@ -49,7 +49,7 @@ authored power width (:attr:`~.design.TopoDesign.net_direction_exempt`)
 skip the term — a rail is poured post-route, its heading is nobody's
 target. ``silkroom`` is the draw-side silk rule priced at placement:
 same-side courtyard pairs whose separation falls short of
-:func:`precis.pcb.silk.outline_pair_separation_mm` (two full outline
+:func:`precis_pcb.silk.outline_pair_separation_mm` (two full outline
 rings plus the ruled outline-to-outline gap, minus the clearance the
 courtyard polygons already carry) pay the shortfall in mm — so the
 anneal spreads parts before the silk pass must bend an outline, share
@@ -99,13 +99,13 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import nearest_points
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.silk import (
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.silk import (
     DEFAULT_REFDES_HEIGHT_MM,
     LABEL_SPOT_ORDER,
 )
-from precis.pcb.stroke_font import text_width_mm
-from precis.pcb.topoplace.design import (
+from precis_pcb.stroke_font import text_width_mm
+from precis_pcb.topoplace.design import (
     FREEDOM_ROTATE,
     LAYER_FORCE_INNER,
     ObjectiveShares,
@@ -122,7 +122,7 @@ _EPS = 1e-9
 def local_to_world(pts: np.ndarray, pose_row: np.ndarray) -> np.ndarray:
     """Footprint-local points → board space under a ``(4,)`` pose row —
     mirror (side) then quarter-turn, the same order
-    :func:`precis.pcb.pose.rel_to_world` fixes, specialised to exact
+    :func:`precis_pcb.pose.rel_to_world` fixes, specialised to exact
     quarter turns so no trig enters the hot loop."""
     pts = np.asarray(pts, dtype=np.float64)
     x, y, rot_q, side = (float(v) for v in pose_row[:4])
@@ -460,7 +460,7 @@ _LBL_HEIGHT_MM = DEFAULT_REFDES_HEIGHT_MM
 _LBL_NO_SPOT_MM = 4.0
 #: The route-time keep-out ring pads each label box by this much: a via
 #: sited near a box opens a gap in the drawn courtyard outline at the
-#: via annulus + silk clearance (:func:`precis.pcb.silk._via_to_silk_mm`,
+#: via annulus + silk clearance (:func:`precis_pcb.silk._via_to_silk_mm`,
 #: ~0.3 + 0.15) — the label gap off the drawn ring then reaches inside
 #: the box (taz-leaf run 36: pinned boxes hit neighbours' via
 #: clearances, d=0.000). 0.6 covers the annulus reach with slack.
@@ -525,7 +525,7 @@ def _ring_silkroom_total(
 _LBL_NO_SPOT_MM = 4.0
 #: The route-time keep-out ring pads each label box by this much: a via
 #: sited near a box opens a gap in the drawn courtyard outline at the
-#: via annulus + silk clearance (:func:`precis.pcb.silk._via_to_silk_mm`,
+#: via annulus + silk clearance (:func:`precis_pcb.silk._via_to_silk_mm`,
 #: ~0.3 + 0.15) — the label gap off the drawn ring then reaches inside
 #: the box (taz-leaf run 36: pinned boxes hit neighbours' via
 #: clearances, d=0.000). 0.6 covers the annulus reach with slack.
@@ -581,14 +581,14 @@ def _margin_zone_entries(d: TopoDesign, pose: np.ndarray) -> list[tuple[int, Any
 def _label_spot_boxes(
     refdes: str, ring: Any, anchor_mm: float
 ) -> tuple[tuple[float, float, float, float], ...]:
-    """The eight canonical :data:`precis.pcb.silk.LABEL_SPOT_ORDER` label
+    """The eight canonical :data:`precis_pcb.silk.LABEL_SPOT_ORDER` label
     boxes for a placed ring, as ``(x0, y0, x1, y1)`` — silk's
     ``_outline_spot_candidates`` formulas on the ring's world bbox,
     spaced ``anchor_mm`` (:class:`SilkRoom.label_anchor_mm`) off it:
     where the DRAW puts the box (the label gap off the drawn outline
     plus the drawn outline's target offset the placer ring doesn't
     carry). The text box needs no glyph layout:
-    :func:`precis.pcb.stroke_font.text_width_mm` is the exact advance."""
+    :func:`precis_pcb.stroke_font.text_width_mm` is the exact advance."""
     x0, y0, x1, y1 = ring.bounds
     xc, yc = (x0 + x1) / 2.0, (y0 + y1) / 2.0
     g = anchor_mm
@@ -719,11 +719,11 @@ def _ladder_candidates(
 ) -> tuple[list[tuple[float, float]], ...]:
     """The silk pass's relocation-ladder candidates for a placed ring —
     the quarter-edge anchors, then the radial ring sweep, in silk's
-    exact try order (:data:`precis.pcb.silk._CANDIDATES`), with boxes
+    exact try order (:data:`precis_pcb.silk._CANDIDATES`), with boxes
     from the exact advance width (no glyph layout — the axis grades,
     the draw re-derives). ``box_board`` is the world ring translated
     back to the part origin, the frame the support math works in."""
-    from precis.pcb.silk import _CANDIDATES, _LADDER_STEP_CAP_MM
+    from precis_pcb.silk import _CANDIDATES, _LADDER_STEP_CAP_MM
 
     ox, oy = origin
     pts = [(float(x) - ox, float(y) - oy) for x, y in ring.exterior.coords]
@@ -1684,7 +1684,7 @@ def label_spots_for(d: TopoDesign, pose: np.ndarray) -> dict[str, str]:
     persists these as instance ``meta.label_spot``; the silk builder
     honors a pin as the part's first candidate, falling back past it
     only when routed vias or committed silk block it (gr496552)."""
-    from precis.pcb.silk import _refdes_sort_key
+    from precis_pcb.silk import _refdes_sort_key
 
     n = len(d.parts)
     if not n:
@@ -1923,7 +1923,7 @@ def _ring_edge_violation(g: Any, ring: Any) -> float:
     the measure itself is unchanged. ``Polygon.distance``
     cannot be used here: it is 0 whenever one polygon contains the
     other, so the gap must be measured against the boundary, exactly
-    what :func:`precis.pcb.drc.check_courtyard_edge_clearance` does."""
+    what :func:`precis_pcb.drc.check_courtyard_edge_clearance` does."""
     if ring is None:
         return 0.0
     return max(0.0, _EDGE_CLEAR_MM - float(g.exterior.distance(ring)))
@@ -2495,7 +2495,7 @@ def cutcap_total(d: TopoDesign, pose: np.ndarray) -> float:
 
 def _mst_edges(pts: np.ndarray) -> list[tuple[int, int]]:
     """Prim from vertex 0 with a ``(dist, i, j)`` min key — the same
-    deterministic order :func:`precis.pcb.ratsnest._mst_edges` produces
+    deterministic order :func:`precis_pcb.ratsnest._mst_edges` produces
     (ties resolve to the lowest-numbered pair, so a rebuilt MST is
     bit-identical to a fresh one)."""
     n = len(pts)
@@ -2542,7 +2542,7 @@ def _cross_matrix(
     a: np.ndarray, b: np.ndarray, net_a: np.ndarray, net_b: np.ndarray
 ) -> np.ndarray:
     """The (n_a, n_b) proper-straddle bool matrix — vectorised
-    :func:`precis.pcb.geom.segments_cross`: AABB first, then
+    :func:`precis_pcb.geom.segments_cross`: AABB first, then
     both-orientation straddle; same-net pairs, shared endpoints,
     collinear/touch excluded."""
     n_a, n_b = len(a), len(b)
@@ -2607,7 +2607,7 @@ def _concat(wires: list[np.ndarray], nets: list[int]) -> tuple[np.ndarray, np.nd
 
 #: Hard authored measures pull this much harder per violation-mm than a
 #: soft one — same "hard dominates" convention
-#: ``precis.pcb.optimize._measure_pair_usd`` encodes.
+#: ``precis_pcb.optimize._measure_pair_usd`` encodes.
 _MEASURE_HARD_W = 10.0
 
 
@@ -2660,7 +2660,7 @@ def _measure_violation(spec: Any, row_a: np.ndarray, row_b: np.ndarray | None) -
     ):
         return 0.0
     if spec.metric == "align":
-        from precis.pcb.eyes import align_residual
+        from precis_pcb.eyes import align_residual
 
         v = max(
             0.0,

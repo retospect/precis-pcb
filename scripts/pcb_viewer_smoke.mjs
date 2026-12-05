@@ -46,7 +46,17 @@ import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-const stat = (n) => resolve(here, '../src/precis_web/static/' + n);
+// The precis web app's own scripts (viewport.js) are not in this repository:
+// PRECIS_WEB_STATIC names the static directory of the installed precis_web
+// package (tests/_static.py sets it).
+const coreStatic = process.env.PRECIS_WEB_STATIC;
+if (!coreStatic) {
+  throw new Error('set PRECIS_WEB_STATIC to the static directory of the '
+    + 'installed precis_web package');
+}
+const stat = (n) => (n.startsWith('pcb-')
+  ? resolve(here, '../src/precis_pcb/web/static/' + n)
+  : resolve(coreStatic, n));
 
 // ── fake DOM ────────────────────────────────────────────────────────
 
