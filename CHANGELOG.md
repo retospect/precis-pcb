@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Known: `put(kind='pcb')` of a batch that names another `supply` for a
+  part that is there keeps the part's own and does not say so: `supply`
+  is not among the keys a second put compares and names under "ignored on
+  re-put".
 - The batch of a stored design (`board_script.board_batch`, the batch of
   `board.json` in an export) carries what it dropped: of a part
   `polarized`, `supply`, the pad overrides of `op='pad'`, and
