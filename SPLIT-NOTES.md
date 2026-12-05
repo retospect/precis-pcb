@@ -6,9 +6,8 @@ plugin of it. This file says what is where, what was changed beyond moving,
 what is not wired up, and what the package still needs from precis-mcp.
 
 Branch: `import/from-precis-mcp`. `main` is the placeholder commit (0.0.1, no
-code). The version is 0.1.0; it is not tagged and not released. File history
-was not carried over: for the past of
-a file, run `git log <old path>` in precis-mcp at the commit above; the old
+code). The version is 0.1.0. File history was not carried over: for the
+past of a file, run `git log <old path>` in precis-mcp at the commit above; the old
 paths are in the table below.
 
 ## State
@@ -17,13 +16,11 @@ paths are in the table below.
   when both are installed in one interpreter.
 - Tests: see "Tests" below for the counts and for every test that was cut,
   deleted or is skipped.
-- The matching precis-mcp is its branch `split/pcb-se-out`, which is not
-  released. `pyproject.toml` therefore names `precis-mcp` without a lower
-  bound, and the line is marked `TODO(release)`, as are the lines of
-  `CHANGELOG.md` and `README.md` that wait for the version and the date.
-  The bound is the first precis-mcp release that has the seams and no pcb
-  kind of its own. `scripts/ci wheel` fails while the bound is missing or a
-  marked line is left.
+- The matching precis-mcp is 9.0.0, released on 5 Dec 2026: the first
+  release that has the seams and no pcb kind of its own. `pyproject.toml`
+  requires `precis-mcp>=9.0.0`. `scripts/ci wheel` fails when the bound is
+  missing or a line still carries the mark of something to settle before a
+  release (`TODO` followed by `(release)`).
 
 ## Where things went
 
@@ -185,10 +182,10 @@ Run with `PRECIS_MCP_DIR=<precis-mcp checkout> scripts/test`: pytest in
 precis-mcp's dev container, the checkout mounted read-only, this repository
 installed beside it, a throwaway PostgreSQL.
 
-On 5 Dec 2026, at the commit that prepares 0.1.0, against precis-mcp's
-branch `split/pcb-se-out` (head `125a1f159`, with uncommitted work of that
-day on top): **7,359 passed, 0 failed, 132 skipped, 6 expected failures**
-(7,497 tests in 270 files), nine to ten minutes on six workers. 1,357 of the
+On 5 Dec 2026, at the commit that names the bound, against a checkout of
+precis-mcp 9.0.0 (`d2c1a15e5`): **7,361 passed, 0 failed, 132 skipped, 6
+expected failures** (7,499 tests in 270 files), eight to nine minutes on six
+workers. 1,359 of the
 tests need the database, 149 more are marked `slow`, and 5,991 are neither.
 
 ### Which tests are here: measured, not sorted by file name
@@ -325,14 +322,15 @@ copy samples its own handlers), and three tests of
 
 Three are new and strict (they fail the run when they start passing).
 
-`tests/test_pcb_workspace_import.py::test_sandbox_harvest_binds_trace_to_producing_job_only_on_success[True]`
-and `::test_sandbox_import_refusal_keeps_artifacts_and_is_in_summary`:
-precis-mcp's harvest summary says `pcb run ...` since the split; the tests
-expect `PCB run ...`. Open with precis-mcp.
-
 `tests/test_pcb_plan_templates.py::test_put_mode_plan_route_loop_passes_its_args`:
 the todo handler answers `unknown plan template 'route-loop'` until this
 package registers its plan templates (see "Not wired up").
+
+`tests/test_pcb_workspace_import.py::test_the_summary_of_the_job_says_what_became_of_the_run`,
+both cases: precis-mcp 9.0.0 leaves the import of a run out of the summary
+of its sandbox job (see "To settle with precis-mcp"). That the run is
+imported, or refused with its reason in the harvest's messages, is tested
+beside it and passes.
 
 Three came with the import, with their reasons in the files:
 `tests/test_pcb_examples_route.py::test_example_routes_fully_at_drc_zero`
@@ -353,21 +351,19 @@ yet) and `tests/test_pcb_topoplace_route.py::test_build_wires_rate_printed`.
 
 ## What the package needs from precis-mcp
 
-A release first:
+A release, which exists since 5 Dec 2026:
 
-- **A precis-mcp release with the plugin seams and without the pcb kind.**
-  The newest release on PyPI (8.37.0) still has the kind and ships its own
+- **precis-mcp 9.0.0, with the plugin seams and without the pcb kind.**
+  The release before it on PyPI (8.37.0) has the kind and ships its own
   `precis_geom/pcb.py`; installed beside this wheel the two write the same
-  files. Until that release exists the dependency has no lower bound, and
-  the package can be installed only against a checkout of precis-mcp's
-  branch `split/pcb-se-out` or a wheel built from it.
-- **That release must not admit mcp 2.** precis-mcp at `6ef67956e` required
+  files. The dependency is therefore `precis-mcp>=9.0.0`.
+- **That release does not admit mcp 2.** precis-mcp at `6ef67956e` required
   `mcp[cli]>=1.0,<3`. An install without its lock file took mcp 2.3.0,
   which has no `mcp.server.fastmcp`, and `precis.server` did not import:
   ten cases of `tests/test_sandbox_read_mcp_socket.py` failed and
   `tests/test_mcp_slim_schema.py` was not collected. Reported on 5 Dec 2026
-  and answered the same day: precis-mcp at `125a1f159` requires
-  `mcp[cli]>=1.30,<2`. This package sets no cap of its own.
+  and answered the same day: precis-mcp requires `mcp[cli]>=1.30,<2` since
+  `125a1f159`, and so does 9.0.0. This package sets no cap of its own.
 
 Asked of precis-mcp on 5 Dec 2026 and answered in its commit `0b5336359`:
 
@@ -407,9 +403,14 @@ Seams precis-mcp does not have yet:
 
 To settle with precis-mcp:
 
-- The harvest summary of a sandbox run says `pcb run imported:` since the
-  split (was `PCB run imported:`). Two tests expect the old text and are
-  marked as expected failures (strict) until precis-mcp says which is meant.
+- The summary of a sandbox job says nothing of the import of its run.
+  The harvest of precis-mcp 9.0.0 writes the message with the kind as the
+  manifest spells it (`pcb run imported: ...`, `pcb run import refused:
+  ...`), and its `summarize` keeps the messages that begin `PCB run
+  import` (`precis/workers/executors/_sandbox_harvest.py`). The summary is
+  the only place the messages go, so a job whose run was refused looks
+  like one that was imported. The design is imported and the trace bound
+  either way. Two strict expected failures hold the place of the fix.
 - `examples/boards/` is copied here; precis-mcp still has it.
 - The record code `pb` (see "Not wired up").
 - `precis_pcb.web.design_turn` is a copy of the chat engine cut down to pcb.
@@ -447,25 +448,25 @@ machine (`scripts/ci`, or `scripts/ci <step>`):
 |---|---|
 | `lint` | `ruff check` and `ruff format --check` pass, with the ruff of the dev group. |
 | `build` | The wheel and the sdist build. |
-| `wheel` | `scripts/check_wheel.py`, standard library only: the changelog has a heading for the version; no line is marked `TODO(release)`; the requirement on precis-mcp has a lower bound; name, version, requirements and entry points of the wheel are those of `pyproject.toml`; the wheel holds every file under `src/` and nothing else, and of `precis_geom` only the four pcb modules. |
+| `wheel` | `scripts/check_wheel.py`, standard library only: the changelog has a heading for the version; no line carries the mark of something to settle before a release; the requirement on precis-mcp has a lower bound; name, version, requirements and entry points of the wheel are those of `pyproject.toml`; the wheel holds every file under `src/` and nothing else, and of `precis_geom` only the four pcb modules. |
 | `install` | The wheel, its `web` extra and the dev group install into an empty environment. This resolves precis-mcp and all it needs from the index. |
 | `entry-points` | Every entry point loads from the installed wheel; precis knows the three job types and resolves the handler; the four `precis_geom/pcb*.py` files are in the `precis_geom` package and precis-mcp ships none of them (an older precis-mcp does, and fails here). |
 | `test` | `pytest -m "not db and not slow"`: the tests that need no database. |
 
 Measured on 5 Dec 2026 in a `python:3.13-slim` container (Linux, arm64,
-Python 3.13.18, uv 0.13.10, node 20 from the distribution where `check.yml`
-sets up node 24), on a copy of the tree, with `CI=true`. No release of
-precis-mcp that fits is on the index yet, so the install step was given a
-wheel built from precis-mcp `125a1f159` through `PRECIS_PCB_CI_WITH`:
+Python 3.13.18, uv 0.13.10 as in `check.yml`, node 20 from the distribution
+where `check.yml` sets up node 24), on a copy of the tree, with `CI=true`.
+The install step took precis-mcp 9.0.0 from the index; its packages were
+in uv's cache from the run before, which took 5 s for the step:
 
 | Step | Result | Time |
 |---|---|---:|
-| `lint` | passed | 1 s |
+| `lint` | passed | under 1 s |
 | `build` | passed: the wheel and the sdist | 2 s |
-| `wheel` | failed, on purpose: 12 checks passed, 2 failed (the marked lines, the lower bound) | under 1 s |
-| `install` | passed | 5 s |
+| `wheel` | passed: 14 checks | under 1 s |
+| `install` | passed: precis-mcp 9.0.0 | under 1 s |
 | `entry-points` | passed: 9 entry points loaded, the 4 modules found | 3 s |
-| `test` | passed: 5,175 passed, 35 skipped (5,210 tests) | 64 s |
+| `test` | passed: 5,175 passed, 35 skipped (5,210 tests) | 75 s |
 
 The checkout must not be at `/work`: that path is the default work root of
 the tracer in `precis_geom` (`PRECIS_WS_WORK_DIR`), and 72 tests of script
@@ -473,7 +474,7 @@ traces fail in a tree there. GitHub checks out elsewhere.
 
 What `check.yml` does not run:
 
-1. **The tests that need a database** (1,357 of the 7,497, in 107 files).
+1. **The tests that need a database** (1,359 of the 7,499, in 107 files).
    They need a PostgreSQL with pgvector, `PRECIS_TEST_PG_URL`, and
    precis-mcp's migrations; `scripts/test` runs them in precis-mcp's dev
    container.
@@ -489,20 +490,17 @@ What `check.yml` does not run:
    checks such a job against the boards and is skipped while `check.yml`
    has none.
 
-Two things fail the job today, both on purpose:
+Nothing fails the job on purpose. Until precis-mcp 9.0.0 was on the index
+two steps did: `wheel`, because the bound was missing, and `entry-points`,
+because the `install` step took precis-mcp 8.37.0, which ships the pcb
+modules of `precis_geom` itself.
 
-- The `wheel` step, until the lower bound of precis-mcp is set and the
-  `TODO(release)` lines are gone.
-- The `install` step takes precis-mcp 8.37.0 from the index while no newer
-  release exists; `entry-points` then fails, because that release ships the
-  pcb modules of `precis_geom` itself.
-
-Before the first `v*` tag: precis-mcp is released; the bound, the date and
-the version are filled in where `TODO(release)` marks them; `scripts/ci`
-passes whole against that release in a clean Linux container; the branch is
-on `main`. To run `scripts/ci` against a precis-mcp that is not on the
-index, name a wheel built from its checkout in `PRECIS_PCB_CI_WITH`
-(`scripts/ci --help`).
+For the tag `v0.1.0`: precis-mcp 9.0.0 is released and is the bound; the
+date and the version are in `CHANGELOG.md` and `README.md`; `scripts/ci`
+passed whole against that release in a clean Linux container (the table
+above). What is left is that the branch is on `main`. To run `scripts/ci`
+against a precis-mcp that is not on the index, name a wheel built from its
+checkout in `PRECIS_PCB_CI_WITH` (`scripts/ci --help`).
 
 ## Which way this goes
 

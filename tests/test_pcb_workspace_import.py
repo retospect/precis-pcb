@@ -21,14 +21,17 @@ from precis_pcb.handler import PcbHandler
 from precis_pcb.ingest.pcb_workspace import import_pcb_run
 from tests.workspaces._script import load_script
 
-#: precis-mcp's harvest names the kind as the manifest spells it since the
-#: split ("pcb run imported:", was "PCB run imported:"). Whether that change
-#: of case is meant is asked of precis-mcp; the tests keep the old text
-#: until it answers, and the strict mark fails when either side moves.
-_SUMMARY_CASE = pytest.mark.xfail(
+#: precis-mcp 9.0.0 leaves the import of a run out of the summary of its job.
+#: The harvest writes the message with the kind as the manifest spells it
+#: ("pcb run imported: ...", "pcb run import refused: ..."), and its
+#: ``summarize`` keeps the messages that begin "PCB run import". Nothing
+#: else shows the messages, so a job whose run was refused does not say so.
+#: The mark is strict: it fails when precis-mcp is corrected, and is then
+#: to be removed.
+_SUMMARY_DROPS_THE_IMPORT = pytest.mark.xfail(
     strict=True,
-    reason="precis-mcp's harvest summary says 'pcb run ...' since the split; "
-    "the tests expect 'PCB run ...' until precis-mcp says which is meant",
+    reason="precis-mcp 9.0.0: summarize() keeps the messages that begin "
+    "'PCB run import'; the harvest writes 'pcb run import...'",
 )
 
 
@@ -119,7 +122,7 @@ def test_bad_run_refuses_before_board_mutation(
     assert store.get_ref(kind="pcb", id="auto-trace") is None
 
 
-@pytest.mark.parametrize("succeeded", [pytest.param(True, marks=_SUMMARY_CASE), False])
+@pytest.mark.parametrize("succeeded", [True, False])
 def test_sandbox_harvest_binds_trace_to_producing_job_only_on_success(
     store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, succeeded: bool
 ) -> None:
@@ -148,7 +151,8 @@ def test_sandbox_harvest_binds_trace_to_producing_job_only_on_success(
         .body
     )
     assert "pcb.Board.part" in body
-    assert "PCB run imported:" in harvest.summarize(result)
+    # precis-mcp's harvest names the kind as the manifest spells it.
+    assert any(m.startswith("pcb run imported:") for m in result.messages)
 
 
 def test_identical_run_does_not_duplicate_features_and_changed_run_refuses(
@@ -170,8 +174,7 @@ def test_identical_run_does_not_duplicate_features_and_changed_run_refuses(
     assert len(store.pcb_features_list(ref.id)) == 1
 
 
-@_SUMMARY_CASE
-def test_sandbox_import_refusal_keeps_artifacts_and_is_in_summary(
+def test_sandbox_import_refusal_keeps_artifacts_and_is_in_the_messages(
     store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("PRECIS_ROOT", raising=False)
@@ -189,8 +192,31 @@ def test_sandbox_import_refusal_keeps_artifacts_and_is_in_summary(
     )
     assert result.artifact is not None
     assert result.folder_ref_id is not None
-    assert "PCB run import refused:" in harvest.summarize(result)
+    assert any(m.startswith("pcb run import refused:") for m in result.messages)
     assert store.get_ref(kind="pcb", id="auto-trace") is None
+
+
+@_SUMMARY_DROPS_THE_IMPORT
+@pytest.mark.parametrize("refused", [False, True])
+def test_the_summary_of_the_job_says_what_became_of_the_run(
+    store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refused: bool
+) -> None:
+    monkeypatch.delenv("PRECIS_ROOT", raising=False)
+    out = _run(tmp_path)
+    if refused:
+        (out / "trace.json").unlink()
+    job = store.insert_ref(kind="job", slug=None, title="sandbox", meta={})
+    result = harvest.harvest_out(
+        store,
+        job_ref_id=job.id,
+        container_name="pcb-run",
+        work_dir=tmp_path,
+        image="fixture",
+        model="",
+        artifact_store_root=tmp_path / "artifacts",
+    )
+    line = "pcb run import refused:" if refused else "pcb run imported:"
+    assert line in harvest.summarize(result)
 
 
 @pytest.mark.parametrize("refused", [False, True])

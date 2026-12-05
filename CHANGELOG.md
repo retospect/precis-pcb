@@ -1,10 +1,6 @@
 # Changelog
 
-## 0.1.0
-
-TODO(release): the date of the release goes into the heading above, and the
-precis-mcp version into the bullet on the dependency below. Then this
-paragraph goes.
+## 0.1.0 (5 Dec 2026)
 
 The pcb kind of precis, moved out of precis-mcp (its commit `018eb3def`,
 5 Dec 2026) and made to run as a plugin of it. The first release with code.
@@ -41,9 +37,13 @@ The pcb kind of precis, moved out of precis-mcp (its commit `018eb3def`,
   yet.
 - No migration: the tables were created by migrations that stay in
   precis-mcp. The namespace `precis_pcb` is registered and empty.
-- Needs a precis-mcp that has the plugin seams and no pcb kind of its own
-  (TODO(release): name the version). Beside an older precis-mcp the two write
+- Needs precis-mcp 9.0.0 or later: the first release that has the plugin
+  seams and no pcb kind of its own. Beside an older precis-mcp the two write
   the same files.
+- Known with precis-mcp 9.0.0: the summary of a sandbox job does not say
+  that its run was imported as a design, or that the import was refused
+  and why. The import itself is done. The cause is in precis-mcp
+  (`SPLIT-NOTES.md`, "To settle with precis-mcp").
 - `scripts/test` runs the tests in precis-mcp's dev container against a
   throwaway PostgreSQL, with a precis-mcp checkout named by `PRECIS_MCP_DIR`.
 - `scripts/ci` holds the checks before a tag, one step each: lint, build,

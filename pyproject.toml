@@ -25,12 +25,11 @@ dependencies = [
     # the store operations, the job types, the commands and the web routes
     # all import `precis`.
     #
-    # TODO(release): THE LOWER BOUND IS MISSING. The next line must read
-    # "precis-mcp>=<the first precis-mcp release with the plugin seams and
-    # without the pcb kind>" before the tag v0.1.0. An older precis-mcp
-    # ships the pcb kind itself and writes the same files as this wheel.
-    # `scripts/ci wheel` fails until the bound is set and this note is gone.
-    "precis-mcp",
+    # 9.0.0 is the first precis-mcp with the plugin seams and without the
+    # pcb kind. An older precis-mcp ships the pcb kind itself and writes the
+    # same files as this wheel, so the bound is not to be lowered.
+    # `scripts/ci wheel` fails when the bound is missing.
+    "precis-mcp>=9.0.0",
     # The call-form wrapper (`precis_pcb.mcpd`) is an mcp_dispatch.Plugin.
     # Same range as precis-mcp.
     "mcp-dispatch>=0.3.2,<0.4",

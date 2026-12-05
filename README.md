@@ -6,9 +6,9 @@ routes it, checks it against a fabricator's rules and writes the fabrication
 files. The call surface is [mcp-dispatch](https://github.com/retospect/mcp-dispatch)'s.
 
 **Status: 0.1.0, the first release with code.** The code was moved out of
-precis-mcp on 5 Dec 2026 and runs as a plugin of it. It needs a precis-mcp
-that has the plugin seams and no pcb kind of its own (TODO(release): name the
-version); beside an older precis-mcp the two write the same files.
+precis-mcp on 5 Dec 2026 and runs as a plugin of it. It needs precis-mcp
+9.0.0 or later, the first release that has the plugin seams and no pcb kind
+of its own; beside an older precis-mcp the two write the same files.
 `SPLIT-NOTES.md` has the details of the move.
 
 ## What is in it
