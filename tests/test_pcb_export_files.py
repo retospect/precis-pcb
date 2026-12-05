@@ -18,12 +18,15 @@ What is proven:
   exported again, gives the same authored documents, and the two designs
   check alike;
 - the export is a complete copy: every column of every ``pcb_`` table is in
-  a document of the archive or named in ``NOT_EXPORTED``.
+  a document of the archive or named in ``NOT_EXPORTED``;
+- a design that was deleted is exported as its archive, under its name or,
+  when a later design took the name, under its ref id.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 from pathlib import Path
 from typing import Any
 
@@ -41,13 +44,18 @@ from precis_pcb.design_files import (
     Design,
     DesignError,
     content_hash,
+    design_from_batch,
     list_designs,
     load_design,
+    write_design,
 )
 from precis_pcb.docstore import DirectoryStore, MemoryStore, canonical_json
 from precis_pcb.export_files import (
     NOT_EXPORTED,
+    Exported,
     export_design,
+    export_retired,
+    retired_ids,
     stored_batch,
     stored_slugs,
 )
@@ -661,6 +669,187 @@ def test_the_archive_holds_what_the_form_gives_no_place(
     bare = MemoryStore()
     export_design(store, bare, "exp-bare")
     assert "history.json" not in _archive(bare, "exp-bare")
+
+
+# --- retired designs -------------------------------------------------------------
+
+
+def _at(text: str) -> datetime.datetime:
+    return datetime.datetime.fromisoformat(text)
+
+
+def test_a_retired_design_is_exported_as_its_archive_alone(
+    pcb: PcbHandler, store: Any
+) -> None:
+    ref_id = _full(pcb, store)
+    history.record_branch(store, ref_id, reason="try a wider board")
+    pcb.delete(id=SLUG, reason="superseded by exp-next")
+    assert stored_slugs(store) == [] and retired_ids(store) == [ref_id]
+    # What the readers of a design give for it now: nothing to write.
+    assert store.pcb_load(ref_id)["instances"] == []
+    with pytest.raises(DesignError, match="no pcb 'exp-none' in the database"):
+        export_design(store, MemoryStore(), "exp-none")
+    documents = MemoryStore()
+
+    done = export_retired(store, documents, ref_id)
+
+    assert done == Exported(slug=SLUG, revision=None, stale=(), left_out=())
+    assert list_designs(documents) == [] and _living(documents.names()) == []
+    with pytest.raises(DesignError, match="no design"):
+        load_design(documents, SLUG)
+    archive = _archive(documents, SLUG)
+    assert all(document["form"] == 1 for document in archive.values())
+    ref = archive["ref.json"]["ref"]
+    assert (ref["id"], ref["kind"], ref["slug"]) == (ref_id, "pcb", SLUG)
+    retired_at = _at(ref["retired_at"])
+    # The rows that were live when the design was deleted carry the time of
+    # the ref, so the design as it was deleted can be told from the rows
+    # that went earlier. `_full` has none that went earlier.
+    for table in ("pcb_instances", "pcb_components", "pcb_nets", "pcb_notes"):
+        rows = archive[f"rows/{table}.json"]["rows"]
+        assert rows and {_at(row["retired_at"]) for row in rows} == {retired_at}, table
+    assert [note["name"] for note in archive["rows/pcb_notes.json"]["rows"]] == [
+        "q1",
+        "a1",
+    ]
+    # The delete does not touch the other tables: the board, the copper,
+    # the check runs and the snapshot are there as they were.
+    for table in (
+        "pcb_boards",
+        "pcb_copper",
+        "pcb_drc_runs",
+        "pcb_fixed_copper",
+        "pcb_netlist_snapshots",
+        "pcb_planes",
+        "pcb_routes",
+    ):
+        assert archive[f"rows/{table}.json"]["rows"], table
+    (fixed,) = archive["rows/pcb_fixed_copper.json"]["rows"]
+    assert fixed["retired_at"] is None
+    assert archive["history.json"]["branch"]["reason"] == "try a wider board"
+    # The events, the reason of the delete among them, oldest first.
+    events = archive["events.json"]["events"]
+    assert [(e["source"], e["op"]) for e in events][-3:] == [
+        ("job", "route"),
+        ("user", "phase"),
+        ("agent", "deleted"),
+    ]
+    assert events[-1]["payload"] == {"reason": "superseded by exp-next"}
+    assert events[-3]["duration_ms"] == 12
+
+    # By its name it is found too, and written the same.
+    again = MemoryStore()
+    assert export_design(store, again, SLUG) == done
+    assert again.names() == documents.names()
+    assert [again.revision(n) for n in again.names()] == [
+        documents.revision(n) for n in documents.names()
+    ]
+    # A live design is not written as a retired one.
+    pcb.put(id="exp-bare", args=_mini_design())
+    live = int(store.get_ref(kind="pcb", id="exp-bare").id)
+    with pytest.raises(DesignError, match=rf"pcb {live} \(exp-bare\) is not retired"):
+        export_retired(store, documents, live)
+    with pytest.raises(DesignError, match="no pcb with the ref id 0"):
+        export_retired(store, documents, 0)
+
+
+def test_a_design_deleted_since_its_export_is_no_design_in_the_files(
+    pcb: PcbHandler, store: Any, tmp_path: Path
+) -> None:
+    ref_id = _full(pcb, store)
+    root = tmp_path / "designs"
+    documents = DirectoryStore(root, create=True)
+    export_design(store, documents, SLUG)
+    (root / SLUG / "out").mkdir()
+    (root / SLUG / "out" / "gerbers.zip").write_bytes(b"zip")
+    (root / SLUG / "README.md").write_text("mine\n")
+    assert list_designs(documents) == [SLUG]
+
+    pcb.delete(id=SLUG)
+    done = export_retired(store, documents, ref_id)
+
+    assert (done.slug, done.revision) == (SLUG, None)
+    assert list_designs(documents) == []
+    assert _living(documents.names()) == [f"{SLUG}/out/gerbers.zip"]
+    assert (root / SLUG / "README.md").read_text() == "mine\n"
+    archive = _archive(documents, SLUG)
+    assert archive["ref.json"]["ref"]["retired_at"] is not None
+    # No reason was given: the database itself records that the ref went.
+    events = archive["events.json"]["events"]
+    assert [(e["source"], e["op"]) for e in events][-2:] == [
+        ("user", "phase"),
+        ("db", "retired"),
+    ]
+    # Exported again, it is the same documents.
+    names = documents.names()
+    revisions = [documents.revision(name) for name in names]
+    assert export_retired(store, documents, ref_id) == done
+    assert documents.names() == names
+    assert [documents.revision(name) for name in names] == revisions
+
+
+def test_a_retired_design_does_not_replace_a_design_that_is_not_its_export(
+    pcb: PcbHandler, store: Any
+) -> None:
+    pcb.put(id="exp-bare", args=_mini_design())
+    ref_id = int(store.get_ref(kind="pcb", id="exp-bare").id)
+    batch = export_files._plain(board_batch(store, "exp-bare")[0])
+    pcb.delete(id="exp-bare")
+    documents = MemoryStore()
+    # A design of that name that was made in the files.
+    write_design(documents, design_from_batch("exp-bare", "Mine", batch), expect=None)
+    before = documents.names()
+    with pytest.raises(
+        DesignError,
+        match=rf"exp-bare: .* not an export of pcb {ref_id}, which is retired",
+    ):
+        export_retired(store, documents, ref_id)
+    assert documents.names() == before
+    assert load_design(documents, "exp-bare").title == "Mine"
+
+
+def test_a_retired_design_whose_name_a_later_design_took(
+    pcb: PcbHandler, store: Any, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The slug is the name of one design. A design made under the name of
+    a deleted one takes the slug, and the deleted one has none."""
+    pcb.put(id="exp-bare", args=_mini_design())
+    old = int(store.get_ref(kind="pcb", id="exp-bare").id)
+    pcb.delete(id="exp-bare", reason="start over")
+    pcb.put(id="exp-bare", args=_mini_design())
+    new = int(store.get_ref(kind="pcb", id="exp-bare").id)
+    assert new != old
+    assert store.get_ref(kind="pcb", id=old, include_deleted=True).slug is None
+    assert (stored_slugs(store), retired_ids(store)) == (["exp-bare"], [old])
+    root = tmp_path / "designs"
+
+    pcb_cli.run(_args(root, store.dsn))
+
+    out = capsys.readouterr().out
+    documents = DirectoryStore(root)
+    assert list_designs(documents) == ["exp-bare"]
+    assert _archive(documents, "exp-bare")["ref.json"]["ref"]["id"] == new
+    gone = _archive(documents, f"retired-{old}")
+    assert (gone["ref.json"]["ref"]["id"], gone["ref.json"]["ref"]["slug"]) == (
+        old,
+        None,
+    )
+    assert gone["events.json"]["events"][-1]["payload"] == {"reason": "start over"}
+    assert _living(documents.names(f"retired-{old}/")) == []
+    assert f"retired-{old}  retired: its archive only" in out
+    assert "1 design(s) written" in out
+    assert "1 retired design(s) as their archive, 0 not written" in out
+    # The name it would get is taken: reported, the others are written.
+    pcb.put(id=f"retired-{old}", args=_mini_design())
+    with pytest.raises(SystemExit) as stopped:
+        pcb_cli.run(_args(tmp_path / "again", store.dsn))
+    assert stopped.value.code == pcb_cli.EXIT_REFUSED
+    captured = capsys.readouterr()
+    assert f"pcb {old}, retired: not written: pcb {old} is retired and has no name" in (
+        captured.err
+    )
+    assert "2 design(s) written" in captured.out
+    assert "0 retired design(s) as their archive, 1 not written" in captured.out
 
 
 def _everything(pcb: PcbHandler, store: Any) -> int:

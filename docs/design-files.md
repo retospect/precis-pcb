@@ -157,6 +157,7 @@ The export writes these:
 | `archive/rows/<table>.json` | `table`, and `rows`: every row of that `pcb_` table that belongs to the design, live and retired, with every column, as PostgreSQL's `to_jsonb` gives it (a time is ISO 8601 text). One document per table in which the design has a row. |
 | `archive/history.json` | What `precis.design.history` holds of the design: `revisions` (each with its operations), `checkpoints` with their payloads, `branch` (the record of the branch the design is), `branches` (those made off it) and `envelope_revisions`. Absent when there is none of them. |
 | `archive/ref.json` | `ref`: the design's row in `refs`, as the store gives it. The archived rows name it by `ref_id`. |
+| `archive/events.json` | Of a retired design only: `events`, the events precis recorded for it, oldest first, each as a line of `log.jsonl`. Absent when there is none. |
 
 So the archive has what the documents of the form leave out: retired rows,
 netlist snapshots before the latest, the note beside a net's route status,
@@ -171,6 +172,36 @@ a column that is added later is either exported or named there.
 Not in the archive, because they are not in `pcb_` tables: what precis keeps
 about the ref of a design in its own tables (tags, links to other refs,
 jobs), and the part catalogue. The events of the design are in `log.jsonl`.
+
+### A retired design
+
+A design that was deleted in the database is exported as its archive alone:
+`<name>/archive/` and no document of the form. There is no `board.json`, so
+`list_designs` does not list it and `load_design` says there is no such
+design. `archive/ref.json` holds the time it was deleted (`retired_at`), and
+`archive/events.json` its events. The delete is among them: `agent/deleted`
+with the reason when one was given, else `db/retired`, which the database
+records itself.
+
+The form has nothing to say of it. Deleting a design retires its ref and, in
+the same transaction, every row of `pcb_instances`, `pcb_components`,
+`pcb_nets`, `pcb_measures`, `pcb_features` and `pcb_notes` that was live;
+the readers of a design then give an empty one. The archive has every row.
+The rows the delete retired carry the `retired_at` of the ref, a row that
+went before carries an earlier time, and the other tables are as they were.
+So the design as it was when it was deleted is in the archive. Nothing here
+reads it back.
+
+The name in the files is the slug. In the database a design that is made
+later under the name of a deleted one takes the slug, and the deleted one
+has none: it is written as `retired-<ref id>`.
+
+When the files hold an earlier export of the same design, from when it
+lived, its documents of the form are removed
+(`design_files.remove_design`, `board.json` first) and every other document
+under the name stays. When they hold a design of that name that is not an
+export of it, the retired design is reported as not written and that design
+is left as it is.
 
 ## The store
 
@@ -247,8 +278,9 @@ and says what the design holds and what is stale; without a slug it lists
 the designs. Neither needs precis.
 
 `export-files` is the plugin's (`precis_pcb.export_files`): it reads designs
-from the database and writes each in this form, every live design or the
-named ones. The session it reads through is read-only
+from the database and writes each in this form, every design or the named
+ones. A design that was deleted is written as its archive alone ("A retired
+design"). The session it reads through is read-only
 (`default_transaction_read_only`), so it cannot change the database. An
 earlier export of a design under the same root is replaced; files that are
 not of the form stay.
@@ -269,6 +301,7 @@ not of the form stay.
 | the live design notes | `notes.jsonl` |
 | the design's events | `log.jsonl`: `op`, `source`, `at` and the payload; `before` and `after` are not known |
 | every row of every `pcb_` table of the design, live and retired; its history in `precis.design.history`; its ref row | `archive/` |
+| a design that was deleted: the same, and its events | `archive/` alone, under its slug, or under `retired-<ref id>` when a later design took the slug |
 
 `log.jsonl` of an export holds the events precis recorded for the design,
 and that is little: the plugin writes an event only when a design is
@@ -282,7 +315,9 @@ something to say, up to two lines: `stale:` (the derived documents that do
 not describe the design as exported) and `not in the files:` (a `pcb_`
 table the export does not know). The last is not printed
 for a database of the schema this package has; it is there for a schema
-that has grown past it.
+that has grown past it. For a retired design it prints `retired: its archive
+only` where the revision would be. The last line counts the designs written,
+the retired designs written as their archive, and those not written.
 
 The export reads a design with many statements, not in one transaction. It
 takes the database's revision of the design before and after, and a design

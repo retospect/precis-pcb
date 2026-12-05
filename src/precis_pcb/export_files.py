@@ -35,6 +35,10 @@ Nothing reads the archive back; it is there so that what the form gives no
 place (retired rows, netlist snapshots before the latest, the note beside a
 route status, ids and times) is not only in a dump of the database.
 :data:`NOT_EXPORTED` names the columns that go to no document.
+
+A design that was deleted (its ref is retired) is exported as its archive
+alone (:func:`export_retired`): the delete retired its rows, so the readers
+of a design give nothing for it, and the archive has every row.
 """
 
 from __future__ import annotations
@@ -47,21 +51,26 @@ from typing import Any
 from precis.design import history
 from precis_pcb import board_script
 from precis_pcb.design_files import (
+    ARCHIVE,
+    BOARD,
     Design,
     DesignError,
     content_hash,
     design_from_batch,
+    remove_design,
     round_trip,
     write_archive,
     write_design,
 )
-from precis_pcb.docstore import ANY, DocumentStore, canonical_json
+from precis_pcb.docstore import ANY, DocumentMissing, DocumentStore, canonical_json
 from precis_pcb.rows import export_footprint_row
 
 __all__ = [
     "NOT_EXPORTED",
     "Exported",
     "export_design",
+    "export_retired",
+    "retired_ids",
     "stored_batch",
     "stored_slugs",
 ]
@@ -107,14 +116,16 @@ _NO_ROUTE = {
 
 @dataclass(frozen=True)
 class Exported:
-    """What the export of one design wrote. ``stale``: the derived
+    """What the export of one design wrote. ``slug``: its name in the
+    files. ``revision``: of the design as written; None for a retired
+    design, of which only the archive is written. ``stale``: the derived
     documents that do not describe the design as exported. ``left_out``:
     what the database holds of the design that no document carries: a
     ``pcb_`` table the archive does not know. It is empty unless the schema
     has a table this code was not written for."""
 
     slug: str
-    revision: str
+    revision: str | None
     stale: tuple[str, ...]
     left_out: tuple[str, ...]
 
@@ -152,6 +163,13 @@ def _sorted(rows: list[Any]) -> list[Any]:
 def stored_slugs(store: Any) -> list[str]:
     """The slug of every live pcb design, sorted."""
     return sorted(str(ref.slug) for ref in store.list_refs(kind="pcb", limit=None))
+
+
+def retired_ids(store: Any) -> list[int]:
+    """The ref id of every retired pcb design, ascending. By id and not by
+    slug: a later design of the same name takes the slug from a retired
+    one, which then has none."""
+    return [int(ref_id) for ref_id in store.pcb_retired_ref_ids()]
 
 
 def _authored(batch: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -380,6 +398,27 @@ def _archive(store: Any, ref: Any) -> tuple[dict[str, dict[str, Any]], list[str]
     return documents, unknown
 
 
+def _log(store: Any, ref_id: int) -> list[dict[str, Any]]:
+    """The events precis recorded for the design, oldest first, each as a
+    line of ``log.jsonl``."""
+    lines = []
+    # Newest first from the reader.
+    for event in reversed(store.events_for(ref_id, limit=_ALL_EVENTS)):
+        line: dict[str, Any] = {
+            "op": str(event.event),
+            "source": event.source,
+            "at": _plain(event.ts),
+        }
+        if event.payload:
+            line["payload"] = _plain(event.payload)
+        if event.duration_ms is not None:
+            line["duration_ms"] = event.duration_ms
+        if event.cost_usd is not None:
+            line["cost_usd"] = _plain(event.cost_usd)
+        lines.append(line)
+    return lines
+
+
 def _read(store: Any, slug: str) -> _Stored:
     """The stored design in the file form, the batch the database gave for
     it, its archive, and what was left out. Reads only.
@@ -441,20 +480,7 @@ def _read(store: Any, slug: str) -> _Stored:
         }
         for note in store.pcb_notes_list(ref_id)
     ]
-    # Newest first from the reader; the log is oldest first.
-    for event in reversed(store.events_for(ref_id, limit=_ALL_EVENTS)):
-        line: dict[str, Any] = {
-            "op": str(event.event),
-            "source": event.source,
-            "at": _plain(event.ts),
-        }
-        if event.payload:
-            line["payload"] = _plain(event.payload)
-        if event.duration_ms is not None:
-            line["duration_ms"] = event.duration_ms
-        if event.cost_usd is not None:
-            line["cost_usd"] = _plain(event.cost_usd)
-        design.log.append(line)
+    design.log = _log(store, ref_id)
     archive, left_out = _archive(store, ref)
     if store.pcb_design_revision(ref_id) != before:
         raise DesignError(f"{slug}: the design changed while it was read")
@@ -472,7 +498,13 @@ def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
     every document passes the schema, every part comes back as it went in),
     and what comes back must give, through :func:`stored_batch`, the batch
     the database gave. :class:`~precis_pcb.design_files.DesignError`
-    otherwise."""
+    otherwise.
+
+    When no live design has that name and a retired one does, that one is
+    written as :func:`export_retired` writes it."""
+    ref = store.get_ref(kind="pcb", id=slug, include_deleted=True)
+    if ref is not None and ref.retired_at is not None:
+        return export_retired(store, documents, int(ref.id))
     stored = _read(store, slug)
     back = round_trip(stored.design)
     if not _same_batch(stored_batch(back), stored.batch):
@@ -487,3 +519,77 @@ def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
         stale=tuple(back.stale()),
         left_out=tuple(stored.left_out),
     )
+
+
+def _retired_name(store: Any, ref: Any) -> str:
+    """The name of a retired design in the files: its slug, or
+    ``retired-<ref id>`` when it has none."""
+    if ref.slug:
+        return str(ref.slug)
+    name = f"retired-{int(ref.id)}"
+    other = store.get_ref(kind="pcb", id=name, include_deleted=True)
+    if other is not None:
+        raise DesignError(
+            f"pcb {int(ref.id)} is retired and has no name; {name!r}, the name "
+            f"it would get in the files, is the name of pcb {int(other.id)}"
+        )
+    return name
+
+
+def export_retired(store: Any, documents: DocumentStore, ref_id: int) -> Exported:
+    """Write the retired pcb design with the ref id ``ref_id`` to
+    ``documents``: its archive, and no document of the form. The database
+    is read and not written.
+
+    Deleting a design retires its ref and, at the same time, the rows of
+    the design that were live (``pcb_delete``). The readers of a design
+    then give an empty one, so there is no ``board.json`` to write that
+    would say what the design was. The archive has every row of it with
+    the time it was retired, and that time is the ref's for the rows the
+    delete retired.
+
+    - The name in the files is the slug. A design made later under the
+      same name takes the slug from the retired one; that one is written
+      as ``retired-<ref id>``.
+    - ``archive/`` is what :func:`export_design` writes there, and
+      ``events.json``: the events of the design, each as a line of
+      ``log.jsonl``, when there are any. The delete is among them:
+      ``agent/deleted`` with the reason when one was given, else
+      ``db/retired``, which the database records itself.
+      ``archive/ref.json`` has the time the design was retired
+      (``retired_at``).
+    - An earlier export of the same design, from when it lived, loses its
+      documents of the form: what is in the files is then no design
+      (:func:`~precis_pcb.design_files.list_designs` does not list it).
+      Other documents under the name stay.
+
+    :class:`~precis_pcb.design_files.DesignError` when there is no such
+    retired design, and when the files hold a design of that name that is
+    not an export of this one; that design is left as it is."""
+    ref = store.get_ref(kind="pcb", id=int(ref_id), include_deleted=True)
+    if ref is None:
+        raise DesignError(f"no pcb with the ref id {ref_id} in the database")
+    if ref.retired_at is None:
+        raise DesignError(f"pcb {ref_id} ({ref.slug}) is not retired")
+    name = _retired_name(store, ref)
+    archive, left_out = _archive(store, ref)
+    events = _log(store, int(ref.id))
+    if events:
+        archive["events.json"] = {"events": events}
+
+    prefix = name + "/"
+    try:
+        there = documents.read(prefix + ARCHIVE + "ref.json").json
+    except DocumentMissing:
+        there = None
+    of = there.get("ref") if isinstance(there, dict) else None
+    earlier = isinstance(of, dict) and of.get("id") == int(ref.id)
+    if not earlier and documents.revision(prefix + BOARD) is not None:
+        raise DesignError(
+            f"{name}: the files hold a design of that name that is not an "
+            f"export of pcb {int(ref.id)}, which is retired"
+        )
+    write_archive(documents, name, archive, expect=ANY)
+    if earlier:
+        remove_design(documents, name, expect=ANY)
+    return Exported(slug=name, revision=None, stale=(), left_out=tuple(left_out))

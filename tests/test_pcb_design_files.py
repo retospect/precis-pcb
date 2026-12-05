@@ -30,6 +30,7 @@ from precis_pcb.design_files import (
     join_batch,
     list_designs,
     load_design,
+    remove_design,
     round_trip,
     split_batch,
     validate,
@@ -329,6 +330,51 @@ def test_write_removes_its_own_documents_and_no_others(store: DocumentStore) -> 
             "blinky/readme.txt",
             "other/board.json",
         ]
+
+
+def test_a_design_is_removed_and_its_archive_stays(store: DocumentStore) -> None:
+    design = _routed(_blinky())
+    design.notes = [{"name": "n", "kind": "question", "body": "?"}]
+    design.log = [{"op": "move", "at": "2026-12-05T10:00:00+00:00"}]
+    revision = write_design(store, design, expect=ANY)
+    write_archive(store, "blinky", {"ref.json": {"ref": {"id": 7}}}, expect=None)
+    store.write_bytes("blinky/out/gerbers.zip", b"PK", expect=None)
+    store.write_json("blinky/checks/scratch.json", {"mine": True}, expect=None)
+    write_design(
+        store, design_from_batch("other", "Other", _batch(BLINKY)), expect=None
+    )
+    before = store.names()
+
+    # Not at the revision that is expected: nothing is removed.
+    with pytest.raises(RevisionConflict, match=r"blinky/board\.json"):
+        remove_design(store, "blinky", expect="0" * 64)
+    with pytest.raises(TypeError, match="a design revision or ANY"):
+        remove_design(store, "blinky", expect=None)
+    assert store.names() == before
+
+    removed = remove_design(store, "blinky", expect=revision)
+    # board.json first: from then on there is no such design.
+    assert removed[:2] == ["blinky/board.json", "blinky/placement.json"]
+    assert sorted(removed) == [
+        "blinky/board.json",
+        "blinky/checks/0001.json",
+        "blinky/log.jsonl",
+        "blinky/notes.jsonl",
+        "blinky/placement.json",
+        "blinky/routes.json",
+    ]
+    assert list_designs(store) == ["other"]
+    assert store.names("blinky/") == [
+        "blinky/archive/ref.json",
+        "blinky/checks/scratch.json",
+        "blinky/out/gerbers.zip",
+    ]
+    assert remove_design(store, "blinky", expect=ANY) == []
+    # What a removal left that died on the way goes with the next.
+    store.write_json("blinky/routes.json", {"form": FORM}, expect=None)
+    assert remove_design(store, "blinky", expect=ANY) == ["blinky/routes.json"]
+    with pytest.raises(RevisionConflict):
+        remove_design(store, "blinky", expect=revision)
 
 
 def test_no_such_design(store: DocumentStore) -> None:

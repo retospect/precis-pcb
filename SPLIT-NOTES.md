@@ -307,11 +307,11 @@ copy samples its own handlers), and three tests of
   this package), written to be copied to where another store is built.
   `tests/test_pcb_docstore.py` (55 cases) runs it against both stores, one
   case per rule, and has what is of these two stores only.
-  `tests/test_pcb_design_files.py` (51 cases) covers the form: the batch
+  `tests/test_pcb_design_files.py` (53 cases) covers the form: the batch
   and its two halves, every document through both stores, the revision and
   staleness rules, the unit a design is written as, two writers, the
   messages of the schema check, the two commands, and the worked design
-  against its generator. `tests/test_pcb_export_files.py` (22 cases,
+  against its generator. `tests/test_pcb_export_files.py` (26 cases,
   database) is the proof of the export, and `tests/test_pcb_design_ops.py`
   (17 cases, no database) of the work on a design in files; see "Which
   way this goes".
@@ -661,6 +661,21 @@ sent to the coordinating session, and its first steps are on the branch
    design's ref in its own tables (tags, links, jobs; the events are in
    `log.jsonl`), the other `design_` tables of the core, and the part
    catalogue.
+
+   Retired designs. A design that was deleted is exported too, because
+   after the port the export is the only copy of it. It is written as its
+   archive alone, under its slug, with no `board.json`: `pcb_delete`
+   retires the ref and, in the same transaction, the live rows of six
+   tables, so `board_batch` gives an empty board for it and a `board.json`
+   would say something false. What the design was is in the archive: the
+   rows the delete retired carry the ref's `retired_at`. The events go to
+   `archive/events.json`, since there is no `log.jsonl` without a design.
+   The slug is not a safe name for every retired design: the core gives the
+   slug of a retired ref to a later ref of the same name
+   (`insert_ref`, "reclaim on conflict"), and the retired one then has
+   none. Such a design is written as `retired-<ref id>`. So the export
+   lists retired designs by ref id (`pcb_retired_ref_ids`), not by slug.
+   Nothing reads a retired design back from its archive.
 
    Reading back. `precis_pcb.design_ops` works on a design in a
    `DocumentStore` with no row in a `pcb_` table: `move`, `plane_net`,

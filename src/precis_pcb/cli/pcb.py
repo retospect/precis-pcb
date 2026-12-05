@@ -27,9 +27,10 @@ Subcommands:
   idempotent.
 * ``export-files`` — write stored designs as design files
   (``docs/design-files.md``): one directory per design under ``--root``,
-  every live design or the named ones. The session it reads through is
-  read-only, so the database cannot be changed by it. A design that does
-  not survive the form is reported and not written; the others are.
+  every design or the named ones. A retired design is written as its
+  archive alone. The session it reads through is read-only, so the
+  database cannot be changed by it. A design that does not survive the
+  form is reported and not written; the others are.
 
 Two sources, not equivalent:
 
@@ -256,7 +257,8 @@ def add_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:
         "slugs",
         nargs="*",
         metavar="SLUG",
-        help="The designs to write (default: every live pcb design).",
+        help="The designs to write (default: every pcb design, the retired "
+        "ones as their archive).",
     )
     ef.add_argument(
         "--root",
@@ -303,20 +305,35 @@ def _export_files(args: argparse.Namespace) -> None:
     from precis_pcb.board_script import BoardScriptError
     from precis_pcb.design_files import DesignError
     from precis_pcb.docstore import BadDocument, DirectoryStore
-    from precis_pcb.export_files import export_design, stored_slugs
+    from precis_pcb.export_files import (
+        export_design,
+        export_retired,
+        retired_ids,
+        stored_slugs,
+    )
 
     dsn = read_only_dsn(resolve_dsn(getattr(args, "database_url", None)))
     documents = DirectoryStore(args.root, create=True)
     store = Store.connect(dsn)
-    failed = 0
+    written = retired = failed = 0
     try:
-        slugs = list(args.slugs) or stored_slugs(store)
-        for slug in slugs:
+        # A design by its name, or a retired one by its ref id: a retired
+        # design need not have a name.
+        work: list[tuple[str, int | None]] = [(slug, None) for slug in args.slugs]
+        if not work:
+            work = [(slug, None) for slug in stored_slugs(store)]
+            work += [
+                (f"pcb {ref_id}, retired", ref_id) for ref_id in retired_ids(store)
+            ]
+        for label, ref_id in work:
             try:
-                done = export_design(store, documents, slug)
+                if ref_id is None:
+                    done = export_design(store, documents, label)
+                else:
+                    done = export_retired(store, documents, ref_id)
             except (DesignError, BadDocument, BoardScriptError) as exc:
                 failed += 1
-                print(f"pcb export-files: {slug}: not written: {exc}", file=sys.stderr)
+                print(f"pcb export-files: {label}: not written: {exc}", file=sys.stderr)
                 continue
             except Exception as exc:
                 # One design that the readers cannot take must not end the
@@ -324,12 +341,17 @@ def _export_files(args: argparse.Namespace) -> None:
                 # counted; the status of the command says that one failed.
                 failed += 1
                 print(
-                    f"pcb export-files: {slug}: not written: "
+                    f"pcb export-files: {label}: not written: "
                     f"{type(exc).__name__}: {exc}",
                     file=sys.stderr,
                 )
                 continue
-            print(f"{slug}  {done.revision}")
+            if done.revision is None:
+                retired += 1
+                print(f"{done.slug}  retired: its archive only")
+            else:
+                written += 1
+                print(f"{done.slug}  {done.revision}")
             if done.stale:
                 print(f"  stale: {', '.join(done.stale)}")
             if done.left_out:
@@ -337,8 +359,8 @@ def _export_files(args: argparse.Namespace) -> None:
     finally:
         store.close()
     print(
-        f"pcb export-files: {len(slugs) - failed} design(s) written under "
-        f"{args.root}, {failed} not written"
+        f"pcb export-files: {written} design(s) written under {args.root}, "
+        f"{retired} retired design(s) as their archive, {failed} not written"
     )
     if failed:
         raise SystemExit(EXIT_REFUSED)

@@ -5375,6 +5375,18 @@ class PcbMixin:
             out.setdefault(str(table), []).append(str(column))
         return out
 
+    def pcb_retired_ref_ids(self) -> list[int]:
+        """The ref id of every retired pcb design, ascending. What an
+        export reads them by (:mod:`precis_pcb.export_files`): the core
+        lists live refs only, and a retired design need not have a slug (a
+        later design of the same name takes it)."""
+        with self._pcb_conn() as conn:
+            rows = conn.execute(
+                "SELECT ref_id FROM refs WHERE kind = 'pcb' "
+                "AND retired_at IS NOT NULL ORDER BY ref_id"
+            ).fetchall()
+        return [int(row[0]) for row in rows]
+
     def pcb_archive_rows(self, ref_id: int) -> dict[str, list[dict[str, Any]]]:
         """Every row of every ``pcb_`` table that belongs to the design,
         live and retired, as the database holds it: all columns, through

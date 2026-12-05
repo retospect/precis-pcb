@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- `precis pcb export-files` writes the designs that were deleted too. A
+  retired design is its archive alone, `<name>/archive/` with no
+  `board.json`: the delete retired its rows, so there is no design to write
+  in the form, and the archive has every row with the time it went. The
+  name is the slug, or `retired-<ref id>` when a later design took the
+  slug. `archive/events.json` holds its events, the delete among them, and
+  `archive/ref.json` the time it was deleted. An earlier export of it from when it lived loses its
+  documents of the form. New: `export_files.export_retired(store,
+  documents, ref_id)` and `retired_ids(store)`, the store reader
+  `pcb_retired_ref_ids()`, and `design_files.remove_design(store, slug, *,
+  expect)`. `Exported.revision` is None for a retired design, and the last
+  line of the command counts them.
 - The row of the kind for the overview:
   `precis_pcb/skills/overview-rows.txt` holds the row of `pcb` for the
   kinds table of the guide `precis-overview`, as the table had it before

@@ -92,6 +92,7 @@ __all__ = [
     "list_designs",
     "load_design",
     "main",
+    "remove_design",
     "round_trip",
     "split_batch",
     "validate",
@@ -532,6 +533,22 @@ def load_design(store: DocumentStore, slug: str) -> Design:
     return design
 
 
+def _own(store: DocumentStore, prefix: str) -> list[str]:
+    """The documents of the form the store has under ``prefix``, by their
+    name below it: not the archive, not a document of another kind."""
+    ours = {SCRIPT, FOOTPRINTS, ROUTES, NOTES, LOG, ORDER, PLACEMENT, BOARD}
+    there = []
+    for name in store.names(prefix):
+        local = name[len(prefix) :]
+        numbered = any(
+            local.startswith(f) and _NUMBERED.match(local[len(f) :])
+            for f in (CHECKS, SNAPSHOTS)
+        )
+        if local in ours or numbered:
+            there.append(local)
+    return there
+
+
 def _expected_states(
     store: DocumentStore, design: Design, expect: Any, there: list[str]
 ) -> Callable[[str], Any]:
@@ -614,16 +631,7 @@ def write_design(store: DocumentStore, design: Design, *, expect: Any) -> str:
         wanted[ORDER] = order
     log = _jsonl(design.log, "change", prefix + LOG) if design.log else None
 
-    ours = {SCRIPT, FOOTPRINTS, ROUTES, NOTES, LOG, ORDER, PLACEMENT, BOARD}
-    there = []
-    for name in store.names(prefix):
-        local = name[len(prefix) :]
-        numbered = any(
-            local.startswith(f) and _NUMBERED.match(local[len(f) :])
-            for f in (CHECKS, SNAPSHOTS)
-        )
-        if local in ours or numbered:
-            there.append(local)
+    there = _own(store, prefix)
     expected = _expected_states(store, design, expect, there)
 
     changes: list[Write | Delete] = [
@@ -646,6 +654,40 @@ def write_design(store: DocumentStore, design: Design, *, expect: Any) -> str:
         if revision is not None
     }
     return design.revision()
+
+
+def remove_design(store: DocumentStore, slug: str, *, expect: Any) -> list[str]:
+    """Remove the design ``slug``: its documents of the form, as one unit
+    of the store. Returns the names removed, none when the store has no
+    document of such a design.
+
+    The archive stays (``<slug>/archive/``), and so does every document
+    that is not of the form (an ``out/gerbers.zip``).
+
+    ``expect``: :data:`ANY`, or the design revision the stored design must
+    be at (:class:`~precis_pcb.docstore.RevisionConflict` otherwise, and
+    nothing is removed).
+
+    ``board.json`` goes first. A design is there when its ``board.json``
+    is, so on a store that is not atomic a process that dies in between
+    leaves no design, and documents that belong to none; removing the
+    design again removes those."""
+    prefix = _slug(slug) + "/"
+    expected: dict[str, Any] = {}
+    if expect is not ANY:
+        if not isinstance(expect, str):
+            raise TypeError("expect= is a design revision or ANY")
+        at, found = _stored_pair(store, prefix)
+        if at != expect:
+            raise RevisionConflict(prefix + BOARD, expect, at)
+        expected = dict(found)
+    there = _own(store, prefix)
+    first = [local for local in (BOARD, PLACEMENT) if local in there]
+    order = [*first, *(local for local in there if local not in first)]
+    store.apply(
+        [Delete(prefix + local, expect=expected.get(local, ANY)) for local in order]
+    )
+    return [prefix + local for local in order]
 
 
 def write_archive(
