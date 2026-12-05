@@ -28,6 +28,14 @@
   written, and the status of the command is then not zero.
 - The store operation `pcb_drc_runs_list(board_id)`: every recorded check
   run of a board, oldest first.
+- Changed: `pcb_fixed_copper_list` also gives, of each row, the kind of
+  what made it (`generator`), its version (`generator_version`) and the
+  row's own `meta`; `placement.json` carries them. New store operation
+  `pcb_fixed_copper_restore(ref_id, board_id, rows)`: it makes the fixed
+  copper of a board the rows given, in the shape the reader returns, each
+  run of rows under the name, kind and version it carries. Fixed copper of
+  an import can so be written back from the files; before, the reader lost
+  what the writer needs.
 - Changed: `put(kind='pcb')` takes the `planes` section of a batch, the
   plane assignments as `board_script.board_batch` and `Board.to_batch()`
   give them. 0.1.0 read such a batch without the section and said nothing,

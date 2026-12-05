@@ -579,14 +579,14 @@ sent to the coordinating session, and its first steps are on the branch
    see below); this package writes an event only
    when a design is deleted, so `log.jsonl` holds what the core recorded
    for the design and is often absent;
-   and five things have no reader or no place and are not exported: the
+   and five things had no reader or no place and were not exported: the
    order record of the board row (`jlc_order`), fold lines, netlist
    snapshots before the latest, the note beside a net's route status, and
    of a fixed copper row the kind and version of what made it and the
    row's own `meta` (`pcb_fixed_copper_put` wants the first two, so fixed
-   copper from an import cannot be written back from the files as they
-   are). The export names the first two in its output when a design has
-   them.
+   copper from an import could not be written back from the files as they
+   were). The export named the first two in its output when a design had
+   them. Step 3, below, closes all five.
 
 The package still depends on precis-mcp and the plugin still keeps its
 designs in the database. Not started: reading the form back into the

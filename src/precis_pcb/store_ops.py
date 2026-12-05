@@ -413,6 +413,24 @@ _REVISION_PARTS: tuple[tuple[str, str, str, str], ...] = (
     ),
 )
 
+#: The keys of a row of :meth:`PcbMixin.pcb_fixed_copper_list` that are
+#: the row's own; the reader spreads the fields of ``geom`` beside them, so
+#: every other key of such a row is geometry.
+FIXED_COPPER_ROW_KEYS = frozenset(
+    {
+        "ctype",
+        "layer",
+        "net",
+        "fixed",
+        "generator_name",
+        "generator",
+        "generator_version",
+        "envelope",
+        "meta",
+        "fixed_id",
+    }
+)
+
 #: How :meth:`PcbMixin.pcb_fork` scopes one table's rows to the source
 #: design. ``ref`` rows key the ref directly; ``components``/``nets`` are
 #: child tables reached through the ref's own parents; ``boards`` rows key
@@ -5209,7 +5227,11 @@ class PcbMixin:
         True``, ``generator_name`` (which ``pcb_generators`` call emitted
         it), ``envelope`` (the rule envelope it was solved under) and
         ``fixed_id`` (the row's stable identity, which a DRC finding's
-        objects carry so a move can key a finding without coordinates) —
+        objects carry so a move can key a finding without coordinates),
+        and what :meth:`pcb_fixed_copper_put` was given beside the
+        geometry: ``generator`` (the kind of what made the row),
+        ``generator_version`` and the row's own ``meta``, so the rows can
+        be written back (:meth:`pcb_fixed_copper_restore`) —
         the read-back surface :meth:`pcb_copper_list` unions in so DRC/
         gerber/SVG see it as real copper with no extra plumbing. ``net``
         is ``None`` for a row whose ``net_id`` is NULL (schema-legal —
@@ -5220,7 +5242,8 @@ class PcbMixin:
         with self._pcb_conn() as conn:
             rows = conn.execute(
                 "SELECT fc.ctype, fc.layer, n.name, fc.geom, fc.generator_name, "
-                "       fc.envelope, fc.fixed_id "
+                "       fc.envelope, fc.fixed_id, fc.generator, "
+                "       fc.generator_version, fc.meta "
                 "FROM pcb_fixed_copper fc "
                 "LEFT JOIN pcb_nets n ON n.net_id = fc.net_id AND n.retired_at IS NULL "
                 "WHERE fc.board_id = %s AND fc.retired_at IS NULL",
@@ -5234,11 +5257,92 @@ class PcbMixin:
                 **(geom or {}),
                 "fixed": True,
                 "generator_name": gname,
+                "generator": generator,
+                "generator_version": version,
                 "envelope": envelope or {},
+                "meta": meta or {},
                 "fixed_id": fixed_id,
             }
-            for ctype, layer, net_name, geom, gname, envelope, fixed_id in rows
+            for (
+                ctype,
+                layer,
+                net_name,
+                geom,
+                gname,
+                envelope,
+                fixed_id,
+                generator,
+                version,
+                meta,
+            ) in rows
         ]
+
+    def pcb_fixed_copper_restore(
+        self,
+        ref_id: int,
+        board_id: int,
+        rows: list[dict[str, Any]],
+        *,
+        conn: Connection | None = None,
+    ) -> int:
+        """Make the board's fixed copper the ``rows`` given, in the shape
+        :meth:`pcb_fixed_copper_list` returns: the inverse of that reader,
+        for a design read back from its files. Every active fixed-copper
+        row of the board is retired, then the rows are written through
+        :meth:`pcb_fixed_copper_put` (its checks apply: a net the design
+        does not have, an envelope the board does not match), each run of
+        rows under the generator name, kind and version it carries.
+        Returns how many rows were written.
+
+        Of a row, the keys in :data:`FIXED_COPPER_ROW_KEYS` are the row's
+        own; every other key is a field of its geometry. ``fixed_id`` is
+        the database's and is issued anew. A row that does not name its
+        generator refuses the whole call, as does any refusal of the
+        writer: nothing is retired then. Reuses ``conn`` inside an
+        existing transaction."""
+        if conn is not None:
+            return self._pcb_fixed_copper_restore(conn, ref_id, board_id, rows)
+        with self._pcb_tx() as c:
+            return self._pcb_fixed_copper_restore(c, ref_id, board_id, rows)
+
+    def _pcb_fixed_copper_restore(
+        self, conn: Connection, ref_id: int, board_id: int, rows: list[dict[str, Any]]
+    ) -> int:
+        groups: dict[tuple[str, str, Any], list[dict[str, Any]]] = {}
+        for row in rows:
+            name, kind = row.get("generator_name"), row.get("generator")
+            if not name or not kind:
+                raise ValueError(
+                    "pcb fixed copper row names no generator "
+                    "(generator_name and generator): it cannot be written back"
+                )
+            groups.setdefault(
+                (str(name), str(kind), row.get("generator_version")), []
+            ).append(
+                {
+                    "ctype": row.get("ctype"),
+                    "layer": row.get("layer"),
+                    "net": row.get("net"),
+                    "geom": {
+                        key: value
+                        for key, value in row.items()
+                        if key not in FIXED_COPPER_ROW_KEYS
+                    },
+                    "envelope": row.get("envelope") or {},
+                    "meta": row.get("meta") or {},
+                }
+            )
+        conn.execute(
+            "UPDATE pcb_fixed_copper SET retired_at = now() "
+            "WHERE board_id = %s AND retired_at IS NULL",
+            (board_id,),
+        )
+        return sum(
+            self._pcb_fixed_copper_put(
+                conn, ref_id, board_id, name, kind, version, group
+            )
+            for (name, kind, version), group in groups.items()
+        )
 
     def pcb_fixed_copper_retire(
         self, ref_id: int, generator_name: str, *, conn: Connection | None = None

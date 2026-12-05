@@ -93,6 +93,7 @@ def _full(pcb: PcbHandler, store: Any, slug: str = SLUG) -> int:
                     ],
                     "width_mm": 0.2,
                 },
+                "meta": {"source_sha256": "0f" * 32},
             }
         ],
     )
@@ -410,27 +411,153 @@ def test_the_exported_batch_put_back_gives_the_same_design(
     original = load_design(documents, SLUG)
 
     assert original.board["planes"], "the batch carries a plane assignment"
+    assert original.fixed_copper, "and the design has fixed copper"
     pcb.put(id="exp-copy", args=original.batch())
+    copied = store.get_ref(kind="pcb", id="exp-copy")
+    written = store.pcb_fixed_copper_restore(
+        copied.id, store.pcb_ensure_board(copied.id), original.fixed_copper
+    )
+    assert written == len(original.fixed_copper)
     export_design(store, documents, "exp-copy")
     copy = load_design(documents, "exp-copy")
 
     assert list_designs(documents) == ["exp-copy", SLUG]
     assert copy.poses == original.poses
     assert canonical_json(copy.board) == canonical_json(original.board)
+    assert _without_id(copy.fixed_copper) == _without_id(original.fixed_copper)
     # The copy was neither routed nor checked, and nobody claimed a phase.
     assert copy.routes is None and copy.checks == [] and copy.phase is None
-    # Neither the router's work nor the fixed copper is in the batch, so the
-    # copy has none. Without them the two are the same board to the checker.
+    # The router's work is not in the batch, so the copy has none. Without
+    # it the two are the same board to the checker.
     ref = store.get_ref(kind="pcb", id=SLUG)
     board_id = int(store.pcb_load(ref.id)["board"]["board_id"])
     store.pcb_copper_replace(board_id, [])
     store.pcb_routes_write(ref.id, board_id, {"SIG": {"status": "unrouted"}})
     store.pcb_planes_replace_derived(ref.id, board_id, {})
     store.pcb_set_board_phase(ref.id, None)
-    assert store.pcb_fixed_copper_retire(ref.id, "__epro_source") == 1
     found = _findings(store, SLUG)
     assert found, "the mini design has findings to compare"
     assert _findings(store, "exp-copy") == found
+
+
+# --- fixed copper, written back -------------------------------------------------
+
+
+def _without_id(rows: list[dict[str, Any]]) -> list[str]:
+    """Fixed copper rows without the id the database gave each."""
+    return sorted(
+        canonical_json({k: v for k, v in row.items() if k != "fixed_id"})
+        for row in rows
+    )
+
+
+def _fixed_columns(store: Any, ref_id: int, *, retired: bool = False) -> list[str]:
+    """The fixed copper of a design as its table holds it, without the ids
+    and the times: what a row is."""
+    with store.pool.connection() as conn:
+        rows = conn.execute(
+            "SELECT fc.generator_name, fc.generator, fc.generator_version, "
+            "       fc.ctype, fc.layer, n.name, fc.geom, fc.envelope, fc.meta "
+            "FROM pcb_fixed_copper fc "
+            "LEFT JOIN pcb_nets n ON n.net_id = fc.net_id "
+            "WHERE fc.ref_id = %s AND (fc.retired_at IS NOT NULL) = %s",
+            (ref_id, retired),
+        ).fetchall()
+    return sorted(canonical_json(list(row)) for row in rows)
+
+
+def test_fixed_copper_written_back_from_the_files_is_the_same_rows(
+    pcb: PcbHandler, store: Any
+) -> None:
+    """Fixed copper of two makers (an import and a generator, each with its
+    kind, version and its rows' meta) goes to placement.json and back into
+    another design: the rows of the table are the same."""
+    ref_id = _full(pcb, store)
+    board_id = store.pcb_ensure_board(ref_id)
+    store.pcb_fixed_copper_put(
+        ref_id,
+        board_id,
+        "ARR1",
+        "ewod_pad_array",
+        "3",
+        [
+            {
+                "ctype": "via",
+                "layer": "F.Cu",
+                "net": "GND",
+                "geom": {
+                    "x": 3.0,
+                    "y": 9.0,
+                    "dia_mm": 0.6,
+                    "drill_mm": 0.3,
+                    "span": ["F.Cu", "B.Cu"],
+                },
+                "meta": {"cell": [0, 1]},
+            },
+            {
+                "ctype": "track",
+                "layer": "B.Cu",
+                "geom": {
+                    "segments": [
+                        {"shape": "line", "start": [3.0, 9.0], "end": [6.0, 9.0]}
+                    ],
+                    "width_mm": 0.15,
+                },
+            },
+        ],
+    )
+    documents = MemoryStore()
+    export_design(store, documents, SLUG)
+    design = load_design(documents, SLUG)
+    assert {
+        (row["generator_name"], row["generator"], row["generator_version"])
+        for row in design.fixed_copper
+    } == {("__epro_source", "epro_import", "1"), ("ARR1", "ewod_pad_array", "3")}
+    assert {canonical_json(row["meta"]) for row in design.fixed_copper} == {
+        "{}",
+        '{"cell":[0,1]}',
+        canonical_json({"source_sha256": "0f" * 32}),
+    }
+
+    pcb.put(id="exp-fixed", args=design.batch())
+    copy = store.get_ref(kind="pcb", id="exp-fixed")
+    copy_board = store.pcb_ensure_board(copy.id)
+    assert store.pcb_fixed_copper_restore(copy.id, copy_board, design.fixed_copper) == 3
+
+    original = _fixed_columns(store, ref_id)
+    assert len(original) == 3
+    assert _fixed_columns(store, copy.id) == original
+    assert _without_id(
+        export_files._plain(store.pcb_fixed_copper_list(copy_board))
+    ) == _without_id(design.fixed_copper)
+
+    # Written again: the same rows, and the earlier ones are retired.
+    assert store.pcb_fixed_copper_restore(copy.id, copy_board, design.fixed_copper) == 3
+    assert _fixed_columns(store, copy.id) == original
+    assert _fixed_columns(store, copy.id, retired=True) == original
+    # An empty list is a board without fixed copper.
+    assert store.pcb_fixed_copper_restore(copy.id, copy_board, []) == 0
+    assert _fixed_columns(store, copy.id) == []
+
+
+@pytest.mark.parametrize(
+    ("change", "says"),
+    [
+        ({"generator": None}, "names no generator"),
+        ({"net": "NOPE"}, "unknown net"),
+    ],
+)
+def test_a_fixed_copper_row_that_cannot_be_written_retires_nothing(
+    pcb: PcbHandler, store: Any, change: dict[str, Any], says: str
+) -> None:
+    ref_id = _full(pcb, store)
+    board_id = store.pcb_ensure_board(ref_id)
+    before = _fixed_columns(store, ref_id)
+    rows = export_files._plain(store.pcb_fixed_copper_list(board_id))
+    with pytest.raises(ValueError, match=says):
+        store.pcb_fixed_copper_restore(ref_id, board_id, [*rows, {**rows[0], **change}])
+    assert _fixed_columns(store, ref_id) == before
+    assert _fixed_columns(store, ref_id, retired=True) == []
 
 
 # --- the command ---------------------------------------------------------------

@@ -91,7 +91,11 @@ and which are allowed. In short:
   fixed}}`, millimetres and degrees; `fixed` is the lock, for example
   `both`), `fixed_copper` (a list of copper rows), and optionally
   `last_place` (the summary of the last placer run). A pose for a refdes
-  that `board.json` does not have is an error.
+  that `board.json` does not have is an error. A fixed copper row is
+  `ctype`, `layer`, `net`, the fields of its geometry beside them, and
+  `generator_name`, `generator`, `generator_version` (what made the row:
+  an import or a generator of the batch), `envelope`, `meta` and
+  `fixed_id` (the name a finding of a check uses for the row).
 - **`routes.json`**: `form`, `for`, `routes` (per net: its status and what
   the router recorded; a net that is not listed is unrouted), `copper` (the
   copper rows the router produced), `planes` (the planes it assigned), and
@@ -165,7 +169,7 @@ not of the form stay.
 |---|---|
 | the design as `put` took it (`board_script.board_batch`), without what a run derived | `board.json`, and the poses in `placement.json` |
 | the authored phase (`op='phase'`) | `board.json`, `phase` |
-| the fixed copper | `placement.json`, `fixed_copper` |
+| the fixed copper, each row with the name, the kind and the version of what made it, its envelope and its `meta` | `placement.json`, `fixed_copper` |
 | the summary of the last placer run (`meta.last_place`) | `placement.json`, `last_place` |
 | the catalogue footprints of the parts used | `footprints.json` |
 | the route sketch of each net the router touched, the router's copper, the planes it assigned (marked `source`), the summary of its last run (`meta.last_route`) | `routes.json` |
@@ -208,10 +212,6 @@ the other.
   The export names each such key in its output (`not in the files: ...`).
 - Netlist snapshots before the latest, and the note the router keeps beside
   a net's status: no store operation reads them.
-- Of a fixed copper row: the kind and the version of what made it and the
-  row's own `meta`. Its reader (`pcb_fixed_copper_list`) does not give
-  them, and the operation that writes such a row (`pcb_fixed_copper_put`)
-  wants the first two.
 - The kernel's operations on files (place, route and check as commands that
   read and write a design directory). `examples/designs/make.py` shows the
   shape with the offline functions of `precis_pcb.local`.
