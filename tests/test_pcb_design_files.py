@@ -151,6 +151,7 @@ def test_every_document_round_trips(store: DocumentStore) -> None:
     design.phase = "routed"
     design.last_place = {"score": 1.5}
     design.fold_lines = [{"axis": "y", "at": 7.5}]
+    design.board_meta = {"process": "flex-2l"}
     design.order = {"jlc_order": {"batch": "B1", "qty": 5}}
     _routed(design)
     design.snapshots = [{"content_hash": "abc", "pins": [["R1.1", "VIN"]], "at": None}]
@@ -197,6 +198,13 @@ def test_fold_lines_are_of_the_revision_and_the_order_is_not(
     design.fold_lines = [{"axis": "y", "at": 7.5}]
     folded = write_design(store, design, expect=plain)
     assert folded != plain
+
+    design.board_meta = {"process": "flex-2l"}
+    processed = write_design(store, design, expect=folded)
+    assert processed != folded
+    assert load_design(store, "blinky").board_meta == {"process": "flex-2l"}
+    design.board_meta = None
+    assert write_design(store, design, expect=processed) == folded
 
     # An order that is withdrawn takes its document with it.
     design.order = None

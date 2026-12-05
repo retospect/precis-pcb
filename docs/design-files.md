@@ -86,8 +86,11 @@ and which are allowed. In short:
 
 - **`board.json`**: `form`, `title`, `batch`, and optionally `phase` (the
   phase the author claims: `netlist`, `placed`, `routed` or `fab`; absent
-  when the phase is derived) and `fold_lines` (a list: the lines a flexible
-  board folds along; absent when it has none). The batch has `components`,
+  when the phase is derived), `fold_lines` (a list: the lines a flexible
+  board folds along; absent when it has none) and `board_meta` (an object:
+  what the board row says of the board beside the batch, such as the
+  fabrication `process`, `placement_sides` and `stackup_preset`; absent
+  when there is nothing). The batch has `components`,
   `nets`, `connections` and, when the design has them, `features`,
   `planes`, `footprints`, `net_classes`, `roles`, `generators`, `measures`,
   `meta`, `profile`. No other key is allowed. What is inside a component, a
@@ -140,8 +143,8 @@ The export writes these:
 
 So the archive has what the documents of the form leave out: retired rows,
 netlist snapshots before the latest, the note beside a net's route status,
-every id and every time, and the keys of the board row's `meta` that the
-form gives no place. The rows of the live design are there a second time.
+every id and every time. The rows of the live design are there a second
+time.
 That is the price of a copy whose completeness is a list of columns and not
 an argument: `export_files.NOT_EXPORTED` names the columns of `pcb_` tables
 that go to no document, each with the reason, and it is empty. A test holds
@@ -211,6 +214,7 @@ not of the form stay.
 | the design as `put` took it (`board_script.board_batch`), without what a run derived | `board.json`, and the poses in `placement.json` |
 | the authored phase (`op='phase'`) | `board.json`, `phase` |
 | the fold lines of the board row | `board.json`, `fold_lines` |
+| every other key of the board row's `meta` (`process`, `placement_sides`, `stackup_preset`, …), unless the batch's `meta` holds the same key with the same value | `board.json`, `board_meta` |
 | the record of an order (`jlc_order` in the board row's `meta`) | `order.json` |
 | the fixed copper, each row with the name, the kind and the version of what made it, its envelope and its `meta` | `placement.json`, `fixed_copper` |
 | the summary of the last placer run (`meta.last_place`) | `placement.json`, `last_place` |
@@ -230,10 +234,9 @@ What history there is, the operations of the design chat and their
 checkpoints, is in `archive/history.json`.
 
 After each design the command prints its revision and, when there is
-something to say, up to three lines: `stale:` (the derived documents that do
-not describe the design as exported), `only in the archive:` (the keys of
-the board row's `meta` that the form gives no place), and `not in the
-files:` (a `pcb_` table the export does not know). The last is not printed
+something to say, up to two lines: `stale:` (the derived documents that do
+not describe the design as exported) and `not in the files:` (a `pcb_`
+table the export does not know). The last is not printed
 for a database of the schema this package has; it is there for a schema
 that has grown past it.
 

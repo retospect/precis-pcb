@@ -28,8 +28,9 @@
 - The store operation `pcb_drc_runs_list(board_id)`: every recorded check
   run of a board, oldest first.
 - Changed: `precis pcb export-files` writes a complete copy of a design.
-  The form (still form 1: no release carried it) gains `fold_lines` in
-  `board.json`, part of the revision; `order.json`, the record of an order
+  The form (still form 1: no release carried it) gains `fold_lines` and
+  `board_meta` (the keys of the board row's `meta` that are exported as
+  nothing else) in `board.json`, both part of the revision; `order.json`, the record of an order
   (`jlc_order`), not part of the revision; and `archive/`, documents that
   are kept and not read (`design_files.write_archive`). The export writes
   to the archive every row of every `pcb_` table of the design, live and
@@ -37,10 +38,23 @@
   `precis.design.history` holds of it (`archive/history.json`) and its ref
   row (`archive/ref.json`). `export_files.NOT_EXPORTED` names the columns
   that go to no document; it is empty, and a test holds the archive against
-  the columns the database has. In the output, `only in the archive:` names
-  the keys of the board row's `meta` that the form gives no place, and `not
-  in the files:` now names only a `pcb_` table the export does not know. New
+  the columns the database has. In the output, `not in the files:` now
+  names only a `pcb_` table the export does not know. New
   store readers: `pcb_archive_rows(ref_id)` and `pcb_table_columns()`.
+- Fixed: the batch of a stored design (`board_script.board_batch`, and so
+  `view='script'` and `board.json`) names what a generator emitted once.
+  It held the recipe and also the generator's features and measures; these
+  have no key, so a put of the batch wrote them a second time (one
+  `mask_open` became two, five measures became ten). They are now left to
+  the recipe.
+- Fixed: the offline kernel (`precis_pcb.local`) reads what a generator
+  emits. `batch_to_graph` expanded a recipe for the graph only, so
+  `place`, `route` and `drc` saw the generated part without its footprint,
+  its fixed copper, its features and its measures. And a batch that holds
+  a recipe together with the stored components of its expansion, as
+  `board_batch` gives it, got every generated part twice: a component the
+  batch already has is now the stored one, and stored fixed copper that
+  names its generator stands in for the expansion's.
 - Changed: `pcb_fixed_copper_list` also gives, of each row, the kind of
   what made it (`generator`), its version (`generator_version`) and the
   row's own `meta`; `placement.json` carries them. New store operation

@@ -1355,6 +1355,15 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
     netconn ``note``, which no reader returns complete. Order is stored
     order (instance / net name / stored netconn), not the lost authored
     order.
+
+    What a generator emitted is named once. Its recipe is in
+    ``generators``; of its output the batch holds the components (they
+    carry the poses), the nets, the connections and the footprints, which
+    a put of the batch takes by their key and so writes once. The features
+    and measures of a generator have no key (a put inserts every one it is
+    given), so they are left out here: the recipe writes them when the batch
+    is put. They are the features whose ``note`` is ``generator:<name>`` and
+    the measures whose ``meta.generator`` is the name.
     """
     ref = store.get_ref(kind="pcb", id=slug)
     if ref is None:
@@ -1458,9 +1467,12 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
             d["meta"] = dict(n["meta"])
         nets.append(d)
 
+    generators = store.pcb_generators_for(ref_id)
+    generated = {f"generator:{name}" for name in generators}
     features = [
         {k: v for k, v in f.items() if v is not None and k != "feature_id"}
         for f in store.pcb_features_list(ref_id)
+        if str(f.get("note") or "") not in generated
     ]
     footprints = []
     for name, fp in sorted(store.pcb_local_footprints_for(ref_id).items()):
@@ -1512,7 +1524,6 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
             )
             for k, v in graph["roles"].items()
         }
-    generators = store.pcb_generators_for(ref_id)
     if generators:
         batch["generators"] = [
             {
@@ -1522,7 +1533,11 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
             }
             for name, g in sorted(generators.items())
         ]
-    measures = store.pcb_measures_list(ref_id)
+    measures = [
+        m
+        for m in store.pcb_measures_list(ref_id)
+        if (m.get("meta") or {}).get("generator") not in generators
+    ]
     if measures:
         batch["measures"] = [
             {k: v for k, v in m.items() if v is not None and k != "measure_id"}

@@ -76,7 +76,7 @@ _PLACE_SUMMARY = "last_place"
 #: Keys of the board row's ``meta`` that are exported as something else: the
 #: authored phase (``board.json``), the profile (in the batch), the record
 #: of an order (``order.json``), and the bookkeeping of check runs
-#: (``checks/``).
+#: (``checks/``). Every other key goes to ``board_meta`` of ``board.json``.
 _BOARD_META_CARRIED = frozenset(
     {
         "phase",
@@ -111,15 +111,12 @@ class Exported:
     documents that do not describe the design as exported. ``left_out``:
     what the database holds of the design that no document carries: a
     ``pcb_`` table the archive does not know. It is empty unless the schema
-    has a table this code was not written for. ``archive_only``: the keys
-    of the board row's ``meta`` that only the archive carries, because the
-    form gives them no place."""
+    has a table this code was not written for."""
 
     slug: str
     revision: str
     stale: tuple[str, ...]
     left_out: tuple[str, ...]
-    archive_only: tuple[str, ...] = ()
 
 
 @dataclass
@@ -132,7 +129,6 @@ class _Stored:
     #: The documents of its archive, by their name below ``archive/``.
     archive: dict[str, dict[str, Any]]
     left_out: list[str]
-    archive_only: list[str]
 
 
 def _plain(value: Any) -> Any:
@@ -304,19 +300,22 @@ def _checks(
     return checks
 
 
-def _archive_only(board: dict[str, Any], batch: dict[str, Any]) -> list[str]:
-    """What of the board row only the archive carries: every key of its
-    ``meta`` that is not exported as something else and is not a copy of
-    the same key of the batch's ``meta``."""
+def _board_meta(board: dict[str, Any], batch: dict[str, Any]) -> dict[str, Any]:
+    """What the board row says of the board beside the batch: every key of
+    its ``meta`` that is not exported as something else and is not a copy
+    of the same key of the batch's ``meta``. These are what the checker and
+    the engines read off the board row (``process``, ``placement_sides``,
+    ``stackup_preset`` and whatever a later version adds), so they go to
+    ``board.json`` whole, by key."""
     mirrored = batch.get("meta") or {}
-    return [
-        f"board meta {key}"
+    return {
+        key: value
         for key, value in sorted((board.get("meta") or {}).items())
         if key not in _BOARD_META_CARRIED
         and not (
             key in mirrored and canonical_json(mirrored[key]) == canonical_json(value)
         )
-    ]
+    }
 
 
 def _history(store: Any, ref_id: int) -> dict[str, Any] | None:
@@ -400,7 +399,6 @@ def _read(store: Any, slug: str) -> _Stored:
     design.last_place = taken.get(_PLACE_SUMMARY)
     load = store.pcb_load(ref_id)
     design.footprints = _footprints(store, slug, load.get("instances") or [])
-    archive_only: list[str] = []
 
     board = _plain(load.get("board"))
     board_id = None if board is None else int(board["board_id"])
@@ -414,7 +412,7 @@ def _read(store: Any, slug: str) -> _Stored:
         design.fixed_copper = _sorted(
             [_plain(row) for row in store.pcb_fixed_copper_list(board_id)]
         )
-        archive_only = _archive_only(board, batch)
+        design.board_meta = _board_meta(board, batch) or None
     # The revision is of board.json and placement.json: both are final here.
     design.routes = _routes(store, ref_id, board_id, design.revision(), taken)
     if board is not None:
@@ -460,7 +458,7 @@ def _read(store: Any, slug: str) -> _Stored:
     archive, left_out = _archive(store, ref)
     if store.pcb_design_revision(ref_id) != before:
         raise DesignError(f"{slug}: the design changed while it was read")
-    return _Stored(design, batch, archive, left_out, archive_only)
+    return _Stored(design, batch, archive, left_out)
 
 
 def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
@@ -488,5 +486,4 @@ def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
         revision=revision,
         stale=tuple(back.stale()),
         left_out=tuple(stored.left_out),
-        archive_only=tuple(stored.archive_only),
     )

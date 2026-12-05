@@ -55,7 +55,7 @@
       }
     },
     "board": {
-      "description": "board.json: the authored design. The source of truth. phase: the phase the author claims (netlist, placed, routed, fab); absent when none is claimed. fold_lines: the lines a flexible board folds along; absent when it has none.",
+      "description": "board.json: the authored design. The source of truth. phase: the phase the author claims (netlist, placed, routed, fab); absent when none is claimed. fold_lines: the lines a flexible board folds along; absent when it has none. board_meta: what the board row says of the board beside the batch, by key; absent when there is nothing.",
       "type": "object",
       "required": ["form", "title", "batch"],
       "additionalProperties": false,
@@ -64,7 +64,8 @@
         "title": {"type": "string"},
         "batch": {"$ref": "#/$defs/batch"},
         "phase": {"type": "string", "minLength": 1},
-        "fold_lines": {"type": "array"}
+        "fold_lines": {"type": "array"},
+        "board_meta": {"type": "object"}
       }
     },
     "placement": {

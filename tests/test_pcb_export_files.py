@@ -207,9 +207,9 @@ def test_the_documents_give_back_what_the_database_holds(
     design = load_design(documents, SLUG)
     assert done.revision == design.revision()
     assert done.stale == (f"checks/{runs[0]}",) == tuple(design.stale())
-    assert done.left_out == () and done.archive_only == ()
+    assert done.left_out == ()
     assert design.order == {"jlc_order": {"batch": "B1"}}
-    assert design.fold_lines is None
+    assert design.fold_lines is None and design.board_meta is None
 
     # The batch: what `board_batch` gives, from the documents alone.
     stored = export_files._plain(board_batch(store, SLUG)[0])
@@ -344,7 +344,7 @@ def test_a_design_with_only_its_authored_rows(pcb: PcbHandler, store: Any) -> No
         "exp-bare/board.json",
         "exp-bare/placement.json",
     ]
-    assert done.stale == () and done.left_out == () and done.archive_only == ()
+    assert done.stale == () and done.left_out == ()
     # The archive: the ref and a document per table the design has a row in.
     assert sorted(_archive(documents, "exp-bare")) == [
         "ref.json",
@@ -483,14 +483,51 @@ def test_the_exported_batch_put_back_gives_the_same_design(
     assert _findings(store, "exp-copy") == found
 
 
+def test_a_design_with_a_generator_put_back_is_the_same_design(
+    pcb: PcbHandler, store: Any
+) -> None:
+    """What a generator emitted is in the batch once: the recipe, and of
+    its output what a put takes by its key. Its features and measures have
+    no key, so the batch leaves them to the recipe. Put back, the design
+    has each of them once."""
+    recipe = {
+        "generators": [
+            {"name": "ARR1", "generator": "ewod_pad_array", "params": {"grid": [3, 3]}}
+        ]
+    }
+    pcb.put(id="exp-gen", args=recipe)
+    made = store.get_ref(kind="pcb", id="exp-gen")
+    features = store.pcb_features_list(made.id)
+    measures = store.pcb_measures_list(made.id)
+    assert features and measures, "the generator emits both"
+    documents = MemoryStore()
+    export_design(store, documents, "exp-gen")
+    original = load_design(documents, "exp-gen")
+    assert [g["name"] for g in original.board["generators"]] == ["ARR1"]
+    assert "features" not in original.board and "measures" not in original.board
+    assert original.fixed_copper, "and fixed copper"
+
+    pcb.put(id="exp-gen-copy", args=original.batch())
+
+    copied = store.get_ref(kind="pcb", id="exp-gen-copy")
+    assert len(store.pcb_features_list(copied.id)) == len(features)
+    assert len(store.pcb_measures_list(copied.id)) == len(measures)
+    export_design(store, documents, "exp-gen-copy")
+    copy = load_design(documents, "exp-gen-copy")
+    assert canonical_json(copy.board) == canonical_json(original.board)
+    assert copy.poses == original.poses
+    assert _without_id(copy.fixed_copper) == _without_id(original.fixed_copper)
+
+
 # --- a complete copy ------------------------------------------------------------
 
 
-def test_fold_lines_and_what_only_the_archive_carries(
+def test_fold_lines_and_the_rest_of_the_board_row_are_of_the_board(
     pcb: PcbHandler, store: Any
 ) -> None:
-    """Fold lines are of the board and of its revision; a key of the board
-    row that the form gives no place is named, and is in the archive."""
+    """Fold lines are of the board and of its revision, and so is every key
+    of the board row's meta that is exported as nothing else: the checker
+    and the engines read them."""
     ref_id = _full(pcb, store)
     flat = export_design(store, MemoryStore(), SLUG)
     lines = [{"axis": "y", "at": 0.0, "angle_deg": 90}]
@@ -509,9 +546,19 @@ def test_fold_lines_and_what_only_the_archive_carries(
     assert documents.read_json(f"{SLUG}/board.json")["fold_lines"] == lines
     assert done.revision == design.revision() != flat.revision
     assert done.left_out == ()
-    assert done.archive_only == ("board meta process",)
+    assert design.board_meta == {"process": "flex-2l"}
+    assert documents.read_json(f"{SLUG}/board.json")["board_meta"] == {
+        "process": "flex-2l"
+    }
     board = _archive(documents, SLUG)["rows/pcb_boards.json"]["rows"][0]
     assert board["meta"]["process"] == "flex-2l" and board["fold_lines"] == lines
+    # What is exported as something else is not there a second time.
+    assert set(board["meta"]) > {"process"}
+    assert not set(design.board_meta) & export_files._BOARD_META_CARRIED
+
+    store.pcb_merge_board_meta(ref_id, {"process": "rigid-4l"})
+    again = export_design(store, documents, SLUG)
+    assert again.revision != done.revision
 
 
 def test_the_archive_holds_what_the_form_gives_no_place(
@@ -825,7 +872,8 @@ def test_the_command_writes_every_design_and_reports(
     assert f"{SLUG}  {full.revision()}" in out
     assert "  stale: checks/" in out
     assert "not in the files" not in out
-    assert out.count("  only in the archive: board meta process\n") == 1
+    assert "only in the archive" not in out
+    assert full.board_meta == {"process": "flex-2l"}
     assert (root / SLUG / "archive" / "rows" / "pcb_boards.json").is_file()
     assert (root / SLUG / "order.json").is_file()
     assert "2 design(s) written" in out and "0 not written" in out

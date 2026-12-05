@@ -602,7 +602,9 @@ sent to the coordinating session, and its first steps are on the branch
 
    The form stays form 1, because no release carried it. Fold lines are in
    `board.json` (`fold_lines`) and of the revision: they say what the board
-   is. The record of an order is its own document, `order.json`, and not of
+   is. So is `board_meta`, every key of the board row's `meta` that is
+   exported as nothing else (`process`, `placement_sides`,
+   `stackup_preset`): the checker and the engines read them. The record of an order is its own document, `order.json`, and not of
    the revision: it is written when a board is ordered and changes nothing
    of the board. Everything else goes to `archive/`, which the loader does
    not read and the revision does not cover: `archive/rows/<table>.json`

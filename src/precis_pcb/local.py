@@ -373,7 +373,15 @@ def _expand_generators(batch: dict[str, Any]) -> dict[str, Any]:
     ``features``/``net_classes`` merge ``_pcb_apply`` runs, plus the
     expansion's authored ``copper`` as ``_fixed_copper`` (the laptop has
     no ``pcb_fixed_copper`` table, so generated copper rides this one
-    side-channel the run then feeds to ``fixed_copper=``)."""
+    side-channel the run then feeds to ``fixed_copper=``).
+
+    The batch of a stored design (``board_script.board_batch``) holds the
+    recipe and, of its output, the components with their poses. As in
+    ``_pcb_apply`` (its refdes-exists skip) a component the batch already
+    has is the stored one and the expansion's is not added beside it. And
+    when the batch brings the stored fixed copper of a generator
+    (``fixed_copper[]`` rows that name it in ``generator_name``), that is
+    the copper: the expansion's is not added a second time."""
     gens = batch.get("generators") or []
     if not gens:
         return batch
@@ -383,6 +391,10 @@ def _expand_generators(batch: dict[str, Any]) -> dict[str, Any]:
         k: (copy.deepcopy(v) if k != "generators" else v) for k, v in batch.items()
     }
     fixed: list[dict[str, Any]] = list(merged.pop("_fixed_copper", []) or [])
+    have = {str(c.get("refdes") or "").strip() for c in merged.get("components") or []}
+    stored_copper = {
+        str(row.get("generator_name") or "") for row in batch.get("fixed_copper") or []
+    }
     for g in gens:
         exp = pcb_generators.expand(
             str(g["generator"]), str(g["name"]), dict(g.get("params") or {})
@@ -395,12 +407,18 @@ def _expand_generators(batch: dict[str, Any]) -> dict[str, Any]:
             "features",
             "measures",
         ):
-            if getattr(exp, key):
+            rows = getattr(exp, key)
+            if key == "components":
+                rows = [
+                    c for c in rows if str(c.get("refdes") or "").strip() not in have
+                ]
+            if rows:
                 merged.setdefault(key, [])
-                merged[key] = merged[key] + copy.deepcopy(getattr(exp, key))
+                merged[key] = merged[key] + copy.deepcopy(rows)
         for name, rules in (exp.net_classes or {}).items():
             merged.setdefault("net_classes", {})[name] = copy.deepcopy(rules)
-        fixed += copy.deepcopy(exp.copper or [])
+        if str(g["name"]) not in stored_copper:
+            fixed += copy.deepcopy(exp.copper or [])
     if fixed:
         merged["_fixed_copper"] = fixed
     return merged
@@ -591,7 +609,12 @@ def _design(board: Any, catalog: dict[str, dict[str, Any]] | None) -> _Design:
     bound_rows = bound_catalog() if callable(bound_catalog) else {}
     by_lcsc = _catalog_footprints(batch, {**bound_rows, **(catalog or {})})
     graph = batch_to_graph(batch, footprints=by_lcsc)
-    features = copy.deepcopy(batch.get("features") or [])
+    # What the generators of the batch emit beside the graph: features,
+    # measures, footprints and fixed copper. ``batch_to_graph`` expands for
+    # the graph only, so a design read from the batch as given had the
+    # generated part without its pads, its copper and its rules.
+    expanded = _expand_generators(batch)
+    features = copy.deepcopy(expanded.get("features") or [])
     outline = pcb_session.outline_from_features(features)
     defect = pcb_session.outline_defect(outline)
     if defect is not None:
@@ -626,7 +649,7 @@ def _design(board: Any, catalog: dict[str, dict[str, Any]] | None) -> _Design:
                 "supply/client matching is server-side only; see above",
                 refs=(f"pad:{pin['refdes']}/{pin['pin']}",),
             )
-    local_by_name = _local_footprints(batch)
+    local_by_name = _local_footprints(expanded)
     missing = _uncached_lcscs(graph, by_lcsc, local_by_name)
     if missing:
         slug = str(meta.get("slug") or "<slug>")
@@ -656,9 +679,10 @@ def _design(board: Any, catalog: dict[str, dict[str, Any]] | None) -> _Design:
         # The stored shape, as ``_pcb_insert_measure`` writes it: a
         # builder ``near()`` row resolves to no spec until converted.
         measures=[
-            pcb_rows.measure_row(m) for m in copy.deepcopy(batch.get("measures") or [])
+            pcb_rows.measure_row(m)
+            for m in copy.deepcopy(expanded.get("measures") or [])
         ],
-        fixed_copper=_fixed_copper_rows(batch),
+        fixed_copper=_fixed_copper_rows(expanded),
         by_lcsc=by_lcsc,
         local_by_name=local_by_name,
         fab_caps=fab_caps,

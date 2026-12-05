@@ -311,6 +311,11 @@ class Design:
     #: The lines a flexible board folds along. Part of ``board.json`` and so
     #: of the revision: they say what the board is. None: it has none.
     fold_lines: list[Any] | None = None
+    #: What the board row says of the board beside the batch: the keys of
+    #: its ``meta`` that the form gives no other place (the fabrication
+    #: process, the sides parts may be placed on, the stackup preset). Part
+    #: of ``board.json`` and so of the revision. None: there is none.
+    board_meta: dict[str, Any] | None = None
     #: ``order.json`` without ``form``: the record of an order placed with
     #: a fabricator (``jlc_order``). It is written when the order is placed
     #: and does not change the board, so the revision does not cover it.
@@ -326,6 +331,8 @@ class Design:
             document["phase"] = self.phase
         if self.fold_lines is not None:
             document["fold_lines"] = self.fold_lines
+        if self.board_meta is not None:
+            document["board_meta"] = self.board_meta
         return document
 
     def order_document(self) -> dict[str, Any] | None:
@@ -483,6 +490,7 @@ def load_design(store: DocumentStore, slug: str) -> Design:
         phase=board.get("phase"),
         last_place=placement.get("last_place"),
         fold_lines=board.get("fold_lines"),
+        board_meta=board.get("board_meta"),
         order=content(optional(ORDER, "order")),
     )
     for family, kind, into in (
@@ -672,6 +680,8 @@ def _show(design: Design) -> str:
     ]
     if design.fold_lines is not None:
         lines.append(f"fold lines  {len(design.fold_lines)}")
+    if design.board_meta is not None:
+        lines.append(f"board meta  {', '.join(sorted(design.board_meta))}")
     if design.order is not None:
         lines.append("order       recorded")
     stale = design.stale()
