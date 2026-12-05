@@ -2,24 +2,24 @@
 
 precis-mcp held these in ``precis.plans.templates`` and cut them when the
 kind left (its commit ``57e70f37a``): they mint ``pcb_place`` and
-``pcb_review`` jobs and name this package's code. They are here as they were
-at ``018eb3def``, on top of the minter helpers precis-mcp keeps.
+``pcb_review`` jobs and name this package's code. They are here on top of
+the minter helpers precis-mcp keeps.
 
-**Nothing registers them.** precis-mcp at its commit ``2848631df`` reads
-its own ``TEMPLATES`` and ``BODIES`` and has no seam for a plugin's rows.
-:data:`TEMPLATES` and :data:`BODIES` below are the rows such a seam would
-add. Until this package registers them, ``put(kind='todo', mode='plan',
-template='pcb-pipeline')`` answers ``unknown plan template``, and the
-dispatcher closes a loop whose body is ``pcb-fix`` or ``route-fix`` with
-"has no minter".
+**Nothing registers them yet.** precis-mcp has a seam for a plugin's rows
+since its commit ``b3f849a0c`` (the entry-point group
+``precis.plan_templates``); this package has no entry in it. :data:`TEMPLATES`
+and :data:`BODIES` below are the rows to register. Until then
+``put(kind='todo', mode='plan', template='pcb-pipeline')`` answers ``unknown
+plan template``, and the dispatcher closes a loop whose body is ``pcb-fix``
+or ``route-fix`` with "has no minter". Registered, the templates still do
+not get their own arguments: at that commit the todo handler passes a fixed
+set of names to a template, and ``board``, ``iterations``, ``after`` and
+``context`` are not in it.
 
-To settle before the route loop is registered: its slicer brief
-(:func:`_route_measure_body`) was written for precis-mcp's repository. It
-measures ``origin/main``, tells each slice to pass ``scripts/test
---typecheck`` (the runner here has no such option), and the slices are built
-in a worktree of the repository the factory works on. The router is in this
-repository now. The module paths in the brief name it here; the rest of the
-text is as it was.
+The slicer brief of ``route-fix`` (:func:`_route_measure_body`) is written
+for this repository, where the factory builds router slices: it names the
+runner here (``scripts/test``, which needs ``PRECIS_MCP_DIR``), the lint and
+the dead-export gate. The rest of the code is as it was at ``018eb3def``.
 """
 
 from __future__ import annotations
@@ -150,10 +150,18 @@ ROUTE_FIX_BODY = "route-fix"
 #: What every ``route-fix`` iteration measures: the examples route gate.
 ROUTE_GATE_TEST = "tests/test_pcb_examples_route.py"
 #: The nano rows need the opt-in forwarded into the test container.
+#: ``scripts/test`` of this repository runs in the dev container of a
+#: precis-mcp checkout: ``PRECIS_MCP_DIR`` names it on the slice host.
 ROUTE_GATE_CMD = (
     'PRECIS_TEST_ENV="PRECIS_PCB_LONG_BOARDS=1" '
     f'scripts/test {ROUTE_GATE_TEST} -m "slow or not slow"'
 )
+#: What a fix slice must leave clean besides the tests: the lint step of
+#: this repository's ``scripts/ci`` (``ruff check`` and ``ruff format
+#: --check`` with the ruff of the dev group; it needs uv and nothing else).
+ROUTE_LINT_CMDS = ("scripts/ci lint",)
+#: The gate that fails a public function of the package nothing calls.
+ROUTE_DEAD_EXPORT_TEST = "tests/test_pcb_dead_exports.py"
 #: The comment a route-fix slicer posts on the loop todo once every board
 #: routes fully at DRC 0; the loop's ``answer`` until reads it there.
 ROUTE_ANSWER = "answer: all example boards route fully at DRC 0 at <sha>"
@@ -294,32 +302,41 @@ def _todo_body(store: Store, todo_id: int) -> str:
 def _route_measure_body(
     loop_id: int, iteration: int | None, cap: Any, context: str
 ) -> str:
-    """The route-fix slicer's brief: measure, then answer or slice."""
+    """The route-fix slicer's brief: measure, then answer or slice.
+
+    Written for this repository, where the factory builds router slices:
+    its runner (``scripts/test`` with ``PRECIS_MCP_DIR``), its lint and its
+    dead-export gate."""
     which = f"iteration {iteration} of {cap}" if iteration else "an iteration"
+    lint = " and ".join(f"`{c}`" for c in ROUTE_LINT_CMDS)
     text = (
-        "Measure the example boards on origin/main and mint the next router fix "
-        f"slices: {which} of the loop td{loop_id}, which closes when an "
-        f"`answer:` comment is the newest on td{loop_id}.\n\n"
+        "Measure the example boards of precis-pcb on origin/main and mint the "
+        f"next router fix slices: {which} of the loop td{loop_id}, which closes "
+        f"when an `answer:` comment is the newest on td{loop_id}.\n\n"
         f"Step 0. Read the newest comment on td{loop_id}. If it starts `answer:` "
         "(every board already routes fully at DRC 0), run nothing and make "
         f"`{_ROUTE_NO_OP}` the first line of your final message.\n\n"
-        f"Step 1, measure. Run `{ROUTE_GATE_CMD}` (the nano rows take 25–90 "
-        "minutes each). Record per board: routable, routed, failed, drc_errors, "
-        "seconds and the cause (the assertion text carries failed= and "
-        "unrouted= net names; a LocalError names the corridor). A strict XPASS "
-        "means that board is complete and its xfail row is stale. Post the "
-        f"table as one `measure: <origin/main sha>` comment on td{loop_id}, one "
-        "line per board.\n\n"
+        f"Step 1, measure. Run `{ROUTE_GATE_CMD}` in the checkout of precis-pcb "
+        "(the nano rows take 25–90 minutes each). `scripts/test` here runs in "
+        "the dev container of a precis-mcp checkout that `PRECIS_MCP_DIR` "
+        "names; when it is unset the runner exits 2 and says so: then measure "
+        "nothing, mint nothing and say that in your final message. Record per "
+        "board: routable, routed, failed, drc_errors, seconds and the cause "
+        "(the assertion text carries failed= and unrouted= net names; a "
+        "LocalError names the corridor). A strict XPASS means that board is "
+        "complete and its xfail row is stale. Post the table as one "
+        f"`measure: <origin/main sha>` comment on td{loop_id}, one line per "
+        "board.\n\n"
         "Step 2. If every board ran and is complete and no xfail row is left: post "
         f"`{ROUTE_ANSWER}` on td{loop_id} (it must be the newest comment there) "
         f"and make `{_ROUTE_NO_OP}` the first line of your final message.\n\n"
         "Step 3. Otherwise mint child todos under this todo (args parent_id = "
-        "this todo's id), each a code slice a builder in a fresh worktree "
-        "executes from the body alone. Group the failing nets by cause (pins "
-        "walled off at the pad; copper withdrawn by the short or connectivity "
-        "guard; CorridorOverflow before routing; via sites refused; unresolved "
-        "crossings) and read each cause's code path before writing: "
-        "src/precis_pcb/topoplace/wires.py (build_wires, _Corridor, "
+        "this todo's id), each a code slice a builder in a fresh worktree of "
+        "precis-pcb executes from the body alone. Group the failing nets by "
+        "cause (pins walled off at the pad; copper withdrawn by the short or "
+        "connectivity guard; CorridorOverflow before routing; via sites "
+        "refused; unresolved crossings) and read each cause's code path before "
+        "writing: src/precis_pcb/topoplace/wires.py (build_wires, _Corridor, "
         "_ViaPlanter, _Shove), realise.py (_route_pass, _guarded_branches, "
         "plan_route, assign_layers), shove.py, mesh.py, crossings.py, "
         "copper_index.py. Each child body names: the goal; the boards and nets "
@@ -328,9 +345,10 @@ def _route_measure_body(
         f"place: a unit test for the mechanism; `{ROUTE_GATE_CMD}` with no "
         "board worse and the targeted rows improved by a stated number or "
         "flipped from xfail to a plain pass in the same commit (docstring table "
-        "updated); `scripts/test --typecheck` clean; "
-        "tests/test_pcb_topoplace_invariant.py left alone (its ledger rows skip "
-        'on the slice host); encoding="utf-8" on text IO; one commit '
+        f"updated); {lint} clean; `scripts/test {ROUTE_DEAD_EXPORT_TEST}` "
+        "passing (a new public function of the package needs a caller outside "
+        "tests/); tests/test_pcb_topoplace_invariant.py left alone (its ledger "
+        'rows skip on the slice host); encoding="utf-8" on text IO; one commit '
         "`type(scope): what (td<child>)` via `git commit -F`. A stale xfail row "
         "is flipped by the fix child that completes the board; a board that "
         "XPASSes with nothing left to fix gets one child that flips its row "
@@ -414,9 +432,11 @@ BODIES: dict[str, Callable[..., PlanMint]] = {
 __all__ = [
     "BODIES",
     "ROUTE_ANSWER",
+    "ROUTE_DEAD_EXPORT_TEST",
     "ROUTE_FIX_BODY",
     "ROUTE_GATE_CMD",
     "ROUTE_GATE_TEST",
+    "ROUTE_LINT_CMDS",
     "TEMPLATES",
     "mint_pcb_fix",
     "mint_pcb_pipeline",

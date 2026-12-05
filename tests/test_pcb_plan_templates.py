@@ -429,19 +429,35 @@ def test_route_fix_body_shape(store: Store) -> None:
     assert _blocked_by(store, body) == {("review", "measure")}
 
 
-def test_route_fix_brief_names_files_of_this_repository() -> None:
-    """The slicer reads the code paths the brief names. They moved with the
-    router: every ``src/...py`` and ``tests/...py`` path in the brief is a
-    file here."""
+def test_route_fix_brief_is_written_for_this_repository() -> None:
+    """The factory builds router slices here. Every ``src/...py`` and
+    ``tests/...py`` path the brief names is a file of this repository, and
+    the checks it asks for are the ones this repository has: its runner
+    (which needs a precis-mcp checkout), its lint, its dead-export gate."""
     from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
     text = PT._route_measure_body(1, 1, 6, "")
     named = set(re.findall(r"\b(?:src|tests)/[\w/]+\.py\b", text))
-    assert "src/precis_pcb/topoplace/wires.py" in named
-    assert PT.ROUTE_GATE_TEST in named
-    missing = sorted(p for p in named if not (root / p).is_file())
-    assert missing == []
+    assert {
+        "src/precis_pcb/topoplace/wires.py",
+        PT.ROUTE_GATE_TEST,
+        PT.ROUTE_DEAD_EXPORT_TEST,
+    } <= named
+    assert sorted(p for p in named if not (root / p).is_file()) == []
+    for name in ("realise.py", "shove.py", "mesh.py", "crossings.py"):
+        assert name in text and (root / "src/precis_pcb/topoplace" / name).is_file()
+
+    runner = (root / "scripts" / "test").read_text(encoding="utf-8")
+    assert "PRECIS_MCP_DIR" in text and "PRECIS_MCP_DIR" in runner
+    assert "PRECIS_TEST_ENV" in PT.ROUTE_GATE_CMD and "PRECIS_TEST_ENV" in runner
+    # precis-mcp's runner had a type-check lane; the one here has none.
+    assert "--typecheck" not in text and "--typecheck" not in runner
+    steps = (root / "scripts" / "ci").read_text(encoding="utf-8")
+    for command in PT.ROUTE_LINT_CMDS:
+        assert f"`{command}`" in text
+        script, step = command.split()
+        assert script == "scripts/ci" and f"\n        {step}) step_" in steps
 
 
 def test_childless_route_loop_mints_its_first_iteration_once_unblocked(

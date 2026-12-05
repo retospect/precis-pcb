@@ -63,7 +63,9 @@ def test_asymmetric_physical_rows_and_mapping(pose, expected):
     before = copy.deepcopy((pose, fp, pins))
     result = eyes.pinout(pose, fp, pins, _LAYERS)
     rows = result["rows"]
-    assert [(r["board_x_mm"], r["board_y_mm"]) for r in rows] == pytest.approx(expected)
+    assert [(r["board_x_mm"], r["board_y_mm"]) for r in rows] == [
+        pytest.approx(pair) for pair in expected
+    ]
     assert [(r["local_x_mm"], r["local_y_mm"]) for r in rows] == _CENTERS
     assert [r["pad_number"] for r in rows] == _NUMBERS
     assert [r["mapping_state"] for r in rows] == ["connected"] * 4 + [
@@ -195,9 +197,10 @@ def test_holes_rotated_bottom_instance():
     pose = {"x": 30, "y": 40, "rot": 90, "layer": "bottom"}
     holes = eyes.pinout(pose, fp, [], _LAYERS)["holes"]
     # bottom mirrors local X, then CW 90: (lx, ly) -> (-lx, ly) -> (ly, lx)
-    assert [(h["board_x_mm"], h["board_y_mm"]) for h in holes] == pytest.approx(
-        [(30, 21), (32, 59)]
-    )
+    assert [(h["board_x_mm"], h["board_y_mm"]) for h in holes] == [
+        pytest.approx((30, 21)),
+        pytest.approx((32, 59)),
+    ]
     assert [(h["local_x_mm"], h["local_y_mm"]) for h in holes] == [(-19, 0), (19, 2)]
     assert [h["dia_mm"] for h in holes] == [1.6, 6.4]
     unplaced = eyes.pinout({}, fp, [], _LAYERS)["holes"]

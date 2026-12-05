@@ -111,13 +111,16 @@ SERVICE_ROWS = {
 }
 
 _ROWS_PROBE = """
-import json, sys
+import importlib, json, sys
 if sys.argv[1] == "job-types-first":
     from precis.workers.job_types import get_job_type
     assert get_job_type("pcb_place") is not None
-from precis.workers.registry import SERVICES, SERVICES_BY_NAME
+elif sys.argv[1] != "registry-first":
+    importlib.import_module(sys.argv[1])
+from precis.workers.job_types import known_job_types
+from precis.workers.registry import SERVICES_BY_NAME, all_services
 rows = {n: SERVICES_BY_NAME[n] for n in sys.argv[2:] if n in SERVICES_BY_NAME}
-listed = {s.name for s in SERVICES}
+listed = {s.name for s in all_services()} & set(known_job_types())
 print(json.dumps({
     n: [r.kind.name, r.uses_model, list(r.cost_sources), r.doc_skill, n in listed]
     for n, r in rows.items()
@@ -125,11 +128,23 @@ print(json.dumps({
 """
 
 
-@pytest.mark.parametrize("first", ["registry-first", "job-types-first"])
+@pytest.mark.parametrize(
+    "first",
+    [
+        "registry-first",
+        "job-types-first",
+        "precis_pcb.job_types.pcb_place",
+        "precis_pcb.job_types.pcb_argue",
+        "precis_pcb.job_types.pcb_review",
+    ],
+)
 def test_each_job_type_has_its_service_row(first: str) -> None:
-    """precis's service table merges the rows when it is first imported, by
-    loading the job types; it must hold all three whichever of the two a
-    process touches first, so each order runs in a fresh interpreter."""
+    """precis discovers the job types the first time its job types or its
+    service rows are read, and merges their rows once. It must know all
+    three, hold their rows and list them among all services whichever a
+    process touches first: precis's table, its job types, or one of the three
+    modules here (which then is loaded while it is still importing). Each
+    order runs in a fresh interpreter."""
     done = subprocess.run(
         [sys.executable, "-c", _ROWS_PROBE, first, *SERVICE_ROWS],
         capture_output=True,

@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
+
+TODO(release): the date of the release goes into the heading above, and the
+precis-mcp version into the bullet on the dependency below. Then this
+paragraph goes.
 
 The pcb kind of precis, moved out of precis-mcp (its commit `018eb3def`,
-5 Dec 2026) and made to run as a plugin of it. The version is 0.1.0.dev0;
-nothing is released.
+5 Dec 2026) and made to run as a plugin of it. The first release with code.
 
 - One package, `precis_pcb`: the board kernel, the handler, the `pcb_*`
   database operations, the job types `pcb_place`, `pcb_argue` and
@@ -22,8 +25,10 @@ nothing is released.
   service table.
 - `precis_pcb.plan_templates`: the plan templates `pcb-pipeline` and
   `route-loop` and their loop bodies `pcb-fix` and `route-fix`, which
-  precis-mcp cut with the kind. Not registered with precis-mcp yet, so
-  `put(kind='todo', mode='plan')` does not offer them.
+  precis-mcp cut with the kind. The slicer brief of `route-fix` is written
+  for this repository: the factory builds router slices here. Not
+  registered with precis-mcp yet, so `put(kind='todo', mode='plan')` does
+  not offer them.
 - The page scripts are served at `/ext/pcb/` (were `/static/pcb-*.js`).
 - The design chat of the board page has its own engine,
   `precis_pcb.web.design_turn`. Its conversations are named
@@ -32,13 +37,20 @@ nothing is released.
 - `precis_geom.pcb.Board.probe(selector, label=)`: what
   `precis_ws.out.probe(board, ...)` calls.
 - `precis_pcb.checklists.sync(store)` reconciles the two shipped checklists
-  into the database. precis-mcp syncs only its own checklists at boot.
+  into the database. They are not registered with precis-mcp's boot sync
+  yet.
 - No migration: the tables were created by migrations that stay in
   precis-mcp. The namespace `precis_pcb` is registered and empty.
-- The dependency `precis-mcp` has no lower bound: no release of it has the
-  plugin seams yet.
+- Needs a precis-mcp that has the plugin seams and no pcb kind of its own
+  (TODO(release): name the version). Beside an older precis-mcp the two write
+  the same files.
 - `scripts/test` runs the tests in precis-mcp's dev container against a
   throwaway PostgreSQL, with a precis-mcp checkout named by `PRECIS_MCP_DIR`.
+- `scripts/ci` holds the checks before a tag, one step each: lint, build,
+  the wheel against `pyproject.toml` (`scripts/check_wheel.py`), an install
+  into an empty environment, the entry points, and the tests that need no
+  database. `.github/workflows/check.yml` calls these steps and nothing
+  else.
 
 ## 0.0.1 (3 Dec 2026)
 

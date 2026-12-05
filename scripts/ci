@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# scripts/ci: the checks a version of precis-pcb must pass before its tag,
+# one step each.
+#
+# Written so that .github/workflows/check.yml can call these steps and
+# nothing else: what would run on GitHub can be run here first. It needs uv
+# and, for the tests of the page scripts, node. It needs no container and no
+# database: `scripts/test` is the full suite.
+
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+scripts/ci: the checks before a tag of precis-pcb.
+
+Usage:
+  scripts/ci                 every step, in this order
+  scripts/ci <step> ...      the named steps
+
+Steps:
+  lint          ruff check and ruff format --check, with the ruff version of
+                the dev group in pyproject.toml. Resolves nothing else.
+  build         the wheel and the sdist, into dist/.
+  wheel         scripts/check_wheel.py on the built wheel: name, version,
+                requirements, entry points and contents against
+                pyproject.toml and src/, and that the requirement on
+                precis-mcp has a lower bound. Resolves nothing.
+  install       a fresh environment with the built wheel, its `web` extra and
+                the dev group. This is the step that resolves precis-mcp and
+                its dependencies.
+  entry-points  loads every entry point of the installed wheel, and checks
+                that the pcb modules of precis_geom joined precis-mcp's
+                package.
+  test          the tests that need no database and are not slow
+                (pytest -m "not db and not slow").
+
+Environment:
+  PRECIS_PCB_CI_WITH=<requirements>  added to the install step; separated by
+                spaces, so each is written without one. To check against a
+                precis-mcp that is not on PyPI, name a wheel built from its
+                checkout:
+                PRECIS_PCB_CI_WITH="precis-mcp[web]@file:///path/to.whl"
+  PRECIS_PCB_CI_VENV=<dir>       the environment (default: .venv-ci here).
+  PRECIS_PCB_CI_PYTHON=<version> its Python (default: 3.13).
+  PRECIS_PCB_CI_NPROC=<n>        xdist workers of the test step (default: auto).
+  PRECIS_MCP_DIR=<path>          a precis-mcp checkout. Without it the
+                dead-export gate (tests/test_pcb_dead_exports.py) is skipped:
+                it reads scripts/coderef of that checkout.
+EOF
+}
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+cd "$REPO"
+
+VENV="${PRECIS_PCB_CI_VENV:-${REPO}/.venv-ci}"
+PYTHON_VERSION="${PRECIS_PCB_CI_PYTHON:-3.13}"
+PY="${VENV}/bin/python"
+
+# A value of pyproject.toml, read without installing or resolving anything.
+pyproject() {
+    uv run --no-project --quiet --python "$PYTHON_VERSION" python -c '
+import sys, tomllib
+project = tomllib.load(open("pyproject.toml", "rb"))
+what = sys.argv[1]
+if what == "version":
+    print(project["project"]["version"])
+elif what == "ruff":
+    print(next(r for r in project["dependency-groups"]["dev"] if r.startswith("ruff")))
+' "$1"
+}
+
+built_wheel() {
+    local version wheel
+    version="$(pyproject version)"
+    wheel="dist/precis_pcb-${version}-py3-none-any.whl"
+    if [[ ! -f "$wheel" ]]; then
+        echo "scripts/ci: ${wheel} is not built; run \`scripts/ci build\` first" >&2
+        exit 2
+    fi
+    echo "$wheel"
+}
+
+need_env() {
+    if [[ ! -x "$PY" ]]; then
+        echo "scripts/ci: no environment at ${VENV}; run \`scripts/ci install\` first" >&2
+        exit 2
+    fi
+}
+
+step_lint() {
+    local ruff
+    ruff="$(pyproject ruff)"
+    uvx --quiet --from "$ruff" ruff check .
+    uvx --quiet --from "$ruff" ruff format --check .
+}
+
+step_build() {
+    rm -rf dist
+    uv build --quiet
+    ls dist
+}
+
+step_wheel() {
+    uv run --no-project --quiet --python "$PYTHON_VERSION" python scripts/check_wheel.py "$(built_wheel)"
+}
+
+step_install() {
+    local wheel
+    wheel="$(built_wheel)"
+    local with=()
+    if [[ -n "${PRECIS_PCB_CI_WITH:-}" ]]; then
+        read -r -a with <<<"$PRECIS_PCB_CI_WITH"
+    fi
+    rm -rf "$VENV"
+    uv venv --quiet --python "$PYTHON_VERSION" "$VENV"
+    uv pip install --quiet --python "$PY" \
+        "precis-pcb[web] @ file://${REPO}/${wheel}" \
+        --group dev \
+        "${with[@]+"${with[@]}"}"
+    uv pip list --python "$PY" | grep -i -E '^(precis|mcp-dispatch|numpy|scipy|shapely|psycopg|pytest) ' || true
+}
+
+step_entry_points() {
+    need_env
+    "$PY" -P - <<'EOF'
+import sys
+from importlib.metadata import distribution
+from pathlib import Path
+
+import precis_pcb
+
+where = Path(precis_pcb.__file__).resolve()
+if "site-packages" not in where.parts:
+    sys.exit(f"precis_pcb was imported from {where}, not from the installed wheel")
+
+points = sorted(distribution("precis-pcb").entry_points, key=lambda e: (e.group, e.name))
+failed = 0
+for point in points:
+    try:
+        loaded = point.load()
+    except Exception as exc:  # report every entry point, then fail
+        failed += 1
+        print(f"FAIL {point.group}: {point.name} = {point.value}: {exc!r}")
+        continue
+    print(f"ok   {point.group}: {point.name} -> {getattr(loaded, '__name__', loaded)}")
+if not points:
+    sys.exit("the installed precis-pcb declares no entry points")
+
+# precis must know what was just loaded, in this process, where the entry
+# points were imported before precis asked for them itself.
+from precis.dispatch import plugin_handler_class
+from precis.workers.job_types import known_job_types
+
+known = set(known_job_types())
+for point in points:
+    if point.group == "precis.job_types" and point.name not in known:
+        failed += 1
+        print(f"FAIL precis does not know the job type {point.name}")
+    if point.group == "precis.handlers" and plugin_handler_class(point.name) is None:
+        failed += 1
+        print(f"FAIL precis does not resolve the handler of the kind {point.name}")
+
+# The four pcb modules install into the precis_geom package of precis-mcp.
+# Each must be the file this wheel recorded, not one an older precis-mcp
+# brought, and precis-mcp must record none of them.
+import precis_geom
+import precis_geom.pcb
+
+geom = Path(precis_geom.__file__).resolve().parent
+ours = {
+    str(f) for f in distribution("precis-pcb").files or [] if str(f).startswith("precis_geom/")
+}
+theirs = {
+    str(f) for f in distribution("precis-mcp").files or [] if str(f).startswith("precis_geom/pcb")
+}
+if not ours:
+    failed += 1
+    print("FAIL the installed precis-pcb records no precis_geom module")
+if theirs:
+    failed += 1
+    print(f"FAIL precis-mcp also ships {sorted(theirs)}: it is a release that still has the pcb kind")
+for name in sorted(ours):
+    if (geom / Path(name).name).is_file():
+        print(f"ok   {name} is in the precis_geom package at {geom}")
+    else:
+        failed += 1
+        print(f"FAIL {name} is not in the precis_geom package at {geom}")
+if not hasattr(precis_geom.pcb, "Board"):
+    failed += 1
+    print("FAIL precis_geom.pcb has no Board")
+sys.exit(1 if failed else 0)
+EOF
+}
+
+step_test() {
+    need_env
+    # One native thread per worker, as in scripts/test.
+    OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
+        NUMEXPR_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
+        "$PY" -P -m pytest --no-header --tb=short -p no:warnings \
+        -p no:cacheprovider -q -rfEs \
+        -m "not db and not slow" -n "${PRECIS_PCB_CI_NPROC:-auto}"
+}
+
+run_step() {
+    case "$1" in
+        lint) step_lint ;;
+        build) step_build ;;
+        wheel) step_wheel ;;
+        install) step_install ;;
+        entry-points) step_entry_points ;;
+        test) step_test ;;
+        *)
+            echo "scripts/ci: no step named ${1} (scripts/ci --help)" >&2
+            exit 2
+            ;;
+    esac
+}
+
+case "${1:-}" in
+    -h | --help)
+        usage
+        exit 0
+        ;;
+esac
+
+if [[ $# -eq 0 ]]; then
+    set -- lint build wheel install entry-points test
+fi
+for step in "$@"; do
+    echo "== scripts/ci ${step}" >&2
+    run_step "$step"
+done

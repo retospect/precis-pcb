@@ -13,18 +13,33 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The install step resolves precis-mcp and its dependencies; the tests
+    # that need no database take about two minutes on six workers.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      # The tests of the page scripts need node; with CI=true a missing node
+      # fails them instead of skipping (tests/_node.py).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           version: "0.13.10"
-      # There is no code to test yet: the check is that the package builds
-      # and that the built wheel installs under its name and version.
-      - run: uv build
-      - name: The built wheel installs as precis-pcb
-        run: |
-          version="$(uv run --no-project python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
-          uv run --no-project --with dist/*.whl python -c "import importlib.metadata as m, sys; v = m.version('precis-pcb'); print(v); sys.exit(0 if v == '${version}' else 1)"
+      # Each step below is a step of scripts/ci and nothing else, so the same
+      # checks run on a developer's machine. The full suite needs a database
+      # and precis-mcp's dev container (scripts/test); it does not run here.
+      - name: Lint
+        run: scripts/ci lint
+      - name: Build the wheel and the sdist
+        run: scripts/ci build
+      - name: The wheel against pyproject.toml, and the lower bound of precis-mcp
+        run: scripts/ci wheel
+      - name: Install the wheel with precis-mcp from the index
+        run: scripts/ci install
+      - name: Load the entry points
+        run: scripts/ci entry-points
+      - name: The tests that need no database
+        run: scripts/ci test

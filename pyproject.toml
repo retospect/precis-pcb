@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "precis-pcb"
-# A development version of 0.1.0, the first release with code.
-version = "0.1.0.dev0"
+# The first release with code.
+version = "0.1.0"
 description = "Printed circuit board design for an assistant: netlist, placement, routing, checks and fabrication output. The pcb kind of precis, as a plugin package."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -23,9 +23,13 @@ classifiers = [
 dependencies = [
     # The host. This package is an in-process plugin of precis: the handler,
     # the store operations, the job types, the commands and the web routes
-    # all import `precis`. No lower bound yet: no precis-mcp release without
-    # the pcb kind exists (the split is on an unreleased branch). Set the
-    # bound to that release when it is cut.
+    # all import `precis`.
+    #
+    # TODO(release): THE LOWER BOUND IS MISSING. The next line must read
+    # "precis-mcp>=<the first precis-mcp release with the plugin seams and
+    # without the pcb kind>" before the tag v0.1.0. An older precis-mcp
+    # ships the pcb kind itself and writes the same files as this wheel.
+    # `scripts/ci wheel` fails until the bound is set and this note is gone.
     "precis-mcp",
     # The call-form wrapper (`precis_pcb.mcpd`) is an mcp_dispatch.Plugin.
     # Same range as precis-mcp.
@@ -84,6 +88,8 @@ pcb = "precis_pcb.web:register"
 
 [dependency-groups]
 dev = [
+    # Exact, as in precis-mcp: the format check compares output.
+    "ruff==0.17.3",
     "pytest>=8",
     "pytest-xdist>=3.6",
     "pytest-timeout>=2.4.0",
@@ -129,6 +135,7 @@ force-exclude = true
 # The extensionless files in scripts/ that are bash, and the node scripts.
 extend-exclude = [
     "scripts/**/*.mjs",
+    "scripts/ci",
     "scripts/pcb-loop",
     "scripts/test",
 ]

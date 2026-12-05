@@ -65,7 +65,9 @@ def test_independent_asymmetric_numbering_and_transform(
     before = copy.deepcopy((pose, fp, stored, proposals))
     result = eyes.pinout_preview(pose, fp, stored, ["F.Cu", "B.Cu"], proposals)
     rows = result["rows"]
-    assert [(r["board_x_mm"], r["board_y_mm"]) for r in rows] == pytest.approx(expected)
+    assert [(r["board_x_mm"], r["board_y_mm"]) for r in rows] == [
+        pytest.approx(pair) for pair in expected
+    ]
     assert [r["pad_number"] for r in rows] == numbers
     assert all(r["board_layers"] == [layer] for r in rows)
     clk = next(r for r in rows if r["pad_number"] == "2")

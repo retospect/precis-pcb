@@ -7,6 +7,7 @@ build/
 .ruff_cache/
 .pytest_cache/
 .venv/
+.venv-ci/
 .coverage
 htmlcov/
 

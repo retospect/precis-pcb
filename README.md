@@ -5,11 +5,10 @@ as a plugin package: an assistant authors a board as a netlist, places and
 routes it, checks it against a fabricator's rules and writes the fabrication
 files. The call surface is [mcp-dispatch](https://github.com/retospect/mcp-dispatch)'s.
 
-**Status: 0.1.0.dev0, not released.** The code was moved out of precis-mcp on
-5 Dec 2026 and runs as a plugin of it. The release on PyPI is still 0.0.1, the
-empty placeholder. No released precis-mcp has the plugin seams this package
-registers through, so the dependency `precis-mcp` carries no lower bound yet;
-installing this package beside a released precis-mcp does not work.
+**Status: 0.1.0, the first release with code.** The code was moved out of
+precis-mcp on 5 Dec 2026 and runs as a plugin of it. It needs a precis-mcp
+that has the plugin seams and no pcb kind of its own (TODO(release): name the
+version); beside an older precis-mcp the two write the same files.
 `SPLIT-NOTES.md` has the details of the move.
 
 ## What is in it
@@ -44,7 +43,8 @@ the hooks precis calls by name (`precis.protocol.KindHooks`): the checklist
 bridge, the `drc-clean` plan gate, the quest board panel, the sandbox-run
 import and three auto-check evaluators.
 
-Not registered by anything yet, because precis-mcp has no seam for it:
+Not registered yet (precis-mcp has had entry-point groups for all three
+since its commit `b3f849a0c`):
 
 - The checklist definitions (`pcb-tapeout`, `pcb-mech-env`). precis syncs only
   its own bundled directory at boot. `precis_pcb.checklists.sync(store)` does
@@ -56,8 +56,8 @@ Not registered by anything yet, because precis-mcp has no seam for it:
 
 ## Development
 
-There is no index to install the matching precis-mcp from, so work against a
-checkout of it (the branch that has the plugin seams):
+Work against a checkout of precis-mcp; the test runner needs its dev image
+and its compose file as well:
 
 ```sh
 uv pip install -e <precis-mcp checkout>
@@ -76,9 +76,16 @@ The runner mounts the checkout read-only, installs this repository into the
 throwaway container and queues with the test runs of precis-mcp's own
 worktrees. Lint and format: `uvx ruff@0.17.3 check` and `uvx ruff@0.17.3 format`.
 
+`scripts/ci` is what `.github/workflows/check.yml` runs, step by step: lint,
+build, the wheel against `pyproject.toml`, an install into an empty
+environment with precis-mcp from the index, the entry points, and the tests
+that need no database. It needs uv and node, no container and no checkout
+(`scripts/ci --help`).
+
 ## Versions
 
-Plain semantic versions. 0.1.0 will be the first release with code.
+Plain semantic versions. 0.1.0 is the first release with code; 0.0.1 was the
+empty placeholder that reserved the name.
 
 ## Licence
 
