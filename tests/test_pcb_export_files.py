@@ -1495,12 +1495,12 @@ _READER_DIFFERENCES = {
     "ids": "ref/board, feature, measure and snapshot ids are local to a reader; compare by names or position, as _named_rows does",
     "times": "JSON carries ISO 8601 text, not datetime objects",
     "revision": "database row hashes and document hashes cannot be computed from each other; compare freshness, not the hash spelling",
-    "room_id": "it names a feature by its database id and a feature has no name in a batch; no engine reads room assignment (PCB ruling 1)",
-    "local_fp_lcsc,local_fp_diff": "a put's verdict comparing the local and catalogue footprints is omitted by board_batch; the reader does not recompute it. No checker reads it. Reported, not waived for graph parity, and tested separately below",
+    "room_id": "it names a feature by its database id and a feature has no name in a batch; no engine reads room assignment",
+    "local_fp_lcsc,local_fp_diff": "the verdict of a put on a design-local footprint against the catalogue's is not in the batch and the reader does not work it out. It follows from two things the files have, no check reads it, and nothing that runs on files does. Tested apart below",
     "graph.instance.label_spot,supply": "the kernel's instance includes these pcb_load facts as well as pcb_graph facts; compare them with pcb_load",
     "graph.board.meta": "the kernel overlays ref/batch metadata and board metadata; compare with both, without the check recorder's bookkeeping or the order document",
     "parts.json absent": "a design never in a database has no catalogue snapshot: description null, params absent, extended false; tested without a database",
-    "jobs": "files have no jobs, as ruled; these fixtures have none either",
+    "jobs": "files have no jobs: a job is a ref of precis, not a row of a pcb_ table. The checker reads the pin assignment of the newest topo placement off one; these fixtures have none",
     "copper order": "the database gives the copper of a board in no order (pcb_copper_list has no ORDER BY) and the documents hold it in the order of its canonical JSON; the checker names the two nearest points of a clearance and the witnesses of a split net in the order of the rows. The findings are compared with the database's copper in the documents' order (_InDocumentOrder): every word of every finding is then the same",
     "measure spelling": "a row from before a put converted the builder's measures has the metric near or apart and bare refdes operands; the reader gives today's spelling, as the kernel on files does (rows.measure_row). The strength is as stored, so a gauge stays a gauge and no finding differs",
     "measure feature operand": "{'feature_id': n} is the number a database gave the feature; the export writes the point of the feature, which is what every engine binds it to (eyes.bind_feature_operands). Tested below with a measure the check fails",
@@ -1663,7 +1663,8 @@ def test_design_reader_matches_every_store_read_and_check_phase(
         assert (new["metric"], new["strength"]) == ("proximity", "gauge")
         assert new["operands"] == [{"instance": "U1"}, {"instance": "U2"}]
     # Copper is deliberately compared in canonical order, including fixed
-    # rows and their fixed:true flag (PCB ruling 4).
+    # rows and their fixed:true flag: the copper of the reader is that of
+    # the current routes.json and the fixed copper of placement.json.
     for method in ("pcb_copper_list", "pcb_fixed_copper_list"):
         assert _reader_named(getattr(reader, method)(1)) == _reader_named(
             getattr(store, method)(board_id)
@@ -1924,12 +1925,13 @@ def test_export_stamps_routes_for_every_check_scope(
     assert check["scope"] == (phase if phase in ("netlist", "placed") else "full")
 
 
-def test_local_footprint_catalogue_verdict_is_an_additional_reported_gap(
+def test_the_verdict_on_a_local_footprint_is_not_in_the_readers_graph(
     pcb: PcbHandler, store: Any
 ) -> None:
-    """Stop this part for PCB to rule: no new form key or recomputation.
-    The four acceptance fixtures have no local-plus-catalogue part.
-    """
+    """The verdict of a design-local footprint against the catalogue's is
+    in the graph of the database and not in the reader's
+    (``_READER_DIFFERENCES``). The fixtures of the acceptance test have no
+    part with both a local footprint and a catalogue number."""
     from precis_pcb.design_reader import DesignReader
 
     batch = _mini_design()
