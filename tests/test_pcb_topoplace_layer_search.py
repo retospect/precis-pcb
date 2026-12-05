@@ -15,11 +15,11 @@ from __future__ import annotations
 import numpy as np
 from shapely.geometry import LineString, Point, box
 
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import wires as wires_mod
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.realise import _layers_segment, plan_route
-from precis.pcb.topoplace.wires import VIA_COST_MM, build_wires, layer_dp
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import wires as wires_mod
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.realise import _layers_segment, plan_route
+from precis_pcb.topoplace.wires import VIA_COST_MM, build_wires, layer_dp
 from tests.test_pcb_topoplace_walls import _board
 
 _TRACE, _CLEAR = 0.15, 0.15

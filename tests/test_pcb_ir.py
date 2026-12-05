@@ -1,4 +1,4 @@
-"""Unit tests for the PCB IR (precis.pcb.ir) — construction, the
+"""Unit tests for the PCB IR (precis_pcb.ir) — construction, the
 invalidation cascade, layer bitmasks, the explicit-embedding invariant,
 and the graph feasibility checks. No DB.
 """
@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import DEFAULT_STACKUP
-from precis.pcb.ir import (
+from precis_pcb import DEFAULT_STACKUP
+from precis_pcb.ir import (
     COURTYARD_MITRE_LIMIT,
     NO_NET,
     NO_PIN,
@@ -120,7 +120,7 @@ def test_from_graph_populates_pin_pad_size():
 
 def test_from_graph_carries_part_lcsc_per_instance():
     """``instance_part_lcsc`` is the join key a caller with real footprint
-    data needs (see :func:`precis.pcb.session.footprints_by_refdes`) — an
+    data needs (see :func:`precis_pcb.session.footprints_by_refdes`) — an
     instance whose graph dict has no ``part_lcsc`` at all reads back as
     ``None``, never an empty string or a KeyError, and one that does have
     it reads back exactly that value untouched (no case-folding, no
@@ -207,7 +207,7 @@ def test_instance_courtyard_polygon_never_touches_its_own_pads(seed: int):
     curves fail to intersect."""
     import random
 
-    from precis.pcb.ir import instance_courtyard_polygon
+    from precis_pcb.ir import instance_courtyard_polygon
 
     rng = random.Random(seed)
     clearance = 0.3
@@ -227,7 +227,7 @@ def test_instance_courtyard_polygon_never_touches_its_own_pads(seed: int):
 
     # Independent geometry: the courtyard's own edges vs each pad rect,
     # by point-to-segment distance — not the builder's overlap predicate.
-    from precis.pcb.geom import dist_point_to_segment
+    from precis_pcb.geom import dist_point_to_segment
 
     for p in pins:
         cx, cy = float(ir.pin_dx[p]), float(ir.pin_dy[p])
@@ -376,7 +376,7 @@ def test_instance_courtyard_polygon_disjoint_pads_bridge_without_hulling():
     """Pads that survive the offset as disjoint clusters (a connector's
     far mounting tabs, a two-electrode comb at zero clearance) break the
     one-ring contract — the builder joins them with a minimal corridor
-    (:func:`precis.pcb.ir._bridge_pad_clusters`), NOT the corner hull.
+    (:func:`precis_pcb.ir._bridge_pad_clusters`), NOT the corner hull.
     The hull covered every notch between the clusters; at zero clearance
     that priced copper the fab never sees (the taz combs' zip-hole cut,
     8.22mm² against the keep-out where the drawn union clears it). One
@@ -445,7 +445,7 @@ def test_instance_courtyard_polygon_grows_with_the_clearance_it_is_given():
     move nothing."""
     from shapely.geometry import Polygon
 
-    from precis.pcb.ir import instance_courtyard_polygon
+    from precis_pcb.ir import instance_courtyard_polygon
 
     ir = from_graph(_star_graph(), stackup=DEFAULT_STACKUP)
     tight = Polygon(instance_courtyard_polygon(ir, 0, clearance_mm=0.1))
@@ -458,7 +458,7 @@ def test_instance_courtyard_polygon_is_empty_for_a_pinless_instance():
     """A mounting hole or fiducial has no land pattern, so there is no
     shape to derive — ``[]``, never an invented size. The caller supplies
     whatever body it believes in (the function's own docstring)."""
-    from precis.pcb.ir import instance_courtyard_polygon
+    from precis_pcb.ir import instance_courtyard_polygon
 
     ir = from_graph(_star_graph(), stackup=DEFAULT_STACKUP)
     assert instance_courtyard_polygon(ir, 0, clearance_mm=0.3, pins=[]) == []
@@ -678,7 +678,7 @@ def test_no_compute_embedding_entry_point_exists():
     # positions — there is no such method on the class or the module.
     ir = from_graph(_star_graph(), stackup=DEFAULT_STACKUP)
     assert not hasattr(ir, "compute_embedding")
-    import precis.pcb.ir as ir_mod
+    import precis_pcb.ir as ir_mod
 
     assert not hasattr(ir_mod, "compute_embedding")
 

@@ -10,10 +10,10 @@ import random
 
 import pytest
 
-import precis.pcb.optimize as opt
-from precis.pcb import DEFAULT_STACKUP
-from precis.pcb.ir import from_graph
-from precis.pcb.optimize import OptimizeConfig, OptimizeEngine, seed_placement
+import precis_pcb.optimize as opt
+from precis_pcb import DEFAULT_STACKUP
+from precis_pcb.ir import from_graph
+from precis_pcb.optimize import OptimizeConfig, OptimizeEngine, seed_placement
 from tests.test_pcb_optimize import _board
 
 

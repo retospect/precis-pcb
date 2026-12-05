@@ -6,12 +6,12 @@ import pytest
 
 import precis_geom.pcb as pcb
 from precis.errors import BadInput
-from precis.pcb import local
-from precis.pcb.currents import require_net_currents
-from precis.pcb.rows import net_row
-from precis.pcb.session import require_layout_ready
-from precis.pcb.topoplace import design_from_ir
-from precis.pcb.topoplace.realise import route_design
+from precis_pcb import local
+from precis_pcb.currents import require_net_currents
+from precis_pcb.rows import net_row
+from precis_pcb.session import require_layout_ready
+from precis_pcb.topoplace import design_from_ir
+from precis_pcb.topoplace.realise import route_design
 from tests._pcb_outline import closed_outline
 
 

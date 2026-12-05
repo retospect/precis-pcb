@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from precis.pcb.topoplace import TopoDesign, pair_map
+from precis_pcb.topoplace import TopoDesign, pair_map
 
 
 def _design(

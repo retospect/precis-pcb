@@ -6,18 +6,18 @@
 (an EWOD sink grid's whole point, ``generators.py``'s own module
 docstring) read to DRC as sitting on the SAME copper as whatever was
 above it. Fixed by giving the IR a real per-instance side
-(:attr:`precis.pcb.ir.PcbIR.inst_bottom`, populated by
-:func:`precis.pcb.ir.from_graph` off the SAME ``pcb_instances.layer``
-string :func:`precis.pcb.padplace.is_bottom_instance` already parses for
-the real gerber-export path), and teaching :func:`precis.pcb.realize.
+(:attr:`precis_pcb.ir.PcbIR.inst_bottom`, populated by
+:func:`precis_pcb.ir.from_graph` off the SAME ``pcb_instances.layer``
+string :func:`precis_pcb.padplace.is_bottom_instance` already parses for
+the real gerber-export path), and teaching :func:`precis_pcb.realize.
 pads_for_ir` to emit each pad's own outer layer off that field instead of
 the retired constant.
 
 These tests pin the DRC-side consequences directly, at the smallest
-model that exercises each one — :func:`precis.pcb.drc.clearance_pairs_
-indexed` (via :func:`~precis.pcb.drc.check_clearance`), a drilled
+model that exercises each one — :func:`precis_pcb.drc.clearance_pairs_
+indexed` (via :func:`~precis_pcb.drc.check_clearance`), a drilled
 (through-hole) pad's "spans every layer" exemption from that same
-side-awareness, and :func:`precis.pcb.drc.check_courtyard_overlap`'s new
+side-awareness, and :func:`precis_pcb.drc.check_courtyard_overlap`'s new
 ``bottom_by_refdes`` — plus one end-to-end check against the real
 ``ewod-dogfood-1`` fixture (:mod:`tests.test_pcb_ewod_dogfood`), the
 board this gap was originally measured on.
@@ -30,9 +30,9 @@ import re
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import DEFAULT_STACKUP, drc
-from precis.pcb.capabilities import capability_for
+from precis_pcb import DEFAULT_STACKUP, drc
+from precis_pcb.capabilities import capability_for
+from precis_pcb.handler import PcbHandler
 from tests.test_pcb_drc import _pad, _square
 from tests.test_pcb_ewod_dogfood import _seed
 
@@ -84,7 +84,7 @@ def test_clearance_still_fires_when_the_same_pair_is_both_on_top():
 
 def test_clearance_a_through_hole_pad_still_contends_against_the_far_side():
     """A THT pad's plated land is real copper on every board layer, not
-    only the single outer side :func:`precis.pcb.realize.pads_for_ir`
+    only the single outer side :func:`precis_pcb.realize.pads_for_ir`
     reports for it (that field means "this pad's own OUTER flash", see
     its own docstring) -- so it must still contend for clearance against
     a foreign-net pad on the OTHER side, unlike the plain SMD case above."""
@@ -156,7 +156,7 @@ def test_courtyard_overlap_same_side_pair_still_flagged():
 
 
 def test_courtyard_overlap_a_refdes_absent_from_the_map_defaults_to_top():
-    """Same default :func:`precis.pcb.padplace.is_bottom_instance` itself
+    """Same default :func:`precis_pcb.padplace.is_bottom_instance` itself
     uses for an unset ``layer`` -- a caller's map that only resolved ONE
     of the two refdes still gets a meaningful answer, not a KeyError."""
     overlapping = [("U1", _square(0.0, 0.0)), ("U2", _square(0.5, 0.0))]
@@ -175,7 +175,7 @@ def test_dogfood_sink_pads_land_on_bottom_copper_in_the_fab_svg(pcb):
     """``ARR1_SINK_0`` is authored ``layer='bottom'`` and sits directly
     under the ``ARR1`` array (round-7 ``sink_grid`` — see ``tests.
     test_pcb_ewod_dogfood``'s module docstring). Its pads must now flash
-    on ``B_Cu`` in the fab SVG (:mod:`precis.pcb.gerber_view`'s own hover
+    on ``B_Cu`` in the fab SVG (:mod:`precis_pcb.gerber_view`'s own hover
     title, ``"<layer> · (x, y) mm · pad <pin> of <refdes>"``), never
     ``F_Cu`` — before gr341516 every pad, sink included, landed on F_Cu."""
     slug = _seed(pcb)

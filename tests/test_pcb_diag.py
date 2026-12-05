@@ -1,4 +1,4 @@
-"""``precis.pcb.diag`` — the pcb Diag adapter (gr522027, shared-core
+"""``precis_pcb.diag`` — the pcb Diag adapter (gr522027, shared-core
 layers S1b): ``DrcFinding`` ↔ ``Diag`` round-trips, the scriptless-op
 ``op`` decorator's ``exc.diag``/``anchor.op_id`` stamp, the builder's
 ``diag_refs``/``diag_code`` → manifest ``error`` → run-failed Diag
@@ -14,11 +14,11 @@ import pytest
 
 import precis_geom.pcb as pcb
 from precis.errors import BadInput
-from precis.pcb import board_script, check_run, drc, local
-from precis.pcb import diag as pcb_diag
-from precis.pcb.capabilities import capability_for
 from precis_diag import Diag, Status, diag_from_dict, diag_to_dict
 from precis_geom import out as geom_out
+from precis_pcb import board_script, check_run, drc, local
+from precis_pcb import diag as pcb_diag
+from precis_pcb.capabilities import capability_for
 from tests.workspaces._script import load_script
 
 _CAP4 = capability_for("4layer")

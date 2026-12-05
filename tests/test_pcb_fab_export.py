@@ -18,12 +18,12 @@ import pytest
 from precis.config import PrecisConfig
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import DEFAULT_STACKUP
+from precis_pcb import DEFAULT_STACKUP
+from precis_pcb.handler import PcbHandler
 
 # QFN-32-shaped footprint, trimmed to 3 pads -- enough to exercise SMD
 # placement + a real pin->net lookup. Shape/keys match
-# precis.pcb.easyeda.parse_component's real output exactly (number, shape,
+# precis_pcb.easyeda.parse_component's real output exactly (number, shape,
 # rot, layer, drill), not a hand-wavy stand-in.
 _QFN_FOOTPRINT = {
     "pads": [
@@ -240,7 +240,7 @@ def test_gerber_view_writes_a_zip_and_reports_counts(pcb, tmp_path):
     # of the existing pad pipeline rather than a second one: 9 + 3*4 = 21.
     assert "pads: 21" in resp.body
     # the THT pad's own drill -- the via's drill is a separate copper item,
-    # not part of model["drills"] (precis.pcb.gerber.excellon_files reads
+    # not part of model["drills"] (precis_pcb.gerber.excellon_files reads
     # vias straight off model["copper"], see its own docstring).
     assert "drills: 1" in resp.body
     assert "copper item(s): 2" in resp.body
@@ -512,7 +512,7 @@ def test_export_dir_refuses_paths_outside_the_export_root(
     is the outside target so "nothing written" is a real assertion."""
     corpus = tmp_path / "corpus"
     monkeypatch.setattr(
-        "precis.handlers.pcb.load_config",
+        "precis_pcb.handler.load_config",
         lambda: PrecisConfig(corpus_dir=str(corpus)),
     )
     outside = Path.cwd()
@@ -539,7 +539,7 @@ def test_export_dir_accepts_a_dir_under_each_root(pcb, tmp_path, monkeypatch):
     temp dir still writes; no ``dir`` lands at ``<corpus>/pcb/<slug>``."""
     corpus = tmp_path / "corpus"
     monkeypatch.setattr(
-        "precis.handlers.pcb.load_config",
+        "precis_pcb.handler.load_config",
         lambda: PrecisConfig(corpus_dir=str(corpus)),
     )
     slug = _seed(pcb)
@@ -565,7 +565,7 @@ def test_export_dir_refuses_inside_corpus_but_outside_pcb(
 
     corpus = tmp_path / "corpus"
     monkeypatch.setattr(
-        "precis.handlers.pcb.load_config",
+        "precis_pcb.handler.load_config",
         lambda: PrecisConfig(corpus_dir=str(corpus)),
     )
     monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path / "T"))

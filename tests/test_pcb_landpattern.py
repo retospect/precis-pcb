@@ -3,7 +3,7 @@
 That is the whole point: every geometric consumer in the pcb engine reads
 the INSTANCE centroid for every pin, so two nets leaving one part start
 coincident and generate an exact-0.000mm clearance violation that no
-router can fix. See :mod:`precis.pcb.landpattern`'s module docstring.
+router can fix. See :mod:`precis_pcb.landpattern`'s module docstring.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import math
 
 import pytest
 
-from precis.pcb.landpattern import (
+from precis_pcb.landpattern import (
     HEADER_PITCH_MM,
     offsets_for,
     rotate_offset,

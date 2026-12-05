@@ -10,11 +10,11 @@ from typing import Any
 import pytest
 from shapely.geometry import Point, Polygon
 
-from precis.pcb import STACKUP_PRESETS, stackup_preset
-from precis.pcb import ir as pcb_ir
-from precis.pcb.connectivity import pour_components
-from precis.pcb.drc import check_pour_fragmented
-from precis.pcb.planes import (
+from precis_pcb import STACKUP_PRESETS, stackup_preset
+from precis_pcb import ir as pcb_ir
+from precis_pcb.connectivity import pour_components
+from precis_pcb.drc import check_pour_fragmented
+from precis_pcb.planes import (
     FILL_PRIORITY,
     PourSpec,
     ThermalSpec,
@@ -24,7 +24,7 @@ from precis.pcb.planes import (
     resolve_assignments,
     thermal_spec,
 )
-from precis.pcb.session import content_hash
+from precis_pcb.session import content_hash
 from tests.fixtures.pcb.stackups import LEGACY_V1_STACKUP
 
 _BOARD = [[0.0, 0.0], [40.0, 0.0], [40.0, 30.0], [0.0, 30.0]]
@@ -125,7 +125,7 @@ def test_default_stackup_pours_nothing() -> None:
     should be filled"): no flood fill — a default board declares no
     ``plane_net``/``fill`` on any layer, so nothing pours unless a board
     authors one itself."""
-    from precis.pcb import DEFAULT_STACKUP
+    from precis_pcb import DEFAULT_STACKUP
 
     got, notes = resolve_assignments(DEFAULT_STACKUP, [], ["GND", "N1"])
     assert notes == []
@@ -292,7 +292,7 @@ def _two_pin_ir() -> pcb_ir.PcbIR:
 
 
 def test_a_bare_island_is_dropped_and_reported_a_padded_one_kept() -> None:
-    from precis.pcb.realize import _drop_bare_islands, pads_for_ir
+    from precis_pcb.realize import _drop_bare_islands, pads_for_ir
 
     ir = _two_pin_ir()
     layers = [str(e["name"]) for e in ir.stackup]
@@ -486,7 +486,7 @@ def test_starved_thermal_marks_a_pad_whose_spokes_are_all_cut() -> None:
     # Solid: the pad is still merged — no antipad hole anywhere.
     assert _poly(pours[0]).contains(Point(20.0, 15.0))
     # And the DRC rule reads the marker.
-    from precis.pcb.drc import check_starved_thermal
+    from precis_pcb.drc import check_starved_thermal
 
     found = check_starved_thermal({"copper": pours, "pads": [pad]})
     assert [(f.rule, f.severity) for f in found] == [("starved_thermal", "warn")]
@@ -494,7 +494,7 @@ def test_starved_thermal_marks_a_pad_whose_spokes_are_all_cut() -> None:
 
 
 def test_thermal_spec_from_profile_rules() -> None:
-    from precis.pcb.profiles import profile_rules
+    from precis_pcb.profiles import profile_rules
 
     assert thermal_spec(profile_rules("prod")) is None
     spec = thermal_spec(profile_rules("prototype"))

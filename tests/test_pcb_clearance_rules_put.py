@@ -8,7 +8,7 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
+from precis_pcb.handler import PcbHandler
 
 _SLUG = "ewod-hv-layers"
 _HV = {"working_voltage_v": 250}

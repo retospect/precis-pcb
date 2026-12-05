@@ -28,19 +28,15 @@ import pytest
 
 from precis.tools import TOOL_REGISTRY
 
-# Handler classes whose methods are checked against the tool surface.
-# Imported lazily inside the fixture so a missing optional extra degrades
-# to a skip rather than a collection error.
+# The handler class whose methods are checked against the tool surface. The
+# core's copy of this file samples its own handlers (cad, structure, random).
 _VERBS = ("get", "put")
 
 
 def _handler_classes() -> list[type]:
-    from precis.handlers.cad import CadHandler
-    from precis.handlers.pcb import PcbHandler
-    from precis.handlers.random import RandomHandler
-    from precis.handlers.structure import StructureHandler
+    from precis_pcb.handler import PcbHandler
 
-    return [PcbHandler, CadHandler, StructureHandler, RandomHandler]
+    return [PcbHandler]
 
 
 def _declares_args(method: Any) -> bool:
@@ -90,7 +86,7 @@ def test_pcb_put_payload_reaches_the_handler_unflattened() -> None:
     handler's ``**_kw`` catch-all swallows SILENTLY — a worse failure than
     the TypeError this test's sibling covers, because it looks like success.
     """
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     params = inspect.signature(PcbHandler.put).parameters
     assert "args" in params, (

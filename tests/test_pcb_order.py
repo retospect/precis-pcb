@@ -1,7 +1,7 @@
 """``put(args={'op':'order'})`` — the JLCPCB order pipeline's guards.
 
 Every test substitutes a recording fake for
-:class:`precis.pcb.jlc_order.JlcOrderClient` — no test here, or ever,
+:class:`precis_pcb.jlc_order.JlcOrderClient` — no test here, or ever,
 reaches the live endpoints (the rules in docs/backlog/pcb-jlc-order.md:
 dry_run default, ``confirm='add-to-cart'`` verbatim, create = the
 unpaid-order terminal step).
@@ -13,8 +13,8 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import jlc_order as pcb_jlc_order
+from precis_pcb import jlc_order as pcb_jlc_order
+from precis_pcb.handler import PcbHandler
 
 _TWO_PAD = {
     "pads": [
@@ -170,7 +170,7 @@ def test_order_dry_run_overrides_and_qty(pcb, seeded, monkeypatch):
 
 
 def test_order_dry_run_survives_a_quote_failure(pcb, seeded, monkeypatch):
-    from precis.pcb._http import VendorUnavailable
+    from precis.vendor._http import VendorUnavailable
 
     fake = _FakeOrderClient(quote_raises=VendorUnavailable("jlcpcb", "500"))
     _install(monkeypatch, fake)

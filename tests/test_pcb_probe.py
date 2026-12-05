@@ -17,9 +17,9 @@ from typing import Any
 import pytest
 
 import precis_geom.pcb as geom_pcb
-from precis.pcb import local
 from precis_diag import ProbeError
 from precis_diag import probe as diag_probe
+from precis_pcb import local
 
 pytestmark = pytest.mark.filterwarnings("ignore")
 
@@ -105,7 +105,7 @@ def test_probe_accepts_a_batch_dict() -> None:
 
 
 def test_probe_resolver_dispatch_and_unknown_refdes() -> None:
-    from precis.pcb.probe import resolver_for
+    from precis_pcb.probe import resolver_for
 
     b = _demo_board()
     result = diag_probe("pads_of('LED1')", resolver=resolver_for(b))
@@ -174,7 +174,7 @@ def test_ws_out_probe_out_of_grammar_selector_raises() -> None:
 def test_frames_card_lists_probe_records_under_the_frame() -> None:
     """view='frames' card: a frame's probes list one line each, the same
     spelling as the script-side probe line."""
-    from precis.pcb.frames import Trace, card
+    from precis_pcb.frames import Trace, card
 
     doc: dict[str, Any] = {
         "schema": 3,

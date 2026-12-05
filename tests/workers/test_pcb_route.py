@@ -17,10 +17,10 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import ROUTE_RETIRED_NEXT
 from precis.store import Store
 from precis.workers.job_types import get_job_type, known_job_types
+from precis_pcb import ROUTE_RETIRED_NEXT
+from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
 from tests.hintcheck import extract_hints, parse_hint
 

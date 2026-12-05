@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from precis.runtime import PrecisRuntime
 from precis_web.app import create_app
 from precis_web.config import WebConfig
+from tests._static import PCB_STATIC
 
 # ── FakeStore degradation ────────────────────────────────────────────────
 
@@ -60,7 +61,7 @@ def pcb_client(runtime_with_store, tmp_path) -> TestClient:
 
 
 def _seed(runtime_with_store, slug: str = "web_pcb") -> None:
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     PcbHandler(hub=runtime_with_store.hub).put(
         id=slug,
@@ -195,8 +196,8 @@ def test_detail_renders_the_two_pane_workbench(pcb_client, runtime_with_store) -
         'id="pcb-schematic-object"',
         'id="pcb-board-object"',
         "/static/viewport.js",
-        "/static/pcb-workbench.js",
-        "/static/pcb-focus.js",
+        "/ext/pcb/pcb-workbench.js",
+        "/ext/pcb/pcb-focus.js",
     ):
         assert marker in r.text, marker
     # gr520537: the second display is gone — no strip, and the readout is
@@ -227,7 +228,7 @@ def test_sheet_tabs_name_their_groups_parts(pcb_client, runtime_with_store) -> N
     group holds; the overview tab names the ungrouped parts that live
     only there, or says the overview holds every group when none are
     ungrouped."""
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     handler = PcbHandler(hub=runtime_with_store.hub)
     handler.put(
@@ -289,7 +290,7 @@ def test_schematic_draws_the_declared_pad_number(
     """gr520803: a pin declared with a ``pad`` binding draws that number
     above the stub — the physical pad a layout reader looks for, which
     the pin NAME never carries ('VSS' on pad 7)."""
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     PcbHandler(hub=runtime_with_store.hub).put(
         id="web_pinno",
@@ -316,7 +317,7 @@ def test_schematic_only_drops_non_focus_parts_and_pins(
     """gr520807: ``?only=1`` with a live focus removes the dimmed parts
     and the kept parts' off-focus pins outright; without it the same
     focus only dims. The 'only connected' button rides this query."""
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     PcbHandler(hub=runtime_with_store.hub).put(
         id="web_only",
@@ -386,7 +387,7 @@ def test_detail_carries_a_stale_board_reload_control(
 def test_board_svg_flip_renders_the_bottom_view(pcb_client, runtime_with_store) -> None:
     """``board.svg?flip=1`` is the mirrored bottom view (gerber_view's
     ``_FLIPPED_STACK``): B.* layers paint on top, ``data-side`` marks it."""
-    from precis_web import pcb_design
+    from precis_pcb.web import pcb_design
 
     _seed(runtime_with_store)
     store = runtime_with_store.hub.store
@@ -410,9 +411,9 @@ def test_board_svg_caches_on_the_shown_token(
     cached on the shown snapshot token: a reload of an unchanged board
     is a hit, flip is a separate entry, and a board change mints a new
     token so nothing stale is ever served."""
-    from precis.handlers.pcb import PcbHandler
-    from precis_web import pcb_design
-    from precis_web.routes import pcb as pcb_routes
+    from precis_pcb.handler import PcbHandler
+    from precis_pcb.web import pcb_design
+    from precis_pcb.web import routes as pcb_routes
 
     pcb_routes._FAB_SVG_CACHE.clear()
     _seed(runtime_with_store)
@@ -466,7 +467,7 @@ def test_board_svg_caches_on_the_shown_token(
 def test_detail_title_uses_the_captured_read_transaction(
     pcb_client, runtime_with_store, monkeypatch
 ) -> None:
-    from precis_web.routes import pcb
+    from precis_pcb.web import routes as pcb
 
     slug = "web_title_snapshot"
     _seed(runtime_with_store, slug=slug)
@@ -493,7 +494,7 @@ def test_bare_pcb_reader_stays_read_only_and_refuses_chat_before_model(
 ) -> None:
     import json
 
-    from precis_web import design_turn, pcb_design
+    from precis_pcb.web import design_turn, pcb_design
 
     store = runtime_with_store.hub.store
     ref = store.insert_ref(kind="pcb", slug="web_empty_ref", title="Empty PCB")
@@ -544,7 +545,7 @@ def test_schematic_handles_resolve_through_the_argue_parser(
     against the SAME live board the board SVG's handles do."""
     import re
 
-    from precis.pcb import argue
+    from precis_pcb import argue
 
     _seed(runtime_with_store)
     store = runtime_with_store.hub.store
@@ -603,9 +604,7 @@ def test_selection_panel_lays_out_info_and_preview(
     ):
         assert marker in r.text, marker
     # the thumbnail is driven from the cached part route, never a hotlink
-    sel_js = (
-        pathlib.Path(__file__).parents[2] / "src/precis_web/static/pcb-selection.js"
-    ).read_text(encoding="utf-8")
+    sel_js = (PCB_STATIC / "pcb-selection.js").read_text(encoding="utf-8")
     assert "/part/" in sel_js and "/thumb" in sel_js
     assert "showPreview(o)" in sel_js and "showPreview(null)" in sel_js
 
@@ -632,9 +631,7 @@ def test_selection_controls_are_styled_titled_and_disabled(
         assert 'title="' in tag, bid
         assert "rounded border border-line" in tag, bid
         assert "disabled:opacity-50" in tag, bid
-    sel_js = (
-        pathlib.Path(__file__).parents[2] / "src/precis_web/static/pcb-selection.js"
-    ).read_text(encoding="utf-8")
+    sel_js = (PCB_STATIC / "pcb-selection.js").read_text(encoding="utf-8")
     # Deselect's enabled state is wired like the other controls'
     assert "deselect.disabled = true" in sel_js
     assert "deselect.disabled = false" in sel_js
@@ -653,9 +650,7 @@ def test_granularity_toggle_switches_part_and_detail_selection(
     i = r.text.index('id="pcb-granularity"')
     tag = r.text[r.text.rindex("<button", 0, i) : r.text.index(">", i)]
     assert 'title="' in tag and "select: detail" in r.text[i:]
-    sel_js = (
-        pathlib.Path(__file__).parents[2] / "src/precis_web/static/pcb-selection.js"
-    ).read_text(encoding="utf-8")
+    sel_js = (PCB_STATIC / "pcb-selection.js").read_text(encoding="utf-8")
     assert "granularity() === 'part'" in sel_js
     assert "instance:${o.instance_id}" in sel_js  # pad/part → whole part
     assert "net:${o.net_id}" in sel_js  # a track resolves to its net
@@ -670,9 +665,7 @@ def test_selection_nav_links_related_objects(pcb_client, runtime_with_store) -> 
     r = pcb_client.get("/pcb/web_pcb")
     assert r.status_code == 200
     assert 'id="pcb-selection-nav"' in r.text
-    sel_js = (
-        pathlib.Path(__file__).parents[2] / "src/precis_web/static/pcb-selection.js"
-    ).read_text(encoding="utf-8")
+    sel_js = (PCB_STATIC / "pcb-selection.js").read_text(encoding="utf-8")
     assert "showNav(o)" in sel_js and "showNav(null)" in sel_js
     assert "padsOf" in sel_js and "navLink" in sel_js
     assert "`instance:${o.instance_id}`" in sel_js
@@ -726,7 +719,7 @@ def test_part_thumbnail_via_safe_get_cached_on_ref(
 ) -> None:
     """The thumbnail resolves through the fetch seam (production: safe_get)
     once, caches b64+mime on the part ref's meta, and never refetches."""
-    from precis_web import pcb_parts
+    from precis_pcb.web import pcb_parts
 
     store = runtime_with_store.hub.store
     ref = store.insert_ref(kind="part", slug="C99999", title="t")
@@ -768,7 +761,7 @@ def test_part_thumbnail_refuses_a_non_raster_upstream(
     """An upstream ``image/svg+xml`` (or any non-allowlisted type) is a
     miss, and so is a poisoned cache entry — a same-origin SVG thumb
     would execute script on a direct navigation."""
-    from precis_web import pcb_parts
+    from precis_pcb.web import pcb_parts
 
     store = runtime_with_store.hub.store
     ref = store.insert_ref(kind="part", slug="C88888", title="t")
@@ -791,9 +784,9 @@ def test_part_thumbnail_refuses_a_non_raster_upstream(
         conn.execute("UPDATE refs SET meta=%s WHERE ref_id=%s", (Jsonb(meta), ref2.id))
     assert pcb_parts.thumbnail(store, "C77777") is None
     # the served response sniffs nothing
-    routes_src = (
-        pathlib.Path(pcb_parts.__file__).with_name("routes") / "pcb.py"
-    ).read_text(encoding="utf-8")
+    routes_src = (pathlib.Path(pcb_parts.__file__).with_name("routes.py")).read_text(
+        encoding="utf-8"
+    )
     assert '"X-Content-Type-Options": "nosniff"' in routes_src
 
 
@@ -817,7 +810,7 @@ def test_board_endpoint_422_when_render_raises(
     def boom(self, **kw):
         raise RuntimeError("films exploded")
 
-    monkeypatch.setattr("precis.handlers.pcb.PcbHandler.get", boom)
+    monkeypatch.setattr("precis_pcb.handler.PcbHandler.get", boom)
     r = pcb_client.get("/pcb/web_boom/board.svg")
     assert r.status_code == 422
     assert "place + route" in r.text
@@ -828,7 +821,7 @@ def test_board_endpoint_422_when_render_raises(
 
 
 def _fake_router(monkeypatch, answer: str = "Move R1 next to U1.") -> list:
-    """Stub the LLM router at the seam ``precis.pcb.argue.ask`` calls
+    """Stub the LLM router at the seam ``precis_pcb.argue.ask`` calls
     (``route``), recording every request it saw."""
     import precis.utils.llm.router as router
 
@@ -933,7 +926,7 @@ def test_note_degrades_to_recorded_unanswered_when_the_model_fails(
     def boom(**kw):
         raise RuntimeError("router offline")
 
-    monkeypatch.setattr("precis.pcb.argue.ask", boom)
+    monkeypatch.setattr("precis_pcb.argue.ask", boom)
     r = pcb_client.post("/pcb/web_argue_down/note", json={"text": "U1 is upside down"})
     assert r.status_code == 200, r.text
     data = r.json()
@@ -996,7 +989,7 @@ def test_detail_page_has_the_text_box_no_place_or_route_button_and_the_notes(
     for forbidden in (">place<", ">route<", "place board", "route board"):
         assert forbidden not in lowered
 
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     body = (
         PcbHandler(hub=runtime_with_store.hub)
@@ -1013,7 +1006,7 @@ def test_detail_page_has_the_text_box_no_place_or_route_button_and_the_notes(
 def test_view_notes_empty_points_at_the_board_page(
     pcb_client, runtime_with_store
 ) -> None:
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     _seed(runtime_with_store, slug="web_argue_empty")
     body = (
@@ -1034,8 +1027,8 @@ def test_pcb_selection_chat_explicit_apply_and_readonly_history(
 
     from precis.design import history
     from precis.dispatch import Hub
-    from precis.handlers.pcb import PcbHandler
-    from precis_web import design_turn, pcb_design
+    from precis_pcb.handler import PcbHandler
+    from precis_pcb.web import design_turn, pcb_design
 
     store = runtime_with_store.hub.live_store
     hub = Hub(store=store)
@@ -1221,7 +1214,7 @@ _EPRO_PADS = {
 
 
 def _seed_placed(runtime_with_store, slug: str) -> None:
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     store = runtime_with_store.hub.store
     PcbHandler(hub=runtime_with_store.hub).put(
@@ -1261,7 +1254,7 @@ def test_epro_download_is_the_mcp_views_bytes(
 ) -> None:
     import hashlib
 
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     _seed_placed(runtime_with_store, "web_epro")
     handler = PcbHandler(hub=runtime_with_store.hub)
@@ -1284,7 +1277,7 @@ def test_epro_download_is_the_mcp_views_bytes(
 def test_epro_download_refuses_a_link_to_an_edited_board(
     pcb_client, runtime_with_store
 ) -> None:
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     _seed_placed(runtime_with_store, "web_epro_edit")
     handler = PcbHandler(hub=runtime_with_store.hub)
@@ -1498,7 +1491,7 @@ def test_import_refuses_slug_new(pcb_client) -> None:
 
 
 def test_import_enforces_the_upload_cap(pcb_client, monkeypatch) -> None:
-    from precis_web.routes import pcb
+    from precis_pcb.web import routes as pcb
 
     monkeypatch.setattr(pcb, "_EPRO_UPLOAD_MAX", 4)
     r = pcb_client.post(

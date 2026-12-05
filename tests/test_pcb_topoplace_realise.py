@@ -19,19 +19,19 @@ import pytest
 from shapely.geometry import LineString, Point, Polygon
 
 import precis_geom.pcb as pcb
-from precis.pcb import drc
-from precis.pcb import local as kernel
-from precis.pcb import realize as pcb_realize
-from precis.pcb.capabilities import capability_for
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.ir import PcbIR, from_graph
-from precis.pcb.rules import NetRules
-from precis.pcb.session import clearance_net_rules, route_net_rules
-from precis.pcb.topoplace import design_from_ir
-from precis.pcb.topoplace import wires as wires_mod
-from precis.pcb.topoplace.design import TopoDesign, TopoZone
-from precis.pcb.topoplace.mesh import TopoMesh, build_mesh
-from precis.pcb.topoplace.realise import (
+from precis_pcb import drc
+from precis_pcb import local as kernel
+from precis_pcb import realize as pcb_realize
+from precis_pcb.capabilities import capability_for
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.ir import PcbIR, from_graph
+from precis_pcb.rules import NetRules
+from precis_pcb.session import clearance_net_rules, route_net_rules
+from precis_pcb.topoplace import design_from_ir
+from precis_pcb.topoplace import wires as wires_mod
+from precis_pcb.topoplace.design import TopoDesign, TopoZone
+from precis_pcb.topoplace.mesh import TopoMesh, build_mesh
+from precis_pcb.topoplace.realise import (
     RoutePiece,
     RoutePlan,
     ViaSite,
@@ -49,8 +49,8 @@ from precis.pcb.topoplace.realise import (
     widen_power,
     widen_targets,
 )
-from precis.pcb.topoplace.shove import directness_pushes, shove_pose
-from precis.pcb.topoplace.wires import WirePath, Wires, build_wires
+from precis_pcb.topoplace.shove import directness_pushes, shove_pose
+from precis_pcb.topoplace.wires import WirePath, Wires, build_wires
 from tests.fixtures.pcb.topo_example_a import example_a
 from tests.test_pcb_topoplace_walls import _board, _rect
 
@@ -770,7 +770,7 @@ def test_naive_mint_sites_each_join_on_its_own_edge_crossing() -> None:
     a join the resolver planned sites on the wire's own crossing of the
     cut edge — the naive mint. The resolved crossing emits both end
     vias and three run pieces, no ``no_via``."""
-    from precis.pcb.topoplace.crossings import edge_xy
+    from precis_pcb.topoplace.crossings import edge_xy
 
     d, mesh, wires = _via_fixture(
         pin_side=(0, 0, 0, 0), constrained=(True, False, False, False)
@@ -795,7 +795,7 @@ def test_refused_join_reports_no_via_site_instead_of_emitting(monkeypatch) -> No
     coincide, so the second barrel collides with the first — mints no
     via and the net lands on ``pcb_routes`` as ``failed: no via
     site`` — a report, never self-colliding copper."""
-    from precis.pcb.topoplace import realise as realise_mod
+    from precis_pcb.topoplace import realise as realise_mod
 
     d, mesh, wires = _via_fixture(pin_side=(0, 0, 0, 0), constrained=(False,) * 4)
     wires = dataclasses.replace(
@@ -1004,7 +1004,7 @@ def test_shaping_coalesces_micro_vertices_before_emission() -> None:
     copper carried 0.01 mm segments). Consecutive vertices closer than
     1e-3 mm coalesce before segments are emitted; the endpoints — pad
     joins — stay verbatim."""
-    from precis.pcb.topoplace.realise import _emit_shapes
+    from precis_pcb.topoplace.realise import _emit_shapes
 
     d, ir = _off45_fixture()
     piece = RoutePiece(
@@ -1056,7 +1056,7 @@ def test_swap_bigon_uncrosses_two_wires_crossing_twice_around_an_empty_region() 
     7.5) around an empty region trade the arcs between the crossings:
     same endpoints, no crossing left, total length unchanged (up to the
     tips' opening to the slot)."""
-    from precis.pcb.topoplace.realise import _swap_bigon
+    from precis_pcb.topoplace.realise import _swap_bigon
 
     a = [(0.0, 0.0), (10.0, 0.0)]
     b = [(0.0, -1.0), (5.0, 1.0), (10.0, -1.0)]
@@ -1081,7 +1081,7 @@ def test_emit_kinks_a_wire_grazing_one_pad_once_at_the_pad() -> None:
     repaired by ONE kink, made at the pad — two segments, the bend
     within the pad's span and off the pad's side, and the copper then
     holds the clearance."""
-    from precis.pcb.topoplace.realise import _emit_shapes
+    from precis_pcb.topoplace.realise import _emit_shapes
 
     d, ir = _guard_fixture()
     pose = np.asarray(d.pose0)
@@ -1106,7 +1106,7 @@ def test_emit_keeps_a_clear_two_pad_diagonal_one_segment() -> None:
     segment's ends (the own-net exemption), the foreign one beside it
     (clear): no kink, and the collinear middle vertex is pulled out — one
     segment end to end."""
-    from precis.pcb.topoplace.realise import _emit_shapes
+    from precis_pcb.topoplace.realise import _emit_shapes
 
     d0, ir = _guard_fixture()
     d = dataclasses.replace(
@@ -1396,7 +1396,7 @@ def test_assign_layers_empty_masks_preserve_the_search() -> None:
     None``.  The assertion doubles as a plumbing check: the mask path
     executes (branch costs computed, fifth key elements compared)
     without changing the outcome."""
-    from precis.pcb.topoplace.masks import BoardMasks, LayerMasks
+    from precis_pcb.topoplace.masks import BoardMasks, LayerMasks
 
     d, mesh, wires = _stall_fixture()
     _w0, runs0, cuts0, x0 = assign_layers(d, mesh, wires, 4)
@@ -1444,7 +1444,7 @@ def test_route_stage_sites_the_fab_minimum_via_for_an_unannotated_net() -> None:
     current is unset carries no demand, so the route stage fits, sites
     and emits the fab-floor barrel — not the 0.75 house via the net rule
     names."""
-    from precis.pcb.topoplace.realise import _route_pass
+    from precis_pcb.topoplace.realise import _route_pass
 
     board = _sanity_board()
     design = kernel._design(board, None)
@@ -1473,7 +1473,7 @@ def test_route_stage_reports_vias_per_hop_for_a_high_current_net() -> None:
     """count > 1 is out of scope for planting: the F↔B net's 3 A wants
     two fab barrels per hop — the router sites one at the chosen
     diameter and the plan names the shortfall on ``via_need``."""
-    from precis.pcb.topoplace.realise import _route_pass
+    from precis_pcb.topoplace.realise import _route_pass
 
     board = _sanity_board()
     design = kernel._design(board, None)
@@ -1504,7 +1504,7 @@ def test_route_stage_via_need_names_only_nets_that_hopped() -> None:
     """via_need names an under-rated hop, never a net with none: a 3 A
     net routed on one layer needs two fab barrels PER HOP — with no hop
     there is no shortfall to report."""
-    from precis.pcb.topoplace.realise import _route_pass
+    from precis_pcb.topoplace.realise import _route_pass
 
     board = _sanity_board()
     design = kernel._design(board, None)
@@ -1535,7 +1535,7 @@ def test_via_need_rerates_a_fallback_sited_barrel() -> None:
     whose hop took the fab-minimum fallback carries an under-rated via:
     the count re-rates at the SITED diameter — 2 A needs one 0.75 but
     two 0.45 barrels. Nets with no site at all get no entry."""
-    from precis.pcb.topoplace.realise import _via_need
+    from precis_pcb.topoplace.realise import _via_need
 
     rules = {
         n: NetRules(
@@ -1823,7 +1823,7 @@ def _assert_slit_margins(paths, pair_idxs) -> None:
 def _slit_route(pairs):
     """One route pass over the slit board: the design, the plan, and the
     polylines of the copper it actually emits, ``{net name: points}``."""
-    from precis.pcb.topoplace.realise import _route_pass
+    from precis_pcb.topoplace.realise import _route_pass
 
     design = kernel._design(_slit_board(pairs), None)
     ir = kernel._build_ir(design)
@@ -2026,7 +2026,7 @@ def test_spoke_offsets_many_branch_slit_cluster_scales() -> None:
     through the slot and the kink-only emit leaves them 0.025 mm apart
     (0.3 needed), so the pair slot is not asserted here; on a real board
     the guard withdraws such copper."""
-    from precis.pcb.topoplace.realise import _emit_shapes, _spoke_offsets
+    from precis_pcb.topoplace.realise import _emit_shapes, _spoke_offsets
 
     d, mesh, wires = _many_branch_slit_fixture()
     assert len(wires.branches) == 153
@@ -2216,7 +2216,7 @@ def test_net_layer_force_inner_admits_the_inner_layers() -> None:
     the wire saw outer-only candidates the class never allowed. Pad
     sides no longer narrow the set: a free net gets the whole stackup
     (Decision 6 binds only the terminal pieces)."""
-    from precis.pcb.topoplace.wires import _net_layers
+    from precis_pcb.topoplace.wires import _net_layers
 
     d, _, _ = _via_fixture(constrained=(False,) * 4)
     d = dataclasses.replace(d, net_layer_force=np.asarray([-2, 0], np.int8))
@@ -2231,7 +2231,7 @@ def test_naive_sites_keep_their_own_run_boundary(monkeypatch) -> None:
     """gr520902 review a.2, G2g form: the naive mint sites each join on
     the wire's own crossing of its cut edge — always arc-sorted — and
     the split vertices pair each run with its bracketing via."""
-    from precis.pcb.topoplace import realise as realise_mod
+    from precis_pcb.topoplace import realise as realise_mod
 
     d, mesh, wires = _via_fixture(pin_side=(0, 0, 0, 0), constrained=(False,) * 4)
     # b0 (the yielder) mints cuts [0, 2]: sites on the wire's crossings
@@ -2257,7 +2257,7 @@ def test_second_via_site_on_one_spot_is_refused(monkeypatch) -> None:
     """gr520902 review a.2, G2b/G2g: two cuts may never mint two vias on
     one spot — with both cuts landing on the same naive site the second
     join reports ``no via site`` instead."""
-    from precis.pcb.topoplace import realise as realise_mod
+    from precis_pcb.topoplace import realise as realise_mod
 
     d, mesh, wires = _via_fixture(pin_side=(0, 0, 0, 0), constrained=(False,) * 4)
     wires = dataclasses.replace(
@@ -2333,7 +2333,7 @@ def test_single_edge_fb_branch_takes_no_mid_cut() -> None:
     a one-edge branch ``n_edges // 2`` mints a cut at 0 whose second
     run covers edges ``1..0`` — a zero-edge run that still pays a via.
     The branch keeps pin_a's forced layer, uncut."""
-    from precis.pcb.topoplace.realise import _layers_segment
+    from precis_pcb.topoplace.realise import _layers_segment
 
     d, _, wires = _via_fixture(pin_side=(0, 1, 0, 0), constrained=(False,) * 4)
     b0 = wires.branches[0]
@@ -2369,7 +2369,7 @@ def test_assign_layers_overflow_guard_counts_routed_cuts_only() -> None:
     state's ``overflow``, not drop them. Pre-fix the guard compared
     tuple lengths whole (refused records counted as headroom for routed
     growth) and assigned ``cw.overflow = cut2`` verbatim."""
-    from precis.pcb.topoplace.realise import _accepted_overflow
+    from precis_pcb.topoplace.realise import _accepted_overflow
 
     def _cut(edge: int, *, refused: bool = False) -> wires_mod.CorridorCut:
         return wires_mod.CorridorCut(
@@ -2761,7 +2761,7 @@ def test_unwind_far_side_move_is_rejected() -> None:
     vertex whose slot-side target sits more than the cap's few gaps
     away is a weave, not a fan, and keeps its old position instead of
     being dragged across the board."""
-    from precis.pcb.topoplace.realise import _spoke_offsets
+    from precis_pcb.topoplace.realise import _spoke_offsets
 
     d, mesh, wires = _unwind_fixture((5.0, 10.0), [])
     paths = _spoke_offsets(d, mesh, wires, 4)
@@ -2779,7 +2779,7 @@ def test_unwind_move_leading_through_foreign_pad_is_rejected() -> None:
     draws is uncrossed before the unwind runs (the wires trade the arc
     between the crossings, the bump going to the peer), so the property
     held is the outcome: the pushed leg never reaches the pad."""
-    from precis.pcb.topoplace.realise import _spoke_offsets
+    from precis_pcb.topoplace.realise import _spoke_offsets
 
     d, mesh, wires = _unwind_fixture((5.0, 0.2), [(4.35, -0.475, 0.7, 0.25)])
     paths = _spoke_offsets(d, mesh, wires, 4)
@@ -3212,8 +3212,8 @@ def test_layer_search_moves_the_via_out_of_the_squeezed_channel() -> None:
     ``via/2 + clearance`` = 0.45 — G2g plants it on the polyline at a
     point with that room, upstream of the channel where the barrel fits.
     The 2D stage itself is pinned in test_pcb_topoplace_via_sites.py."""
-    from precis.pcb.topoplace.mesh import build_mesh as _bm
-    from precis.pcb.topoplace.wires import build_wires as _bw
+    from precis_pcb.topoplace.mesh import build_mesh as _bm
+    from precis_pcb.topoplace.wires import build_wires as _bw
 
     board = _via2d_board()
     design = kernel._design(board, None)
@@ -3377,9 +3377,9 @@ def test_a_wire_taut_past_a_fanout_via_keeps_the_full_clearance() -> None:
     inside a keepout corridor so the taut path wraps the ring at exactly
     its clearance (0.156 mm post-fix; 0.133 mm against the verbatim
     pre-fix ring — inside the 0.09–0.150 warn band)."""
-    from precis.pcb import session as pcb_session
-    from precis.pcb.optimize import hole_fab_clearance_mm
-    from precis.pcb.topoplace.realise import _copper_zones, _plane_nets, _route_pass
+    from precis_pcb import session as pcb_session
+    from precis_pcb.optimize import hole_fab_clearance_mm
+    from precis_pcb.topoplace.realise import _copper_zones, _plane_nets, _route_pass
     from tests._pcb_outline import closed_outline
 
     p2 = {

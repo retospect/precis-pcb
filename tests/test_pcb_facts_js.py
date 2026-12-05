@@ -16,8 +16,9 @@ from pathlib import Path
 
 import pytest
 
+from tests._static import PCB_TEMPLATES, static_file
+
 _REPO = Path(__file__).resolve().parents[1]
-_STATIC = _REPO / "src" / "precis_web" / "static"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -34,7 +35,7 @@ def test_pcb_facts_formatter_smoke() -> None:
 
 
 def _read(name: str) -> str:
-    return (_STATIC / name).read_text(encoding="utf-8")
+    return static_file(name).read_text(encoding="utf-8")
 
 
 def test_hover_and_selection_box_render_from_the_shared_formatter() -> None:
@@ -45,11 +46,9 @@ def test_hover_and_selection_box_render_from_the_shared_formatter() -> None:
     for js in (hover, selection):
         assert "lcsc.com" not in js
         assert "innerHTML" not in js
-    template = (
-        _REPO / "src" / "precis_web" / "templates" / "pcb" / "detail.html.j2"
-    ).read_text(encoding="utf-8")
+    template = (PCB_TEMPLATES / "pcb" / "detail.html.j2").read_text(encoding="utf-8")
     order = [
-        template.index(f"/static/{n}.js")
+        template.index(f"/ext/pcb/{n}.js")
         for n in ("pcb-facts", "pcb-hover", "pcb-selection")
     ]
     assert order == sorted(order), "facts.js must load before its two consumers"

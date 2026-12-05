@@ -1,4 +1,4 @@
-"""Unit tests for the copper tiling primitives (precis.pcb.tiling) —
+"""Unit tests for the copper tiling primitives (precis_pcb.tiling) —
 weighted expansion, sliver culling, tile-net connectivity, and neck-down.
 No DB, no network: pure shapely geometry over synthetic skeletons.
 """
@@ -14,8 +14,8 @@ from shapely.geometry import (
     box,
 )
 
-from precis.pcb.objectives import objectives_for_connection
-from precis.pcb.tiling import (
+from precis_pcb.objectives import objectives_for_connection
+from precis_pcb.tiling import (
     NetTilingSpec,
     cull_slivers,
     drop_floating_pieces,

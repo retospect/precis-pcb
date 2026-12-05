@@ -1,4 +1,4 @@
-"""Unit + property tests for precis.pcb.geom's two additions: corner
+"""Unit + property tests for precis_pcb.geom's two additions: corner
 filleting (:func:`fillet_polyline`/:func:`max_inward_deviation`) and
 gerber-unit quantization (:func:`quantize`).
 
@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb.geom import (
+from precis_pcb.geom import (
     GERBER_UNIT_MM,
     Point,
     _corner_fillet,
@@ -36,7 +36,7 @@ from precis.pcb.geom import (
     rounded_polygon,
     segments_cross,
 )
-from precis.pcb.gerber import _u
+from precis_pcb.gerber import _u
 
 # ── quantize / quantize_point ────────────────────────────────────────────
 
@@ -836,7 +836,7 @@ def test_rounded_polygon_clamps_instead_of_self_intersecting():
 
 
 def test_rigid_transform_geom_turns_vias_tracks_and_arc_centres() -> None:
-    from precis.pcb.geom import rigid_transform_geom
+    from precis_pcb.geom import rigid_transform_geom
 
     track: dict[str, Any] = {
         "segments": [

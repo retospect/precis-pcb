@@ -17,8 +17,8 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb.route_digest import _REASON_HINTS, build_digest, digest_lines
+from precis_pcb.handler import PcbHandler
+from precis_pcb.route_digest import _REASON_HINTS, build_digest, digest_lines
 
 #: A digest in the shape the pcb_route job stamped onto
 #: ``refs.meta.last_route.digest`` — kept literal so the renderer test

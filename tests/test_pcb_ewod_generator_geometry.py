@@ -1,4 +1,4 @@
-"""precis.pcb.generators -- pure geometry, no DB (same style
+"""precis_pcb.generators -- pure geometry, no DB (same style
 tests/test_pcb_planes.py already uses for this subsystem).
 
 Covers the load-bearing claims the store/handler-level
@@ -9,13 +9,13 @@ assertion), and no two DIFFERENT electrodes' copper (electrode body, neck
 stub track, or via) ever overlaps -- a short-circuit in this kind, found
 the hard way while building this slice (round-2 stress test: the naive
 "3x3 via sub-grid" and "uniform-width diagonal stub" both clipped a
-neighbour; :func:`precis.pcb.generators._plaza_capacity` and the (former)
+neighbour; :func:`precis_pcb.generators._plaza_capacity` and the (former)
 tapered ``_stub_polygon`` were the fixes).
 
 **pcb-pre-place-route-blocks Slice 2** moved the neck stub and the plaza
-via off ``footprints[0]['pads']`` and onto :attr:`~precis.pcb.generators.
+via off ``footprints[0]['pads']`` and onto :attr:`~precis_pcb.generators.
 GeneratorExpansion.copper` as real ``track``/``via`` rows
-(:func:`precis.pcb.generators._stub_track_row`/:func:`~precis.pcb.
+(:func:`precis_pcb.generators._stub_track_row`/:func:`~precis_pcb.
 generators._via_row`) — ``pads`` now carries exactly ONE row per pin (the
 electrode body). Tests below that used to find the stub/via among a
 pin's several pads now read them off ``exp.copper`` instead
@@ -50,7 +50,7 @@ from shapely.geometry import (
 from shapely.geometry import Point as SPoint
 from shapely.validation import explain_validity
 
-from precis.pcb import generators as G
+from precis_pcb import generators as G
 
 _PIN_RE = re.compile(r"R(\d+)C(\d+)")
 
@@ -564,8 +564,8 @@ def test_net_islands_reads_a_genuinely_touching_diagonal_escape_as_connected():
     ``connected_pin_pairs``/``fixed_copper_pin_terminals`` in the SAME
     module, so NEITHER kind is flagged. A failure here means that pad model
     has regressed to the inscribed disk."""
-    from precis.pcb import connectivity, padplace
-    from precis.store._pcb_ops import _normalize_local_footprint_pad
+    from precis_pcb import connectivity, padplace
+    from precis_pcb.store_ops import _normalize_local_footprint_pad
 
     name = "ARR"
     exp = G.expand(
@@ -621,8 +621,8 @@ def test_net_islands_splits_a_diagonal_neck_shortened_off_its_electrode():
     ``realized``."""
     import math
 
-    from precis.pcb import connectivity, padplace
-    from precis.store._pcb_ops import _normalize_local_footprint_pad
+    from precis_pcb import connectivity, padplace
+    from precis_pcb.store_ops import _normalize_local_footprint_pad
 
     name = "ARR"
     exp = G.expand(

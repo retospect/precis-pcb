@@ -13,10 +13,10 @@ import shapely
 from shapely.geometry import LineString, Polygon
 from shapely.ops import substring
 
-from precis.pcb.topoplace import crossings
-from precis.pcb.topoplace.crossings import Cross, crossing_events, resolve_crossings
-from precis.pcb.topoplace.mesh import TopoMesh
-from precis.pcb.topoplace.wires import WirePath
+from precis_pcb.topoplace import crossings
+from precis_pcb.topoplace.crossings import Cross, crossing_events, resolve_crossings
+from precis_pcb.topoplace.mesh import TopoMesh
+from precis_pcb.topoplace.wires import WirePath
 
 
 def _mesh() -> TopoMesh:

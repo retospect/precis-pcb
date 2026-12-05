@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from precis.pcb import pose
 from precis_geom import pcb, pcb_region
+from precis_pcb import pose
 
 pytest.importorskip("shapely")
 
@@ -76,7 +76,7 @@ def test_check_flags_unresolvable_regions() -> None:
 @pytest.mark.parametrize("side", ["top", "bottom", "bot", "b"])
 @pytest.mark.parametrize("rot", [0.0, 37.0, 90.0, 270.0])
 def test_region_transform_matches_pose_module(side: str, rot: float) -> None:
-    """The wheel cannot import ``precis.pcb``, so the mirror is pinned here."""
+    """The wheel cannot import ``precis_pcb``, so the mirror is pinned here."""
     got = pcb_region._to_world((10.0, 20.0, rot, side), 3.0, 0.5)
     want = pose.point_to_world(
         3.0, 0.5, 10.0, 20.0, rot, mirrored=pose.is_bottom({"layer": side})
@@ -86,7 +86,7 @@ def test_region_transform_matches_pose_module(side: str, rot: float) -> None:
 
 @pytest.mark.parametrize("side", ["top", "bottom"])
 def test_pins_and_outline_follow_the_pad_transform(side: str) -> None:
-    """Refs must land where :mod:`precis.pcb.pose` puts the real pads:
+    """Refs must land where :mod:`precis_pcb.pose` puts the real pads:
     mirrored in x first on the bottom side, then rotated clockwise."""
     b = pcb.Board("t")
     fp = b.footprint(

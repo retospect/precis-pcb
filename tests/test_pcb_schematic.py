@@ -1,4 +1,4 @@
-"""The net-label schematic renderer (:mod:`precis.pcb.schematic`).
+"""The net-label schematic renderer (:mod:`precis_pcb.schematic`).
 
 Pure-function tests off a hand-built ``pcb_graph``-shaped dict — no store,
 no placement (rendering before the first ``op='place'`` is the point).
@@ -9,7 +9,7 @@ from __future__ import annotations
 import xml.etree.ElementTree as ET
 from typing import Any
 
-from precis.pcb.schematic import render_schematic_svg
+from precis_pcb.schematic import render_schematic_svg
 
 
 def _graph() -> dict[str, Any]:
@@ -259,7 +259,7 @@ def _grouped_graph() -> dict[str, Any]:
 
 
 def test_sheet_names_come_from_placement_groups() -> None:
-    from precis.pcb.schematic import sheet_map, sheet_names
+    from precis_pcb.schematic import sheet_map, sheet_names
 
     graph = _grouped_graph()
     assert sheet_names(graph) == ["MCU", "power"]
@@ -300,7 +300,7 @@ def test_offsheet_multi_dest_gets_an_arrow_each_not_a_comma() -> None:
     comma list after one arrow. Each destination now draws its own
     arrow — ``VSTOR → boost → overview`` — inside its own data-sheet
     tspan, so a multi-sheet net reads as separate click targets."""
-    from precis.pcb.schematic import _offsheet_glyph
+    from precis_pcb.schematic import _offsheet_glyph
 
     glyph = _offsheet_glyph(10.0, 20.0, "VSTOR", ["boost", "overview"], rightward=True)
     assert ">→ boost</tspan>" in glyph

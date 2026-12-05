@@ -12,12 +12,10 @@ from typing import Any
 import pytest
 
 from precis.checklist import compute_statuses, current_fingerprint
-from precis.checklist.pcb import TOOL_CHECKERS, PcbBridge
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis.handlers.checklist import ChecklistHandler
 from precis.jobs.checklist_sync import (
-    bundled_checklists_dir,
     check_drift,
     load_checklist_file,
     sync_all,
@@ -28,10 +26,10 @@ from precis.workers.auto_check_evaluators import (
     checklist_clean,
     validate_auto_check_spec,
 )
+from precis_pcb.checklist_bridge import TOOL_CHECKERS, PcbBridge
+from precis_pcb.checklists import checklists_dir
 
-_TAPEOUT = Path(__file__).resolve().parents[1] / (
-    "src/precis/data/checklists/pcb-tapeout.yaml"
-)
+_TAPEOUT = checklists_dir() / "pcb-tapeout.yaml"
 
 
 def _handler(store: Store) -> ChecklistHandler:
@@ -121,7 +119,7 @@ class TestShippedTapeout:
         assert len(names) == len(set(names))
 
     def test_bundled_sync_lands_pcb_tapeout_as_pcb_default(self, store: Store) -> None:
-        out = sync_all(store, src_dir=bundled_checklists_dir())
+        out = sync_all(store, src_dir=checklists_dir())
         assert out["status"] == "ok"
         cl = store.checklist_get("pcb-tapeout")
         assert cl is not None
@@ -131,7 +129,7 @@ class TestShippedTapeout:
         assert [it["phase"] for it in items][:1] == ["schematic"]
         assert items[-1]["phase"] == "fab"
         assert all(it["origin"] == "shipped" for it in items)
-        assert check_drift(store, src_dir=bundled_checklists_dir()) == []
+        assert check_drift(store, src_dir=checklists_dir()) == []
 
     def test_sync_default_for_change_is_applied_and_drift_seen(
         self, tmp_path: Path, store: Store

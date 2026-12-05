@@ -19,10 +19,10 @@ from typing import Any
 
 import numpy as np
 
-from precis.pcb.topoplace.design import LAYER_FORCE_FREE, TopoDesign
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.realise import _sides_at_pose
-from precis.pcb.topoplace.wires import (
+from precis_pcb.topoplace.design import LAYER_FORCE_FREE, TopoDesign
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.realise import _sides_at_pose
+from precis_pcb.topoplace.wires import (
     _cand_mask,
     _flood_region,
     _flood_states,

@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 from shapely.geometry import Polygon
 
-from precis.pcb.topoplace.design import TopoDesign, TopoZone
-from precis.pcb.topoplace.legalize import _via_zone_exempt, legalize_pose
-from precis.pcb.topoplace.shove import shove_pose
+from precis_pcb.topoplace.design import TopoDesign, TopoZone
+from precis_pcb.topoplace.legalize import _via_zone_exempt, legalize_pose
+from precis_pcb.topoplace.shove import shove_pose
 
 
 def _design(kind: str, *, fixed: bool = False) -> TopoDesign:

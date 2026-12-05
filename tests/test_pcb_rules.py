@@ -1,4 +1,4 @@
-"""Unit tests for precis.pcb.rules — the single per-net rules resolver
+"""Unit tests for precis_pcb.rules — the single per-net rules resolver
 closing pcb-usb-c-pd-nano-testboard.md's Gaps A/B. No DB.
 
 Covers: IPC-2221 width at known reference currents (checked against a
@@ -13,8 +13,8 @@ import math
 
 import pytest
 
-from precis.pcb.capabilities import capability_for
-from precis.pcb.rules import (
+from precis_pcb.capabilities import capability_for
+from precis_pcb.rules import (
     IPC2221_K_EXTERNAL,
     IPC2221_K_INTERNAL,
     VIA_REFERENCE_CAPACITY_A,
@@ -102,7 +102,7 @@ def test_net_row_stores_current_as_amps_number_and_keeps_explicit_zero():
     """gr520542: ``current``/``est_current_a`` is amps, a plain number —
     no unit scaling, and an explicit ``0`` (a real "carries nothing"
     annotation) is stored, never collapsed to NULL by the alias fold."""
-    from precis.pcb.rows import net_row
+    from precis_pcb.rows import net_row
 
     assert net_row({"name": "X", "current": 0.5})["est_current_a"] == 0.5
     assert net_row({"name": "X", "est_current_a": 0.001})["est_current_a"] == 0.001

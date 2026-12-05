@@ -6,8 +6,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from precis.pcb import DEFAULT_STACKUP, resolved
-from precis.pcb.ir import from_graph
+from precis_pcb import DEFAULT_STACKUP, resolved
+from precis_pcb.ir import from_graph
 
 
 def _ir():

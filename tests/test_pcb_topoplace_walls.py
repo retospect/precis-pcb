@@ -21,10 +21,10 @@ import numpy as np
 import pytest
 from shapely.geometry import LineString, Point, Polygon
 
-from precis.pcb.topoplace.design import TopoDesign, TopoZone
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.realise import plan_route
-from precis.pcb.topoplace.wires import _cand_mask, _make_ctx, _open_layers, build_wires
+from precis_pcb.topoplace.design import TopoDesign, TopoZone
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.realise import plan_route
+from precis_pcb.topoplace.wires import _cand_mask, _make_ctx, _open_layers, build_wires
 
 _RULE = (0.15, 0.15)  # trace, clearance — a gap closes below 0.45 mm
 
@@ -197,8 +197,8 @@ def test_a_wire_cannot_run_through_the_stub_either() -> None:
 def test_copper_zones_clip_a_stub_to_outside_its_pad(monkeypatch) -> None:
     """``_copper_zones`` keeps no zone vertex inside a pad ring on the
     stub's layer — the vertex that collapsed the pad's wall."""
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace import realise
 
     d, pad = _gnd_pad_with_stub(_rect(30.0, 5.0, 1.0, 1.0))
     monkeypatch.setattr(
@@ -238,9 +238,9 @@ def test_overlapping_frozen_tracks_mesh_as_one_boundary(
     """gr702541: near-collinear overlapping caps made a recovered edge vanish."""
     from shapely.ops import unary_union
 
-    from precis.pcb import clearance
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise
+    from precis_pcb import clearance
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace import realise
 
     d = _board(_two_pin_net_across([]), n_nets=1)
     points = [
@@ -282,8 +282,8 @@ def test_frozen_copper_union_preserves_ownership_and_disconnected_pieces(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Union never transfers copper to another net/layer or fills a gap."""
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace import realise
 
     d = _board(_two_pin_net_across([]), n_nets=1)
     rows = [
@@ -589,8 +589,8 @@ def test_comb_mesh_holds_no_flat_triangle() -> None:
 def test_a_via_barrel_is_cut_only_by_drilled_pads(monkeypatch) -> None:
     """Under an SMD pad the barrel is still copper on the inner and
     opposite layers; only a drilled pad takes it out whole."""
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace import realise
 
     d, pad = _gnd_pad_with_stub(_rect(30.0, 5.0, 1.0, 1.0))
     barrel = Point(20.0, 20.0).buffer(0.3)
@@ -723,7 +723,7 @@ def test_a_chord_free_witness_that_crosses_nothing_is_adopted(monkeypatch) -> No
     is legal copper: ``build_wires`` must adopt it, not name the net
     unreachable. The refusal is fabricated — the first attempt's comps
     are split — so the probe and adoption use the real code path."""
-    from precis.pcb.topoplace import wires as wires_mod
+    from precis_pcb.topoplace import wires as wires_mod
 
     pins = [
         {"x": 6.0, "y": 20.0, "net": 0, "side": 2},
@@ -777,7 +777,7 @@ def test_the_shove_refuses_partners_that_fail_the_final_guard(monkeypatch) -> No
     """Re-growing both flush walls clears topological crossings but leaves
     a swap member short-risk under the final emitter guard. Refuse that swap
     and keep the diagonal net's explicit failure certificate."""
-    from precis.pcb.topoplace import wires as wm
+    from precis_pcb.topoplace import wires as wm
 
     guarded = []
     oracle = wm._Shove._guarded
@@ -812,7 +812,7 @@ def test_the_shove_accepts_a_clean_swap_that_passes_the_final_guard(
     monkeypatch,
 ) -> None:
     """Separated routes remain admissible after the actual final guard runs."""
-    from precis.pcb.topoplace import wires as wm
+    from precis_pcb.topoplace import wires as wm
 
     d = _board(
         [
@@ -875,8 +875,8 @@ def test_a_probe_with_an_unrepairable_bigon_is_not_adopted(
     """Two geometric crossings cancel in 2D, but the planted via cannot
     move with a bigon swap. With a layer change only the first crossing
     is a short. Refusing the probe must preserve the earlier net."""
-    from precis.pcb.topoplace import wires as wm
-    from precis.pcb.topoplace.crossings import edge_xy
+    from precis_pcb.topoplace import wires as wm
+    from precis_pcb.topoplace.crossings import edge_xy
 
     d = _board(
         [
@@ -1002,10 +1002,10 @@ def test_a_crossing_witness_requires_an_emittable_bigon_swap(
     foreign_pad: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An empty same-layer bigon can swap unless it acquires a foreign pad."""
-    from precis.pcb.topoplace import realise as rm
-    from precis.pcb.topoplace import wires as wm
-    from precis.pcb.topoplace.crossings import branch_geom, crossing_events
-    from precis.pcb.topoplace.mesh import TopoMesh
+    from precis_pcb.topoplace import realise as rm
+    from precis_pcb.topoplace import wires as wm
+    from precis_pcb.topoplace.crossings import branch_geom, crossing_events
+    from precis_pcb.topoplace.mesh import TopoMesh
 
     # The two vertical mesh edges are crossed at y=0 by a and y=1 by b.
     mesh = TopoMesh(

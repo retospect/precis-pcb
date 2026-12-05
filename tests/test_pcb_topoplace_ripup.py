@@ -16,10 +16,10 @@ import numpy as np
 import pytest
 
 import precis_geom.pcb as pcb
-from precis.pcb import local as kernel
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import design_from_ir, realise
-from precis.pcb.topoplace.design import TopoDesign, TopoZone
+from precis_pcb import local as kernel
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import design_from_ir, realise
+from precis_pcb.topoplace.design import TopoDesign, TopoZone
 
 _RULES = {n: NetRules(track_width_mm=0.15, clearance_mm=0.15) for n in "AB"}
 # the pocket's inner box on F.Cu: A's 0.6 mm pad at x=9.8 leaves room

@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import re
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
 import pytest
 
@@ -19,17 +18,16 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient
 
-from precis.pcb import gerber, gerber_view, selectables
+from precis_pcb import gerber, gerber_view, selectables
 from precis_web.app import create_app
 from precis_web.config import WebConfig
+from tests._static import static_file
 from tests.precis_web.test_pcb import _seed_placed
 from tests.test_pcb_selectables import _model, _rows
 
-_STATIC = Path(__file__).resolve().parents[2] / "src" / "precis_web" / "static"
-
 
 def _js(name: str) -> str:
-    return (_STATIC / name).read_text(encoding="utf-8")
+    return static_file(name).read_text(encoding="utf-8")
 
 
 @pytest.fixture

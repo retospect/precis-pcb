@@ -1,4 +1,4 @@
-"""Pure tests for the resolved netlist snapshot (``precis.pcb.resolved``,
+"""Pure tests for the resolved netlist snapshot (``precis_pcb.resolved``,
 pcb-lazy-netlist-and-checks Slice 7): no DB, no job."""
 
 from __future__ import annotations
@@ -7,10 +7,10 @@ from typing import Any
 
 import numpy as np
 
-from precis.pcb import DEFAULT_STACKUP
-from precis.pcb import resolved as pcb_resolved
-from precis.pcb.ir import NO_NET, from_graph
-from precis.pcb.matching import Client, Supply
+from precis_pcb import DEFAULT_STACKUP
+from precis_pcb import resolved as pcb_resolved
+from precis_pcb.ir import NO_NET, from_graph
+from precis_pcb.matching import Client, Supply
 
 
 def _graph() -> dict[str, Any]:

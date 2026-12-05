@@ -1,6 +1,6 @@
 """gr451046 (second defect) -- the ``## route status: ...`` summary
-:meth:`precis.store._pcb_ops.PcbMixin._pcb_board_meta` computes must agree
-net-for-net with :meth:`precis.store._pcb_ops.PcbMixin.pcb_route_status`
+:meth:`precis_pcb.store_ops.PcbMixin._pcb_board_meta` computes must agree
+net-for-net with :meth:`precis_pcb.store_ops.PcbMixin.pcb_route_status`
 (the ``view='route-status'`` detail list). The summary used to count
 ``pcb_routes`` rows directly -- no join, no retired-net filter -- so it (a)
 kept rows belonging to RETIRED nets (a generator re-apply produces these
@@ -11,7 +11,7 @@ JOIN on routes and the same ``retired_at IS NULL`` filter the sibling uses.
 
 Uses the same FAKE-generator injection route as
 :mod:`tests.test_pcb_generator_reapply_nets` (monkeypatching
-:func:`precis.pcb.generators.expand`) to retire a net through the real
+:func:`precis_pcb.generators.expand`) to retire a net through the real
 store API -- a changed-params re-apply retires a generator's SOLELY-owned
 net (see that module's ``test_solely_owned_net_is_retired_and_recreated``)
 -- rather than hand-writing ``retired_at`` via SQL.
@@ -24,14 +24,14 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import (
+from precis.store import Store
+from precis_pcb import (
     DANGLING_NET_NOTE,
     format_route_summary,
     format_warm_start,
     route_summary_status,
 )
-from precis.pcb.generators import GeneratorExpansion
-from precis.store import Store
+from precis_pcb.generators import GeneratorExpansion
 
 _GENERATOR_TYPE = "fake_route_status_gen"
 
@@ -62,7 +62,7 @@ def _fake_expansion(
 def fake_gen(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """Registers ``generator='fake_route_status_gen'`` against a
     test-controlled expansion -- set ``state['expansion']`` before
-    ``store.pcb_apply(...)``. Monkeypatches :func:`precis.pcb.generators.
+    ``store.pcb_apply(...)``. Monkeypatches :func:`precis_pcb.generators.
     expand` directly, the same injection route
     :mod:`tests.test_pcb_fixed_copper` and :mod:`tests.
     test_pcb_generator_reapply_nets` use."""
@@ -76,7 +76,7 @@ def fake_gen(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             return exp(gen_name, params)
         return exp
 
-    monkeypatch.setattr("precis.pcb.generators.expand", _expand)
+    monkeypatch.setattr("precis_pcb.generators.expand", _expand)
     return state
 
 

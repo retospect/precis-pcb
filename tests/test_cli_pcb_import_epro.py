@@ -23,10 +23,10 @@ from typing import Any
 
 import pytest
 
-from precis.cli import pcb as pcb_cli
-from precis.ingest.pcb_epro import EproImportError, ImportResult
-from precis.pcb import copper_report
-from precis.pcb.epro import EproError
+from precis_pcb import copper_report
+from precis_pcb.cli import pcb as pcb_cli
+from precis_pcb.epro import EproError
+from precis_pcb.ingest.pcb_epro import EproImportError, ImportResult
 
 _FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
 
@@ -79,7 +79,7 @@ def _stub(monkeypatch: pytest.MonkeyPatch, outcome: object) -> None:
             raise outcome
         return outcome
 
-    import precis.ingest.pcb_epro as ingest_mod
+    import precis_pcb.ingest.pcb_epro as ingest_mod
 
     monkeypatch.setattr(ingest_mod, "import_epro", _import)
 
@@ -184,7 +184,7 @@ def test_a_missing_file_fails_before_touching_the_database(
 # ── copper-report (slice 1c) ─────────────────────────────────────────────
 def _report_stub(monkeypatch: pytest.MonkeyPatch, outcome: object) -> None:
     _stub(monkeypatch, _OK)
-    import precis.ingest.pcb_epro as ingest_mod
+    import precis_pcb.ingest.pcb_epro as ingest_mod
 
     def _report(*_a: object, **_k: object) -> object:
         if isinstance(outcome, BaseException):
@@ -205,8 +205,8 @@ def _report_args(path: pathlib.Path) -> argparse.Namespace:
 
 
 def _a_report() -> copper_report.CopperReport:
-    from precis.pcb.capabilities import capability_for
-    from precis.pcb.rules import resolve_net_rules
+    from precis_pcb.capabilities import capability_for
+    from precis_pcb.rules import resolve_net_rules
 
     cap = capability_for("4layer")
 
@@ -273,7 +273,7 @@ def test_an_update_prints_what_it_did_and_what_it_left(
 ) -> None:
     import dataclasses
 
-    from precis.ingest.pcb_epro import UpdatePlan
+    from precis_pcb.ingest.pcb_epro import UpdatePlan
 
     plan = UpdatePlan(
         moved=[("R1", (0.0, 0.0, 0.0, "top"), (1.0, 0.0, 90.0, "top"), False)],
@@ -304,7 +304,7 @@ def test_an_import_prints_its_copper_report(
 @pytest.mark.parametrize("mode", ["fixed", "none", None])
 def test_import_passes_the_explicit_copper_policy(monkeypatch, epro_file, mode):
     _stub(monkeypatch, _OK)
-    from precis.ingest import pcb_epro
+    from precis_pcb.ingest import pcb_epro
 
     seen = {}
 

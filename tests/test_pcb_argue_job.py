@@ -2,7 +2,7 @@
 (docs/backlog/pcb-argue-with-design.md slice 2).
 
 The model is faked at ``precis.utils.llm.router.route`` (the seam
-:func:`precis.pcb.argue.act` reaches); everything else — note ledger,
+:func:`precis_pcb.argue.act` reaches); everything else — note ledger,
 open-question derivation, evidence build, the job row — is real.
 """
 
@@ -14,14 +14,13 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.handlers.job import JobHandler
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import argue
 from precis.utils.llm.router import LlmResult, Tier
 from precis.utils.notes import open_questions
 from precis.workers.executors._context import DispatchContext
 from precis.workers.job_types import get_job_type, known_job_types
-from precis.workers.job_types import pcb_argue as pa
-from precis.workers.registry import SERVICES_BY_NAME, ServiceKind
+from precis_pcb import argue
+from precis_pcb.handler import PcbHandler
+from precis_pcb.job_types import pcb_argue as pa
 
 
 def _design(*, outline: bool = False) -> dict[str, Any]:
@@ -155,9 +154,10 @@ def test_registered_as_inproc_bounded_job_type():
     assert spec is not None
     assert spec.compatible_executors == frozenset({"job_inproc"})
     assert "pcb_argue" in known_job_types()
-    svc = SERVICES_BY_NAME["pcb_argue"]
-    assert svc.kind is ServiceKind.JOB
-    assert svc.uses_model
+    # precis-mcp's service table (``precis.workers.registry``) has no row for
+    # a job type that a plugin registers, and no seam to add one: the label,
+    # ``uses_model`` and the cost source the row carried are not declared
+    # anywhere now (SPLIT-NOTES, "What the package needs from precis-mcp").
 
 
 def test_pcb_parent_kind_accepts_the_job(pcb, store):

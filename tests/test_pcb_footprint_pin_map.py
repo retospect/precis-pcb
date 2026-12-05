@@ -23,8 +23,8 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import padplace
+from precis_pcb import padplace
+from precis_pcb.handler import PcbHandler
 
 # Pad numbers stay "1"/"2"/"3" (what the source file calls them, and what a
 # round-trip export must emit); the pin names are the semantic ones a

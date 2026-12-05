@@ -5,7 +5,7 @@ beside a 5 mm IC can never hold: taz-leaf-t's 13 ``measure`` errors. A pin
 operand (``{'instance': 'U1', 'pin': 'VDD'}``) is measured from that pin's
 pad centres — by name, else by pad number — and the three readers (the
 eyes verdict behind the ``measure`` finding, the legacy anneal, the topo
-proxy) share one resolver, :func:`precis.pcb.ir.pin_pad_offsets`.
+proxy) share one resolver, :func:`precis_pcb.ir.pin_pad_offsets`.
 
 The board: a 5 mm IC ``U1`` (VDD on pads 1 and 3, 2.5 mm either side of
 its origin) and a 0402-ish ``C1`` 4 mm right of it, pin 1 one millimetre
@@ -23,19 +23,19 @@ import pytest
 import precis_geom.pcb as pcb
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import check_run, eyes, local
-from precis.pcb import ir as pcb_ir
-from precis.pcb.board_script import _emit_measure
-from precis.pcb.measure_check import measure_findings
-from precis.pcb.optimize import (
+from precis_pcb import check_run, eyes, local
+from precis_pcb import ir as pcb_ir
+from precis_pcb.board_script import _emit_measure
+from precis_pcb.handler import PcbHandler
+from precis_pcb.measure_check import measure_findings
+from precis_pcb.optimize import (
     _measure_pair_usd,
     resolve_measure_pins,
     resolve_measures,
 )
-from precis.pcb.rows import measure_row
-from precis.pcb.topoplace import design_from_ir
-from precis.pcb.topoplace.proxy import _measure_violation, _pose_points, local_to_world
+from precis_pcb.rows import measure_row
+from precis_pcb.topoplace import design_from_ir
+from precis_pcb.topoplace.proxy import _measure_violation, _pose_points, local_to_world
 from tests._pcb_outline import closed_outline
 
 _Q4: dict[str, Any] = {

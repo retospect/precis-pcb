@@ -1,15 +1,15 @@
 """Unit tests for the footprint escape-routing precompute
-(precis.pcb.escape) — shell decomposition, gap capacity arithmetic, and
+(precis_pcb.escape) — shell decomposition, gap capacity arithmetic, and
 required_layers. No DB, no network: pads are synthetic dicts in the exact
-shape precis.pcb.easyeda.parse_component produces.
+shape precis_pcb.easyeda.parse_component produces.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from precis.pcb.capabilities import capability_for
-from precis.pcb.escape import (
+from precis_pcb.capabilities import capability_for
+from precis_pcb.escape import (
     EscapeGap,
     EscapeGraph,
     compute_escape_graph,

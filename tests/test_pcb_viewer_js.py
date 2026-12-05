@@ -13,7 +13,6 @@ skips when ``node`` is absent.
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -22,7 +21,8 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import selectables
+from precis_pcb import selectables
+from tests._static import node_env
 from tests.test_pcb_selectables import _draw, _model, _rows
 
 _REPO = Path(__file__).resolve().parents[1]
@@ -57,6 +57,6 @@ def test_pcb_viewer_smoke() -> None:
         text=True,
         encoding="utf-8",
         timeout=60,
-        env={**os.environ, "PRECIS_PCB_SELECTION_CASES": json.dumps(cases)},
+        env={**node_env(), "PRECIS_PCB_SELECTION_CASES": json.dumps(cases)},
     )
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"

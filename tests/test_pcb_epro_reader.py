@@ -24,7 +24,7 @@ import zipfile
 
 import pytest
 
-from precis.pcb import epro
+from precis_pcb import epro
 
 _FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
 _MIL = 0.0254
@@ -823,7 +823,7 @@ def test_footprint_graphics_survive_extract(project, pcb):
     The fixture's R0603 courtyard POLY (layer 48) imports as a polygon on
     F.CrtYd and its multi-layer FILL circle as a circle on Edge.Cuts —
     footprint-local mm, Y up, the pads' frame."""
-    from precis.pcb import rows as pcb_rows
+    from precis_pcb import rows as pcb_rows
 
     fps, _names, _warnings = epro.extract_footprints(project, pcb)
     fp = next(f for f in fps if f["name"] == "R0603")

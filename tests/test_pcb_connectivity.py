@@ -1,4 +1,4 @@
-"""`precis.pcb.connectivity` — is each net's copper actually one piece?
+"""`precis_pcb.connectivity` — is each net's copper actually one piece?
 
 This module's contract is narrow and the tests are about the two ways it
 can be useless: saying "connected" about copper that is not (which hides
@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import connectivity, planes
+from precis_pcb import connectivity, planes
 
 _LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 

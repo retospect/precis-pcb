@@ -118,12 +118,12 @@ def test_has_a_current_annotation_large_enough_to_force_a_multi_via_group(
     design: dict[str, Any],
 ) -> None:
     """VM at 3.5A must exceed a single via's conservative ampacity
-    (:data:`precis.pcb.rules.VIA_REFERENCE_CAPACITY_A` at
-    :data:`precis.pcb.rules.VIA_REFERENCE_DIA_MM`) so
+    (:data:`precis_pcb.rules.VIA_REFERENCE_CAPACITY_A` at
+    :data:`precis_pcb.rules.VIA_REFERENCE_DIA_MM`) so
     ``via_count_for_current`` resolves >1 -- the exact condition the plan
     file names as never firing on board one (every via group there is
     size 1)."""
-    from precis.pcb.rules import via_count_for_current
+    from precis_pcb.rules import via_count_for_current
 
     vm_current = next(n["current"] for n in design["nets"] if n["name"] == "VM")
     # A conservative small via (fab floor, ~0.45-0.6mm typical) must need

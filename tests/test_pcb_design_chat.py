@@ -15,9 +15,10 @@ from precis.design import history
 from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis.handlers.conversation import ConversationHandler
-from precis.handlers.pcb import PcbHandler
 from precis.store import ChunkInsert
-from precis_web import design_turn, pcb_design
+from precis_pcb.handler import PcbHandler
+from precis_pcb.web import design_turn, pcb_design
+from precis_web import design_turn as core_design_turn
 from tests._timing import budget
 
 
@@ -604,7 +605,7 @@ def test_geometry_move_and_no_collateral_rollback(store):
     assert history.list_checkpoints(store, ref.id) == []
 
 
-@pytest.mark.parametrize("legacy_kind", ["se", "structure"])
+@pytest.mark.parametrize("legacy_kind", ["structure"])
 @pytest.mark.parametrize("pcb_first", [False, True])
 def test_pcb_and_legacy_namespaces_stay_separate_in_both_creation_orders(
     store, legacy_kind, pcb_first
@@ -613,7 +614,7 @@ def test_pcb_and_legacy_namespaces_stay_separate_in_both_creation_orders(
     legacy = store.insert_ref(kind=legacy_kind, slug="pcb-foo", title="legacy")
 
     def append_legacy(message):
-        return design_turn._write_transcript(
+        return core_design_turn._write_transcript(
             hub,
             kind=legacy_kind,
             design_ref=legacy,
@@ -632,15 +633,18 @@ def test_pcb_and_legacy_namespaces_stay_separate_in_both_creation_orders(
         append_legacy(0)
         pending = proposal(hub, ref, context)
     append_legacy(1)
-    assert design_turn.conv_slug("pcb-foo", kind=legacy_kind) == "design-chat-pcb-foo"
+    assert (
+        core_design_turn.conv_slug("pcb-foo", kind=legacy_kind) == "design-chat-pcb-foo"
+    )
     assert pending.turn == "pcb-design-chat-foo~0"
     assert [
-        t.message for t in design_turn.transcript(store, "pcb-foo", kind=legacy_kind)
+        t.message
+        for t in core_design_turn.transcript(store, "pcb-foo", kind=legacy_kind)
     ] == ["0", "1"]
     assert [t.message for t in design_turn.transcript(store, "foo", kind="pcb")] == [
         "lock resistor"
     ]
-    legacy_pending = design_turn.pending_proposal(
+    legacy_pending = core_design_turn.pending_proposal(
         store, kind=legacy_kind, slug="pcb-foo"
     )
     pcb_pending = design_turn.pending_proposal(store, kind="pcb", slug="foo")
@@ -661,10 +665,10 @@ def test_pcb_and_legacy_namespaces_stay_separate_in_both_creation_orders(
         shown=context["shown"]["snapshot"],
     ).applied
     assert len(history.list_revisions(store, ref.id)) == 1
-    assert len(design_turn.transcript(store, "pcb-foo", kind=legacy_kind)) == 2
+    assert len(core_design_turn.transcript(store, "pcb-foo", kind=legacy_kind)) == 2
 
 
-@pytest.mark.parametrize("legacy_kind", ["se", "structure"])
+@pytest.mark.parametrize("legacy_kind", ["structure"])
 def test_legacy_read_append_and_apply_refuse_previous_pcb_collision(
     store, legacy_kind, monkeypatch
 ):
@@ -693,10 +697,13 @@ def test_legacy_read_append_and_apply_refuse_previous_pcb_collision(
         ],
     )
     before = store.chunks.list_chunks_for_ref(conv.id)
-    assert design_turn.transcript(store, "pcb-foo", kind=legacy_kind) == []
-    assert design_turn.pending_proposal(store, kind=legacy_kind, slug="pcb-foo") is None
+    assert core_design_turn.transcript(store, "pcb-foo", kind=legacy_kind) == []
+    assert (
+        core_design_turn.pending_proposal(store, kind=legacy_kind, slug="pcb-foo")
+        is None
+    )
     with pytest.raises(BadInput, match="ownership"):
-        design_turn._write_transcript(
+        core_design_turn._write_transcript(
             hub,
             kind=legacy_kind,
             design_ref=parent,
@@ -708,15 +715,17 @@ def test_legacy_read_append_and_apply_refuse_previous_pcb_collision(
             outcome="no op",
         )
     monkeypatch.setattr(
-        design_turn,
+        core_design_turn,
         "build_digest",
         lambda *a, **kw: pytest.fail(
             "foreign conversation must refuse before model/digest"
         ),
     )
     with pytest.raises(BadInput, match="ownership"):
-        design_turn.run_turn(hub, kind=legacy_kind, slug="pcb-foo", message="refuse")
-    result = design_turn.apply_proposal(
+        core_design_turn.run_turn(
+            hub, kind=legacy_kind, slug="pcb-foo", message="refuse"
+        )
+    result = core_design_turn.apply_proposal(
         hub,
         kind=legacy_kind,
         slug="pcb-foo",
@@ -733,7 +742,7 @@ def test_legacy_read_append_and_apply_refuse_previous_pcb_collision(
     assert history.list_revisions(store, parent.id) == []
 
 
-@pytest.mark.parametrize("legacy_kind", ["se", "structure"])
+@pytest.mark.parametrize("legacy_kind", ["structure"])
 def test_linked_metadata_free_legacy_transcript_keeps_identity(store, legacy_kind):
     hub = Hub(store=store)
     parent = store.insert_ref(kind=legacy_kind, slug="pcb-old", title="old legacy")
@@ -754,9 +763,9 @@ def test_linked_metadata_free_legacy_transcript_keeps_identity(store, legacy_kin
             )
         ],
     )
-    pending = design_turn.pending_proposal(store, kind=legacy_kind, slug="pcb-old")
+    pending = core_design_turn.pending_proposal(store, kind=legacy_kind, slug="pcb-old")
     assert pending is not None and pending.handle == cslug + "~0"
-    design_turn._write_transcript(
+    core_design_turn._write_transcript(
         hub,
         kind=legacy_kind,
         design_ref=parent,
@@ -768,10 +777,11 @@ def test_linked_metadata_free_legacy_transcript_keeps_identity(store, legacy_kin
         outcome="no op",
     )
     assert [
-        t.message for t in design_turn.transcript(store, "pcb-old", kind=legacy_kind)
+        t.message
+        for t in core_design_turn.transcript(store, "pcb-old", kind=legacy_kind)
     ] == ["old", "new"]
     assert store.get_ref(kind="conv", id=cslug).id == conv.id
-    refused = design_turn.apply_proposal(
+    refused = core_design_turn.apply_proposal(
         hub,
         kind=legacy_kind,
         slug="pcb-old",

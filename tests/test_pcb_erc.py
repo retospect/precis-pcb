@@ -20,9 +20,9 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import drc
-from precis.pcb.ir import from_graph
+from precis_pcb import drc
+from precis_pcb.handler import PcbHandler
+from precis_pcb.ir import from_graph
 
 pytestmark = pytest.mark.db
 
@@ -665,7 +665,7 @@ def test_net_rail_lands_in_meta(pcb: PcbHandler, store: Any) -> None:
 
 
 def test_unsupplied_client_flags_the_excess() -> None:
-    from precis.pcb.matching import Client, Role, Supply
+    from precis_pcb.matching import Client, Role, Supply
 
     sup = [Supply("U1", "drv", (("A",),))]
     clients = [Client("P1", "1", "drv"), Client("P2", "1", "drv")]
@@ -679,7 +679,7 @@ def test_unsupplied_client_flags_the_excess() -> None:
 
 
 def test_unsupplied_client_multi_pin_block() -> None:
-    from precis.pcb.matching import Client, Supply
+    from precis_pcb.matching import Client, Supply
 
     # A size-1 client cannot split a size-2 block: a real unsupplied
     # error, not a not-checked warn. A matching tuple client is served.

@@ -6,25 +6,24 @@ verdicts. Only the model call is faked, as in test_pcb_review_job.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from precis.checklist.pcb import mech_env_applies
 from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis.handlers.checklist import ChecklistHandler
-from precis.handlers.pcb import PcbHandler
 from precis.jobs.checklist_sync import (
-    bundled_checklists_dir,
     check_drift,
     load_checklist_file,
     sync_all,
 )
-from precis.pcb import review
 from precis.store import Store
 from precis.workers.auto_check_evaluators import checklist_clean
+from precis_pcb import review
+from precis_pcb.checklist_bridge import mech_env_applies
+from precis_pcb.checklists import checklists_dir
+from precis_pcb.handler import PcbHandler
 from tests.test_pcb_review_job import _board, _install, _run
 
 _CHECKLIST = "pcb-mech-env"
@@ -38,14 +37,12 @@ _ITEMS = {
     "operating-temperature",
     "condensation-ingress",
 }
-_YAML = (
-    Path(__file__).resolve().parents[1] / "src/precis/data/checklists/pcb-mech-env.yaml"
-)
+_YAML = checklists_dir() / "pcb-mech-env.yaml"
 
 
 @pytest.fixture
 def mech_board(store: Store) -> int:
-    assert sync_all(store, src_dir=bundled_checklists_dir())["status"] == "ok"
+    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
     ref_id = _board(store, slug="mech-board")
     store.pcb_merge_board_meta(ref_id, {"flex": True, "coating": "parylene"})
     return ref_id
@@ -92,7 +89,7 @@ def test_mech_env_declarations(design: dict[str, Any], applies: bool) -> None:
 
 def test_put_coating_assigns_mechanical_review_and_merges_meta(store: Store) -> None:
     """gr524298: the public batch writes board metadata, not just ref metadata."""
-    assert sync_all(store, src_dir=bundled_checklists_dir())["status"] == "ok"
+    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
     pcb = PcbHandler(hub=Hub(store=store))
     pcb.put(id="coated-board", args={"meta": {"spec": "retain me"}})
     ref = store.get_ref(kind="pcb", id="coated-board")
@@ -120,7 +117,7 @@ def test_put_coating_assigns_mechanical_review_and_merges_meta(store: Store) -> 
 
 
 def test_put_plain_indoor_board_has_no_mechanical_review(store: Store) -> None:
-    assert sync_all(store, src_dir=bundled_checklists_dir())["status"] == "ok"
+    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
     pcb = PcbHandler(hub=Hub(store=store))
     neutral = {"coating": "none", "enclosure": False, "environment": "indoor"}
     pcb.put(id="indoor-board", args={"meta": neutral})
@@ -205,16 +202,16 @@ def test_shipped_checklist_has_all_eight_judgment_items() -> None:
 
 
 def test_shipped_sync_is_idempotent(store: Store) -> None:
-    assert sync_all(store, src_dir=bundled_checklists_dir())["status"] == "ok"
+    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
     checklist = store.checklist_get(_CHECKLIST)
     assert checklist is not None
     assert checklist["origin"] == "shipped"
     before = store.checklist_items_current(checklist["id"])
     assert len(before) == 8
     assert all(item["origin"] == "shipped" for item in before)
-    assert sync_all(store, src_dir=bundled_checklists_dir())["status"] == "ok"
+    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
     assert store.checklist_items_current(checklist["id"]) == before
-    assert check_drift(store, src_dir=bundled_checklists_dir()) == []
+    assert check_drift(store, src_dir=checklists_dir()) == []
 
 
 def test_assignment_and_review_queue_exclude_plain_rigid_board(
@@ -389,7 +386,7 @@ def test_unsupported_geometry_cannot_silently_pass(
 def test_operating_temperature_needs_facts_even_for_generic_passive(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert sync_all(store, src_dir=bundled_checklists_dir())["status"] == "ok"
+    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
     ref, _, _ = store.pcb_apply(
         slug="passive-temperature",
         title="passive-temperature",

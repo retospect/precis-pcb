@@ -8,12 +8,12 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import drc, gerber
-from precis.pcb.capabilities import capability_for
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.realize import RealizedTrack, RealizeResult
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace.realise import widen_power
+from precis_pcb import drc, gerber
+from precis_pcb.capabilities import capability_for
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.realize import RealizedTrack, RealizeResult
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace.realise import widen_power
 
 
 @pytest.mark.parametrize("target, expected", [(0.200051, 0.15), (0.18, 0.18)])

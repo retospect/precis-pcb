@@ -456,8 +456,8 @@ b.part("R1")
     real_import = importlib.import_module
 
     def fake_import(name: str, package: str | None = None) -> object:
-        if name == "precis.pcb.local":
-            raise ImportError("No module named 'precis.pcb.local'")
+        if name == "precis_pcb.local":
+            raise ImportError("No module named 'precis_pcb.local'")
         return real_import(name, package)
 
     monkeypatch.setattr(importlib, "import_module", fake_import)

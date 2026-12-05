@@ -18,8 +18,8 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import export
+from precis_pcb import export
+from precis_pcb.handler import PcbHandler
 
 _FIXTURES = Path(__file__).parent / "fixtures" / "pcb"
 

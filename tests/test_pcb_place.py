@@ -4,7 +4,7 @@ No DB.
 
 from __future__ import annotations
 
-from precis.pcb import place, ratsnest
+from precis_pcb import place, ratsnest
 
 
 def _net(name, cls, *refdes):
@@ -70,7 +70,7 @@ def test_autoplace_pulls_soft_separation():
         }
     ]
     res = place.autoplace(instances, nets, measures=measures, iters=2000, seed=3)
-    from precis.pcb.geom import dist
+    from precis_pcb.geom import dist
 
     gap = dist(res.positions["U1"], res.positions["Q1"])
     assert gap > 2.0  # moved further apart than the 2mm start
@@ -114,7 +114,7 @@ def test_autoplace_direction_flips_measure_pull():
         }
     ]
     res = place.autoplace(instances, [], measures=measures, iters=2000, seed=3)
-    from precis.pcb.geom import dist
+    from precis_pcb.geom import dist
 
     gap = dist(res.positions["U1"], res.positions["Q1"])
     assert gap < 30.0  # pulled together, not pushed further apart

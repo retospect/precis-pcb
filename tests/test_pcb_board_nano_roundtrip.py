@@ -15,9 +15,9 @@ from typing import Any
 import pytest
 
 import precis_geom.pcb as pcb
-from precis.pcb.board_script import emit
-from precis.pcb.padplace import is_bottom_instance, oblique_world_rot, place_pad_point
-from precis.pcb.rows import normalize_pad
+from precis_pcb.board_script import emit
+from precis_pcb.padplace import is_bottom_instance, oblique_world_rot, place_pad_point
+from precis_pcb.rows import normalize_pad
 from tests.workspaces._script import load_module
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "pcb" / "nano_usb_pd_testboard.py"

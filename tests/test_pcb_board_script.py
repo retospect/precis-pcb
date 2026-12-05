@@ -1,4 +1,4 @@
-"""pcb-epro-writer (gr514048/gr514049): ``precis.pcb.board_script`` emits a
+"""pcb-epro-writer (gr514048/gr514049): ``precis_pcb.board_script`` emits a
 workspace ``main.py`` whose ``build().to_batch()`` is byte-equal to the
 batch it came from — a tiny fixture through :func:`emit`, and the dev-DB
 round trip ``pcb_apply`` -> :func:`board_batch` -> script -> ``to_batch``.
@@ -17,14 +17,14 @@ from typing import Any
 
 import pytest
 
-from precis.ingest import pcb_epro
-from precis.pcb.board_script import (
+from precis_geom.pcb import Board
+from precis_pcb.board_script import (
     BoardScriptError,
     board_batch,
     classified_batch,
     emit,
 )
-from precis_geom.pcb import Board
+from precis_pcb.ingest import pcb_epro
 from tests.workspaces._script import load_module
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
@@ -195,8 +195,8 @@ def test_consign_flows_from_builder_through_store_to_the_exporters(store) -> Non
     """gr519925: ``Board.part(consign=Consign(...))`` → the component row's
     ``supply`` key → instance ``meta`` → the export model → off the JLCPCB
     BOM and onto the consigned sheet."""
-    from precis.pcb import export as pcb_export
     from precis_geom.pcb import Consign, Footprint
+    from precis_pcb import export as pcb_export
 
     # U1 is an ordinary cached LCSC part; C9 is consigned with an authored
     # (design-local) footprint — a consigned part has no catalog row, so its
@@ -1158,7 +1158,7 @@ def test_omit_placement_preserves_edge_intent_without_position() -> None:
 
 @pytest.mark.parametrize("placement", [None, "keep", "omit"])
 def test_batch_to_script_cli(tmp_path: Path, placement: str | None) -> None:
-    from precis.pcb.board_script import main
+    from precis_pcb.board_script import main
 
     batch = _tiny_batch()
     batch["components"][0]["fixed"] = "rot"
@@ -1185,7 +1185,7 @@ def test_batch_to_script_cli(tmp_path: Path, placement: str | None) -> None:
 
 
 def test_batch_to_script_cli_refuses_overwriting_input(tmp_path: Path) -> None:
-    from precis.pcb.board_script import main
+    from precis_pcb.board_script import main
 
     source = tmp_path / "batch.json"
     original = json.dumps(_tiny_batch())
@@ -1197,7 +1197,7 @@ def test_batch_to_script_cli_refuses_overwriting_input(tmp_path: Path) -> None:
 
 
 def test_batch_to_script_cli_malformed_json_preserves_output(tmp_path: Path) -> None:
-    from precis.pcb.board_script import main
+    from precis_pcb.board_script import main
 
     source = tmp_path / "batch.json"
     source.write_text("{", encoding="utf-8")

@@ -1,7 +1,7 @@
 """The clearance kernel (``docs/backlog/pcb-vector-router.md`` slice 2):
 closed-form distances against dense sampling, outward polygons, and the
 kernel against the independent O(n^2) oracle
-(:func:`precis.pcb.drc.clearance_violations_naive`) over randomized boards
+(:func:`precis_pcb.drc.clearance_violations_naive`) over randomized boards
 with arc tracks and rect/obround/polygon pads."""
 
 from __future__ import annotations
@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 from shapely.geometry import Point
 
-from precis.pcb import clearance as k
-from precis.pcb import drc
+from precis_pcb import clearance as k
+from precis_pcb import drc
 
 _LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 
@@ -132,7 +132,7 @@ def test_outward_polygon_holds_the_grown_body_within_the_sagitta(seed: int) -> N
 def test_pour_cut_around_an_arc_track_clears_it_exactly() -> None:
     """The esp32c3 bench's arc-vs-pour warns: the antipad is cut from the
     kernel's outward polygon, so the exact gap is the full clearance."""
-    from precis.pcb.planes import plane_pours
+    from precis_pcb.planes import plane_pours
 
     arc_track = {
         "ctype": "track",

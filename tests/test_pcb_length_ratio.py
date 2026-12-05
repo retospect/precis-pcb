@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb.length_ratio import net_lengths
+from precis_pcb.length_ratio import net_lengths
 
 
 def _track(net: str, *pts: tuple[float, float]) -> dict[str, Any]:

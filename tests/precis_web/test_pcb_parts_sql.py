@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import base64
 
-from precis_web import pcb_parts
+from precis_pcb.web import pcb_parts
 
 _LCSC = "C246810"
 

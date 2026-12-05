@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 from shapely.geometry import Point, box
 
-from precis.pcb import local
-from precis.pcb.realize import RealizedTrack, RealizedVia, RealizeResult
+from precis_pcb import local
+from precis_pcb.realize import RealizedTrack, RealizedVia, RealizeResult
 
 
 def test_copper_json_preserves_validated_via_coordinates(tmp_path) -> None:

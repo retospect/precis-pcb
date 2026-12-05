@@ -8,12 +8,12 @@ from collections import Counter
 
 import pytest
 
-from precis.pcb.topoplace import realise as rm
-from precis.pcb.topoplace import wires as wm
-from precis.pcb.topoplace.design import TopoZone
-from precis.pcb.topoplace.masks import BoardMasks, LayerMasks
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.realise import (
+from precis_pcb.topoplace import realise as rm
+from precis_pcb.topoplace import wires as wm
+from precis_pcb.topoplace.design import TopoZone
+from precis_pcb.topoplace.masks import BoardMasks, LayerMasks
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.realise import (
     RoutePiece,
     RoutePlan,
     ViaSite,
@@ -1160,7 +1160,7 @@ def test_layer_flip_keeps_the_original_branch_lineage():
 
 def test_merge_pass_keeps_lineage_aligned_with_shifted_branch_indices(cell):
     """Reroute passes shift lineage along with their layer and piece records."""
-    from precis.pcb.realize import RealizeResult
+    from precis_pcb.realize import RealizeResult
 
     shove, st = cell
     a, b, c = (st.builts[n][0].branch for n in range(3))

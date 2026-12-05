@@ -1,6 +1,6 @@
 """Slice 0c (gr514460, R-e): one normaliser for the pcb batch rows.
 
-``precis.pcb.rows`` is the single row-shaping layer ``_pcb_apply`` and
+``precis_pcb.rows`` is the single row-shaping layer ``_pcb_apply`` and
 the wheel-side ``batch_to_graph`` both call. These tests prove it: a
 board applied through ``pcb_apply``/``pcb_graph`` on the dev DB emits the
 same normalised rows as ``batch_to_graph`` on ``Board.to_batch()`` —
@@ -25,10 +25,10 @@ import pytest
 from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis.handlers.part import PartHandler
-from precis.pcb import local as pcb_local
-from precis.pcb import rows as pcb_rows
 from precis.store import Store
 from precis_geom import pcb
+from precis_pcb import local as pcb_local
+from precis_pcb import rows as pcb_rows
 
 _SRC = Path(__file__).resolve().parents[1] / "src"
 
@@ -355,9 +355,9 @@ def test_export_footprint_row_is_the_authoring_document() -> None:
 
 
 def test_local_has_no_row_shaping_mirror() -> None:
-    """local.py imports precis.pcb.rows and defines none of the deleted
+    """local.py imports precis_pcb.rows and defines none of the deleted
     mirror functions (the AST check the spec asks for)."""
-    tree = ast.parse((_SRC / "precis" / "pcb" / "local.py").read_text(encoding="utf-8"))
+    tree = ast.parse((_SRC / "precis_pcb" / "local.py").read_text(encoding="utf-8"))
     imported = {
         node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
     } | {
@@ -373,9 +373,9 @@ def test_local_has_no_row_shaping_mirror() -> None:
         for a in node.names
     }
     assert (
-        "precis.pcb.rows" in imported
+        "precis_pcb.rows" in imported
         or (
-            "precis.pcb",
+            "precis_pcb",
             "rows",
         )
         in from_names

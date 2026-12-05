@@ -1,0 +1,242 @@
+#!/usr/bin/env bash
+# bash 3.2 floor (stock macOS): no declare -A, mapfile, ${x,,}, &>, |&.
+#
+# scripts/test — run the tests of precis-pcb in the precis-dev container of
+# precis-mcp, against a throwaway PostgreSQL.
+#
+# precis-pcb is a plugin of precis-mcp: its tests need precis-mcp installed
+# (the handler base, the store, the pytest plugin `precis.testing`) and a
+# PostgreSQL with pgvector. Both come from a precis-mcp checkout, named by
+# PRECIS_MCP_DIR: its dev image `precis-dev`, its compose file, and its
+# scripts/lib helpers (the gate slots, so a run here queues with the runs of
+# every precis-mcp worktree on the same docker VM instead of beside them).
+#
+# The checkout is mounted read-only at /app, this repository at /plugin. In
+# the throwaway container the run
+#   1. bridges the dependencies the baked image lacks (`uv run --with`),
+#   2. redoes precis-mcp's editable install when its entry points changed,
+#   3. installs this repository editable, without dependencies,
+#   4. runs pytest from /plugin.
+# Nothing is written to the checkout or to the image.
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+scripts/test — run the tests of precis-pcb in the precis-dev container of a
+precis-mcp checkout, with a throwaway test database.
+
+Usage:
+  PRECIS_MCP_DIR=<precis-mcp checkout> scripts/test [flags] [pytest args…]
+
+  scripts/test                              # the whole suite (-n6)
+  scripts/test tests/test_pcb_drc.py        # one file
+  scripts/test -k "drc and not slow" -x     # any pytest arguments
+  scripts/test --serial tests/test_foo.py   # one process (-n0), for pdb / -s
+  scripts/test --co                         # collection only: no database,
+                                            # no gate slot
+  scripts/test --fast | -f                  # -m 'not db and not slow': no
+                                            # database, no gate slot
+  scripts/test --help | -h                  # this text; no container
+
+Everything else goes to pytest unchanged. The default is -n6; your own
+-nN overrides it.
+
+Environment:
+  PRECIS_MCP_DIR=<path>     REQUIRED. A precis-mcp checkout that has the
+        plugin seams this package registers through (its source is what the
+        tests run against) and the dev image built (`scripts/build-image
+        precis-dev` there).
+  PRECIS_TEST_NPROC=<n>     xdist workers when no -nN is passed (default 6).
+  PRECIS_TEST_KEEP_DB=1     leave the test database up after the run. Without
+        it the compose project is taken down at exit (unless another run of
+        this repository is still using it).
+  PRECIS_TEST_ENV="NAME=value …"  extra variables for the test container,
+        space-separated (names match ^[A-Z][A-Z0-9_]*$).
+  UV_WITH="--with dep …"    extra packages for this run.
+  PRECIS_TEST_AUTOBRIDGE=0  do not add the dependencies the image lacks by
+        itself.
+  PRECIS_GATE_SLOTS=<n>, PRECIS_GATE_WAIT_MAX_S=<s>, PRECIS_GATE_SLOT_ROOT=<dir>
+        the gate queue of precis-mcp (see its scripts/lib/gate-slot.sh). The
+        root defaults to the git common directory of PRECIS_MCP_DIR, the one
+        its own worktrees use.
+  PRECIS_DOCKER_MIN_FREE_GB=<n>, PRECIS_DOCKER_DISK_CHECK=0
+        the disk preflight of precis-mcp (scripts/lib/docker-disk.sh).
+  PRECIS_COMPOSE=<path>     another compose file (default
+        $PRECIS_MCP_DIR/docker/dev/compose.yaml).
+
+Exit code: pytest's; 2 for a setup error of this script; 3 for a full disk.
+EOF
+}
+
+FAST=0
+SERIAL=0
+COLLECT_ONLY=0
+HAS_N=0
+ARGS=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        -f | --fast) FAST=1 ;;
+        --serial) SERIAL=1 ;;
+        --co | --collect-only) COLLECT_ONLY=1 ;;
+        -n | -n[0-9]* | -nauto | --numprocesses*)
+            HAS_N=1
+            ARGS+=("$1")
+            ;;
+        *) ARGS+=("$1") ;;
+    esac
+    shift
+done
+
+die() {
+    echo "scripts/test: $*" >&2
+    exit 2
+}
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+WORKTREE="$(cd "${HERE}/.." && pwd -P)"
+
+[[ -n "${PRECIS_MCP_DIR:-}" ]] \
+    || die "set PRECIS_MCP_DIR to a precis-mcp checkout (see scripts/test --help)"
+[[ -d "$PRECIS_MCP_DIR" ]] || die "PRECIS_MCP_DIR=${PRECIS_MCP_DIR} is not a directory"
+CORE="$(cd "$PRECIS_MCP_DIR" && pwd -P)"
+for _f in scripts/lib/gate-slot.sh scripts/lib/compose-project.sh \
+    scripts/lib/docker-disk.sh scripts/lib/check-entry-points.py \
+    src/precis/testing/__init__.py; do
+    [[ -e "${CORE}/${_f}" ]] \
+        || die "${CORE} has no ${_f}: not a precis-mcp checkout with the plugin seams"
+done
+INFRA_COMPOSE="${PRECIS_COMPOSE:-${CORE}/docker/dev/compose.yaml}"
+[[ -f "$INFRA_COMPOSE" ]] || die "compose file not found at ${INFRA_COMPOSE} (set PRECIS_COMPOSE)"
+command -v docker >/dev/null 2>&1 || die "docker is not on PATH"
+docker image inspect precis-dev >/dev/null 2>&1 \
+    || die "the image precis-dev is not built: run scripts/build-image precis-dev in ${CORE}"
+
+# One compose project per checkout of this repository, named as precis-mcp
+# names its own: this run's database is never a sibling's.
+# shellcheck source=/dev/null
+source "${CORE}/scripts/lib/compose-project.sh"
+COMPOSE_PROJECT="$(compose_project_for "$WORKTREE")"
+compose() {
+    env UID="$(id -u)" GID="$(id -g)" COMPOSE_PROGRESS=quiet \
+        docker compose -f "$INFRA_COMPOSE" -p "$COMPOSE_PROJECT" --profile dev "$@"
+}
+
+# The gate queue of precis-mcp, keyed on ITS git common directory: the test
+# containers of all its worktrees and of this repository run on one docker
+# VM, and the queue is what keeps them from killing each other for memory.
+if [[ -z "${PRECIS_GATE_SLOT_ROOT:-}" ]]; then
+    PRECIS_GATE_SLOT_ROOT="$(git -C "$CORE" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    [[ -n "$PRECIS_GATE_SLOT_ROOT" && -d "$PRECIS_GATE_SLOT_ROOT" ]] \
+        || die "cannot find the git common directory of ${CORE}; set PRECIS_GATE_SLOT_ROOT"
+    export PRECIS_GATE_SLOT_ROOT
+fi
+# shellcheck source=/dev/null
+source "${CORE}/scripts/lib/gate-slot.sh"
+# shellcheck source=/dev/null
+source "${CORE}/scripts/lib/docker-disk.sh"
+docker_disk_preflight "scripts/test" || exit $?
+
+RUN_LOG="$(mktemp "${TMPDIR:-/tmp}/precis-pcb-test.XXXXXX")"
+DB_UP=0
+cleanup() {
+    local rc=$?
+    trap - EXIT
+    gate_slot_release 2>/dev/null || true
+    if [[ "$DB_UP" == "1" && "${PRECIS_TEST_KEEP_DB:-0}" != "1" ]]; then
+        # Another run of this checkout may still be using the database.
+        local others
+        others="$(docker ps -q \
+            --filter "label=com.docker.compose.project=${COMPOSE_PROJECT}" \
+            --filter "label=com.docker.compose.service=precis-dev" 2>/dev/null || true)"
+        if [[ -z "$others" ]]; then
+            compose down -v >>"$RUN_LOG" 2>&1 || true
+        fi
+    fi
+    if [[ "$rc" == "0" ]]; then
+        rm -f "$RUN_LOG"
+    else
+        echo "scripts/test: docker and compose output of this run: ${RUN_LOG}" >&2
+    fi
+    exit "$rc"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
+EXTRA_ENV=()
+for _pair in ${PRECIS_TEST_ENV:-}; do
+    [[ "$_pair" =~ ^[A-Z][A-Z0-9_]*=.*$ ]] \
+        || die "PRECIS_TEST_ENV: '${_pair}' is not NAME=value with NAME matching ^[A-Z][A-Z0-9_]*\$"
+    case "${_pair%%=*}" in
+        PATH | HOME | PYTHON* | DATABASE* | PG*) die "PRECIS_TEST_ENV: ${_pair%%=*} is refused" ;;
+    esac
+    EXTRA_ENV+=(-e "$_pair")
+done
+
+PYTEST_ARGS=()
+if [[ "$COLLECT_ONLY" == "1" ]]; then
+    PYTEST_ARGS+=(--collect-only -q -n0)
+elif [[ "$SERIAL" == "1" ]]; then
+    PYTEST_ARGS+=(-n0)
+elif [[ "$HAS_N" == "0" ]]; then
+    PYTEST_ARGS+=("-n${PRECIS_TEST_NPROC:-6}")
+fi
+if [[ "$FAST" == "1" ]]; then
+    PYTEST_ARGS+=(-m "not db and not slow")
+fi
+
+TEST_DB_ENV=()
+if [[ "$FAST" != "1" && "$COLLECT_ONLY" != "1" ]]; then
+    gate_slot_acquire
+    DB_UP=1
+    if compose up -d --wait precis-test-db >>"$RUN_LOG" 2>&1; then
+        TEST_DB_ENV=(-e "PRECIS_TEST_PG_URL=postgresql://postgres@precis-test-db:5432/precis_test")
+    else
+        tail -n 5 "$RUN_LOG" >&2
+        die "the test database (precis-test-db) did not start"
+    fi
+fi
+
+# This repository's git directory read-only inside the container: the tests
+# only read repository git, and a git killed in the container must not leave
+# a lock in the host's index.
+GIT_DIR_MOUNT=()
+if [[ -d "${WORKTREE}/.git" ]]; then
+    GIT_DIR_MOUNT=(-v "${WORKTREE}/.git:/plugin/.git:ro")
+fi
+
+rc=0
+compose run --rm --no-deps \
+    -e UV_LINK_MODE=copy -e UV_WITH="${UV_WITH:-}" \
+    -e PRECIS_TEST_AUTOBRIDGE="${PRECIS_TEST_AUTOBRIDGE:-1}" \
+    -e PRECIS_TEST_ROOT=/plugin -e PRECIS_MCP_DIR=/app \
+    -e OMP_NUM_THREADS=1 -e MKL_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+    -e NUMEXPR_NUM_THREADS=1 -e VECLIB_MAXIMUM_THREADS=1 \
+    "${TEST_DB_ENV[@]+"${TEST_DB_ENV[@]}"}" \
+    "${EXTRA_ENV[@]+"${EXTRA_ENV[@]}"}" \
+    "${GIT_DIR_MOUNT[@]+"${GIT_DIR_MOUNT[@]}"}" \
+    -v "${CORE}":/app:ro -v "${WORKTREE}":/plugin precis-dev \
+    bash -lc '
+        cd /app || exit 2
+        AUTO_WITH=""
+        if [ "${PRECIS_TEST_AUTOBRIDGE}" != "0" ]; then
+            CORE_FLAGS="$(uv run --no-sync ${UV_WITH} python3 scripts/lib/check-core-deps.py --with-flags 2>/dev/null || true)"
+            DEV_FLAGS="$(uv run --no-sync ${UV_WITH} python3 scripts/lib/check-dev-deps.py --with-flags 2>/dev/null || true)"
+            OWN_FLAGS="$(uv run --no-sync ${UV_WITH} python3 /plugin/scripts/lib/check-deps.py --with-flags 2>/dev/null || true)"
+            AUTO_WITH="${CORE_FLAGS} ${DEV_FLAGS} ${OWN_FLAGS}"
+            if [ -n "${AUTO_WITH// /}" ]; then
+                echo "scripts/test: the precis-dev image lacks dependencies; adding them for this run:" ${AUTO_WITH} >&2
+            fi
+        fi
+        exec uv run --no-sync ${UV_WITH} ${AUTO_WITH} bash /plugin/scripts/lib/pytest-inner.sh "$@"
+    ' _ "${PYTEST_ARGS[@]+"${PYTEST_ARGS[@]}"}" "${ARGS[@]+"${ARGS[@]}"}" || rc=$?
+
+if [[ "$rc" == "137" ]]; then
+    echo "scripts/test: the test container was killed (exit 137): out of memory; fewer workers with PRECIS_TEST_NPROC" >&2
+fi
+exit "$rc"

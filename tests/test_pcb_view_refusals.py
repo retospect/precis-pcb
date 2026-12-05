@@ -6,8 +6,8 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
 from precis.response import Response
+from precis_pcb.handler import PcbHandler
 
 _DESIGN = {
     "components": [

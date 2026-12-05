@@ -1,9 +1,9 @@
-"""gr339236 fix — :mod:`precis.pcb.connectivity`'s fixed-copper touch test
+"""gr339236 fix — :mod:`precis_pcb.connectivity`'s fixed-copper touch test
 against a POLYGON pad (module docstring; docs/backlog/
 pcb-pre-place-route-blocks.md's "Realize seam").
 
-**The bug.** :func:`~precis.pcb.connectivity.fixed_copper_pin_terminals`
-and :func:`~precis.pcb.connectivity.connected_pin_pairs` decided whether a
+**The bug.** :func:`~precis_pcb.connectivity.fixed_copper_pin_terminals`
+and :func:`~precis_pcb.connectivity.connected_pin_pairs` decided whether a
 pin's authored fixed copper (a stub track + plaza via) touches the pin's
 pad by approximating the pad as its INSCRIBED circle — correct for every
 circle/rect/obround pad, wrong for the EWOD electrode's square ``poly``
@@ -19,12 +19,12 @@ prod ``ewod-dogfood-2``.
 1. :func:`test_polygon_pad_corner_is_touched_by_a_stub_the_inscribed_circle_misses`
    — a hand-built, minimal fixture reproducing the exact prod geometry
    (2.02mm square pad, corner-anchored stub) directly against
-   :mod:`precis.pcb.connectivity`, with no DB and no generator. Proves
+   :mod:`precis_pcb.connectivity`, with no DB and no generator. Proves
    the fixture actually bites by replacing the analytic ``body_of`` pad
    seam with inscribed disks (the OLD behaviour) and checking the touch
    is then missed.
 2. :func:`test_ring_sink_island_terminals_offered_under_both_worlds`
-   — the real :func:`precis.pcb.generators.expand` ``ewod_pad_array``
+   — the real :func:`precis_pcb.generators.expand` ``ewod_pad_array``
    generator against a NON-grid ring sink footprint
    (HVOUT1..HVOUT64/DIOA/DIOB/VPP/VDD/GND — the real prod board's own pin
    naming), checking the terminal OFFER count under both worlds without
@@ -41,8 +41,8 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import connectivity as pcb_connectivity
+from precis_pcb import connectivity as pcb_connectivity
+from precis_pcb.handler import PcbHandler
 from tests.test_pcb_ewod_generator_drc import _ewod_model
 
 pytestmark = pytest.mark.db
@@ -329,7 +329,7 @@ def pcb(store):
 
 def _island_terminals_offered(pcb, store, ref_id: int) -> tuple[int, int]:
     """(electrode pins with authored fixed copper on their own net, how
-    many of those appear in :func:`~precis.pcb.connectivity.
+    many of those appear in :func:`~precis_pcb.connectivity.
     fixed_copper_pin_terminals`'s output) — the direct check that a
     terminal was OFFERED, independent of whether the router's own
     occupancy search then finds a path to it (a separate question this

@@ -3,7 +3,7 @@
 A design authored with datasheet pin names (``sink_grid.channel_pins`` =
 HVOUT0.., ``serial_in_pin`` = DIN, ...) lands on real pads only if the
 cached ``pin_map`` names pads by the SYMBOL's names —
-``precis.pcb.session._real_pin_offsets`` keys real offsets by
+``precis_pcb.session._real_pin_offsets`` keys real offsets by
 ``pin_map[number].name``. Before this pass every name was the pad number,
 so a real cached footprint still left every named pin synthesized (seen on
 prod ``ewod-dogfood-1`` 2026-09-17 right after the first ``op='footprint'``
@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from precis.pcb import easyeda
+from precis_pcb import easyeda
 
 FIXTURE = Path(__file__).parent / "fixtures" / "pcb" / "easyeda_c42163081_trimmed.json"
 

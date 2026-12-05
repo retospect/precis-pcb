@@ -7,7 +7,7 @@ and reinsert), the emitted copper is real (polygon electrodes + drilled
 via pads, all real -- not synthesized), the field-wide mask_open feature
 lands, and export/SVG never choke on it. Geometry-level coverage (zigzag
 validity, constant gap, zero cross-net overlap) lives in the pure-Python
-unit tests against :mod:`precis.pcb.generators` directly
+unit tests against :mod:`precis_pcb.generators` directly
 (``test_pcb_ewod_generator_geometry.py``); this file is the store/handler
 wiring layer on top.
 """
@@ -20,7 +20,7 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
+from precis_pcb.handler import PcbHandler
 
 
 @pytest.fixture
@@ -99,7 +99,7 @@ def test_generator_copper_carries_the_escape_fabric_as_tracks_and_vias(pcb):
     ``via`` rows, scoped to this generator's own identity — not as
     footprint pads (see the sibling test above). Rulings 2026-09-19 item
     11 added a second track per electrode (a B.Cu breakout stub past the
-    via); Reto removed that row 2026-09-29 (see ``precis.pcb.generators``'s
+    via); Reto removed that row 2026-09-29 (see ``precis_pcb.generators``'s
     module docstring, "B.Cu breakout stub" section) -- back to 8 tracks,
     one F.Cu neck per driven electrode."""
     pcb.put(id="ewod-gen-1", args=_array_args(grid=[3, 3]))
@@ -687,7 +687,7 @@ def test_switched_plate_pin_is_wired_on_sink_0_and_spare_elsewhere():
     """Sink 0 declares the plate pin wired; every other sink keeps it as an
     ``unused`` spare; no sink offers it as a pad_driver block, and the
     default channels_per_sink is the part less the plate channel."""
-    from precis.pcb import generators
+    from precis_pcb import generators
 
     params = _switched_plate_args()["generators"][0]["params"]
     del params["sink_grid"]["channels_per_sink"]
@@ -774,7 +774,7 @@ def test_tape_land_explicit_offset_below_the_creepage_floor_is_refused(pcb):
 
 
 def test_tape_land_default_offset_clears_the_electrodes_by_the_floor(pcb):
-    from precis.pcb.capabilities import conductor_spacing_mm
+    from precis_pcb.capabilities import conductor_spacing_mm
 
     pcb.put(
         id="ewod-tape-hv",
@@ -886,7 +886,7 @@ def test_drc_view_runs_the_full_pass_once_the_fabric_is_real_copper(pcb):
     NOT an ``unrouted`` finding — its fixed copper already joins its
     pads, whatever the ``pcb_routes`` bookkeeping says. The rule-level clearance/annular-ring/via-keepout
     coverage against REAL generator copper lives in
-    ``test_pcb_ewod_generator_drc.py``, driving ``precis.pcb.drc``
+    ``test_pcb_ewod_generator_drc.py``, driving ``precis_pcb.drc``
     directly; this test stays the handler-path smoke + contract check."""
     pcb.put(id="ewod-gen-1", args=_array_args(grid=[3, 3]))
     resp = pcb.get(id="ewod-gen-1", view="drc")
@@ -901,7 +901,7 @@ def test_electrode_nets_get_a_dedicated_gap_net_class(pcb):
     assert ref is not None
     design = pcb.store.pcb_load(ref.id)
     # `clearance_mm` is `gap` minus a small geometry-rounding safety
-    # margin (precis.pcb.generators._GEOMETRY_ROUNDING_SLACK_MM) — never
+    # margin (precis_pcb.generators._GEOMETRY_ROUNDING_SLACK_MM) — never
     # the raw authored value (see that constant's own docstring).
     assert design["net_classes"]["ewod_ARR1"]["clearance_mm"] == pytest.approx(0.119)
     # Rulings 2026-09-19 item 7: every pin in a 3x3 full array has a plaza
@@ -934,7 +934,7 @@ def test_a_pin_with_no_via_stays_on_the_plain_gap_class(pcb):
 
 # ── parylene-coater extent (gr414481) ───────────────────────────────────
 def test_drc_warns_coating_extent_unknown_on_an_ewod_board(pcb, monkeypatch):
-    monkeypatch.setattr("precis.pcb.check_run.coating_extent_mm", lambda: None)
+    monkeypatch.setattr("precis_pcb.check_run.coating_extent_mm", lambda: None)
     pcb.put(id="ewod-gen-1", args=_array_args(grid=[3, 3]))
     body = pcb.get(id="ewod-gen-1", view="drc").body
     assert "coating_extent_unknown" in body
@@ -945,7 +945,7 @@ def test_drc_with_a_configured_coating_extent_drops_the_unknown_warning(
     pcb, monkeypatch
 ):
     monkeypatch.setattr(
-        "precis.pcb.check_run.coating_extent_mm", lambda: (500.0, 500.0)
+        "precis_pcb.check_run.coating_extent_mm", lambda: (500.0, 500.0)
     )
     pcb.put(id="ewod-gen-1", args=_array_args(grid=[3, 3]))
     body = pcb.get(id="ewod-gen-1", view="drc").body

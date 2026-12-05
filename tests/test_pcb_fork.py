@@ -15,10 +15,10 @@ from psycopg.types.json import Jsonb
 
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound, Upstream
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import drc as pcb_drc
-from precis.pcb.snapshot import VOLATILE, load_snapshot
-from precis.store._pcb_ops import _FORK_SCOPES, _FORK_TABLES
+from precis_pcb import drc as pcb_drc
+from precis_pcb.handler import PcbHandler
+from precis_pcb.snapshot import VOLATILE, load_snapshot
+from precis_pcb.store_ops import _FORK_SCOPES, _FORK_TABLES
 from tests.test_pcb_snapshot import _fixture
 
 #: Columns a copy re-issues or re-points — every key the fork remaps,

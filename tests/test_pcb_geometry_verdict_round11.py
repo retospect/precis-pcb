@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import epro_verify, epro_write, run_record
+from precis_pcb import epro_verify, epro_write, run_record
 
 
 def _model(shape: str = "rect", *, slot: bool = False) -> dict[str, Any]:

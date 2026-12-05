@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, box
 
-from precis.pcb import (
+from precis_pcb import (
     DEFAULT_STACKUP,
     drc,
     epro,
@@ -19,12 +19,12 @@ from precis.pcb import (
     padplace,
     realize,
 )
-from precis.pcb.capabilities import capability_for
-from precis.pcb.ir import FootprintPad, from_graph
-from precis.pcb.session import apply_real_pin_offsets
-from precis.pcb.topoplace import realise
-from precis.pcb.topoplace import wires as wires_mod
-from precis.pcb.topoplace.mesh import build_mesh
+from precis_pcb.capabilities import capability_for
+from precis_pcb.ir import FootprintPad, from_graph
+from precis_pcb.session import apply_real_pin_offsets
+from precis_pcb.topoplace import realise
+from precis_pcb.topoplace import wires as wires_mod
+from precis_pcb.topoplace.mesh import build_mesh
 from tests.test_pcb_topoplace_round11_copper import _joined
 from tests.test_pcb_topoplace_walls import _board
 

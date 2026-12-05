@@ -16,8 +16,8 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import gerber, gerber_view
+from precis_pcb import gerber, gerber_view
+from precis_pcb.handler import PcbHandler
 
 _LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 

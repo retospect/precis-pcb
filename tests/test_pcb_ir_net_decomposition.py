@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb.ir import from_graph
+from precis_pcb.ir import from_graph
 
 
 def _cross_side_segments(ir: Any) -> int:

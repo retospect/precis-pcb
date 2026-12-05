@@ -1,4 +1,4 @@
-"""Dead-export structural safeguard for src/precis/pcb/ — every public,
+"""Dead-export structural safeguard for src/precis_pcb/ — every public,
 top-level function must have a production caller (a call site outside
 tests/) or be named on the known-unwired allow list below, with its own
 reason. This would have caught realize.to_gerber_model and
@@ -16,7 +16,7 @@ the same week, because none of them were top-level functions —
 
 1. ``PcbGrid._pads``/``stamp_pad`` (a method whose sole caller used
    ``stamp_disk`` instead, so the collection stayed permanently empty —
-   see :func:`precis.pcb.realize._stamp_pads`'s own docstring for the
+   see :func:`precis_pcb.realize._stamp_pads`'s own docstring for the
    postmortem; fixed 2026-08-29, in flight when this test was written).
 2. ``PcbIR.inst_extended_part`` (a dataclass field read by ``cost.py``
    but never populated by the graph SQL; also fixed 2026-08-29).
@@ -24,7 +24,7 @@ the same week, because none of them were top-level functions —
    entries in a declared schema table with zero consumers).
    ``soldermask_dam_mm`` is STILL true, see the allow list below;
    ``silk_width_mm`` was fixed 2026-08-29 —
-   :func:`precis.pcb.drc.check_silk_printability` now reads it as the
+   :func:`precis_pcb.drc.check_silk_printability` now reads it as the
    fab's minimum printable silk stroke width, so it is off the allow
    list.
 4. ``maze.GridSpec.n_cells`` (a public property with zero references in
@@ -40,7 +40,7 @@ Four checks now run, sharing the SAME allow-list/staleness discipline as
 the original function check:
 
 - **Public methods/properties on a public top-level class** in any
-  ``src/precis/pcb/*.py`` file (catches (4)) — :func:`_all_class_member_anchors`,
+  ``src/precis_pcb/*.py`` file (catches (4)) — :func:`_all_class_member_anchors`,
   ``test_public_method_or_property_has_a_production_caller_or_is_known_unwired``.
 - **``PcbIR`` dataclass fields** (catches (2)/(6) structurally — a field
   declared but never both written AND read from outside ``ir.py``) —
@@ -71,7 +71,7 @@ needed and a bare ``coderef callers`` scan doesn't have:
 - it resolves ``from pkg import submodule as alias`` as "imported the
   name ``submodule`` FROM ``pkg``" rather than "imported the MODULE
   ``pkg.submodule``" — so ``handlers/pcb.py``'s own dominant import style
-  (``from precis.pcb import session as pcb_session``, then
+  (``from precis_pcb import session as pcb_session``, then
   ``pcb_session.build_ir(...)``) false-flags nearly every real production
   entry point in this package as dead.
 - a leaf imported under an alias (``from m import f as _f``) never puts
@@ -79,7 +79,7 @@ needed and a bare ``coderef callers`` scan doesn't have:
   were invisible and a function used only through an alias read as dead
   (gr515710). The merged leaf-name scan also couldn't tell a bare
   ``layer_name`` parameter load from a use of ``ir.layer_name`` the
-  function, so any file importing ``precis.pcb.ir`` for other reasons
+  function, so any file importing ``precis_pcb.ir`` for other reasons
   counted as its caller (``_pcb_ops.py`` masked it for months).
 
 :func:`_all_imports` fixes the first two (whole-tree walk,
@@ -92,6 +92,7 @@ from __future__ import annotations
 
 import ast
 import functools
+import os
 import shutil
 import subprocess
 import tempfile
@@ -103,14 +104,28 @@ import pytest
 from tests._script import load_script
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
-_PCB_DIR = _REPO_ROOT / "src" / "precis" / "pcb"
+_PCB_DIR = _REPO_ROOT / "src" / "precis_pcb"
+
+# The ast machinery is precis-mcp's ``scripts/coderef``: a tool of that
+# repository, not part of its wheel. ``scripts/test`` names the checkout it
+# runs against in PRECIS_MCP_DIR; without one (an install of precis-mcp from
+# an index) this gate does not run.
+_CODEREF_SRC = (
+    Path(os.environ.get("PRECIS_MCP_DIR") or "/nonexistent") / "scripts/coderef"
+)
+if not _CODEREF_SRC.is_file():
+    pytest.skip(
+        "needs scripts/coderef of a precis-mcp checkout (set PRECIS_MCP_DIR; "
+        "scripts/test does)",
+        allow_module_level=True,
+    )
 
 # scripts/coderef has no .py suffix (it's an executable, not a package
-# module) — load a byte-identical .py-suffixed COPY, same convention as
-# tests/test_coderef_structural.py (pytest-testmon fingerprints executed
-# files by extension and INTERNALERRORs on one that has none).
+# module): load a byte-identical .py-suffixed COPY (pytest-testmon
+# fingerprints executed files by extension and INTERNALERRORs on one that
+# has none).
 _coderef_copy = Path(tempfile.mkdtemp(prefix="coderef_dead_export_")) / "coderef.py"
-shutil.copyfile(_REPO_ROOT / "scripts" / "coderef", _coderef_copy)
+shutil.copyfile(_CODEREF_SRC, _coderef_copy)
 coderef = load_script("coderef", _coderef_copy)
 
 
@@ -121,72 +136,76 @@ coderef = load_script("coderef", _coderef_copy)
 #: of the contract: an entry that gains a real caller must be REMOVED,
 #: not left masking a future regression check forever.
 _KNOWN_UNWIRED: dict[str, str] = {
-    "src/precis/pcb/board_script.py::board_batch": (
+    "src/precis_pcb/board_script.py::board_batch": (
         "CLI scripts/pcb-batch-to-board; MCP wiring follows slice 5 (gr514048)"
     ),
-    "src/precis/pcb/board_script.py::classified_batch": (
+    "src/precis_pcb/board_script.py::classified_batch": (
         "the expected-side constructor for script round-trip comparisons: "
         "emit synthesizes fallback pin classes (gr520810 first-use), so a "
         "rebuilt batch legitimately differs from the authored batch; "
         "tests-only by design"
     ),
-    "src/precis/pcb/local.py::gerbers_zip": (
+    "src/precis_pcb/local.py::gerbers_zip": (
         "pcb-workspace-code slice 4: the out/gerbers.zip payload, reached "
         "only through the lazy local door; no in-src caller by name"
     ),
-    "src/precis/pcb/diag.py::failed_run_result": (
+    "src/precis_pcb/diag.py::failed_run_result": (
         "gr522027 S1b: the pcb domain's named conformance adapter — "
         "only the conformance suite calls it (the shared "
         "precis_geom.run_diag is the impl)"
     ),
-    "src/precis/pcb/local.py::diags": (
+    "src/precis_pcb/local.py::probe": (
+        "reached through precis_geom.pcb's lazy local door: "
+        "precis_ws.out.probe(board, ...) calls Board.probe, which resolves "
+        "the kernel by name (precis_geom/pcb.py imports no precis_pcb "
+        "module) -- no in-src caller by import, same shape as "
+        "local.py::gerbers_zip"
+    ),
+    "src/precis_pcb/checklists.py::sync": (
+        "precis-mcp's boot sync reads only its own checklist directory and "
+        "has no seam for definitions a plugin ships; until it has one this "
+        "is run by hand (README, 'Not registered by anything yet')"
+    ),
+    "src/precis_pcb/local.py::diags": (
         "gr522027 S1b: the pcb.local script-side structured-readback "
         "surface, reached through precis_geom.pcb's lazy local door — "
         "no in-src caller yet (same shape as local.py::gerbers_zip)"
     ),
-    "src/precis/pcb/check_run.py::DrcRun.diags": (
+    "src/precis_pcb/check_run.py::DrcRun.diags": (
         "gr522027 S1b: the structured-readback surface for "
         "view='check'/'drc' consumers; no handler renders Diags yet"
     ),
-    "src/precis/pcb/probe.py::PcbProbeResolver.can_resolve": (
+    "src/precis_pcb/probe.py::PcbProbeResolver.can_resolve": (
         "gr522028 S1c: exists only to satisfy the ProbeResolver protocol "
         "— local.probe always passes resolver= so the board-bound "
         "resolver never registers and precis_diag's registry dispatch "
         "never calls it"
     ),
-    "src/precis/pcb/jlc_api.py::reset_live_cache": (
-        "own docstring: 'Clear the live-lookup negative cache (tests; an "
-        "operator retry)' -- same ops-tool shape as _http.reset_circuit"
-    ),
-    "src/precis/pcb/jlc_order.py::JlcOrderClient.order_detail": (
+    "src/precis_pcb/jlc_order.py::JlcOrderClient.order_detail": (
         "62f4634c8 (p3-order): read-back of a created order; the order op "
         "stops at an unpaid order and no view reads it back yet"
     ),
-    "src/precis/pcb/jlc_order.py::JlcOrderClient.audit": (
+    "src/precis_pcb/jlc_order.py::JlcOrderClient.audit": (
         "62f4634c8 (p3-order): JLC's DFM read on an uploaded file, the "
         "gerber-preflight oracle the retired pcb-guided-place-route "
         "spec planned around; no preflight caller yet"
     ),
-    "src/precis/pcb/mech2d.py::export_mechanical": (
+    "src/precis_pcb/mech2d.py::export_mechanical": (
         "b898944ce (gr451662): the EWOD cut-sheet export, deliberately its "
         "own call outside export_fab; no handler view or CLI wires it yet"
     ),
-    "src/precis/pcb/place.py::autoplace": (
+    "src/precis_pcb/place.py::autoplace": (
         "entered this mapping 2026-10-25: its last production caller "
         "(_place_and_store, the Freerouting round-trip in handlers/pcb.py) "
         "was deleted with the Freerouting remnants. Kept per pcb-topo-place "
         "order (item E): test_pcb_topoplace_placer.py uses it as the "
         "rungs-0/1 comparison baseline until the topo default flip"
     ),
-    "src/precis/pcb/capabilities.py::headroom": (
+    "src/precis_pcb/capabilities.py::headroom": (
         "exported via __all__ for a DRC digest to quote margin headroom; "
         "no digest formatter calls it yet"
     ),
-    "src/precis/pcb/catalog.py::refresh_parts_from_sqlite": (
-        "own docstring: superseded by bulk_refresh_parts_from_sqlite for "
-        "any real dump; kept for this module's own small fixtures/tests"
-    ),
-    "src/precis/pcb/geom.py::max_inward_deviation": (
+    "src/precis_pcb/geom.py::max_inward_deviation": (
         "the FORWARD measurement (given a radius, how far does the arc "
         "bulge past the mitered path). Production calls its inverse, "
         "max_radius_for_deviation, instead: _track_from_run used to call "
@@ -196,7 +215,7 @@ _KNOWN_UNWIRED: dict[str, str] = {
         "INDEPENDENT sagitta formula -- deleting it would leave the cap "
         "with only its own math to agree with"
     ),
-    "src/precis/pcb/geom.py::convex_polygons_signed_separation": (
+    "src/precis_pcb/geom.py::convex_polygons_signed_separation": (
         "gr536411: the graded courtyard/margin terms moved to "
         "polygon_signed_separation_mm — exact over concave pad unions, "
         "which SAT cannot measure — taking this one's last production "
@@ -204,39 +223,39 @@ _KNOWN_UNWIRED: dict[str, str] = {
         "sign/zero/lower-bound contract and test_pcb_optimize.py prices a "
         "known overlap through it"
     ),
-    "src/precis/pcb/drc.py::clearance_violations_naive": (
+    "src/precis_pcb/drc.py::clearance_violations_naive": (
         "own docstring: 'the O(n^2) reference oracle (backlog, verbatim)' "
         "-- a test oracle by design, not a production checker (see this "
         "module's own docstring note on reference-oracle bugs)"
     ),
-    "src/precis/pcb/escape.py::escape_graph_to_dict": (
+    "src/precis_pcb/escape.py::escape_graph_to_dict": (
         "serializes an EscapeGraph for the part_footprints.escape jsonb "
         "cache; the caching call site (escape-routing precompute) isn't "
         "wired yet"
     ),
-    "src/precis/pcb/escape.py::escape_graph_from_dict": (
+    "src/precis_pcb/escape.py::escape_graph_from_dict": (
         "inverse of escape_graph_to_dict -- same unwired cache call site"
     ),
-    "src/precis/pcb/ir.py::validate_embedding": (
+    "src/precis_pcb/ir.py::validate_embedding": (
         "read-only L2/L3 consistency check; no DRC or session pass invokes it yet"
     ),
-    "src/precis/pcb/ir.py::unconnected_items": (
+    "src/precis_pcb/ir.py::unconnected_items": (
         "dangling-pin/net report; no handler surfaces it yet"
     ),
-    "src/precis/pcb/ir.py::per_layer_planar": (
+    "src/precis_pcb/ir.py::per_layer_planar": (
         "Euler-bound planarity pre-check; superseded operationally by "
         "same_layer_crossing_count's real geometric count (see cost.py's "
         "crossings term), never wired as a separate gate"
     ),
-    "src/precis/pcb/ir.py::compute_gap_capacity": (
+    "src/precis_pcb/ir.py::compute_gap_capacity": (
         "bulk/full gap recompute; optimize.py's engine maintains its own "
         "incremental version via nearest_other_instance directly instead"
     ),
-    "src/precis/pcb/ir.py::compute_region_density": (
+    "src/precis_pcb/ir.py::compute_region_density": (
         "fills seg_region_density (a RUDY-style proxy); no placement pass "
         "reads that field yet"
     ),
-    "src/precis/pcb/ir.py::plane_connectivity": (
+    "src/precis_pcb/ir.py::plane_connectivity": (
         "stitch-via redundancy check; no DRC pass calls it yet (tiling.py's "
         "own docstring names this the topological proxy a later module "
         "combines with its geometric floating-tile check)"
@@ -248,132 +267,132 @@ _KNOWN_UNWIRED: dict[str, str] = {
     # production caller was the vector router / pcb_route job. Kept for the
     # topological realiser (docs/backlog/pcb-topo-place.md slice 5) — each
     # entry names what consumes it again; delete any the realiser skips.
-    "src/precis/pcb/geom.py::fillet_polyline": (
+    "src/precis_pcb/geom.py::fillet_polyline": (
         "track-arc filleting; its only caller (_track_from_run) went with "
         "the deleted router — kept with the sagitta cross-check pair in "
         "tests/test_pcb_geom.py (see max_inward_deviation above)"
     ),
-    "src/precis/pcb/geom.py::max_radius_for_deviation": (
+    "src/precis_pcb/geom.py::max_radius_for_deviation": (
         "cap for the same track-arc filleting; same lost caller as "
         "fillet_polyline — the test cross-checks it against the already-"
         "allow-listed inverse max_inward_deviation"
     ),
-    "src/precis/pcb/ir.py::PcbIR.swap_pins": (
+    "src/precis_pcb/ir.py::PcbIR.swap_pins": (
         "pin-swap IR mutator; its only caller was the pcb_route job's "
         "supply-matching pass — same Slice-7 gap as pinswap.propose_* below"
     ),
     # local.py::route left this list 2026-10-27: it is the in-script
     # route call again (gr513867) — Board.route() and local.run()'s
     # --route path call it over the topo stage.
-    "src/precis/pcb/pinswap.py::offsets_from_ir": (
+    "src/precis_pcb/pinswap.py::offsets_from_ir": (
         "pin-swap offset derivation; its only caller was the pcb_route "
         "job's supply-matching pass — Slice-7 swap write-back consumes it again"
     ),
-    "src/precis/pcb/pinswap.py::propose_distance_assignment": (
+    "src/precis_pcb/pinswap.py::propose_distance_assignment": (
         "same lost caller as offsets_from_ir"
     ),
-    "src/precis/pcb/pinswap.py::propose_radial_assignment": (
+    "src/precis_pcb/pinswap.py::propose_radial_assignment": (
         "same lost caller as offsets_from_ir"
     ),
-    "src/precis/pcb/planes.py::derive_regions": (
+    "src/precis_pcb/planes.py::derive_regions": (
         "power-net derived pour regions; its only caller was the deleted "
         "realize pour path — the topo realiser's pour step is the intended "
         "consumer"
     ),
-    "src/precis/pcb/planes.py::pour_notes": (
+    "src/precis_pcb/planes.py::pour_notes": (
         "stored-pour note formatter; its only caller was the route run's "
         "report — kept with the planes surface that renders stored pours"
     ),
     # realize.py::through_span left this list 2026-10-26: topoplace/
     # realise.py's pad-stack builder calls it (topo-place slice 5).
-    "src/precis/pcb/resolved.py::prior_assignment": (
+    "src/precis_pcb/resolved.py::prior_assignment": (
         "warm-start prior for matching.solve; its only caller was the "
         "pcb_route job — the topo realiser's matching pass is the consumer"
     ),
-    "src/precis/pcb/resolved.py::encode_prior": (
+    "src/precis_pcb/resolved.py::encode_prior": (
         "same lost caller as prior_assignment"
     ),
-    "src/precis/pcb/rules.py::pin_current_a_or_none": (
+    "src/precis_pcb/rules.py::pin_current_a_or_none": (
         "per-pin net-current rule; its only caller was the route path's "
         "width resolution — the topo realiser's track rules need it"
     ),
-    "src/precis/pcb/session.py::extract_sketch": (
+    "src/precis_pcb/session.py::extract_sketch": (
         "IR->pcb_routes sketch write-back; its only caller was the "
         "pcb_route job — the topo realiser writes stored routes through it"
     ),
-    "src/precis/pcb/silk.py::outline_via_keepouts": (
+    "src/precis_pcb/silk.py::outline_via_keepouts": (
         "via silk keep-out rings; its only consumer was the deleted "
         "router's ink field — no via producer until the topo realiser"
     ),
-    "src/precis/pcb/snapshot.py::export_snapshot": (
+    "src/precis_pcb/snapshot.py::export_snapshot": (
         "internal manual SELECT-only capture of raw routing inputs; "
         "pcb/__init__.py documents dev/test replay instead of a public op, "
         "and tests/test_pcb_snapshot.py exercises export/replay round trips"
     ),
-    "src/precis/pcb/snapshot.py::load_snapshot": (
+    "src/precis_pcb/snapshot.py::load_snapshot": (
         "internal dev/test fixture replay into a fresh slug, with database "
         "and shared-cache guards in its own implementation; snapshot tests "
         "exercise it, but no production handler or job should load fixtures"
     ),
-    "src/precis/pcb/snapshot.py::canonical_json": (
+    "src/precis_pcb/snapshot.py::canonical_json": (
         "manual diagnostic fixture serializer with sorted keys and stable "
         "JSON formatting; snapshot.py defines source-version-bound replay, "
         "not a public export format or production serialization path"
     ),
-    "src/precis/pcb/snapshot.py::read_snapshot": (
+    "src/precis_pcb/snapshot.py::read_snapshot": (
         "internal JSON/gzip fixture reader used by test_pcb_snapshot.py and "
         "test_pcb_escape_replay.py; snapshot.py explicitly excludes a public "
         "op, so production ingest does not consume these diagnostic files"
     ),
-    "src/precis/pcb/tiling.py::expansion_rate_from_objective": (
+    "src/precis_pcb/tiling.py::expansion_rate_from_objective": (
         "Slice 5's copper-tiling engine (module docstring) -- not yet "
         "invoked from realize.py's copper-generation path (retired spec "
         "pcb-guided-place-route; git history)"
     ),
-    "src/precis/pcb/tiling.py::grow_tiles": "same Slice 5 tiling engine, not yet wired",
-    "src/precis/pcb/tiling.py::find_acute_angles": (
+    "src/precis_pcb/tiling.py::grow_tiles": "same Slice 5 tiling engine, not yet wired",
+    "src/precis_pcb/tiling.py::find_acute_angles": (
         "same Slice 5 tiling engine, not yet wired"
     ),
-    "src/precis/pcb/tiling.py::cull_slivers": "same Slice 5 tiling engine, not yet wired",
-    "src/precis/pcb/tiling.py::find_floating_pieces": (
+    "src/precis_pcb/tiling.py::cull_slivers": "same Slice 5 tiling engine, not yet wired",
+    "src/precis_pcb/tiling.py::find_floating_pieces": (
         "same Slice 5 tiling engine, not yet wired"
     ),
-    "src/precis/pcb/tiling.py::drop_floating_pieces": (
+    "src/precis_pcb/tiling.py::drop_floating_pieces": (
         "same Slice 5 tiling engine, not yet wired"
     ),
-    "src/precis/pcb/tiling.py::neck_down_at_pads": (
+    "src/precis_pcb/tiling.py::neck_down_at_pads": (
         "same Slice 5 tiling engine, not yet wired"
     ),
-    "src/precis/pcb/topo.py::outward": (
+    "src/precis_pcb/topo.py::outward": (
         "simplify+buffer outward helper; board_obstacles moved to "
         "clearance.outward_polygon (kernel bodies), so its remaining "
         "callers are the topo tests' hand-made obstacles"
     ),
-    "src/precis/pcb/topo.py::side_swap_candidates": (
+    "src/precis_pcb/topo.py::side_swap_candidates": (
         "same slice: SIDE_SWAP candidate generator for the unified "
         "annealer, which lands after this library"
     ),
-    "src/precis/pcb/topo.py::RegionGraph.sleeve_polygon": (
+    "src/precis_pcb/topo.py::RegionGraph.sleeve_polygon": (
         "same slice: channel union for band legality checks; callers "
         "land with the band/insertion consumers"
     ),
-    "src/precis/pcb/topo.py::net_region_graph": (
+    "src/precis_pcb/topo.py::net_region_graph": (
         "entered this mapping 2026-10-25: its last caller (pr/seed.py's "
-        "4a topology seed) was deleted with precis.pcb.pr; the funnel "
+        "4a topology seed) was deleted with precis_pcb.pr; the funnel "
         "domain this builds is the topo mesh/capacity input topoplace "
         "slice 2 plans to consume"
     ),
-    "src/precis/pcb/topo.py::funnel_path": (
+    "src/precis_pcb/topo.py::funnel_path": (
         "entered this mapping 2026-10-25: same lost pr/seed.py caller as "
         "net_region_graph -- kept with topo.py for the topoplace slices"
     ),
-    "src/precis/pcb/topo.py::RegionGraph.capacity_for": (
+    "src/precis_pcb/topo.py::RegionGraph.capacity_for": (
         "entered this mapping 2026-10-25: same lost pr/seed.py caller as "
         "net_region_graph -- kept with topo.py for the topoplace slices"
     ),
     # ---- class methods/properties (widened 2026-08-29) --------------
     # ---- capabilities.FIELDS entries (widened 2026-08-29) -------------
-    "src/precis/pcb/capabilities.py::FIELDS.soldermask_dam_mm": (
+    "src/precis_pcb/capabilities.py::FIELDS.soldermask_dam_mm": (
         "consumed since 2026-11-03 by capabilities.via_mask_web_mm and "
         "drc.check_via_mask_web (the via-to-pad soldermask web, Reto's "
         "no-tenting ruling) — still listed because this gate's literal "
@@ -388,7 +407,7 @@ _KNOWN_UNWIRED: dict[str, str] = {
     # (vocabulary settles in sketch.py, slice 7)" -- the whole tier is a
     # documented future slice, not a forgotten wire-up, so this is
     # legitimately-unwired, not a defect report.
-    "src/precis/pcb/ir.py::PcbIR.set_rotation": (
+    "src/precis_pcb/ir.py::PcbIR.set_rotation": (
         "the only mutator for rotation_darts/rotation_index (L2, "
         "'explicit combinatorial embedding') -- ir.py's own seg_side "
         "field, right next to these, documents the WHOLE L2 tier as "
@@ -399,7 +418,7 @@ _KNOWN_UNWIRED: dict[str, str] = {
     # outer loop's _ir_state_snapshot/_ir_state_restore (the 2026-10-13
     # carrier) was deleted with anneal_route_loop; back to its L2-tier
     # 'slice 7' status.
-    "src/precis/pcb/ir.py::PcbIR.rotation_darts": (
+    "src/precis_pcb/ir.py::PcbIR.rotation_darts": (
         "L2 tier -- same 'slice 7' future-work note as set_rotation, see "
         "that entry's reason; re-entered 2026-10-25 when the anneal loop's "
         "state snapshot (its last carrier) was deleted"
@@ -407,7 +426,7 @@ _KNOWN_UNWIRED: dict[str, str] = {
     # rotation_index re-entered this mapping 2026-10-25: the pcb_route
     # job's anneal LAYER_ADD reader (a25a3a00) was deleted with the route
     # job -- back to the L2 'slice 7' tier status.
-    "src/precis/pcb/ir.py::PcbIR.rotation_index": (
+    "src/precis_pcb/ir.py::PcbIR.rotation_index": (
         "L2 tier -- same 'slice 7' future-work note as set_rotation, see "
         "that entry's reason; re-entered 2026-10-25 when the pcb_route "
         "job (its last production reader) was deleted"
@@ -423,7 +442,7 @@ _KNOWN_UNWIRED: dict[str, str] = {
     # reported gap, not a documented future slice; classified (a), flagged
     # to the caller, NOT fixed here (out of remit, and realize.py is
     # another agent's file).
-    "src/precis/pcb/ir.py::PcbIR.add_via": (
+    "src/precis_pcb/ir.py::PcbIR.add_via": (
         "real gap flagged by this widened gate 2026-08-29: the IR's own "
         "L1 via model has zero producers in realize.py's actual via "
         "placement -- realize.py maintains a wholly separate "
@@ -436,7 +455,7 @@ _KNOWN_UNWIRED: dict[str, str] = {
     # via_net re-entered this mapping 2026-10-20: routeclean.py — its
     # 2026-10-18 reader — was deleted with the grid router; nothing reads
     # the L1 via model's net column now.
-    "src/precis/pcb/ir.py::PcbIR.via_net": (
+    "src/precis_pcb/ir.py::PcbIR.via_net": (
         "written by add_via; its last reader (routeclean, naming a "
         "blocking via's net) was deleted with the grid router — the L1 "
         "via model stays for the not-yet-wired route-edit loop"
@@ -444,7 +463,7 @@ _KNOWN_UNWIRED: dict[str, str] = {
     # via_layer_span re-entered this mapping 2026-10-25: the LAYER_ADD
     # remap (_shift_layer_indices) and the loop's state snapshot that
     # carried it were deleted with anneal_route_loop.
-    "src/precis/pcb/ir.py::PcbIR.via_layer_span": (
+    "src/precis_pcb/ir.py::PcbIR.via_layer_span": (
         "same real gap as add_via -- see that entry's reason; the LAYER_ADD "
         "remap that briefly produced/consumed it was deleted with "
         "anneal_route_loop 2026-10-25"
@@ -467,7 +486,7 @@ _KNOWN_UNWIRED: dict[str, str] = {
     # were deleted with anneal_route_loop -- the "nothing recomputes off
     # the mask" gap this block originally documented is the whole truth
     # again.
-    "src/precis/pcb/ir.py::PcbIR.dirty_l1": (
+    "src/precis_pcb/ir.py::PcbIR.dirty_l1": (
         "field-level shape of the already-allow-listed "
         "compute_gap_capacity/compute_region_density gap above: no "
         "engine reads ANY dirty_lN mask to decide what needs "
@@ -476,16 +495,16 @@ _KNOWN_UNWIRED: dict[str, str] = {
         "module docstring); re-entered 2026-10-25 when the anneal loop's "
         "mask writers were deleted"
     ),
-    "src/precis/pcb/ir.py::PcbIR.dirty_l2": (
+    "src/precis_pcb/ir.py::PcbIR.dirty_l2": (
         "same invalidation-cascade gap as dirty_l1 -- see that entry's reason"
     ),
-    "src/precis/pcb/ir.py::PcbIR.dirty_l3": (
+    "src/precis_pcb/ir.py::PcbIR.dirty_l3": (
         "same invalidation-cascade gap as dirty_l1 -- see that entry's reason"
     ),
-    "src/precis/pcb/ir.py::PcbIR.dirty_l4": (
+    "src/precis_pcb/ir.py::PcbIR.dirty_l4": (
         "same invalidation-cascade gap as dirty_l1 -- see that entry's reason"
     ),
-    "src/precis/pcb/ir.py::PcbIR.dirty_l5": (
+    "src/precis_pcb/ir.py::PcbIR.dirty_l5": (
         "same invalidation-cascade gap as dirty_l1 -- see that entry's reason"
     ),
     # ---- PcbIR fields: §1i pin semantics (Slice 5 staged carry) --------
@@ -496,35 +515,35 @@ _KNOWN_UNWIRED: dict[str, str] = {
     # pcb_pins. The Slice-5 ERC rules themselves read the GRAPH rows
     # (they need tags+meta, which the graph's member rows already carry).
     # pin_etype re-entered this list 2026-10-25: pr/trees.py's B·f=i
-    # current solve (its 2026-10-24 reader) was deleted with precis.pcb.pr.
+    # current solve (its 2026-10-24 reader) was deleted with precis_pcb.pr.
     # All three fields are produced-but-unconsumed again — the L2-tier
     # "documented future slice" pattern above.
-    "src/precis/pcb/ir.py::PcbIR.pin_etype": (
+    "src/precis_pcb/ir.py::PcbIR.pin_etype": (
         "Slice-5 staged carry — produced in from_graph for Slice 7's "
         "netlist consumers (channel-map/firmware export); the ERC rules "
         "read the graph rows, not the IR; re-entered 2026-10-25 when "
         "pr/trees.py (its last reader) was deleted"
     ),
-    "src/precis/pcb/ir.py::PcbIR.pin_max_voltage_v": (
+    "src/precis_pcb/ir.py::PcbIR.pin_max_voltage_v": (
         "Slice-5 staged carry — see PcbIR.pin_etype's reason"
     ),
-    "src/precis/pcb/ir.py::PcbIR.pin_rail": (
+    "src/precis_pcb/ir.py::PcbIR.pin_rail": (
         "Slice-5 staged carry — see PcbIR.pin_etype's reason"
     ),
     # ---- PcbIR fields: realize.py's own remit, in flight ----------------
-    "src/precis/pcb/ir.py::PcbIR.seg_copper_length_mm": (
+    "src/precis_pcb/ir.py::PcbIR.seg_copper_length_mm": (
         "in flight 2026-08-29: this field's own inline comment promises "
         "'nan until realize.py runs', but realize.py never writes it "
         "(grepped zero hits) -- realize.py is another agent's file, out "
         "of this agent's remit; flagged separately in the triage report"
     ),
-    "src/precis/pcb/ir.py::PcbIR.seg_region_density": (
+    "src/precis_pcb/ir.py::PcbIR.seg_region_density": (
         "same already-allow-listed L4 gap as compute_region_density "
         "above (that function is this field's ONLY writer, and is "
         "itself already documented 'no placement pass reads that field "
         "yet') -- not a new finding"
     ),
-    "src/precis/pcb/ir.py::PcbIR.pin_poly": (
+    "src/precis_pcb/ir.py::PcbIR.pin_poly": (
         "wired both ways, invisibly to this scan: the producer is "
         "PcbIR.set_pin_pad (a subscript store, self.pin_poly[pid] = ..., "
         "which _file_write_index does not count), called from "
@@ -534,21 +553,21 @@ _KNOWN_UNWIRED: dict[str, str] = {
         "correctly doesn't count -- DRC, silk and the placer reach it "
         "through that function"
     ),
-    "src/precis/pcb/ir.py::PcbIR.inst_body_bbox": (
+    "src/precis_pcb/ir.py::PcbIR.inst_body_bbox": (
         "wired both ways, invisibly to this scan: session.py hydrates it "
         "from the footprint rows' courtyard bboxes (7da7c7a66); the "
         "readers are ir.py's own instance_courtyard_polygons and "
         "bodied_refdes, which DRC courtyard_overlap and the placer reach "
         "-- same shape as PcbIR.pin_poly above"
     ),
-    "src/precis/pcb/ir.py::PcbIR.inst_body_provenance": (
+    "src/precis_pcb/ir.py::PcbIR.inst_body_provenance": (
         "same invisible-wiring shape as PcbIR.inst_body_bbox directly "
         "above (gr565552): session.py hydrates it alongside inst_body_"
         "bbox; the only reader is ir.py's own verified_bodied_refdes, "
         "which the three courtyard_overlap call sites reach -- the "
         "provenance gate on proven-collision grading"
     ),
-    "src/precis/pcb/ir.py::bodied_refdes": (
+    "src/precis_pcb/ir.py::bodied_refdes": (
         "re-entered this mapping with gr565552: it is the keep-out "
         "RESERVATION set (inferred graphic hints included), superseded "
         "as the courtyard_overlap grading input by "
@@ -557,11 +576,6 @@ _KNOWN_UNWIRED: dict[str, str] = {
         ".py"
     ),
     # ---- class methods/properties: legitimately unwired ------------------
-    "src/precis/pcb/datasheet_facts.py::PinFact.missing": (
-        "9f9d59612 (datasheet_facts): the 'unknown -- ask the user' field "
-        "set for the pcb_review pass (pcb-datasheet-review items 7-8), "
-        "which is not built; tests/test_datasheet_facts.py pins it"
-    ),
 }
 
 
@@ -713,10 +727,10 @@ def _file_index(path_str: str) -> _FileScan | None:
     # Text gate BEFORE the parse — td709194: the td701826 filter still paid
     # a full ast.parse on all ~2200 non-tests files per worker to discover
     # ~90 kept ones, the cost that ran a macOS worker into the 300 s
-    # timeout kill (gr709131). A file can only bind a ``precis.pcb*``
+    # timeout kill (gr709131). A file can only bind a ``precis_pcb*``
     # import (what _all_imports records, and the caller predicate below
     # requires) when its source names ``precis`` and ``pcb`` at all —
-    # ``import precis.pcb.x`` / ``from precis.pcb.x import y`` /
+    # ``import precis_pcb.x`` / ``from precis_pcb.x import y`` /
     # ``from precis import pcb`` all qualify; relative imports produce no
     # binding _all_imports sees, so nothing is lost by dropping them here.
     if "precis" not in text or "pcb" not in text:
@@ -729,7 +743,7 @@ def _file_index(path_str: str) -> _FileScan | None:
     # import binding. Inspect imports before building the much larger load
     # index; keep lazy imports and aliases through the same whole-tree scan.
     if not any(
-        dotted == "precis.pcb" or dotted.startswith("precis.pcb.")
+        dotted == "precis_pcb" or dotted.startswith("precis_pcb.")
         for dotted in _all_imports(tree).values()
     ):
         return None
@@ -796,8 +810,8 @@ def _production_callers(anchor: str) -> set[str]:
     **Third acceptable import-confirmation, added for the class-member
     widening** (methods/properties, and ``PcbIR``/``CostConfig`` fields —
     see this file's module docstring): a caller may import the OWNING
-    CLASS directly (``from precis.pcb.ir import PcbIR``) rather than the
-    module (``from precis.pcb import ir``) or the leaf itself — the
+    CLASS directly (``from precis_pcb.ir import PcbIR``) rather than the
+    module (``from precis_pcb import ir``) or the leaf itself — the
     dominant style for a class whose instances (not the module) carry the
     behavior. Coderef's own two acceptable dotted forms
     (``target_module``, ``target_module.leaf``) were built for bare
@@ -848,9 +862,28 @@ def _production_callers(anchor: str) -> set[str]:
     return callers
 
 
+#: Modules that were outside ``precis/pcb`` when this code was part of
+#: precis-mcp (``handlers/pcb.py``, ``store/_pcb_ops.py``,
+#: ``mcpd/kinds/pcb.py``, ``checklist/pcb.py``) plus ``hooks.py``, which was
+#: cut out of precis-mcp's own call sites. The host calls their public names
+#: through a protocol and never imports them: the Handler verbs, the
+#: mcp-dispatch actions, the kind hooks, the checklist bridge, and the store
+#: operations that ``plugin.py`` attaches to ``precis.store.Store`` (their
+#: callers say ``store.pcb_graph(...)`` and import ``Store``). A caller scan
+#: that confirms by import cannot see any of that, so these modules are read
+#: as callers here and are not subjects of the gate, as before the split.
+_HOST_ENTRY_MODULES = frozenset(
+    {"handler.py", "hooks.py", "mcpd.py", "store_ops.py", "checklist_bridge.py"}
+)
+
+
+def _subject_files() -> list[Path]:
+    return sorted(f for f in _PCB_DIR.glob("*.py") if f.name not in _HOST_ENTRY_MODULES)
+
+
 def _all_public_function_anchors() -> list[str]:
     anchors = []
-    for f in sorted(_PCB_DIR.glob("*.py")):
+    for f in _subject_files():
         relpath = f.relative_to(_REPO_ROOT).as_posix()
         for name in _public_top_level_functions(f):
             anchors.append(f"{relpath}::{name}")
@@ -895,7 +928,7 @@ def _public_methods_and_properties(class_node: ast.ClassDef) -> list[str]:
 
 def _all_class_member_anchors() -> list[str]:
     """``relpath::Class.member`` for every public method/property on every
-    public top-level class in ``src/precis/pcb/*.py`` — this is what
+    public top-level class in ``src/precis_pcb/*.py`` — this is what
     (module docstring item (4)): a public property with zero references
     anywhere, the exact shape the original function-only check could
     never see. ``_production_callers`` resolves ``Class.member`` anchors
@@ -903,7 +936,7 @@ def _all_class_member_anchors() -> list[str]:
     only gap was the THIRD import-confirmation form patched into that
     function itself (a caller importing the CLASS, not the module)."""
     anchors = []
-    for f in sorted(_PCB_DIR.glob("*.py")):
+    for f in _subject_files():
         relpath = f.relative_to(_REPO_ROOT).as_posix()
         for class_node in _public_top_level_classes(f):
             for name in _public_methods_and_properties(class_node):
@@ -1196,7 +1229,7 @@ def test_known_unwired_list_has_no_stale_entries() -> None:
 # modules — the two directions the old merged-leaf scan got wrong in ONE
 # predicate: callers it couldn't see (``from m import f as _f`` — the
 # leaf never loads, only the alias does) and callers it invented (a bare
-# ``layer_name`` parameter load in a file importing ``precis.pcb.ir``
+# ``layer_name`` parameter load in a file importing ``precis_pcb.ir``
 # for other reasons counted as calling ``ir.layer_name``).
 
 
@@ -1216,7 +1249,7 @@ def test_file_index_keeps_lazy_aliased_pcb_imports(tmp_path: Path) -> None:
     path = tmp_path / "caller.py"
     path.write_text(
         "def check():\n"
-        "    from precis.pcb.drc import vias_in_courtyard_count as count\n"
+        "    from precis_pcb.drc import vias_in_courtyard_count as count\n"
         "    return count()\n",
         encoding="utf-8",
     )
@@ -1225,19 +1258,17 @@ def test_file_index_keeps_lazy_aliased_pcb_imports(tmp_path: Path) -> None:
     assert _is_production_caller_scan(
         *indexed,
         leaf="vias_in_courtyard_count",
-        target_module="precis.pcb.drc",
-        acceptable={"precis.pcb.drc", "precis.pcb.drc.vias_in_courtyard_count"},
+        target_module="precis_pcb.drc",
+        acceptable={"precis_pcb.drc", "precis_pcb.drc.vias_in_courtyard_count"},
     )
 
 
-def test_file_index_keeps_from_precis_import_pcb(tmp_path: Path) -> None:
-    """The text gate's subtle keep-case: ``from precis import pcb`` names
-    ``precis`` and ``pcb`` but never ``precis.pcb`` contiguously — the gate
-    must still reach the parse so ``_all_imports``' ``pcb -> precis.pcb``
-    binding keeps the file."""
+def test_file_index_keeps_an_aliased_package_import(tmp_path: Path) -> None:
+    """``import precis_pcb as pcb`` binds ``pcb -> precis_pcb``: the file is
+    kept, and ``pcb.drc.<leaf>`` is read against that binding."""
     path = tmp_path / "caller.py"
     path.write_text(
-        "from precis import pcb\n"
+        "import precis_pcb as pcb\n"
         "def check():\n"
         "    return pcb.drc.vias_in_courtyard_count()\n",
         encoding="utf-8",
@@ -1248,7 +1279,7 @@ def test_file_index_keeps_from_precis_import_pcb(tmp_path: Path) -> None:
 
 def test_file_index_drops_precisless_and_pcbless(tmp_path: Path) -> None:
     """Only one of the two gate words — ``import precis.store`` binds no
-    ``precis.pcb`` module and is not a caller this predicate can count."""
+    ``precis_pcb`` module and is not a caller this predicate can count."""
     path = tmp_path / "half.py"
     path.write_text("import precis.store\nprecis.store.get()\n", encoding="utf-8")
     assert _file_index(str(path)) is None
@@ -1259,12 +1290,12 @@ def test_file_index_drops_precisless_and_pcbless(tmp_path: Path) -> None:
     [
         (
             """
-            from precis.pcb.pose import rotate_cw as _rotate_cw
+            from precis_pcb.pose import rotate_cw as _rotate_cw
             def turn(p):
                 return _rotate_cw(p)
             """,
             "rotate_cw",
-            "precis.pcb.pose",
+            "precis_pcb.pose",
             set(),
             True,
             "the gr515710 case: `from m import f as _f` — only the alias "
@@ -1272,24 +1303,24 @@ def test_file_index_drops_precisless_and_pcbless(tmp_path: Path) -> None:
         ),
         (
             """
-            import precis.pcb.pose as pose_mod
+            import precis_pcb.pose as pose_mod
             def turn(p):
                 return pose_mod.rotate_cw(p)
             """,
             "rotate_cw",
-            "precis.pcb.pose",
+            "precis_pcb.pose",
             set(),
             True,
             "`import m as y` — y binds to the module, y.f's root resolves",
         ),
         (
             """
-            import precis.pcb.pose
+            import precis_pcb.pose
             def turn(p):
-                return precis.pcb.pose.rotate_cw(p)
+                return precis_pcb.pose.rotate_cw(p)
             """,
             "rotate_cw",
-            "precis.pcb.pose",
+            "precis_pcb.pose",
             set(),
             True,
             "unaliased `import m` — the first-segment binding still "
@@ -1297,36 +1328,36 @@ def test_file_index_drops_precisless_and_pcbless(tmp_path: Path) -> None:
         ),
         (
             """
-            from precis.pcb.pose import rotate_cw
+            from precis_pcb.pose import rotate_cw
             def turn(p):
                 return rotate_cw(p)
             """,
             "rotate_cw",
-            "precis.pcb.pose",
+            "precis_pcb.pose",
             set(),
             True,
             "baseline unaliased from-import (already counted before)",
         ),
         (
             """
-            from precis.pcb.pose import rotate_cw as _rotate_cw
+            from precis_pcb.pose import rotate_cw as _rotate_cw
             def turn(p):
                 return p
             """,
             "rotate_cw",
-            "precis.pcb.pose",
+            "precis_pcb.pose",
             set(),
             False,
             "imported but never loaded — an import alone isn't a call",
         ),
         (
             """
-            from precis.pcb import ir
+            from precis_pcb import ir
             def pour(layer_name, net):
                 return {"layer": layer_name, "net": net}
             """,
             "layer_name",
-            "precis.pcb.ir",
+            "precis_pcb.ir",
             set(),
             False,
             "the _pcb_ops phantom: a bare `layer_name` LOCAL in a file "
@@ -1335,13 +1366,13 @@ def test_file_index_drops_precisless_and_pcbless(tmp_path: Path) -> None:
         ),
         (
             """
-            from precis.pcb import ir
-            from precis.pcb import drc
+            from precis_pcb import ir
+            from precis_pcb import drc
             def f(item):
                 return drc.layer_name(item)
             """,
             "layer_name",
-            "precis.pcb.ir",
+            "precis_pcb.ir",
             set(),
             False,
             "attr-side phantom: `drc.layer_name` is drc's leaf — a root "
@@ -1349,24 +1380,24 @@ def test_file_index_drops_precisless_and_pcbless(tmp_path: Path) -> None:
         ),
         (
             """
-            from precis.pcb import ir
+            from precis_pcb import ir
             def f(idx, n):
                 return ir.layer_name(idx, n)
             """,
             "layer_name",
-            "precis.pcb.ir",
+            "precis_pcb.ir",
             set(),
             True,
             "the real shape the phantom aped: `.leaf` on the imported module",
         ),
         (
             """
-            from precis.pcb import ir
+            from precis_pcb import ir
             def f(board):
                 return board.layer_name
             """,
             "layer_name",
-            "precis.pcb.ir",
+            "precis_pcb.ir",
             set(),
             True,
             "an unbound local root stays loose — `ir.field` on a local "
@@ -1379,7 +1410,7 @@ def test_file_index_drops_precisless_and_pcbless(tmp_path: Path) -> None:
                 handler.emit(record)
             """,
             "emit",
-            "precis.pcb.board_script",
+            "precis_pcb.board_script",
             set(),
             False,
             "the file-level gate: `.leaf` on an unbound local counts "
@@ -1388,41 +1419,41 @@ def test_file_index_drops_precisless_and_pcbless(tmp_path: Path) -> None:
         ),
         (
             """
-            from precis.pcb.ir import PcbIR
+            from precis_pcb.ir import PcbIR
             def f(board):
                 board.set_layer(0)
             """,
             "set_layer",
-            "precis.pcb.ir",
-            {"precis.pcb.ir.PcbIR"},
+            "precis_pcb.ir",
+            {"precis_pcb.ir.PcbIR"},
             True,
             "member anchor: an unbound instance root still counts (the "
             "PcbIR-field consumer pattern)",
         ),
         (
             """
-            from precis.pcb.ir import PcbIR
+            from precis_pcb.ir import PcbIR
             def f():
                 return PcbIR.set_layer
             """,
             "set_layer",
-            "precis.pcb.ir",
-            {"precis.pcb.ir.PcbIR"},
+            "precis_pcb.ir",
+            {"precis_pcb.ir.PcbIR"},
             True,
             "member anchor: `.leaf` off the imported owning class",
         ),
         (
             """
-            import precis.pcb
+            import precis_pcb
             def f(p):
-                return precis.pcb.pose.rotate_cw(p)
+                return precis_pcb.pose.rotate_cw(p)
             """,
             "rotate_cw",
-            "precis.pcb.pose",
+            "precis_pcb.pose",
             set(),
             False,
             "known miss, unchanged: `import pkg` + pkg.sub.f() binds "
-            "only `precis.pcb`, which isn't an acceptable form",
+            "only `precis_pcb`, which isn't an acceptable form",
         ),
     ],
 )

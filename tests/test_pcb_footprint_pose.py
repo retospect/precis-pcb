@@ -3,7 +3,7 @@ random instance poses (top and bottom, oblique rotations included).
 
 The expected value is computed by a TEST-LOCAL matrix (mirror-X for bottom,
 rotate clockwise, translate) — deliberately not the production
-``precis.pcb.pose`` helper, so a drift in the seam is caught, not echoed.
+``precis_pcb.pose`` helper, so a drift in the seam is caught, not echoed.
 Each production path that maps footprint-local geometry to world is checked
 against it: fab pads/drills (``padplace``), IR pins, ``pads_for_ir`` (pad
 centres, polygon rings, analytic oblique lands), the router's polygon claim, the DRC
@@ -19,13 +19,13 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import DEFAULT_STACKUP, padplace
-from precis.pcb.drc import _copper_item_polygon
-from precis.pcb.ir import from_graph, instance_courtyard_polygon, pin_point
-from precis.pcb.landpattern import place_points
-from precis.pcb.realize import pad_geometry, pads_for_ir
-from precis.pcb.session import apply_real_pin_offsets, build_ir
+from precis_pcb import DEFAULT_STACKUP, padplace
+from precis_pcb.drc import _copper_item_polygon
+from precis_pcb.handler import PcbHandler
+from precis_pcb.ir import from_graph, instance_courtyard_polygon, pin_point
+from precis_pcb.landpattern import place_points
+from precis_pcb.realize import pad_geometry, pads_for_ir
+from precis_pcb.session import apply_real_pin_offsets, build_ir
 
 TOL = 1e-4
 LAYERS = [str(entry["name"]) for entry in DEFAULT_STACKUP]
@@ -331,7 +331,7 @@ def test_put_footprints_rejects_unknown_keys_and_bad_holes(pcb):
 def test_off_centre_peg_holes_import_onto_the_footprint_not_as_features(store):
     """SATA-like pegs at +-19 mm: stored footprint-local, no part-owned
     absolute ``mounting_hole`` feature."""
-    from precis.pcb import epro
+    from precis_pcb import epro
 
     pegs = [{"x": -19.0, "y": 0.0, "dia_mm": 1.6}, {"x": 19.0, "y": 0.0, "dia_mm": 1.6}]
     design = epro.Design(
@@ -367,7 +367,7 @@ def test_footprint_holes_replace_legacy_part_owned_features_in_the_ir():
     """A legacy absolute part-owned hole for a refdes whose footprint now
     carries holes must not be drilled a second time; board holes and other
     parts' legacy features stay."""
-    from precis.pcb.ir import MountingHole
+    from precis_pcb.ir import MountingHole
 
     graph = _graph(10.0, 20.0, 0.0, False)
     graph["instances"][0]["footprint"] = "FP"

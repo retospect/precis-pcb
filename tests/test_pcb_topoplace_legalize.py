@@ -21,14 +21,14 @@ from typing import Any
 import numpy as np
 from shapely.geometry import Polygon
 
-from precis.pcb import drc
-from precis.pcb.capabilities import capability_for
-from precis.pcb.ir import FixedVia, MountingHole, from_graph
-from precis.pcb.pose import point_to_world
-from precis.pcb.topoplace import legalize
-from precis.pcb.topoplace.design import TopoDesign, TopoZone, design_from_ir
-from precis.pcb.topoplace.legalize import legalize_pose
-from precis.pcb.topoplace.proxy import (
+from precis_pcb import drc
+from precis_pcb.capabilities import capability_for
+from precis_pcb.ir import FixedVia, MountingHole, from_graph
+from precis_pcb.pose import point_to_world
+from precis_pcb.topoplace import legalize
+from precis_pcb.topoplace.design import TopoDesign, TopoZone, design_from_ir
+from precis_pcb.topoplace.legalize import legalize_pose
+from precis_pcb.topoplace.proxy import (
     _net_wires,
     all_pin_world,
     evaluate,
@@ -343,7 +343,7 @@ def test_hole_sliver_bite_is_a_violation() -> None:
     edge's bite (~1e-9) would still clear."""
     import dataclasses
 
-    from precis.pcb.optimize import _hole_polygon
+    from precis_pcb.optimize import _hole_polygon
 
     a, r, bite = 0.3, 1.0, 1e-6
     cx, cy = 10.0, 10.0
@@ -655,7 +655,7 @@ def test_outline_escapee_teleports_to_the_nearest_free_interior_spot() -> None:
 
     from shapely.geometry import Polygon
 
-    from precis.pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.legalize import legalize_pose
 
     outline = np.asarray(
         [[0, 0], [8, 0], [8, 8], [12, 8], [12, 0], [20, 0], [20, 20], [0, 20]],

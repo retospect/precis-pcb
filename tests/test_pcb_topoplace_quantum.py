@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 from shapely.geometry import LineString, Point, box
 
-from precis.pcb.topoplace.copper_index import Body, CopperIndex
-from precis.pcb.topoplace.design import SilkRoom, TopoDesign
+from precis_pcb.topoplace.copper_index import Body, CopperIndex
+from precis_pcb.topoplace.design import SilkRoom, TopoDesign
 
 
 @pytest.mark.parametrize("dynamic", [False, True])
@@ -44,8 +44,8 @@ def test_fanout_broadphase_covers_the_largest_pad_rule(
     monkeypatch, web, peer_clearance
 ):
     """The final exact check cannot protect a pad skipped by its query."""
-    from precis.pcb.rules import NetRules
-    from precis.pcb.topoplace import realise
+    from precis_pcb.rules import NetRules
+    from precis_pcb.topoplace import realise
 
     design = TopoDesign(
         parts=("U1",),

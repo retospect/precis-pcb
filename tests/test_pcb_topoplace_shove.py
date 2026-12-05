@@ -11,11 +11,11 @@ import dataclasses
 import numpy as np
 import pytest
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.topoplace.design import TopoZone
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.proxy import overlap_area
-from precis.pcb.topoplace.shove import ShovePush, _legal_xy, shove_pose
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.topoplace.design import TopoZone
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.proxy import overlap_area
+from precis_pcb.topoplace.shove import ShovePush, _legal_xy, shove_pose
 from tests.fixtures.pcb.topo_example_a import example_a
 from tests.fixtures.pcb.topo_synth import synth_design
 
@@ -111,7 +111,7 @@ def test_shove_degenerate_body_ring_falls_back_to_courtyard() -> None:
     has the same per-part fallback ``_body_geom`` does) never became
     an LP want. A1 with an EMPTY body ring, its courtyard grazing the
     hole circle, must take the push."""
-    from precis.pcb.optimize import _hole_polygon
+    from precis_pcb.optimize import _hole_polygon
 
     d = example_a()
     zone = TopoZone(

@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 
 import precis_geom.pcb as pcb
-from precis.pcb import drc, gerber
-from precis.pcb.session import fab_layers_from_features
+from precis_pcb import drc, gerber
+from precis_pcb.session import fab_layers_from_features
 
 
 def _board() -> pcb.Board:

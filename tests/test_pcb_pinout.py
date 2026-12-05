@@ -11,8 +11,8 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import eyes
+from precis_pcb import eyes
+from precis_pcb.handler import PcbHandler
 
 _CENTERS = [(-2, 1), (0, 1), (3, 1), (-2, -1), (0, -1), (3, -2), (4, -2)]
 _NUMBERS = ["1", "2", "3", "4", "5", "6", "6"]
@@ -321,7 +321,7 @@ def test_native_handler_rows_and_database_read_only(board, store, monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("pinout attempted a provider fetch or enqueue")
 
-    monkeypatch.setattr("precis.handlers.pcb.fetch_footprint", forbidden)
+    monkeypatch.setattr("precis_pcb.handler.fetch_footprint", forbidden)
     monkeypatch.setattr(board, "_queue_datasheets", forbidden)
     with store.pool.connection() as conn, conn.transaction():
         conn.execute("SET TRANSACTION READ ONLY")

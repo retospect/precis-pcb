@@ -5,7 +5,7 @@ pin naming, computed sizing) off the ``pcb_generators`` ledger a
 
 SVG geometry/legibility coverage (does it fit the canvas, does every text
 line clear the viewBox) lives in the pure-Python unit test against
-:mod:`precis.pcb.svg` directly; this file is the store/handler wiring
+:mod:`precis_pcb.svg` directly; this file is the store/handler wiring
 layer + the machine-readable ``format='ledger'`` table, matching
 ``test_pcb_ewod_generator.py``'s own split.
 """
@@ -16,7 +16,7 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
+from precis_pcb.handler import PcbHandler
 
 
 @pytest.fixture

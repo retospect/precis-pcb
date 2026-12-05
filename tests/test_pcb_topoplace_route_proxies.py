@@ -7,7 +7,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from precis.pcb.topoplace import (
+from precis_pcb.topoplace import (
     PRESETS,
     ObjectiveShares,
     TopoDesign,
@@ -15,7 +15,7 @@ from precis.pcb.topoplace import (
     direction_total,
     via_estimate_total,
 )
-from precis.pcb.topoplace.design import FREEDOM_BACK_SIDE, FREEDOM_ROTATE
+from precis_pcb.topoplace.design import FREEDOM_BACK_SIDE, FREEDOM_ROTATE
 
 
 def _design(
@@ -193,7 +193,7 @@ def test_direction_zero_length_wires_never_score() -> None:
     phantom direction-mix debt (fable-review nit). Masked to 0; both
     the reference path and the staged deltas share ``_dir_matrix`` so
     the parity contract is unaffected."""
-    from precis.pcb.topoplace.proxy import _dir_matrix
+    from precis_pcb.topoplace.proxy import _dir_matrix
 
     zero = np.array([[0.0, 0.0, 0.0, 0.0]])  # zero-length wire
     flat = np.array([[1.0, 0.0, 2.0, 0.0]])  # horizontal wire
@@ -257,7 +257,7 @@ def test_direction_decays_with_distance() -> None:
 def test_direction_proxy_state_tracks_total() -> None:
     """The ProxyState property agrees with the full recompute at init and
     after committed moves (the same parity contract as the spread term)."""
-    from precis.pcb.topoplace import ProxyState
+    from precis_pcb.topoplace import ProxyState
 
     d = _cross_pair_design()
     w = ObjectiveShares(
@@ -294,7 +294,7 @@ def test_containment_zero_inside_priced_outside() -> None:
     """Inside the outline: 0. Sliding part B +25 mm puts its pins 5 and
     15 mm past the x=40 edge — the DRC's ``outline_containment``
     distance, priced exactly."""
-    from precis.pcb.topoplace.proxy import all_pin_world, pad_containment_total
+    from precis_pcb.topoplace.proxy import all_pin_world, pad_containment_total
 
     d = _edge_pair_design()
     assert pad_containment_total(d, all_pin_world(d, d.pose0)) == 0.0
@@ -304,7 +304,7 @@ def test_containment_zero_inside_priced_outside() -> None:
 
 
 def test_containment_proxy_delta_through_commit() -> None:
-    from precis.pcb.topoplace import ProxyState
+    from precis_pcb.topoplace import ProxyState
 
     d = _edge_pair_design()
     w = ObjectiveShares(crossings=0.5, ratsnest=0.2, overlap=0.3)
@@ -326,7 +326,7 @@ def test_edge_clearance_skips_edge_mated_parts() -> None:
     the same standoff still pays, so the term stays live."""
     import dataclasses
 
-    from precis.pcb.topoplace.proxy import ProxyState, edge_clearance_total
+    from precis_pcb.topoplace.proxy import ProxyState, edge_clearance_total
 
     d = _design(
         ["A", "B"],
@@ -365,7 +365,7 @@ def test_edge_clearance_priced_against_courtyard() -> None:
     """The DRC's ``courtyard_edge_clearance``: a part ring whose edge
     sits 0.2 mm off the outline pays 0.4 − 0.2 = 0.2 mm; well clear it
     pays nothing."""
-    from precis.pcb.topoplace.proxy import ProxyState, edge_clearance_total
+    from precis_pcb.topoplace.proxy import ProxyState, edge_clearance_total
 
     d = _design(
         ["A", "B"],
@@ -406,7 +406,7 @@ def test_edge_clearance_priced_against_body() -> None:
     the case the test above pins."""
     import dataclasses
 
-    from precis.pcb.topoplace.proxy import ProxyState, edge_clearance_total
+    from precis_pcb.topoplace.proxy import ProxyState, edge_clearance_total
 
     d = _design(
         ["A", "B"],
@@ -461,8 +461,8 @@ def test_margin_edge_part_softmin_by_hand_and_inward_move() -> None:
     import dataclasses
     import math
 
-    from precis.pcb.topoplace import ProxyState, margin_total
-    from precis.pcb.topoplace.proxy import (
+    from precis_pcb.topoplace import ProxyState, margin_total
+    from precis_pcb.topoplace.proxy import (
         _MARGIN_SOFTMIN_TAU_MM,
         _SILK_EDGE_REQ_MM,
         HOLE_WANT_MM,
@@ -518,9 +518,9 @@ def test_margin_hole_axis_uses_the_body_not_the_courtyard(
     monkeypatch raises the knob so the test sees the measure."""
     import dataclasses
 
-    from precis.pcb.topoplace import ProxyState, TopoZone, margin_total
+    from precis_pcb.topoplace import ProxyState, TopoZone, margin_total
 
-    monkeypatch.setattr("precis.pcb.topoplace.proxy.HOLE_WANT_MM", 0.5)
+    monkeypatch.setattr("precis_pcb.topoplace.proxy.HOLE_WANT_MM", 0.5)
     d = _design(
         ["A"],
         [(0, 0.0, 0.0, 0), (0, 10.0, 0.0, 0)],
@@ -586,11 +586,11 @@ def test_placer_legality_gate_never_raises_violations(
     settled one — shove/legalize mop up behind a broken gate and the
     test would pass anyway. ``_settle_pose`` is stubbed to identity so
     the gate is the only thing between the seed and the result."""
-    import precis.pcb.topoplace.placer as placer_mod
-    from precis.pcb.topoplace import topo_place
-    from precis.pcb.topoplace.legalize import LegalizeResult
-    from precis.pcb.topoplace.proxy import overlap_area
-    from precis.pcb.topoplace.shove import ShoveResult
+    import precis_pcb.topoplace.placer as placer_mod
+    from precis_pcb.topoplace import topo_place
+    from precis_pcb.topoplace.legalize import LegalizeResult
+    from precis_pcb.topoplace.proxy import overlap_area
+    from precis_pcb.topoplace.shove import ShoveResult
 
     def _no_settle(design, pose):
         return (
@@ -629,8 +629,8 @@ def test_silkroom_shortfall_priced_exactly_and_tracked() -> None:
     pays ``_SILK_ROOM_REQ_MM − 0.1`` exactly at init, and the ProxyState
     property tracks the full recompute through a try_move/commit that
     spreads the pair past the requirement."""
-    from precis.pcb.topoplace import ProxyState
-    from precis.pcb.topoplace.proxy import _SILK_ROOM_REQ_MM, _ring_silkroom_total
+    from precis_pcb.topoplace import ProxyState
+    from precis_pcb.topoplace.proxy import _SILK_ROOM_REQ_MM, _ring_silkroom_total
 
     assert 0.0 < _SILK_ROOM_REQ_MM < 2.0  # 0.20 under module fallbacks
     d = _design(
@@ -658,7 +658,7 @@ def test_silkroom_shortfall_priced_exactly_and_tracked() -> None:
 def test_silkroom_opposite_sides_exempt() -> None:
     """The same 0.5 mm gap across the board's two faces prices nothing —
     the ``_collides`` rule the overlap term uses."""
-    from precis.pcb.topoplace import ProxyState
+    from precis_pcb.topoplace import ProxyState
 
     d = _design(
         ["A", "B"],

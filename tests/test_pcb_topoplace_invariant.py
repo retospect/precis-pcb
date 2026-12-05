@@ -49,16 +49,16 @@ import numpy as np
 import pytest
 from shapely.geometry import LineString
 
-from precis.pcb import drc as pcb_drc
-from precis.pcb import local as pcb_local
-from precis.pcb import realize as pcb_realize
-from precis.pcb import session as pcb_session
-from precis.pcb import topoplace as topo
-from precis.pcb.optimize import hole_fab_clearance_mm
-from precis.pcb.realize import RealizeResult
-from precis.pcb.topoplace import crossings, realise
-from precis.pcb.topoplace import mesh as mesh_mod
-from precis.pcb.topoplace import wires as wires_mod
+from precis_pcb import drc as pcb_drc
+from precis_pcb import local as pcb_local
+from precis_pcb import realize as pcb_realize
+from precis_pcb import session as pcb_session
+from precis_pcb import topoplace as topo
+from precis_pcb.optimize import hole_fab_clearance_mm
+from precis_pcb.realize import RealizeResult
+from precis_pcb.topoplace import crossings, realise
+from precis_pcb.topoplace import mesh as mesh_mod
+from precis_pcb.topoplace import wires as wires_mod
 
 ROOT = Path(__file__).resolve().parents[1]
 TAZ = ROOT / "scratch" / "taz-leaf"
@@ -243,7 +243,7 @@ def _near_zero_pass(
     f_tracks: list[Any] = []
     f_vias: list[Any] = []
     if planes:
-        from precis.pcb.realize import RealizeResult
+        from precis_pcb.realize import RealizeResult
 
         f_tracks, f_vias, _fell_back, deferred = realise._fanout_vias(
             td,

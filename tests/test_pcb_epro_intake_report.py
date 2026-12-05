@@ -14,7 +14,7 @@ import json
 import pathlib
 import zipfile
 
-from precis.ingest import pcb_epro
+from precis_pcb.ingest import pcb_epro
 
 _FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
 

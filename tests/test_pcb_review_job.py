@@ -2,7 +2,7 @@
 (docs/backlog/pcb-datasheet-review.md slice 7).
 
 The model is faked at ``precis.utils.llm.router.route`` (the seam
-:func:`precis.pcb.review.ask` reaches); checklist sync, the status
+:func:`precis_pcb.review.ask` reaches); checklist sync, the status
 derivation, the verdict ledger and the note thread are real.
 """
 
@@ -13,18 +13,18 @@ from typing import Any
 
 import pytest
 
-import precis.pcb
-from precis.checklist.pcb import PcbBridge
+import precis_pcb
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.jobs.checklist_sync import bundled_checklists_dir, sync_all
-from precis.pcb import review
+from precis.jobs.checklist_sync import sync_all
 from precis.store import Store
 from precis.utils.llm.router import LlmResult, Tier
 from precis.workers.executors._context import DispatchContext
 from precis.workers.job_types import get_job_type, known_job_types
-from precis.workers.registry import SERVICES_BY_NAME, ServiceKind
+from precis_pcb import review
+from precis_pcb.checklist_bridge import PcbBridge
+from precis_pcb.checklists import checklists_dir
+from precis_pcb.handler import PcbHandler
 
 
 def _board(store: Store, slug: str = "rv-board") -> int:
@@ -84,7 +84,7 @@ def _board(store: Store, slug: str = "rv-board") -> int:
 
 @pytest.fixture
 def board(store: Store) -> int:
-    assert sync_all(store, src_dir=bundled_checklists_dir())["status"] == "ok"
+    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
     return _board(store)
 
 
@@ -157,10 +157,10 @@ def test_registered_as_inproc_job_type() -> None:
     assert spec is not None
     assert spec.compatible_executors == frozenset({"job_inproc"})
     assert "pcb_review" in known_job_types()
-    svc = SERVICES_BY_NAME["pcb_review"]
-    assert svc.kind is ServiceKind.JOB
-    assert svc.uses_model
-    assert svc.doc_skill == "precis-pcb-review-help"
+    # precis-mcp's service table (``precis.workers.registry``) has no row for
+    # a job type that a plugin registers, and no seam to add one: the label,
+    # ``uses_model`` and the cost source the row carried are not declared
+    # anywhere now (SPLIT-NOTES, "What the package needs from precis-mcp").
 
 
 # ── parse ─────────────────────────────────────────────────────────────
@@ -255,7 +255,7 @@ def test_rerun_on_unchanged_design_makes_no_model_call(
     assert v["checked_by"] == review.REVIEWER
     # Unknown anchors are dropped; only offered inputs are recorded.
     assert list(v["anchors"]) == ["R1"]
-    assert v["inputs"] == {"margin:fixed-derating": precis.pcb.PASSIVE_MARGIN_REVISION}
+    assert v["inputs"] == {"margin:fixed-derating": precis_pcb.PASSIVE_MARGIN_REVISION}
     assert v["evidence"]["quote"] == "VCC: U1.1 R1.1"
 
     summary, failures = _run(store, board, limit=60)
@@ -277,7 +277,7 @@ def test_margin_bump_reopens_exactly_the_consumers(
     _run(store, board, limit=60)
     first = model.calls
     monkeypatch.setattr(
-        precis.pcb, "PASSIVE_MARGIN_REVISION", precis.pcb.PASSIVE_MARGIN_REVISION + 1
+        precis_pcb, "PASSIVE_MARGIN_REVISION", precis_pcb.PASSIVE_MARGIN_REVISION + 1
     )
     stale = [st for st in review.queue(store, board).todo]
     assert len(stale) == 2
@@ -315,7 +315,7 @@ def test_not_checkable_writes_a_verdict_and_is_skipped_until_stale(
     assert v["evidence"]["reason"] == "no datasheet facts for C1"
     assert "job" in v["evidence"]
     assert list(v["anchors"]) == ["R1"]
-    assert v["inputs"] == {"margin:fixed-derating": precis.pcb.PASSIVE_MARGIN_REVISION}
+    assert v["inputs"] == {"margin:fixed-derating": precis_pcb.PASSIVE_MARGIN_REVISION}
     assert q.checklist is not None
     # No question note any more.
     assert (
@@ -331,7 +331,7 @@ def test_not_checkable_writes_a_verdict_and_is_skipped_until_stale(
 
     # An anchored input revision moving makes it stale and re-opens it.
     monkeypatch.setattr(
-        precis.pcb, "PASSIVE_MARGIN_REVISION", precis.pcb.PASSIVE_MARGIN_REVISION + 1
+        precis_pcb, "PASSIVE_MARGIN_REVISION", precis_pcb.PASSIVE_MARGIN_REVISION + 1
     )
     _run(store, board, item=item)
     assert model.calls == 2
@@ -344,7 +344,7 @@ def test_stale_item_answered_not_checkable_is_not_requeued_next_run(
     model = _install(monkeypatch, _PASS)
     _run(store, board, item=item)
     monkeypatch.setattr(
-        precis.pcb, "PASSIVE_MARGIN_REVISION", precis.pcb.PASSIVE_MARGIN_REVISION + 1
+        precis_pcb, "PASSIVE_MARGIN_REVISION", precis_pcb.PASSIVE_MARGIN_REVISION + 1
     )
     model.answer = {"verdict": "not_checkable", "reason": "no facts"}
     _run(store, board, item=item)
@@ -524,7 +524,7 @@ def test_whole_board_fingerprint_ignores_recorded_check_run(
     """A recorded check run stamps ``board.meta['drc_runs_by_phase']``;
     that is bookkeeping, so the whole-board digest holds. A real design
     edit (moving a placed instance) still moves it."""
-    from precis.pcb import check_run
+    from precis_pcb import check_run
 
     bridge = PcbBridge()
     # A placed instance makes R1's authored pads REAL — the run records
@@ -552,7 +552,7 @@ def test_whole_board_fingerprint_ignores_recorded_check_run(
 def test_not_checkable_on_refless_part_goes_stale_once_pulled_and_extracted(
     store: Store, board: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from precis.pcb import datasheet_facts as df
+    from precis.vendor import datasheet_facts as df
 
     lcsc = "C990011"
     ref, _created, _counts = store.pcb_apply(

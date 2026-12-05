@@ -9,9 +9,9 @@ import numpy as np
 import pytest
 from shapely.geometry import LineString, Point, Polygon
 
-from precis.pcb import local
-from precis.pcb.topoplace import design_from_ir
-from precis.pcb.topoplace.design import TopoDesign
+from precis_pcb import local
+from precis_pcb.topoplace import design_from_ir
+from precis_pcb.topoplace.design import TopoDesign
 from tests._pcb_outline import closed_outline
 
 

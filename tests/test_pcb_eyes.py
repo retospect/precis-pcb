@@ -2,13 +2,13 @@
 crossing count, signal trace, measures. No DB.
 
 ``drc_lite`` is retired (pcb-guided-place-route Slice 8, superseded by
-:mod:`precis.pcb.drc` behind ``view='drc'``) — see ``tests/test_pcb_drc.py``.
+:mod:`precis_pcb.drc` behind ``view='drc'``) — see ``tests/test_pcb_drc.py``.
 """
 
 from __future__ import annotations
 
-from precis.pcb import eyes, ratsnest
-from precis.pcb.geom import segments_cross, shares_endpoint
+from precis_pcb import eyes, ratsnest
+from precis_pcb.geom import segments_cross, shares_endpoint
 
 
 # ── geometry ─────────────────────────────────────────────────────────

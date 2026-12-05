@@ -15,9 +15,9 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, box
 
-from precis.pcb import rules, topo
-from precis.pcb.capabilities import capability_for
 from precis.store import Store
+from precis_pcb import rules, topo
+from precis_pcb.capabilities import capability_for
 
 W = 0.1  # track
 S = 0.1  # clearance
@@ -266,11 +266,11 @@ def test_route_records_shove_reason(store, monkeypatch) -> None:
     stop: the last ShoveResult lands on ``meta.topo_run.route.shove``
     and a job_event carries it."""
     from precis.dispatch import Hub
-    from precis.handlers.pcb import PcbHandler
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise
     from precis.workers.executors._context import DispatchContext
-    from precis.workers.job_types import pcb_place
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.handler import PcbHandler
+    from precis_pcb.job_types import pcb_place
+    from precis_pcb.topoplace import realise
 
     PcbHandler(hub=Hub(store=store)).put(id="shove-reason", args=_all_fixed_design())
     ref = store.get_ref(kind="pcb", id="shove-reason")
@@ -312,11 +312,11 @@ def test_route_shove_runs_on_legalise_only_failures(store, monkeypatch) -> None:
     count now covers every failed-net family, so the same board must
     run the shove, record its ``all-fixed`` stop and emit the event."""
     from precis.dispatch import Hub
-    from precis.handlers.pcb import PcbHandler
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise
     from precis.workers.executors._context import DispatchContext
-    from precis.workers.job_types import pcb_place
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.handler import PcbHandler
+    from precis_pcb.job_types import pcb_place
+    from precis_pcb.topoplace import realise
 
     PcbHandler(hub=Hub(store=store)).put(id="shove-legalise", args=_all_fixed_design())
     ref = store.get_ref(kind="pcb", id="shove-legalise")
@@ -360,7 +360,7 @@ def test_plan_failed_count_covers_every_failure_family() -> None:
     """The keep-best metric is a failed-NETS count across every family
     ``sketch_rows`` calls failed — a family it missed read 0 and gated
     the shove off (gr635502)."""
-    from precis.workers.job_types import pcb_place
+    from precis_pcb.job_types import pcb_place
 
     def _plan(**kw: Any) -> SimpleNamespace:
         base: dict[str, Any] = dict(pieces=(), crossings=(), unreachable=(), no_via=())
@@ -390,8 +390,8 @@ def test_route_failure_pushes_cover_stranded_and_legalise() -> None:
     """The push half: a stranded component mints a walled-pin↔owner row
     and a legalise/withdrawn net's provisional piece mints the same
     endpoint-separation row a no_via branch does (gr635502)."""
-    from precis.pcb.topoplace.wires import Unreachable
-    from precis.workers.job_types import pcb_place
+    from precis_pcb.job_types import pcb_place
+    from precis_pcb.topoplace.wires import Unreachable
 
     td = SimpleNamespace(
         pin_part=np.asarray([0, 1, 2]),
@@ -502,10 +502,10 @@ def _channel_wall_design() -> dict[str, Any]:
 def test_route_stops_without_retry_at_fixed_placement(store: Store) -> None:
     """gr696400: an all-fixed, over-capacity board gets one route attempt."""
     from precis.dispatch import Hub
-    from precis.handlers.pcb import PcbHandler
-    from precis.pcb.topoplace import realise
     from precis.workers.executors._context import DispatchContext
-    from precis.workers.job_types import pcb_place
+    from precis_pcb.handler import PcbHandler
+    from precis_pcb.job_types import pcb_place
+    from precis_pcb.topoplace import realise
 
     pcb = PcbHandler(hub=Hub(store=store))
     pcb.put(id="track-shove", args=_channel_wall_design())
@@ -545,9 +545,9 @@ def test_route_stops_without_retry_at_fixed_placement(store: Store) -> None:
 def test_route_blocked_shove_names_its_stop(store: Store) -> None:
     """Record why placement recovery stopped on a saturated channel."""
     from precis.dispatch import Hub
-    from precis.handlers.pcb import PcbHandler
     from precis.workers.executors._context import DispatchContext
-    from precis.workers.job_types import pcb_place
+    from precis_pcb.handler import PcbHandler
+    from precis_pcb.job_types import pcb_place
 
     design = _channel_wall_design()
     # a fourth signal pair: demand 4 on the same 2-slot channel — no
@@ -692,12 +692,12 @@ def test_route_shove_recovers_a_blocked_corridor(store) -> None:
     M), ``persisted`` route rows, and a ``view='drc'`` run with zero
     error findings (clearance AND connectivity)."""
     from precis.dispatch import Hub
-    from precis.handlers.pcb import PcbHandler
-    from precis.pcb import resolved as pcb_resolved
-    from precis.pcb import session as pcb_session
-    from precis.pcb import session_store as pcb_session_store
     from precis.workers.executors._context import DispatchContext
-    from precis.workers.job_types import pcb_place
+    from precis_pcb import resolved as pcb_resolved
+    from precis_pcb import session as pcb_session
+    from precis_pcb import session_store as pcb_session_store
+    from precis_pcb.handler import PcbHandler
+    from precis_pcb.job_types import pcb_place
 
     pcb = PcbHandler(hub=Hub(store=store))
     pcb.put(id="shove-recover", args=_plugged_corridor_design())

@@ -6,11 +6,11 @@ import dataclasses
 
 import numpy as np
 
-from precis.pcb.topoplace import realise
-from precis.pcb.topoplace.crossings import crossing_events
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.mesh import TopoMesh
-from precis.pcb.topoplace.wires import WirePath, Wires
+from precis_pcb.topoplace import realise
+from precis_pcb.topoplace.crossings import crossing_events
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.mesh import TopoMesh
+from precis_pcb.topoplace.wires import WirePath, Wires
 
 
 def test_bend_fan_refuses_an_increase_in_proper_crossings(monkeypatch) -> None:

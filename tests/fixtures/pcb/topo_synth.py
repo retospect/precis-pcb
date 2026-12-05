@@ -8,7 +8,7 @@ board — the comparison test reads the same pose either way). A few
 corner parts are fixed so the mover's lock path is exercised too.
 
 ``autoplace_args()`` returns the ``instances``/``nets`` rows
-:func:`precis.pcb.place.autoplace` already consumes, from the SAME
+:func:`precis_pcb.place.autoplace` already consumes, from the SAME
 seed draw, so an equal-eval comparison is one board, not two.
 
 RULING (G2h review-3): this is a timing/determinism fixture, NOT a
@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from precis.pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.design import TopoDesign
 
 #: default board spec (the tests' "100-part synthetic board")
 N_PARTS = 100

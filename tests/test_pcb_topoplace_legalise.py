@@ -12,13 +12,13 @@ from typing import Any
 import numpy as np
 import pytest
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.topoplace import legalise_route as lr
-from precis.pcb.topoplace import realise
-from precis.pcb.topoplace import wires as wm
-from precis.pcb.topoplace.crossings import edge_xy
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.mesh import build_mesh
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.topoplace import legalise_route as lr
+from precis_pcb.topoplace import realise
+from precis_pcb.topoplace import wires as wm
+from precis_pcb.topoplace.crossings import edge_xy
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.mesh import build_mesh
 from tests.fixtures.pcb.topo_example_a import example_a
 
 _RULES_T = tuple((0.15, 0.15, 0.45) for _ in range(8))

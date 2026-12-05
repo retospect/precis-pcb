@@ -24,7 +24,7 @@ from typing import Any
 
 import pytest
 
-import precis.pcb as pcb_pkg
+import precis_pcb as pcb_pkg
 from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis.handlers.checklist import ChecklistHandler

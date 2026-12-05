@@ -15,7 +15,7 @@ pytest.importorskip("fastapi")
 
 from starlette.requests import Request
 
-from precis_web.routes import pcb
+from precis_pcb.web import routes as pcb
 
 
 @pytest.fixture

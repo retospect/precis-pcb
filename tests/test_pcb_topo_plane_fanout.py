@@ -1,6 +1,6 @@
 """gr524239 (topo-route-review C): a plane net drops to its plane by via.
 td569572: the plane is then a routed TREE on its layer, not a pour —
-the pour (:func:`precis.pcb.topoplace.realise._plane_pours`) stays only
+the pour (:func:`precis_pcb.topoplace.realise._plane_pours`) stays only
 as the fallback for a net the tree cannot connect whole (ruling
 me569463).
 
@@ -27,20 +27,20 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, Polygon
 
-from precis.pcb import capabilities as pcb_capabilities
-from precis.pcb import drc as pcb_drc
-from precis.pcb import local
-from precis.pcb import realize as pcb_realize
-from precis.pcb import session as pcb_session
-from precis.pcb import silk as pcb_silk
-from precis.pcb.gerber import DEFAULT_SILK_WIDTH_MM
-from precis.pcb.realize import RealizedTrack, RealizedVia, RealizeResult
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import realise as topo_realise
-from precis.pcb.topoplace import wires as topo_wires
-from precis.pcb.topoplace.design import SilkRoom, design_from_ir
-from precis.pcb.topoplace.mesh import OWNER_NONE, TopoMesh
-from precis.pcb.topoplace.realise import _FANOUT_LADDER_CAP_MM, route_design
+from precis_pcb import capabilities as pcb_capabilities
+from precis_pcb import drc as pcb_drc
+from precis_pcb import local
+from precis_pcb import realize as pcb_realize
+from precis_pcb import session as pcb_session
+from precis_pcb import silk as pcb_silk
+from precis_pcb.gerber import DEFAULT_SILK_WIDTH_MM
+from precis_pcb.realize import RealizedTrack, RealizedVia, RealizeResult
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import realise as topo_realise
+from precis_pcb.topoplace import wires as topo_wires
+from precis_pcb.topoplace.design import SilkRoom, design_from_ir
+from precis_pcb.topoplace.mesh import OWNER_NONE, TopoMesh
+from precis_pcb.topoplace.realise import _FANOUT_LADDER_CAP_MM, route_design
 from tests._pcb_outline import closed_outline
 
 _P2: dict[str, Any] = {
@@ -172,7 +172,7 @@ def test_signals_never_route_on_the_plane_layer(routed) -> None:
 
 def test_gnd_routes_as_one_tree_on_in1_and_the_plane_never_pours(routed) -> None:
     """td569572: the gauge board's 4 GND pads all fan out clean, so the
-    In1 tree (:func:`precis.pcb.topoplace.realise._plane_trees`)
+    In1 tree (:func:`precis_pcb.topoplace.realise._plane_trees`)
     connects them whole and :func:`_plane_pours` never fires — no
     ``pcb_planes`` feature on the dogfood copy."""
     _design, ir, _fps, stage = routed
@@ -1384,7 +1384,7 @@ def test_a_pour_piece_counts_a_pad_only_by_its_real_copper() -> None:
     """G2d round 8 (Codex #2): a fragment near a pad's centre but off
     its real copper does not join the piece — the half-diagonal reach
     admitted a 4x1 pad's corners' worth of air."""
-    from precis.pcb.topoplace.realise import _pour_piece_joined
+    from precis_pcb.topoplace.realise import _pour_piece_joined
 
     pad = Polygon([(-2.0, -0.5), (2.0, -0.5), (2.0, 0.5), (-2.0, 0.5)])
     rows = {0: [("GND", pad, 0)]}
@@ -1468,8 +1468,8 @@ def test_world_to_part_local_inverts_local_to_world(rot_q: int, side: float) -> 
     """td569572: the synthetic via-landing pin's placement depends on
     this being an exact inverse, not an approximation — every quarter
     turn and both part sides round-trip."""
-    from precis.pcb.topoplace import proxy as topo_proxy
-    from precis.pcb.topoplace.realise import _world_to_part_local
+    from precis_pcb.topoplace import proxy as topo_proxy
+    from precis_pcb.topoplace.realise import _world_to_part_local
 
     pose_row = np.asarray([5.0, -3.0, float(rot_q), side])
     for lx, ly in [(0.0, 0.0), (1.5, -2.25), (-4.0, 3.0)]:

@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 from shapely.geometry import Polygon, box
 
-from precis.pcb import gerber, mech2d
+from precis_pcb import gerber, mech2d
 
 _PADS = [
     {

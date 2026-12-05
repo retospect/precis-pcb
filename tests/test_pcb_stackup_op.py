@@ -1,7 +1,7 @@
 """``put(args={'op':'stackup'})`` — authoring the board's copper stackup.
 
 Until this op existed every board was stuck on
-:data:`precis.pcb.DEFAULT_STACKUP`, stamped at board birth by
+:data:`precis_pcb.DEFAULT_STACKUP`, stamped at board birth by
 ``store.pcb_ensure_board`` and never writable after. Which layers may
 carry a trace was therefore engine policy rather than design data — and
 since that default makes In1.Cu/In2.Cu planes, B.Cu was the ONLY layer a
@@ -16,9 +16,9 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import DEFAULT_STACKUP, STACKUP_PRESETS
-from precis.pcb import ir as pcb_ir
+from precis_pcb import DEFAULT_STACKUP, STACKUP_PRESETS
+from precis_pcb import ir as pcb_ir
+from precis_pcb.handler import PcbHandler
 from tests.fixtures.pcb.stackups import LEGACY_V1_STACKUP
 
 _DESIGN: dict[str, Any] = {
@@ -64,7 +64,7 @@ def pcb(store):
 
 
 def test_op_stackup_makes_an_inner_layer_routable(pcb, store):
-    """Asserted through :func:`precis.pcb.ir.layer_is_routable` rather
+    """Asserted through :func:`precis_pcb.ir.layer_is_routable` rather
     than the stored JSON, because that predicate is what the router
     reads — storing the author's intent somewhere nothing consults is the
     failure this op exists to avoid."""
@@ -140,7 +140,7 @@ def test_op_stackup_makes_an_inner_layer_routable(pcb, store):
 def test_op_stackup_rejects(pcb, slug, layers, match):
     """Every rejection names the offending entry. The ``routeable`` typo
     is the load-bearing case: an unknown key silently ignored leaves
-    :func:`~precis.pcb.ir.layer_is_routable` on its ``role`` fallback, so
+    :func:`~precis_pcb.ir.layer_is_routable` on its ``role`` fallback, so
     the author's instruction is accepted, stored, and never honoured."""
     pcb.put(id=f"stk-bad-{slug}", args=_DESIGN)
     with pytest.raises(BadInput, match=match):

@@ -8,10 +8,10 @@ from collections import Counter
 import pytest
 from shapely.geometry import LineString, Polygon
 
-from precis.pcb import drc, realize
-from precis.pcb.capabilities import capability_for
-from precis.pcb.topoplace import wires as wm
-from precis.pcb.topoplace.realise import _plan_failed_nets, realize_result, route_design
+from precis_pcb import drc, realize
+from precis_pcb.capabilities import capability_for
+from precis_pcb.topoplace import wires as wm
+from precis_pcb.topoplace.realise import _plan_failed_nets, realize_result, route_design
 from tests.fixtures.pcb.joint_corridors import abc_chain, parallel_lanes
 
 

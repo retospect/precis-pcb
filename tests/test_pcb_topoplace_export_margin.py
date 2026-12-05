@@ -11,11 +11,11 @@ from typing import Any
 import numpy as np
 import pytest
 
-from precis.pcb import drc, epro, epro_write, gerber, padplace
-from precis.pcb.capabilities import capability_for
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.realise import RoutePlan, ViaSite, _guarded_nets
+from precis_pcb import drc, epro, epro_write, gerber, padplace
+from precis_pcb.capabilities import capability_for
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.realise import RoutePlan, ViaSite, _guarded_nets
 
 _LAYERS = ["F.Cu", "B.Cu"]
 _CAP = capability_for("4layer")

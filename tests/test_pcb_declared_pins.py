@@ -26,9 +26,9 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import drc
-from precis.pcb.capabilities import capability_for
+from precis_pcb import drc
+from precis_pcb.capabilities import capability_for
+from precis_pcb.handler import PcbHandler
 
 pytestmark = pytest.mark.db
 
@@ -550,7 +550,7 @@ def test_hv_ring_sink_stays_clear_after_place_job(
     moved the sink (2 and 3) and happened to stay clear, so the end-to-end
     check alone does not discriminate. The engine's rejection at the floor
     is test_authored_via_gap_owes_the_pairs_net_floor's case."""
-    from precis.workers.job_types import pcb_place as place_job
+    from precis_pcb.job_types import pcb_place as place_job
     from tests.test_pcb_ewod_dogfood import _drain_one_job
 
     floors_seen: list[dict[str, float]] = []
@@ -791,7 +791,7 @@ def test_topo_run_pin_assignment_reaches_view_drc(pcb, store) -> None:
     ``meta.topo_run.files['pins.json']`` re-routes its claimed pads off
     the spare-pad warn — the drc run names the slot the solver gave
     them instead of calling them unmarked spares."""
-    from precis.pcb import check_run
+    from precis_pcb import check_run
 
     pcb.put(id="d-mini-topo", args=_mini_design())
     ref = store.get_ref(kind="pcb", id="d-mini-topo")
@@ -841,7 +841,7 @@ def test_topo_run_pin_assignment_reaches_view_drc(pcb, store) -> None:
 
 
 def test_no_topo_run_means_no_assignment(pcb, store) -> None:
-    from precis.pcb import check_run
+    from precis_pcb import check_run
 
     pcb.put(id="d-mini-notopo", args=_mini_design())
     ref = store.get_ref(kind="pcb", id="d-mini-notopo")

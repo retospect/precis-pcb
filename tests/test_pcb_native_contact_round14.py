@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import connectivity
+from precis_pcb import connectivity
 
 
 def _world(x: float, y: float, angle: float) -> tuple[float, float]:

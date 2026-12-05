@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from precis.pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.design import TopoDesign
 
 #: net -> (endpoint A, endpoint B) in mm — the spec's literal K3 anchors.
 NETS: dict[str, tuple[tuple[float, float], tuple[float, float]]] = {

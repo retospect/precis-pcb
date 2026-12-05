@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import epro
+from precis_pcb import epro
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "pcb_epro_tiny" / "board.epru"
 

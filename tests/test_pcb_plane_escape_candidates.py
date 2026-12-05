@@ -10,12 +10,12 @@ import numpy as np
 import pytest
 from shapely.geometry import LineString, Point
 
-from precis.pcb.realize import RealizedVia, RealizeResult
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import realise, wires
-from precis.pcb.topoplace.copper_index import Body, CopperIndex
-from precis.pcb.topoplace.design import TopoZone
-from precis.pcb.topoplace.mesh import OWNER_NONE
+from precis_pcb.realize import RealizedVia, RealizeResult
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import realise, wires
+from precis_pcb.topoplace.copper_index import Body, CopperIndex
+from precis_pcb.topoplace.design import TopoZone
+from precis_pcb.topoplace.mesh import OWNER_NONE
 from tests.test_pcb_topo_plane_fanout import _escape_case, _escape_mesh
 
 

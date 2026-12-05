@@ -10,16 +10,16 @@ THAT polygon, not its unmirrored twin."""
 from __future__ import annotations
 
 import precis_geom.pcb as pcb
-from precis.pcb import check_run
-from precis.pcb import local as kernel
-from precis.pcb.cost import COURTYARD_MIN_SEPARATION_MM, _world_courtyard_polygon
-from precis.pcb.drc import check_courtyard_overlap
-from precis.pcb.ir import (
+from precis_pcb import check_run
+from precis_pcb import local as kernel
+from precis_pcb.cost import COURTYARD_MIN_SEPARATION_MM, _world_courtyard_polygon
+from precis_pcb.drc import check_courtyard_overlap
+from precis_pcb.ir import (
     COURTYARD_CLEARANCE_MM,
     instance_courtyard_polygons,
     world_courtyard_polygons,
 )
-from precis.pcb.optimize import OptimizeEngine
+from precis_pcb.optimize import OptimizeEngine
 
 
 def _ir():

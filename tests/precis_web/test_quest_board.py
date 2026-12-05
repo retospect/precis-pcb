@@ -14,10 +14,10 @@ from typing import Any
 
 import pytest
 
-from precis.handlers.pcb import PcbHandler
 from precis.store import Tag
-from precis_web import quest_board
-from precis_web.routes import pcb as pcb_routes
+from precis_pcb.handler import PcbHandler
+from precis_pcb.web import quest_board
+from precis_pcb.web import routes as pcb_routes
 
 _BOARDS = {
     482130: SimpleNamespace(

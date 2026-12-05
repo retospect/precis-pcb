@@ -4,7 +4,7 @@ which on a concave board admits positions off the board. The shove LP's
 mesh guard holds a part that keeps a gap to the edge, but a courtyard
 already TOUCHING the edge has ring vertices on the boundary with no
 triangle beyond them — so the solved step used to carry it off the
-board. These tests pin :mod:`precis.pcb.topoplace.contain`'s one
+board. These tests pin :mod:`precis_pcb.topoplace.contain`'s one
 courtyard-in-polygon test across the shove (settle and route-stage
 pushes), the anneal's commit gate and legalize's report.
 
@@ -19,20 +19,20 @@ import numpy as np
 import pytest
 from shapely.geometry import Polygon
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.topoplace import placer
-from precis.pcb.topoplace.contain import (
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.topoplace import placer
+from precis_pcb.topoplace.contain import (
     board_polygon,
     on_board,
     outside_mm2,
     part_outside_mm2,
     stays_on_board,
 )
-from precis.pcb.topoplace.design import ObjectiveShares, TopoDesign
-from precis.pcb.topoplace.legalize import legalize_pose
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.proxy import _ring_geom
-from precis.pcb.topoplace.shove import ShovePush, shove_pose
+from precis_pcb.topoplace.design import ObjectiveShares, TopoDesign
+from precis_pcb.topoplace.legalize import legalize_pose
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.proxy import _ring_geom
+from precis_pcb.topoplace.shove import ShovePush, shove_pose
 
 _U = np.asarray(
     [[0, 0], [20, 0], [20, 20], [14, 20], [14, 6], [6, 6], [6, 20], [0, 20]],

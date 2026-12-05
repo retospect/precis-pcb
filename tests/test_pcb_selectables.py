@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import gerber, gerber_view, selectables
+from precis_pcb import gerber, gerber_view, selectables
 
 _LAYERS = ["F.Cu", "In1.Cu", "B.Cu"]
 

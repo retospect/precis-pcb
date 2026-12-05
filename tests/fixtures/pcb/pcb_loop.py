@@ -38,13 +38,13 @@ from typing import Any
 from precis.cli._common import resolve_dsn
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.ingest.pcb_epro import import_epro
-from precis.pcb.capabilities import capability_for
-from precis.pcb.drc import process_for_stackup
-from precis.pcb.rules import resolve_net_rules
 from precis.store import Store
 from precis.workers.executors._common import SUCCEEDED
+from precis_pcb.capabilities import capability_for
+from precis_pcb.drc import process_for_stackup
+from precis_pcb.handler import PcbHandler
+from precis_pcb.ingest.pcb_epro import import_epro
+from precis_pcb.rules import resolve_net_rules
 from tests.fixtures.pcb import topo_bench as tb
 
 #: TopoStage fields mirrored into metrics["place"].
@@ -104,9 +104,9 @@ def _placement_svg(
     the outline (a placement violation per Reto)."""
     from shapely.geometry import Polygon
 
-    from precis.pcb import session as pcb_session
-    from precis.pcb.cost import COURTYARD_MIN_SEPARATION_MM
-    from precis.pcb.ir import COURTYARD_CLEARANCE_MM, world_courtyard_polygons
+    from precis_pcb import session as pcb_session
+    from precis_pcb.cost import COURTYARD_MIN_SEPARATION_MM
+    from precis_pcb.ir import COURTYARD_CLEARANCE_MM, world_courtyard_polygons
 
     graph = store.pcb_graph(ref.id)
     features = store.pcb_features_list(ref.id)
@@ -134,7 +134,7 @@ def _placement_svg(
         pg = Polygon(poly)
         if outline_poly is not None and not pg.within(outline_poly):
             outside.append(refdes)
-    from precis.pcb.topoplace.render import courtyard_figure
+    from precis_pcb.topoplace.render import courtyard_figure
 
     svg = courtyard_figure(
         [poly or None for poly in polys],

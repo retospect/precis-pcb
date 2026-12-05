@@ -9,14 +9,14 @@ import numpy as np
 import pytest
 from shapely.geometry import LineString, Point, Polygon
 
-from precis.pcb.ir import FixedVia, from_graph
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import realise, wires
-from precis.pcb.topoplace.copper_index import CopperIndex
-from precis.pcb.topoplace.design import TopoZone, _zones
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.realise import RoutePiece, RoutePlan, ViaSite
-from precis.pcb.topoplace.wires import PlantedVia, WirePath
+from precis_pcb.ir import FixedVia, from_graph
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import realise, wires
+from precis_pcb.topoplace.copper_index import CopperIndex
+from precis_pcb.topoplace.design import TopoZone, _zones
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.realise import RoutePiece, RoutePlan, ViaSite
+from precis_pcb.topoplace.wires import PlantedVia, WirePath
 from tests.fixtures.pcb.topo_example_a import example_a
 from tests.test_pcb_topoplace_realise import _guard_fixture, _sever_fixture
 

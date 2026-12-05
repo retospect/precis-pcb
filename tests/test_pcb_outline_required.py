@@ -12,9 +12,9 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import drc as pcb_drc
-from precis.pcb import session as pcb_session
+from precis_pcb import drc as pcb_drc
+from precis_pcb import session as pcb_session
+from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
 
 _RECT = closed_outline(0, 0, 40, 30)["geom"]["path"]
@@ -53,7 +53,7 @@ def test_outline_missing_is_silent_for_a_closed_rectangle() -> None:
 
 
 def test_geometric_drc_reports_outline_missing_only_without_an_outline() -> None:
-    from precis.pcb.capabilities import capability_for
+    from precis_pcb.capabilities import capability_for
 
     model: dict[str, Any] = {"copper": [], "pads": [], "layers": ["F.Cu", "B.Cu"]}
     cap = capability_for("4layer")
@@ -66,7 +66,7 @@ def test_geometric_drc_reports_outline_missing_only_without_an_outline() -> None
 def test_placement_drc_reports_outline_missing_only_without_an_outline() -> None:
     """gr500431: the placement-only gate runs the same predicate — a board
     with no closed outline fails there too, not only at the routed gate."""
-    from precis.pcb.capabilities import capability_for
+    from precis_pcb.capabilities import capability_for
 
     model: dict[str, Any] = {"copper": [], "pads": [], "layers": ["F.Cu", "B.Cu"]}
     cap = capability_for("4layer")

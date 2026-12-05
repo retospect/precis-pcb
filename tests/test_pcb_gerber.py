@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import gerber
+from precis_pcb import gerber
 
 # ── a small synthetic 2-layer board: two tracks sharing a width (dedup),
 # one arc segment, a pour on B.Cu, a via, pads on both outer layers, an

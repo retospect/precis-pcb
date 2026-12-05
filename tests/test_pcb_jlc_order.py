@@ -1,4 +1,4 @@
-"""JLCPCB Open API ordering client (``precis.pcb.jlc_order``): request
+"""JLCPCB Open API ordering client (``precis_pcb.jlc_order``): request
 builders, the ``meta``-field upload signing, and the ``create`` guard.
 
 No network — every test injects fake ``send``/``upload`` callables plus
@@ -17,8 +17,8 @@ import json
 import httpx
 import pytest
 
-from precis.pcb import jlc_order
-from precis.pcb._http import VendorError, reset_circuit
+from precis.vendor._http import VendorError, reset_circuit
+from precis_pcb import jlc_order
 
 _FAKE_SECRET = "test-secret-key"  # obviously fake — never a real credential
 

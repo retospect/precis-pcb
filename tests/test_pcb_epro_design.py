@@ -1,7 +1,7 @@
 """pcb-epro-import slice 1b — the netlist/placement half of the pure reader.
 
 Where :mod:`tests.test_pcb_epro_reader` pins the container and the copper,
-this pins what :func:`precis.pcb.epro.build_design` hands to
+this pins what :func:`precis_pcb.epro.build_design` hands to
 ``Store.pcb_apply``: components with a side and a rotation, footprints with
 real pads and a pin map, and connections that resolve.
 
@@ -26,7 +26,7 @@ import zipfile
 
 import pytest
 
-from precis.pcb import epro, padplace
+from precis_pcb import epro, padplace
 
 _FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
 

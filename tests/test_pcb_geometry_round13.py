@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from shapely.geometry import LineString, Point, Polygon
 
-from precis.pcb import (
+from precis_pcb import (
     DEFAULT_STACKUP,
     drc,
     epro,
@@ -20,9 +20,9 @@ from precis.pcb import (
     realize,
     svg,
 )
-from precis.pcb.capabilities import capability_for
-from precis.pcb.ir import from_graph
-from precis.pcb.session import apply_real_pin_offsets
+from precis_pcb.capabilities import capability_for
+from precis_pcb.ir import from_graph
+from precis_pcb.session import apply_real_pin_offsets
 from tests.test_pcb_export_round9 import _art_geometry
 from tests.test_pcb_geometry_round12 import _placed
 

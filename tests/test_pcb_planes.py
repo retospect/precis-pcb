@@ -1,8 +1,8 @@
-"""precis.pcb.planes -- pure shapely geometry over synthetic copper, no DB
+"""precis_pcb.planes -- pure shapely geometry over synthetic copper, no DB
 (same style tests/test_pcb_tiling.py already uses for this subsystem).
 
 Covers :func:`cut_antipads`: the render-time "punch a keep-out ring into an
-already-built pour" cut that :meth:`precis.handlers.pcb.PcbHandler.
+already-built pour" cut that :meth:`precis_pcb.handler.PcbHandler.
 _board_furniture` runs immediately after ``build_fiducials`` places a
 fiducial on top of an already-poured plane (``docs/backlog/
 pcb-fiducial-vs-copper.md``'s closed item -- a fiducial MAY sit inside a
@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 from shapely.geometry import Point, Polygon
 
-from precis.pcb.planes import cut_antipads, plane_pours, pour_notes, pour_quality
+from precis_pcb.planes import cut_antipads, plane_pours, pour_notes, pour_quality
 
 #: A plain 40x40mm square board, inset by 0.5mm edge clearance elsewhere --
 #: big enough that a ~2mm fiducial ring is a small feature inside it, not
@@ -69,7 +69,7 @@ def _fiducial_blocker(
 def _shapely_pour(pour: dict[str, Any]) -> Polygon:
     """An INDEPENDENT shapely read of a pour dict's ``polygon``/``holes``
     -- built straight off the raw coordinate lists here, not through
-    :mod:`precis.pcb.drc`'s own ``_copper_item_polygon`` (the function
+    :mod:`precis_pcb.drc`'s own ``_copper_item_polygon`` (the function
     under test is built on that same helper internally; asserting through
     it too would let a shared bug there hide from every test in this
     file)."""

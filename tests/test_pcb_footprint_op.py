@@ -5,7 +5,7 @@ two catalog parts (HV507PG-G = C639448, and the I2C temp sensor — then a
 placeholder C32254, now TMP112 = C28927) and there was no MCP-facing way
 to fill it —
 a fetch-and-cache helper existed but nothing in
-:class:`precis.handlers.pcb.PcbHandler` ever called it (confirmed: no
+:class:`precis_pcb.handler.PcbHandler` ever called it (confirmed: no
 production caller anywhere in the tree before this fix, only tests). This
 exercises the two ways to close that gap — pull (with the fetcher
 monkeypatched, no network) and author directly — plus the read-side
@@ -21,12 +21,12 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import drc as pcb_drc
-from precis.pcb import footprint as pcb_footprint_mod
-from precis.pcb import realize as pcb_realize
-from precis.pcb import rows as pcb_rows
-from precis.pcb import session as pcb_session
+from precis_pcb import drc as pcb_drc
+from precis_pcb import footprint as pcb_footprint_mod
+from precis_pcb import realize as pcb_realize
+from precis_pcb import rows as pcb_rows
+from precis_pcb import session as pcb_session
+from precis_pcb.handler import PcbHandler
 from tests.test_pcb_ewod_dogfood import (
     _HV507_LCSC,
     _HV507_PINS,
@@ -420,7 +420,7 @@ def test_view_footprints_format_json_exports_the_cache_rows(pcb):
     """gr520330 + gr536876: ``args={'format':'json'}`` is the offline
     export door — one JSON document whose ``footprints`` map carries the
     cache rows in their AUTHORING-canonical form
-    (:func:`precis.pcb.rows.export_footprint_row`): canonical pad shapes
+    (:func:`precis_pcb.rows.export_footprint_row`): canonical pad shapes
     and an explicit ``pin_map``, so a row feeds ``op='footprint'``'s
     ``args.footprint`` verbatim and re-exports identically."""
     slug = _seed(pcb)  # caches both C639448 and C28927

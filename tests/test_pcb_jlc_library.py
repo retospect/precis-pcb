@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import pytest
 
-from precis.pcb import jlc_library
-from precis.pcb._http import VendorError
-from precis.pcb.catalog import min_unit_price
+from precis.vendor import jlc_library
+from precis.vendor._http import VendorError
+from precis.vendor.catalog import min_unit_price
 
 #: Trimmed real row (C25804, Basic) from the public listing endpoint.
 C25804 = {

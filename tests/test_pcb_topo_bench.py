@@ -22,8 +22,8 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
 from precis.store import Store
+from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
 from tests.fixtures.pcb import topo_bench as tb
 
@@ -453,8 +453,8 @@ def test_topo_route_empty_result_keeps_stored_copper(
     summary reports ``route produced nothing; stored copper kept``."""
     import types
 
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise as _tprealise
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace import realise as _tprealise
 
     pcb = PcbHandler(hub=Hub(store=store))
     assert "created" in pcb.put(id="tiny-topo-empty", args=_TINY).body
@@ -521,8 +521,8 @@ def test_topo_route_copper_and_route_rows_write_atomically(
     raise lands in the summary line with the exception text."""
     import types
 
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise as _tprealise
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace import realise as _tprealise
 
     pcb = PcbHandler(hub=Hub(store=store))
     assert "created" in pcb.put(id="tiny-topo-atomic", args=_TINY).body
@@ -584,7 +584,7 @@ def test_topo_route_raise_fails_the_job_loudly(
     0 copper'. ``meta.topo_run.route.error`` carries the raise text and
     the bench row's note names a route failure, not a place-gate
     refusal."""
-    from precis.pcb.topoplace import realise as _tprealise
+    from precis_pcb.topoplace import realise as _tprealise
 
     pcb = PcbHandler(hub=Hub(store=store))
     assert "created" in pcb.put(id="tiny-topo-raise", args=_TINY).body
@@ -715,8 +715,8 @@ def test_topo_route_all_withdrawn_writes_failed_rows_and_not_run(
     'DRC not run'."""
     import types
 
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise as _tprealise
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace import realise as _tprealise
 
     pcb = PcbHandler(hub=Hub(store=store))
     assert "created" in pcb.put(id="tiny-topo-severed", args=_TINY).body
@@ -765,8 +765,8 @@ def _shove_fakes(
     array each route call saw (call 1: ``d.pose0``)."""
     import numpy as np
 
-    from precis.pcb.topoplace import realise as _tprealise
-    from precis.pcb.topoplace import shove as _tpshove
+    from precis_pcb.topoplace import realise as _tprealise
+    from precis_pcb.topoplace import shove as _tpshove
 
     calls: dict[str, Any] = {"route": 0, "poses": []}
     dx, dy = delta
@@ -809,7 +809,7 @@ def test_topo_route_shove_commits_the_routed_pose(
     the run record's pose map, in the copper write's transaction."""
     import types
 
-    from precis.pcb import realize as pcb_realize
+    from precis_pcb import realize as pcb_realize
 
     pcb = PcbHandler(hub=Hub(store=store))
     assert "created" in pcb.put(id="tiny-topo-shove", args=_TINY).body
@@ -881,7 +881,7 @@ def test_topo_route_shove_empty_keeps_committed_pose(
     actually committed, not the pose that was only tried."""
     import types
 
-    from precis.pcb import realize as pcb_realize
+    from precis_pcb import realize as pcb_realize
 
     pcb = PcbHandler(hub=Hub(store=store))
     assert "created" in pcb.put(id="tiny-topo-shove-empty", args=_TINY).body
@@ -938,10 +938,10 @@ def test_topo_route_legalise_pose_skips_the_failure_push(
 
     import numpy as np
 
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise as _tprealise
-    from precis.pcb.topoplace import shove as _tpshove
-    from precis.workers.job_types import pcb_place
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.job_types import pcb_place
+    from precis_pcb.topoplace import realise as _tprealise
+    from precis_pcb.topoplace import shove as _tpshove
 
     pcb = PcbHandler(hub=Hub(store=store))
     assert "created" in pcb.put(id="tiny-topo-legalise", args=_TINY).body
@@ -1060,10 +1060,10 @@ def test_topo_route_legalise_keep_best_then_pushes(
 
     import numpy as np
 
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise as _tprealise
-    from precis.pcb.topoplace import shove as _tpshove
-    from precis.workers.job_types import pcb_place
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.job_types import pcb_place
+    from precis_pcb.topoplace import realise as _tprealise
+    from precis_pcb.topoplace import shove as _tpshove
 
     pcb = PcbHandler(hub=Hub(store=store))
     assert "created" in pcb.put(id="tiny-topo-legalise-push", args=_TINY).body

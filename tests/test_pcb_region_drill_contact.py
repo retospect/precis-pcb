@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 from shapely.geometry import LineString, Polygon, box
 
-from precis.pcb import connectivity, drc, padplace
-from precis.pcb.topoplace import realise
+from precis_pcb import connectivity, drc, padplace
+from precis_pcb.topoplace import realise
 
 
 def _slot_model(offset: bool, contact: bool) -> dict[str, Any]:

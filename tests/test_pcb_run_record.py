@@ -19,12 +19,12 @@ import pytest
 from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis.handlers.job import JobHandler
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import run_record
 from precis.store import Store
 from precis.workers.executors.job_inproc import run_job_inproc_pass
-from precis.workers.job_types import pcb_place
 from precis.workers.sweeper import _gc_transcripts
+from precis_pcb import run_record
+from precis_pcb.handler import PcbHandler
+from precis_pcb.job_types import pcb_place
 from tests._pcb_outline import closed_outline
 
 pytestmark = pytest.mark.db
@@ -155,7 +155,7 @@ def test_unreadable_record_is_a_miss_not_a_failure(store: Store) -> None:
         conn.execute(
             "UPDATE refs SET meta = jsonb_set(meta, '{run_record}', %s::jsonb) "
             "WHERE ref_id = %s",
-            ('{"schema": "precis.pcb-run/999", "code_version": 99}', job_id),
+            ('{"schema": "precis_pcb-run/999", "code_version": 99}', job_id),
         )
         conn.commit()
     body = _place(store, "rr-corrupt", ref_id)
@@ -322,8 +322,8 @@ def test_route_failure_pushes_no_via_names_endpoint_parts() -> None:
     clearance)."""
     from types import SimpleNamespace
 
-    from precis.pcb.rules import NetRules
-    from precis.workers.job_types.pcb_place import _route_failure_pushes
+    from precis_pcb.job_types.pcb_place import _route_failure_pushes
+    from precis_pcb.rules import NetRules
 
     piece = SimpleNamespace(
         net=0, branch=3, layer=0, points=((0.0, 0.0), (5.0, 0.0)), pin_a=10, pin_b=11
@@ -356,8 +356,8 @@ def test_route_failure_pushes_guarded_names_closest_parts() -> None:
     direction, sized by the anti-short veto's deficit."""
     from types import SimpleNamespace
 
-    from precis.pcb.rules import NetRules
-    from precis.workers.job_types.pcb_place import _route_failure_pushes
+    from precis_pcb.job_types.pcb_place import _route_failure_pushes
+    from precis_pcb.rules import NetRules
 
     g_piece = SimpleNamespace(
         net=0, branch=0, layer=0, points=((0.0, 0.0), (5.0, 0.0)), pin_a=0, pin_b=1
@@ -393,7 +393,7 @@ def test_route_failure_pushes_clean_plan_is_empty() -> None:
     """A clean plan builds no rows — the loop's zero-cost path."""
     from types import SimpleNamespace
 
-    from precis.workers.job_types.pcb_place import _route_failure_pushes
+    from precis_pcb.job_types.pcb_place import _route_failure_pushes
 
     plan = SimpleNamespace(
         no_via=(), pieces=(), guarded=(), crossings=(), unreachable=(), severed=()

@@ -20,10 +20,10 @@ from typing import Any, cast
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import DANGLING_NET_NOTE_PREFIX, check_run, drc
 from precis.store import Store
-from precis.workers.job_types import pcb_place
+from precis_pcb import DANGLING_NET_NOTE_PREFIX, check_run, drc
+from precis_pcb.handler import PcbHandler
+from precis_pcb.job_types import pcb_place
 from tests._pcb_outline import closed_outline
 
 pytestmark = pytest.mark.db
@@ -131,7 +131,7 @@ def test_topo_job_prices_the_stored_measures(
     non-zero measures share on the objective the anneal runs (the
     summary's objective line prints it); a measureless board keeps the
     preset's 0 share."""
-    from precis.pcb import topoplace as tp
+    from precis_pcb import topoplace as tp
 
     args = {**_CROSSED, **({"measures": [_NEAR]} if with_measure else {})}
     ref_id = _seed(store, f"topo-measures-{int(with_measure)}", args)
@@ -299,7 +299,7 @@ def test_topo_rerun_seeds_the_slot_solve_with_the_last_pins(
     pin map. The released bindings still seed the re-solve: the job hands
     the last run's slot pins to ``assign_pins`` as its prior, and the run
     summary counts the slots that kept them."""
-    from precis.pcb import topoplace as _tp
+    from precis_pcb import topoplace as _tp
 
     ref_id = _seed(store, "topo-prior", _FLEX)
     first = _FakeCtx(store, params=_topo(ref_id, iters=200))
@@ -541,8 +541,8 @@ def test_topo_route_meta_counts_dangling_nets_apart(
 
     # An empty route result keeps the stored rows; the meta's `stored`
     # tally buckets them by the same rule.
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise as _tprealise
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace import realise as _tprealise
 
     empty = types.SimpleNamespace(
         pieces=(),

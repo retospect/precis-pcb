@@ -11,10 +11,10 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
-from precis.handlers.pcb import PcbHandler
 from precis.store import Store
 from precis_geom import trace, trace_schema
 from precis_geom.pcb import Board
+from precis_pcb.handler import PcbHandler
 from tests.workspaces._script import load_script
 
 
@@ -161,7 +161,7 @@ def test_put_trace_binds_the_run_end_to_end(store: Store, tmp_path: Path) -> Non
 def test_card_subtree_sums_made_per_frame() -> None:
     """sub_made must SUM each subtree frame's made — the dict merge that
     keyed on entity type collapsed three children's parts to one."""
-    from precis.pcb import frames as pcb_frames
+    from precis_pcb import frames as pcb_frames
 
     doc: dict[str, Any] = {
         "schema": 3,
@@ -199,7 +199,7 @@ def test_put_trace_refuses_a_payload_over_2mb(store: Store) -> None:
 
 
 def test_put_trace_clips_long_frame_text_fields(store: Store, tmp_path: Path) -> None:
-    from precis.pcb import frames as pcb_frames
+    from precis_pcb import frames as pcb_frames
 
     doc, batch, _board = _traced_batch(tmp_path)
     fr = doc["frames"][1]

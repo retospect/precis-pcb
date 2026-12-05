@@ -34,8 +34,8 @@ from typing import Any
 import pytest
 
 import precis_geom.pcb as pcb
-from precis.pcb.board_script import classified_batch
 from precis_geom.pcb import Board, Footprint, PcbBuilderError, module, pad, rect
+from precis_pcb.board_script import classified_batch
 from tests.workspaces._script import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -561,7 +561,7 @@ def test_objective_terms_match_shares() -> None:
     (or the reverse) fails here, not at a user's call site."""
     import dataclasses
 
-    from precis.pcb.topoplace import ObjectiveShares
+    from precis_pcb.topoplace import ObjectiveShares
 
     assert (
         tuple(f.name for f in dataclasses.fields(ObjectiveShares))

@@ -27,10 +27,10 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
 from precis.store import Store
 from precis.workers.executors._common import TERMINAL, current_status
 from precis.workers.executors.job_inproc import run_job_inproc_pass
+from precis_pcb.handler import PcbHandler
 from tests.fixtures.pcb import nano_usb_pd_testboard as fx
 
 SLUG = "nano-usb-pd-test"
@@ -213,8 +213,8 @@ def _seeded_nano_ir(store: Store, seed: int):
     alone, before anneal or polish. Mirrors pcb_place's hydration."""
     import random
 
-    from precis.pcb import session as pcb_session
-    from precis.pcb.optimize import seed_placement
+    from precis_pcb import session as pcb_session
+    from precis_pcb.optimize import seed_placement
 
     for lcsc, fp in fx.CATALOG_FOOTPRINTS.items():
         store.part_footprint_put(lcsc, fp)
@@ -249,8 +249,8 @@ def test_nano_seed_covers_the_board(store: Store, seed: int) -> None:
     must land in the far-edge strip (x beyond the parts' region)."""
     import numpy as np
 
-    from precis.pcb.cost import COURTYARD_MIN_SEPARATION_MM, outline_bbox
-    from precis.pcb.ir import (
+    from precis_pcb.cost import COURTYARD_MIN_SEPARATION_MM, outline_bbox
+    from precis_pcb.ir import (
         COURTYARD_CLEARANCE_MM,
         courtyard_bound_radius_mm,
         instance_courtyard_polygons,

@@ -28,8 +28,9 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import catalog, drc
+from precis.vendor import catalog
+from precis_pcb import drc
+from precis_pcb.handler import PcbHandler
 
 pytestmark = pytest.mark.db
 
@@ -230,7 +231,7 @@ def test_passive_rating_class_vetoes_lookalike_refdes() -> None:
 
 
 def test_params_passive_kind_reads_the_category() -> None:
-    from precis.pcb.passive import params_passive_fields, params_passive_kind
+    from precis.vendor.passive import params_passive_fields, params_passive_kind
 
     assert (
         params_passive_kind({"_category": "Resistors / Chip Resistor - Surface Mount"})

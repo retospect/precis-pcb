@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import connectivity, gerber, gerber_view
-from precis_web import pcb_hover
+from precis_pcb import connectivity, gerber, gerber_view
+from precis_pcb.web import pcb_hover
 
 _LAYERS = ["F.Cu", "B.Cu"]
 
@@ -495,10 +495,10 @@ def test_placed_scripts_names_the_maker_frames_script_line(
     user frame — the script line that placed the part — never recomputed
     (same data ``view='frames'`` walks)."""
     from precis.dispatch import Hub
-    from precis.handlers.pcb import PcbHandler
     from precis.store import Store
     from precis_geom import trace, trace_schema
-    from precis_web import pcb_design
+    from precis_pcb.handler import PcbHandler
+    from precis_pcb.web import pcb_design
     from tests.workspaces._script import load_script
 
     assert isinstance(store, Store)
@@ -524,9 +524,9 @@ def test_placed_scripts_is_empty_without_a_bound_trace(store: Any) -> None:
     """A board with no construction trace yields no script facts — the
     Selection box shows no link (gr520540's "when that is known")."""
     from precis.dispatch import Hub
-    from precis.handlers.pcb import PcbHandler
     from precis.store import Store
-    from precis_web import pcb_design
+    from precis_pcb.handler import PcbHandler
+    from precis_pcb.web import pcb_design
 
     assert isinstance(store, Store)
     h = PcbHandler(hub=Hub(store=store))

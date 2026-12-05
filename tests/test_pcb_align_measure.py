@@ -18,11 +18,11 @@ import random
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import DEFAULT_STACKUP, eyes, place, session
-from precis.pcb.cost import evaluate_cost
-from precis.pcb.ir import Level, from_graph
-from precis.pcb.optimize import (
+from precis_pcb import DEFAULT_STACKUP, eyes, place, session
+from precis_pcb.cost import evaluate_cost
+from precis_pcb.handler import PcbHandler
+from precis_pcb.ir import Level, from_graph
+from precis_pcb.optimize import (
     MOVE_GENERATORS,
     MoveKind,
     OptimizeConfig,

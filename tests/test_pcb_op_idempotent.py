@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
+from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
 
 _DESIGN: dict[str, Any] = {

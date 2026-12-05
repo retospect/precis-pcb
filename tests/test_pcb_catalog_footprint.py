@@ -250,7 +250,7 @@ def _pinned_board(tmp_path: Path) -> tuple[pcb.Board, dict[str, Any]]:
 def test_local_design_keeps_bound_geometry_without_default_cache(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from precis.pcb import local
+    from precis_pcb import local
 
     board, row = _pinned_board(tmp_path)
     monkeypatch.setattr(local, "_footprint_cache_path", lambda: None)
@@ -269,7 +269,7 @@ def test_local_design_keeps_bound_geometry_without_default_cache(
 def test_local_design_explicit_catalog_still_overrides_bound_geometry(
     tmp_path: Path, monkeypatch
 ) -> None:
-    from precis.pcb import local
+    from precis_pcb import local
 
     board, row = _pinned_board(tmp_path)
     monkeypatch.setattr(local, "_footprint_cache_path", lambda: None)

@@ -10,7 +10,7 @@ import pytest
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from precis.pcb import gerber, gerber_view, mech2d, padplace, selectables
+from precis_pcb import gerber, gerber_view, mech2d, padplace, selectables
 from tests.test_pcb_export_round9 import _art_geometry
 
 

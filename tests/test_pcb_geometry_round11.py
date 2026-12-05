@@ -7,8 +7,8 @@ from typing import Any
 import pytest
 from shapely.geometry import Polygon
 
-from precis.pcb import drc, epro, epro_verify, epro_write, gerber, local, padplace
-from precis.pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb import drc, epro, epro_verify, epro_write, gerber, local, padplace
+from precis_pcb.clearance import FAB_QUANTUM_MM
 
 
 def _pad(**changes):
@@ -128,9 +128,9 @@ def test_offset_hole_moves_with_pad_frame_and_exports_back(angle, side):
 @pytest.mark.parametrize("side", ["top", "bottom"])
 @pytest.mark.parametrize("angle", [23.7, 45.0, 90.0])
 def test_offset_slot_survives_archive_and_ir_paths(angle, side):
-    from precis.pcb import DEFAULT_STACKUP, realize
-    from precis.pcb.ir import from_graph
-    from precis.pcb.session import apply_real_pin_offsets
+    from precis_pcb import DEFAULT_STACKUP, realize
+    from precis_pcb.ir import from_graph
+    from precis_pcb.session import apply_real_pin_offsets
 
     inst = {**_instance(angle, side), "footprint": "OFFSET"}
     raw = _pad(drill_offset={"x": 0.25, "y": -0.125})
@@ -188,9 +188,9 @@ def test_offset_slot_survives_archive_and_ir_paths(angle, side):
 
 
 def test_placement_land_probe_uses_the_same_bounded_snap():
-    from precis.pcb import DEFAULT_STACKUP
-    from precis.pcb.ir import from_graph
-    from precis.pcb.session import land_rects_by_instance
+    from precis_pcb import DEFAULT_STACKUP
+    from precis_pcb.ir import from_graph
+    from precis_pcb.session import land_rects_by_instance
 
     graph = dict(
         instances=[dict(refdes="U1", x=5.0, y=5.0), dict(refdes="U2", x=10.0, y=10.0)],

@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb.board_script import classified_batch, emit
+from precis_pcb.board_script import classified_batch, emit
 from tests.workspaces._script import load_module
 
 

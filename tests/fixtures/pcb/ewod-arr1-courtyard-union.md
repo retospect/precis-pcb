@@ -5,7 +5,7 @@ board, dumped during gr536561 (2026-10-29): a WKT `MULTIPOLYGON` of the
 54 EWOD electrode pad outlines `instance_courtyard_polygon` unions
 before its clearance offset — ~51k vertices total (~800–1400 per
 electrode, the crenellated/zigzag mesh edges
-`precis.pcb.generators._electrode_polygon` emits).
+`precis_pcb.generators._electrode_polygon` emits).
 
 Produced by putting `tests/test_pcb_island_terminal_polygon.py`'s
 `_ring_design()` (8x8 `ewod_pad_array`, pitch 2.25mm, 250V) with

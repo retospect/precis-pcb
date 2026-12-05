@@ -5,7 +5,7 @@
 verbatim, that row read ``near | gauge | pending``: ``resolve_measures``
 skipped it and ``evaluate_measures`` never judged it, so a builder decap
 measure never steered placement and never failed the ``measure`` check.
-:func:`precis.pcb.rows.measure_row` converts it on every put path
+:func:`precis_pcb.rows.measure_row` converts it on every put path
 (``_pcb_insert_measure``) and on the offline ``pcb.local`` place paths. A
 measure is also a revision input: adding one stales a recorded check run.
 """
@@ -21,10 +21,10 @@ import pytest
 import precis_geom.pcb as pcb
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import eyes, local
-from precis.pcb.optimize import resolve_measures
-from precis.pcb.rows import measure_row
+from precis_pcb import eyes, local
+from precis_pcb.handler import PcbHandler
+from precis_pcb.optimize import resolve_measures
+from precis_pcb.rows import measure_row
 from tests._pcb_outline import closed_outline
 from tests.test_pcb_measure_check import _P2, _graph, _part
 
@@ -414,7 +414,7 @@ def test_offline_topo_place_prices_the_builder_measure(
 ) -> None:
     """The topo design carries the measure and the anneal's objective
     prices it — captured at the kernel call, before the anneal runs."""
-    from precis.pcb import topoplace as tp
+    from precis_pcb import topoplace as tp
 
     class _Captured(Exception):
         pass

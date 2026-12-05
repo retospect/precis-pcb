@@ -5,7 +5,7 @@ centre and ``w``/``h`` resize it to an absolute extent, in footprint-local
 mm, stored as a delta on ``pcb_instances.meta['pad_overrides']`` — never
 on the shared ``part_footprints`` row. ``revert`` drops one pad's
 override or the part's whole map. The delta is applied at the one
-footprint join (:func:`precis.pcb.session.footprints_by_refdes`), so
+footprint join (:func:`precis_pcb.session.footprints_by_refdes`), so
 ``view='pinout'``, DRC and the fab path all see the overridden geometry
 while other designs and other instances of the part do not; the op runs
 inside ``_judged_mutation`` at its default refuse=True, so a delta that
@@ -22,10 +22,10 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import epro as pcb_epro
-from precis.pcb import padplace as pcb_padplace
-from precis.pcb import session as pcb_session
+from precis_pcb import epro as pcb_epro
+from precis_pcb import padplace as pcb_padplace
+from precis_pcb import session as pcb_session
+from precis_pcb.handler import PcbHandler
 
 _LCSC = "C639448"
 
@@ -219,7 +219,7 @@ def test_op_pad_is_per_instance_and_never_the_shared_row(pcb):
 
 def test_board_pads_flashes_the_pad_at_its_overridden_position(pcb, store):
     """The fab path's own seam: gerber pads come out of
-    :func:`precis.pcb.padplace.board_pads`, which applies the instance's
+    :func:`precis_pcb.padplace.board_pads`, which applies the instance's
     stored delta to a COPY of the cache row before placing — the flash
     lands at the moved centre while a second instance of the same
     C-number still gets catalog geometry."""

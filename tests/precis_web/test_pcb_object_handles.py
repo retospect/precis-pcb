@@ -4,10 +4,9 @@ LLM router is stubbed."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
+from tests._static import PCB_STATIC
 from tests.precis_web.test_pcb import _fake_router, pcb_client  # noqa: F401
 from tests.test_pcb_selection_objects import catalogue, seed
 
@@ -61,7 +60,7 @@ def test_note_rejects_unknown_object_key(
 def test_object_note_is_not_dangling_while_the_object_exists(
     runtime_with_store,
 ) -> None:
-    from precis_web.routes.pcb import _notes_ctx
+    from precis_pcb.web.routes import _notes_ctx
 
     store, ref, objs = _object_board(runtime_with_store, "web_obj_read")
     key = next(k for k, o in objs.items() if o["kind"] == "via")
@@ -77,7 +76,7 @@ def test_object_note_is_not_dangling_while_the_object_exists(
 
 
 def test_selection_and_argue_scripts_share_the_attach_event() -> None:
-    static = Path(__file__).parents[2] / "src/precis_web/static"
+    static = PCB_STATIC
     argue_js = (static / "pcb-argue.js").read_text(encoding="utf-8")
     sel_js = (static / "pcb-selection.js").read_text(encoding="utf-8")
     assert "'pcb-selection-attach'" in sel_js and "dispatchEvent" in sel_js

@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 from shapely.geometry import LineString, Polygon
 
-from precis.pcb import DEFAULT_STACKUP, drc, silk
-from precis.pcb.capabilities import capability_for
-from precis.pcb.ir import from_graph
+from precis_pcb import DEFAULT_STACKUP, drc, silk
+from precis_pcb.capabilities import capability_for
+from precis_pcb.ir import from_graph
 
 
 def test_polygon_round_hole_ring_uses_nearest_authored_edge():

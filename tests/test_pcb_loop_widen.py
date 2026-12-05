@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
+from precis_pcb.handler import PcbHandler
 from tests.fixtures.pcb import pcb_loop
 
 _DESIGN = {

@@ -1,7 +1,7 @@
 """gr451046 -- a changed-params generator re-apply must never retire a net a
 FOREIGN (non-generator) instance is still connected to.
 
-:meth:`precis.store._pcb_ops.PcbMixin._pcb_generator_retire_expansion` used
+:meth:`precis_pcb.store_ops.PcbMixin._pcb_generator_retire_expansion` used
 to retire every net matching ``f"{generator_name}_%"`` on a changed-params
 re-apply, while its neighbouring connection cleanup only deleted netconns for
 the generator's OWN instances. ``pcb_netconns`` has no ``retired_at`` -- a
@@ -15,7 +15,7 @@ nothing to route)").
 
 Uses the same FAKE-generator injection route as
 :mod:`tests.test_pcb_fixed_copper` (monkeypatching
-:func:`precis.pcb.generators.expand` -- real generators stay untouched).
+:func:`precis_pcb.generators.expand` -- real generators stay untouched).
 """
 
 from __future__ import annotations
@@ -24,8 +24,8 @@ from typing import Any
 
 import pytest
 
-from precis.pcb.generators import GeneratorExpansion
 from precis.store import Store
+from precis_pcb.generators import GeneratorExpansion
 
 _GENERATOR_TYPE = "fake_reapply_gen"
 
@@ -68,7 +68,7 @@ def _fake_expansion(
 def fake_gen(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """Registers ``generator='fake_reapply_gen'`` against a test-controlled
     expansion -- set ``state['expansion']`` before ``store.pcb_apply(...)``.
-    Monkeypatches :func:`precis.pcb.generators.expand` directly, the same
+    Monkeypatches :func:`precis_pcb.generators.expand` directly, the same
     injection route :mod:`tests.test_pcb_fixed_copper` uses."""
     state: dict[str, Any] = {"expansion": None}
 
@@ -80,7 +80,7 @@ def fake_gen(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             return exp(gen_name, params)
         return exp
 
-    monkeypatch.setattr("precis.pcb.generators.expand", _expand)
+    monkeypatch.setattr("precis_pcb.generators.expand", _expand)
     return state
 
 

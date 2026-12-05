@@ -1,10 +1,10 @@
 """gripe gr341532 — a catalog part with no cached footprint must not
 silently DRC as phantom pins at fabricated coordinates.
 
-Three loud-failure seams this covers: :func:`precis.pcb.drc.
+Three loud-failure seams this covers: :func:`precis_pcb.drc.
 check_synthesized_footprint` (the ``view='drc'`` finding),
-:meth:`precis.handlers.pcb.PcbHandler._render_fab_svg`'s ``<desc>`` legend
-note (the ``level='fab'`` picture), and :func:`precis.pcb.svg._pad_el`'s
+:meth:`precis_pcb.handler.PcbHandler._render_fab_svg`'s ``<desc>`` legend
+note (the ``level='fab'`` picture), and :func:`precis_pcb.svg._pad_el`'s
 drilled-pad rendering (a separate, adjacent defect found while fixing the
 first two — a drilled ``level='board'`` pad drew as a solid disc with no
 hole, unlike a via).
@@ -15,12 +15,12 @@ from __future__ import annotations
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import drc as pcb_drc
-from precis.pcb.svg import _pad_el
+from precis_pcb import drc as pcb_drc
+from precis_pcb.handler import PcbHandler
+from precis_pcb.svg import _pad_el
 
 # A real, cached SOT-23-shaped footprint -- 2 pads, matching U1's pins
-# below exactly (number/shape/x/y/w/h/rot/layer/drill match precis.pcb.
+# below exactly (number/shape/x/y/w/h/rot/layer/drill match precis_pcb.
 # easyeda.parse_component's real output shape, same convention
 # tests/test_pcb_fab_export.py's fixtures use).
 _REAL_FOOTPRINT = {
@@ -253,7 +253,7 @@ def test_fab_svg_desc_omits_the_note_when_fully_cached(pcb):
     assert "synthesized footprint" not in resp.body
 
 
-# ── precis.pcb.svg._pad_el drill rendering ──────────────────────────────
+# ── precis_pcb.svg._pad_el drill rendering ──────────────────────────────
 
 
 def test_pad_el_draws_the_drill_hole_like_a_via_when_drilled():

@@ -164,7 +164,7 @@ def test_local_route_refusal_surfaces_as_localerror(
     ``placement=`` paths (``topo_place`` already wraps its own stage
     best-effort, so the ``place=True`` path reports the failure through
     the run instead)."""
-    from precis.pcb.topoplace.wires import CorridorCut, CorridorOverflow
+    from precis_pcb.topoplace.wires import CorridorCut, CorridorOverflow
 
     cut = CorridorCut(
         edge=0,
@@ -179,7 +179,7 @@ def test_local_route_refusal_surfaces_as_localerror(
     def boom(*args: object, **kwargs: object) -> object:
         raise CorridorOverflow((cut,))
 
-    monkeypatch.setattr("precis.pcb.local._route_stage", boom)
+    monkeypatch.setattr("precis_pcb.local._route_stage", boom)
     with pytest.raises(pcb.local.LocalError, match="corridor overflow"):
         pcb.local.route(_tiny_board(), place=False)
 
@@ -239,8 +239,8 @@ def test_objective_shares_mapping_fills_unset_terms_with_zero() -> None:
     """A partial mapping names only what it means: unset terms are 0.0
     (before the share normalisation), not the 0.8/0.2 class defaults;
     an unknown key raises; ``None`` is the preset lookup unchanged."""
-    from precis.pcb import topoplace as tp
-    from precis.pcb.local import LocalError, _objective_shares
+    from precis_pcb import topoplace as tp
+    from precis_pcb.local import LocalError, _objective_shares
 
     only = _objective_shares({"ratsnest": 1.0, "margin": 1.0}, "compact")
     assert (only.ratsnest, only.margin, only.crossings) == (0.5, 0.5, 0.0)
@@ -256,7 +256,7 @@ def test_objective_ref_values_resolves_the_named_run() -> None:
     ``pcb.objective``-built mapping's ``.ref`` resolves against the run
     object it names; a ref naming something without ``ref_values``
     raises rather than silently measuring from the seed."""
-    from precis.pcb.local import LocalError, _objective_ref_values
+    from precis_pcb.local import LocalError, _objective_ref_values
 
     assert _objective_ref_values({"ratsnest": 1.0}) is None
     assert _objective_ref_values(pcb.objective(ratsnest=1.0)) is None
@@ -294,7 +294,7 @@ def test_objective_ref_records_seed_or_the_referenced_run() -> None:
     the footprint-shas convention). A run stamped ``jo<N>``/``label``
     (gr599356) still records only the id — that provenance resolves off
     the referenced manifest itself, never inside the ref."""
-    from precis.pcb.local import _objective_ref
+    from precis_pcb.local import _objective_ref
 
     assert _objective_ref({"ratsnest": 1.0}) == "seed"
     assert _objective_ref(pcb.objective(ratsnest=1.0)) == "seed"
@@ -354,8 +354,8 @@ def test_objective_ref_reads_a_6_manifest_run() -> None:
     path, no ``run_hash`` key — loads untouched and identifies by the
     content hash :func:`runstore.manifest_run_hash` computes from it
     (the /6 manifest supplies no ``run_hash`` to reuse)."""
-    from precis.pcb.local import _objective_ref
-    from precis.pcb.topoplace import runstore
+    from precis_pcb.local import _objective_ref
+    from precis_pcb.topoplace import runstore
 
     manifest_v6 = {
         "schema": "precis.topo-run/6",
@@ -411,7 +411,7 @@ def test_topo_place_ref_run_records_the_referenced_manifest(
     run>`` records ``result.ref`` as ``run:<the referenced manifest's
     run_hash>`` — the identity that survives a rerun on another
     machine, where the /6 ``run:<out dir>`` path did not."""
-    from precis.pcb.topoplace import runstore
+    from precis_pcb.topoplace import runstore
 
     earlier = pcb.local.topo_place(
         _example("sanity"), effort=200, seed=1, out=str(tmp_path / "earlier")
@@ -434,8 +434,8 @@ def test_board_default_stackup_is_four_routable_layers() -> None:
     """gr514459: ``Board()`` emits no stackup key and resolves to the
     semantic default — 4 routable copper layers
     (``DEFAULT_STACKUP``); ``stackup=4`` emits the same names verbatim."""
-    from precis.pcb import local as kernel
-    from precis.pcb.ir import layer_is_routable
+    from precis_pcb import local as kernel
+    from precis_pcb.ir import layer_is_routable
 
     bare = kernel._stackup(pcb.Board("bare").to_batch())
     assert [e["name"] for e in bare] == ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
@@ -452,7 +452,7 @@ def test_local_kernel_miss_names_the_extra(
     import importlib
 
     def fake_module(name: str) -> ModuleType:
-        raise ImportError("No module named 'precis.pcb.local'")
+        raise ImportError("No module named 'precis_pcb.local'")
 
     monkeypatch.setattr(importlib, "import_module", fake_module)
     with pytest.raises(ImportError, match="pcb-kernel"):
@@ -465,7 +465,7 @@ def test_local_route_widen_oracle_sees_mounting_hole_drills(
     """The widen oracle builds its model the way the pcb_place job does
     (``_copper_model``), so mounting-hole drills are in it — a rail is
     never widened toward a hole the job would refuse (gr513867)."""
-    from precis.pcb import drc as pcb_drc
+    from precis_pcb import drc as pcb_drc
 
     models: list[dict] = []
     real = pcb_drc.run_geometric_drc

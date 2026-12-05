@@ -2,7 +2,7 @@
 
 The store decides no-op vs. re-expand on ``(generator, version, params)``
 and never compares the emitted rows, so an output change shipped without a
-:data:`precis.pcb.generators.VERSIONS` bump leaves every board authored at
+:data:`precis_pcb.generators.VERSIONS` bump leaves every board authored at
 the old version serving stale copper (pb345846 kept 54 removed B.Cu tracks,
 docs/backlog/pcb-generator-version-is-a-manual-bump-with-no-tripwire.md).
 This file pins a digest of each registered generator's expansion to its
@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import generators
+from precis_pcb import generators
 from tests._canon import assert_close
 from tests._canon import digest as canon_digest
 

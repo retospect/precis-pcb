@@ -1,11 +1,11 @@
-"""precis.pcb.layer_lock — pins a net-class layer lock forbids, split by
+"""precis_pcb.layer_lock — pins a net-class layer lock forbids, split by
 whether authored copper bridges them to an allowed layer
 (docs/backlog/pcb-pre-routing-estimates-are-green-on-a-board-that-fails.md)."""
 
 from __future__ import annotations
 
-from precis.pcb.connectivity import FixedTerminal
-from precis.pcb.layer_lock import layer_locked_pins
+from precis_pcb.connectivity import FixedTerminal
+from precis_pcb.layer_lock import layer_locked_pins
 
 _ESCAPE = {"escape": {"layers": ["B.Cu"]}}
 

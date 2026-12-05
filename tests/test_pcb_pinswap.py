@@ -1,4 +1,4 @@
-"""Unit tests for precis.pcb.pinswap's Hungarian and cycle-decomposition
+"""Unit tests for precis_pcb.pinswap's Hungarian and cycle-decomposition
 primitives (the crossing-count matcher was removed with MoveKind.PIN_SWAP;
 supply/client matching is tested in tests/test_pcb_matching.py). No DB.
 """
@@ -8,7 +8,7 @@ from __future__ import annotations
 import itertools
 import random
 
-from precis.pcb.pinswap import _cycles, _hungarian
+from precis_pcb.pinswap import _cycles, _hungarian
 
 
 # ── the Hungarian algorithm, verified against brute force ────────────────

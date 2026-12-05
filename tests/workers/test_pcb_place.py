@@ -17,9 +17,9 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
 from precis.store import Store
-from precis.workers.job_types import pcb_place
+from precis_pcb.handler import PcbHandler
+from precis_pcb.job_types import pcb_place
 from tests._pcb_outline import closed_outline
 from tests.hintcheck import extract_hints, parse_hint
 
@@ -174,7 +174,7 @@ def test_pcb_place_moves_instances_and_reduces_crossings(store: Store) -> None:
     placed = {i["refdes"]: (i["x"], i["y"]) for i in graph["instances"]}
     assert all(x is not None and y is not None for x, y in placed.values())
 
-    from precis.pcb import ratsnest
+    from precis_pcb import ratsnest
 
     wires = ratsnest.build_airwires(placed, graph["nets"])
     assert len(ratsnest.crossings(wires)) == 0
@@ -428,7 +428,7 @@ def test_pcb_place_honors_an_authored_proximity_measure(store: Store) -> None:
     'measures':[...]})` proximity/separation intent used to be MEASURED
     (`eyes.py`, `get(view='measures')`) and honoured only by the legacy
     `place.autoplace` quick placer — never by THIS job, the one
-    `put(args={'op':'place'})` actually enqueues (precis.pcb.optimize's
+    `put(args={'op':'place'})` actually enqueues (precis_pcb.optimize's
     production anneal). Two unconnected instances (no shared net, so
     wirelength/crossings give this job no OTHER reason to move them
     together), seeded 30mm apart, with an authored 'soft' proximity goal
@@ -724,7 +724,7 @@ def test_pcb_place_topo_falls_back_instead_of_refusing(
     the override note."""
     import dataclasses
 
-    from precis.pcb import topoplace as tp
+    from precis_pcb import topoplace as tp
 
     ref_id = _seed(store, "place-topo-worse", _CROSSED_INBOARD)
     real_topo = tp.topo_place
@@ -827,8 +827,8 @@ def test_pcb_place_topo_diverged_falls_back_to_an_elite(
     note rather than failing with nothing placed."""
     import numpy as np
 
-    from precis.pcb.topoplace.archive import Elite
-    from precis.pcb.topoplace.placer import TopoPlaceResult
+    from precis_pcb.topoplace.archive import Elite
+    from precis_pcb.topoplace.placer import TopoPlaceResult
 
     ref_id = _seed(store, "place-diverge", _CROSSED_INBOARD)
 
@@ -853,8 +853,8 @@ def test_pcb_place_topo_diverged_falls_back_to_an_elite(
             last_improve_eval=0,
         )
 
-    monkeypatch.setattr("precis.pcb.topoplace.topo_place", _diverged)
-    monkeypatch.setattr("precis.pcb.topoplace.settle_pose", lambda td, pose: pose)
+    monkeypatch.setattr("precis_pcb.topoplace.topo_place", _diverged)
+    monkeypatch.setattr("precis_pcb.topoplace.settle_pose", lambda td, pose: pose)
     ctx = _FakeCtx(
         store,
         params={"pcb_ref_id": ref_id, "placer": "topo", "iters": 50, "seed": 1},
@@ -876,8 +876,8 @@ def test_pcb_place_topo_diverged_falls_back_to_the_stored_pose(
     the last resort — the job still succeeds instead of writing nothing."""
     import numpy as np
 
-    from precis.pcb.topoplace.archive import Elite
-    from precis.pcb.topoplace.placer import TopoPlaceResult
+    from precis_pcb.topoplace.archive import Elite
+    from precis_pcb.topoplace.placer import TopoPlaceResult
 
     ref_id = _seed(store, "place-diverge2", _CROSSED_INBOARD)
     before = {
@@ -902,8 +902,8 @@ def test_pcb_place_topo_diverged_falls_back_to_the_stored_pose(
             last_improve_eval=0,
         )
 
-    monkeypatch.setattr("precis.pcb.topoplace.topo_place", _diverged)
-    monkeypatch.setattr("precis.pcb.topoplace.settle_pose", lambda td, pose: pose)
+    monkeypatch.setattr("precis_pcb.topoplace.topo_place", _diverged)
+    monkeypatch.setattr("precis_pcb.topoplace.settle_pose", lambda td, pose: pose)
     ctx = _FakeCtx(
         store,
         params={"pcb_ref_id": ref_id, "placer": "topo", "iters": 50, "seed": 1},
@@ -930,7 +930,7 @@ def test_pcb_place_topo_gate_counts_the_copper_the_commit_keeps(
     the run into a no-op."""
     import numpy as np
 
-    from precis.pcb.topoplace.placer import TopoPlaceResult
+    from precis_pcb.topoplace.placer import TopoPlaceResult
 
     ref_id = _seed(
         store, "place-topo-ripup", {**_RIPUP, "features": [closed_outline()]}
@@ -964,8 +964,8 @@ def test_pcb_place_topo_gate_counts_the_copper_the_commit_keeps(
             last_improve_eval=0,
         )
 
-    monkeypatch.setattr("precis.pcb.topoplace.topo_place", _topo)
-    monkeypatch.setattr("precis.pcb.topoplace.settle_pose", lambda td, pose: pose)
+    monkeypatch.setattr("precis_pcb.topoplace.topo_place", _topo)
+    monkeypatch.setattr("precis_pcb.topoplace.settle_pose", lambda td, pose: pose)
     ctx = _FakeCtx(
         store,
         params={"pcb_ref_id": ref_id, "placer": "topo", "iters": 50, "seed": 1},
@@ -997,9 +997,9 @@ def test_pcb_place_topo_refuses_when_the_stored_pose_is_not_recoverable(
 
     import numpy as np
 
-    from precis.pcb import topoplace as tp
-    from precis.pcb.topoplace.archive import Elite
-    from precis.pcb.topoplace.placer import TopoPlaceResult
+    from precis_pcb import topoplace as tp
+    from precis_pcb.topoplace.archive import Elite
+    from precis_pcb.topoplace.placer import TopoPlaceResult
 
     ref_id = _seed(
         store,
@@ -1102,8 +1102,8 @@ def test_pcb_place_topo_persists_validated_coordinates_without_snapping(
     """Four-decimal storage snapping consumed a validated via's mask web."""
     from shapely.geometry import Point, box
 
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb.topoplace import realise
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb.topoplace import realise
 
     site = 5.800521
     pad = box(4.5, 4.5, 5.5, 5.5)

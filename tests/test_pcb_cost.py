@@ -1,4 +1,4 @@
-"""Unit + property tests for precis.pcb.cost — the single most important
+"""Unit + property tests for precis_pcb.cost — the single most important
 module in this slice. No DB.
 
 Covers: the admissibility property (coarse <= fine total, generated over
@@ -14,8 +14,8 @@ import random
 
 import pytest
 
-from precis.pcb import DEFAULT_STACKUP
-from precis.pcb.cost import (
+from precis_pcb import DEFAULT_STACKUP
+from precis_pcb.cost import (
     _BY_NAME,
     _CRITICALITY_WEIGHT,
     TERMS,
@@ -37,21 +37,21 @@ from precis.pcb.cost import (
     margin_penalties,
     money_total,
 )
-from precis.pcb.ir import (
+from precis_pcb.ir import (
     Level,
     compute_gap_capacity,
     from_graph,
     same_layer_crossing_count,
 )
-from precis.pcb.objectives import NetAnnotation, SignalLevel
-from precis.pcb.optimize import (
+from precis_pcb.objectives import NetAnnotation, SignalLevel
+from precis_pcb.optimize import (
     MOVE_GENERATORS,
     MoveKind,
     OptimizeConfig,
     OptimizeEngine,
     seed_placement,
 )
-from precis.pcb.rules import ipc2221_capacity_a
+from precis_pcb.rules import ipc2221_capacity_a
 
 _CLASSES = ["signal", "power", "ground", "rf", "clock"]
 
@@ -307,7 +307,7 @@ def test_courtyard_overlap_pair_term_direction_is_lower():
 
 def test_courtyard_overlap_pair_term_admissible_before_l3():
     ir = from_graph(_two_instance_graph(0.0, 0.0, 0.0, 0.0))
-    from precis.pcb.cost import courtyard_overlap_pair_term
+    from precis_pcb.cost import courtyard_overlap_pair_term
 
     t = courtyard_overlap_pair_term(ir, 0, 1, Level.L1, CostConfig())
     assert t.is_bound
@@ -410,7 +410,7 @@ def test_alignment_pair_term_zero_at_exact_alignment_monotone_then_flat():
 def test_alignment_pair_term_zero_beyond_the_nearby_gate():
     """Two instances sharing a y coordinate exactly (``m == 0``) but far
     apart in x score ZERO, not the max fraction — the distance gate
-    (:func:`~precis.pcb.cost._alignment_neighbourhood_mm`) exists
+    (:func:`~precis_pcb.cost._alignment_neighbourhood_mm`) exists
     precisely to stop an unbounded-distance "share a coordinate" reward,
     the long-range pull the module docstring's "no wirelength term"
     caution bans."""
@@ -491,7 +491,7 @@ def test_admissibility_direction_per_term(trial):
     inequality stopped being sound the moment ``crossings`` became a
     genuine UPPER bound (the geometric sweep-line count backing it can
     only ever overstate, never understate, the eventual realized crossing
-    count — see :func:`precis.pcb.ir.same_layer_crossing_count`'s
+    count — see :func:`precis_pcb.ir.same_layer_crossing_count`'s
     docstring) — a coarse UPPER-bound placeholder is *supposed* to sit
     ABOVE the fine value, the opposite of every LOWER-bound term, so
     summing everything into one number and demanding it only shrinks
@@ -551,7 +551,7 @@ def test_admissibility_direction_holds_across_a_hardened_schedule_too():
 #: Individually-justified exceptions, printed by the test itself — a term
 #: that provably cannot vary across ANY generated state or move, because
 #: nothing in this test's exploration (board topology, positions, every
-#: :class:`~precis.pcb.optimize.MoveKind`, or the ``CostConfig``
+#: :class:`~precis_pcb.optimize.MoveKind`, or the ``CostConfig``
 #: side-channels a term reads) touches the field it depends on. Empty as
 #: of this writing: ``extended_part_fees`` is invariant under every
 #: MoveKind (see optimize.py's "evaluated ONCE at construction" note) but
@@ -560,7 +560,7 @@ def test_admissibility_direction_holds_across_a_hardened_schedule_too():
 #: it, and that's a legitimate way to satisfy this property, not a
 #: workaround. ``via_count`` USED to need the same carve-out (it read
 #: ``ir.n_vias``, invariant under every MoveKind since nothing ever grew
-#: it — see :func:`precis.pcb.rules.implied_via_count`'s docstring for
+#: it — see :func:`precis_pcb.rules.implied_via_count`'s docstring for
 #: that defect) but no longer does: it is now genuinely
 #: ``MoveKind.LAYER_ASSIGN``/``PLANE_PROMOTE``/``PLANE_DEMOTE``-reachable,
 #: which is exactly what lets this property test catch it varying below
@@ -636,7 +636,7 @@ def _reachability_board(rng: random.Random) -> dict:
 def _random_net_annotations(ir, rng: random.Random) -> dict[int, NetAnnotation]:
     """``coupling``'s own required input — ``aggressor_strength`` reads
     ``edge_rate_v_per_ns``, which the "unknown" default
-    (:data:`precis.pcb.objectives._UNKNOWN_DEFAULT`) deliberately leaves
+    (:data:`precis_pcb.objectives._UNKNOWN_DEFAULT`) deliberately leaves
     ``None`` (never assert an aggressor without evidence), so
     ``config.net_annotations`` is genuinely part of the state this term
     needs varied — a fixture-richness gap, not a move-reachability one
@@ -672,7 +672,7 @@ def _random_class_rules(rng: random.Random) -> dict[str, dict[str, float]]:
 
 def test_every_registered_term_is_move_reachable():
     """For every :data:`TERMS` entry: generate many randomized IR states,
-    apply every available :class:`~precis.pcb.optimize.MoveKind`, and
+    apply every available :class:`~precis_pcb.optimize.MoveKind`, and
     require the term's own aggregate (the SAME sum/max collapse
     :func:`evaluate_cost` itself uses — :func:`_term_scalar`) to take at
     least two distinct values somewhere across that exploration. A term
@@ -1057,7 +1057,7 @@ def test_thermal_rise_registered_term_direction_is_lower():
 # dead field and was structurally always zero, so the optimizer paid
 # nothing for a layer change while `realize.py` independently emitted real
 # vias wherever a track's layer differed from `realize.PAD_LAYER`. See
-# `precis.pcb.rules.implied_via_count`'s docstring for the shared rule
+# `precis_pcb.rules.implied_via_count`'s docstring for the shared rule
 # that now backs both sides.
 def test_via_count_nonzero_through_the_real_production_path_not_seeded():
     """Reachable via ``from_graph -> set_layer -> evaluate_cost`` -- the

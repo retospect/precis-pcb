@@ -1,18 +1,18 @@
 """gr524392 — the wire guard's pad set IS the DRC's pad set.
 
 ``TopoDesign.pin_xy``/``pin_wh`` describe one pad per pin — the
-primary. :func:`precis.pcb.realize.pads_for_ir` hands the DRC the
-whole :func:`~precis.pcb.ir.footprint_pad_set`: a pin's second
+primary. :func:`precis_pcb.realize.pads_for_ir` hands the DRC the
+whole :func:`~precis_pcb.ir.footprint_pad_set`: a pin's second
 same-named land, a split slug half, an unpinned land. The guard
 measured pad clearance against the pin pads only, so it passed a
 track 0.36mm clear of the nearest pad it knew while ``view=check``
 errored on a pad it could not see. ``design_from_ir`` now carries
-``pad_extra_*`` and :func:`~precis.pcb.topoplace.wires.guard_pad_rects`
+``pad_extra_*`` and :func:`~precis_pcb.topoplace.wires.guard_pad_rects`
 places them; this test asserts the two enumerations agree pad-for-pad,
 per part and layer — the gripe's ask verbatim.
 
 ``test_realise_pad_polys_*`` holds the same contract on
-:func:`~precis.pcb.topoplace.realise._pad_polys` — the pad set the
+:func:`~precis_pcb.topoplace.realise._pad_polys` — the pad set the
 emit guard (``_guarded_nets``) and the corner/join checks actually
 measure, placed through the route pose rather than read off ``ir`` —
 and sweeps every footprint in the cached sets the fixtures carry.
@@ -25,14 +25,14 @@ from typing import Any
 import numpy as np
 from shapely.geometry import Point
 
-from precis.pcb import DEFAULT_STACKUP
-from precis.pcb.ir import from_graph
-from precis.pcb.realize import pads_for_ir
-from precis.pcb.session import apply_real_pin_offsets
-from precis.pcb.topoplace import design_from_ir
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.realise import _pad_polys
-from precis.pcb.topoplace.wires import guard_pad_rects
+from precis_pcb import DEFAULT_STACKUP
+from precis_pcb.ir import from_graph
+from precis_pcb.realize import pads_for_ir
+from precis_pcb.session import apply_real_pin_offsets
+from precis_pcb.topoplace import design_from_ir
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.realise import _pad_polys
+from precis_pcb.topoplace.wires import guard_pad_rects
 
 _LAYERS = [str(layer["name"]) for layer in DEFAULT_STACKUP]
 _ALL_LAYERS = (1 << len(_LAYERS)) - 1
@@ -430,8 +430,8 @@ def test_realise_pad_polys_cover_cached_footprints() -> None:
     fixtures cache — ``nano_usb_pd_testboard``'s catalog stand-ins and
     its design-local rows — at a rotated and a mirrored pose each, so a
     mirror/rot regression in either enumeration has nowhere to hide."""
-    from precis.pcb import rows as pcb_rows
-    from precis.pcb.padplace import pad_label
+    from precis_pcb import rows as pcb_rows
+    from precis_pcb.padplace import pad_label
     from tests.fixtures.pcb import nano_usb_pd_testboard as nano_fx
 
     frows: list[dict[str, Any]] = list(nano_fx.CATALOG_FOOTPRINTS.values())

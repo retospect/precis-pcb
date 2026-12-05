@@ -5,10 +5,10 @@ import math
 import pytest
 from shapely.geometry import LineString, Polygon, box
 
-from precis.pcb import DEFAULT_STACKUP, drc, epro, epro_write, gerber, padplace, realize
-from precis.pcb.clearance import body_of, gap
-from precis.pcb.ir import from_graph
-from precis.pcb.session import apply_real_pin_offsets
+from precis_pcb import DEFAULT_STACKUP, drc, epro, epro_write, gerber, padplace, realize
+from precis_pcb.clearance import body_of, gap
+from precis_pcb.ir import from_graph
+from precis_pcb.session import apply_real_pin_offsets
 from tests.test_pcb_export_round9 import _art_geometry
 
 _ANGLES = [0.0, 45.0, 90.0, 135.0, 180.0, 270.0, 23.7]

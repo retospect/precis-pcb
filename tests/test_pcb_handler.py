@@ -15,11 +15,11 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import catalog
-from precis.pcb import drc as pcb_drc
-from precis.pcb import session as pcb_session
 from precis.store import Store
+from precis.vendor import catalog
+from precis_pcb import drc as pcb_drc
+from precis_pcb import session as pcb_session
+from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
 
 # A tiny but real board: an MCU + a bypass cap + a pull-up, on an I2C net.
@@ -93,7 +93,7 @@ def test_put_creates_and_lists(pcb):
 
 
 def test_pcb_graph_carries_part_lcsc_per_instance(pcb, store):
-    """The join :func:`precis.pcb.session.footprints_by_refdes` needs:
+    """The join :func:`precis_pcb.session.footprints_by_refdes` needs:
     ``Store.pcb_graph``'s instance rows must carry the SAME ``part_lcsc``
     the store already joins (``pcb_components.part_lcsc``) for
     ``pcb_load`` — before this it was selected there and nowhere else, so
@@ -187,7 +187,7 @@ def test_schematic_pin_numbers_inverts_the_footprint_pin_map() -> None:
     ``padplace.pad_label``: a pin named in the map gets its pad's number,
     an unmapped pad labels by its own number, and a member's declared
     ``pad`` still wins over the map's answer."""
-    from precis.handlers.pcb import _schematic_pin_numbers
+    from precis_pcb.handler import _schematic_pin_numbers
 
     fp = {
         "pin_map": {"1": {"name": "VDD"}, "2": {"name": "GND"}},
@@ -216,7 +216,7 @@ def test_schematic_pin_numbers_prefers_local_and_skips_unknown() -> None:
     """gr520803: a design-local footprint (``inst.footprint`` name) beats
     the catalog cache keyed by ``part_lcsc``; an instance with neither is
     skipped, and an ``unconnected`` member's declared pad lands too."""
-    from precis.handlers.pcb import _schematic_pin_numbers
+    from precis_pcb.handler import _schematic_pin_numbers
 
     local_fp = {"pin_map": {}, "pads": [{"number": "A1"}, {"number": "A2"}]}
     cat_fp = {
@@ -248,7 +248,7 @@ def test_pcb_graph_round_trips_group_and_pattern_fields(pcb, store):
     ``group_offset``, repeated-tile ``pattern`` + ``pattern_instance``)
     ride ``pcb_instances.meta`` through create and come back HOISTED onto
     the instance dict — the exact top-level shape
-    ``precis.pcb.ir.from_graph`` parses. A component without them must
+    ``precis_pcb.ir.from_graph`` parses. A component without them must
     come back without the keys at all (no ``None`` placeholders), so a
     group-less design's graph is unchanged."""
     design = {
@@ -437,7 +437,7 @@ def test_ratsnest_view_excludes_plane_nets(pcb):
 
 
 # A 3-member signal net on a line, member order chosen so Prim's MST
-# (precis.pcb.ratsnest._mst_edges, rooted at members[0]) picks a different
+# (precis_pcb.ratsnest._mst_edges, rooted at members[0]) picks a different
 # root — and thus different from/to edge directions — depending on which
 # end of the (refdes, pin)-sorted member list the store happens to hand
 # back first.
@@ -919,7 +919,7 @@ def test_drc_view_reports_courtyard_overlap_with_real_derived_geometry(pcb):
 
     Two 12-pin ("dual" package family) parts, offset along the axis their
     footprint is LONG in. Each one's real courtyard
-    (:func:`precis.pcb.ir.instance_courtyard_polygon`) measures 2.84 x
+    (:func:`precis_pcb.ir.instance_courtyard_polygon`) measures 2.84 x
     4.18mm -- a tall dual column, not a disc -- so at 3.0mm apart in y
     they overlap by ~1.2mm, while their flat 1.0mm nominal courtyards do
     not even touch (sum 2.0mm < 3.0mm). That gap between the two answers
@@ -1157,7 +1157,7 @@ def test_op_place_never_computes_inline(pcb, store, monkeypatch):
     compute must never run in the MCP request path. Patches the optimizer
     entry point to explode if called — ``op='place'`` must still succeed by
     only ever enqueuing a job."""
-    from precis.pcb import optimize as pcb_optimize
+    from precis_pcb import optimize as pcb_optimize
 
     # Import the job module BEFORE patching: the registry imports it lazily
     # and it binds `optimize` into its own globals at import time — if the
@@ -1165,7 +1165,7 @@ def test_op_place_never_computes_inline(pcb, store, monkeypatch):
     # _boom is captured into pcb_place's namespace permanently, outliving
     # monkeypatch teardown and exploding every later pcb_place drain in
     # this worker. Patch both bindings so teardown restores both.
-    from precis.workers.job_types import pcb_place as pcb_place_job
+    from precis_pcb.job_types import pcb_place as pcb_place_job
 
     def _boom(*_a, **_k):
         raise AssertionError("optimize() must never run inline from the pcb put method")
@@ -1278,8 +1278,8 @@ def test_op_place_warns_but_enqueues_a_stale_generator_expansion(
     (routing is retired, gr515107) — ``op='route'`` now refuses retired
     before the stale check is ever reached; ``op='place'`` keeps the
     warn-and-enqueue behavior and names the refresh."""
-    from precis.pcb import generators as pcb_generators
-    from precis.pcb.generators import GeneratorExpansion
+    from precis_pcb import generators as pcb_generators
+    from precis_pcb.generators import GeneratorExpansion
 
     def _expand(generator: str, name: str, params: dict[str, Any]) -> Any:
         return GeneratorExpansion(
@@ -1295,7 +1295,7 @@ def test_op_place_warns_but_enqueues_a_stale_generator_expansion(
             ledger={},
         )
 
-    monkeypatch.setattr("precis.pcb.generators.expand", _expand)
+    monkeypatch.setattr("precis_pcb.generators.expand", _expand)
     # Code "moved on" to v2 after the board stored the v1 expansion —
     # stored 1 < current 2 reads stale.
     monkeypatch.setitem(pcb_generators.VERSIONS, "fake_stale_gen", 2)
@@ -1953,7 +1953,7 @@ def test_put_creates_default_board(pcb):
 
 
 def test_stackup_default_content(pcb, store):
-    from precis.pcb import DEFAULT_STACKUP
+    from precis_pcb import DEFAULT_STACKUP
 
     pcb.put(id="sensor-node", args=_DESIGN)
     ref = store.get_ref(kind="pcb", id="sensor-node")
@@ -2000,7 +2000,7 @@ def test_pcb_ensure_board_conflict_path_returns_existing(pcb, store, monkeypatch
     (gr — Fix 2 of the pcb-guided-place-route Slice 1 review)."""
     from psycopg.types.json import Jsonb
 
-    from precis.pcb import DEFAULT_STACKUP
+    from precis_pcb import DEFAULT_STACKUP
 
     pcb.put(id="race-node", args=_DESIGN)
     ref = store.get_ref(kind="pcb", id="race-node")
@@ -2740,7 +2740,7 @@ def test_fab_svg_preview_bad_meta_process_is_bad_input(pcb, store, process):
 
 
 # ── `_polarized_refdes` -- the polarity determination behind the R/C/L/FB
-# pin-1 policy (precis.pcb.silk's own "Not every part needs one"). The IR
+# pin-1 policy (precis_pcb.silk's own "Not every part needs one"). The IR
 # `build_silk` works from has refdes but no labels, so this has to happen
 # here, off the raw design's `instances` list.
 def test_polarized_refdes_infers_from_an_electrolytic_label(pcb):
@@ -3199,7 +3199,7 @@ def test_route_status_headers_split_dangling_from_routed(pcb, store):
     wedged) but both summaries -- the route-status view header and the
     board's default `## route status:` line -- count it as dangling, not
     routed, and say 'routed' for the stored 'realized'."""
-    from precis.pcb import DANGLING_NET_NOTE
+    from precis_pcb import DANGLING_NET_NOTE
 
     pcb.put(id="sensor-node", args=_DESIGN)
     ref = store.get_ref(kind="pcb", id="sensor-node")
@@ -3604,8 +3604,8 @@ def test_footprint_that_changes_nothing_illegal_is_silent(pcb, store):
 
 
 def test_footprint_fetch_runs_outside_the_transaction(pcb, store, monkeypatch):
-    from precis.pcb import footprint as pcb_footprint_mod
-    from precis.store._pcb_ops import _AMBIENT_CONN
+    from precis_pcb import footprint as pcb_footprint_mod
+    from precis_pcb.store_ops import _AMBIENT_CONN
 
     _fp_board(pcb, store, "fpj-fetch")
     events: list[str] = []
@@ -3692,7 +3692,7 @@ def test_keepout_layers_survive_feature_storage(pcb, store):
     ``geom`` (the table has no layers column) and
     ``keepouts_from_features`` reads it back — an F.Cu-scoped keepout
     must not bleed onto B.Cu."""
-    from precis.pcb.session import keepouts_from_features
+    from precis_pcb.session import keepouts_from_features
 
     pcb.put(
         id="ko-layers",
@@ -3731,7 +3731,7 @@ def test_outline_shrunk_under_router_track_rips_the_net(pcb, store):
     assert "A ripped: " in resp.body  # edge clearance may name it first
     assert store.pcb_nets_with_router_copper(board_id) == set()
     # the outline finding alone carries the router tag (the fixed defect)
-    from precis.pcb import drc
+    from precis_pcb import drc
 
     (f,) = drc.check_outline_containment(
         {
@@ -3799,7 +3799,7 @@ def test_outline_overhang_shrinking_is_standing_not_refused(pcb, store):
 
 
 def test_outline_partial_overhang_margin_is_a_negative_depth_in_mm():
-    from precis.pcb import drc
+    from precis_pcb import drc
 
     model = {
         "pads": [
@@ -4026,7 +4026,7 @@ def test_drc_clean_run_is_recorded_as_a_verdict_not_an_absence(pcb, store):
 
 
 def _stub_drc_run(pcb, monkeypatch, findings):
-    from precis.handlers import pcb as pcb_handler
+    from precis_pcb import handler as pcb_handler
 
     pcb.put(id="sensor-node", args=_DESIGN)
     run = pcb_handler._DrcRun(
@@ -4326,7 +4326,7 @@ def test_tuple_client_of_reaches_the_matching_model(pcb, store):
     """§1c: ``client_of.members`` on the head pin makes a tuple client;
     ``_matching_model`` builds ``Client.members`` and the solve binds the
     pair to a same-size block member-for-member."""
-    from precis.pcb import matching
+    from precis_pcb import matching
 
     pcb.put(
         id="tuple-rt",

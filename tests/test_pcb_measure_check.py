@@ -4,7 +4,7 @@ some limit, make it fail drc").
 A VIOLATED ``hard`` placement measure is an ``error`` on ``view='check'``
 and ``view='drc'``, a ``soft`` one a ``warn``; ``gauge``, ``invariant`` and
 ``pending`` rows add nothing. The limit is the measure's own goal. The
-unit half drives :func:`precis.pcb.measure_check.measure_findings` over a
+unit half drives :func:`precis_pcb.measure_check.measure_findings` over a
 plain graph dict; the board half puts a two-part design through the
 handler and reads both check views.
 """
@@ -16,10 +16,10 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import check_run
-from precis.pcb.drc import DrcFinding, finding_key
-from precis.pcb.measure_check import measure_findings
+from precis_pcb import check_run
+from precis_pcb.drc import DrcFinding, finding_key
+from precis_pcb.handler import PcbHandler
+from precis_pcb.measure_check import measure_findings
 from tests._pcb_outline import closed_outline
 
 # ── unit: the rule over a graph dict ───────────────────────────────────

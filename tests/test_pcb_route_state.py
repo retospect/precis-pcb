@@ -1,10 +1,10 @@
-"""The one route-state rule (precis.pcb.route_state): every consumer reads
+"""The one route-state rule (precis_pcb.route_state): every consumer reads
 these four states, so the edges live here once."""
 
 from __future__ import annotations
 
-from precis.pcb import DANGLING_NET_NOTE
-from precis.pcb.route_state import RouteState, classify, summary_line
+from precis_pcb import DANGLING_NET_NOTE
+from precis_pcb.route_state import RouteState, classify, summary_line
 
 
 def _net(name: str, status: str = "unrouted", note: str | None = None) -> dict:

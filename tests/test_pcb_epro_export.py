@@ -2,7 +2,7 @@
 
 Pure half over an in-memory model (no DB): structure, referential
 integrity, determinism, the synthesized-pad refusal, and THE frame test —
-write a model, read it back through :mod:`precis.pcb.epro`, and every pad
+write a model, read it back through :mod:`precis_pcb.epro`, and every pad
 lands where the model put it, top and bottom, at several rotations. One
 handler-level test covers ``view='epro'`` over a live store.
 """
@@ -22,9 +22,9 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import epro, epro_verify, epro_write, padplace
-from precis.pcb.gerber import SynthesizedPadError
+from precis_pcb import epro, epro_verify, epro_write, padplace
+from precis_pcb.gerber import SynthesizedPadError
+from precis_pcb.handler import PcbHandler
 
 _LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 #: 0.5 um, in mm — the "one quantum" the backlog item names.
@@ -434,7 +434,7 @@ def test_allow_synthesized_writes_a_string_naming_the_refdes():
 
 
 def test_the_refusal_is_the_gerber_exception_not_a_second_one():
-    from precis.pcb import gerber
+    from precis_pcb import gerber
 
     assert epro_write.SynthesizedPadError is gerber.SynthesizedPadError
 
@@ -2114,7 +2114,7 @@ def test_taz15_import_export_reimport_structural(store, pcb, tmp_path) -> None:
     category within 0.5 um; the written file is left next to the source
     in ``epro.local/`` for Reto to open in EasyEDA Pro (the UNVERIFIED
     banner stands until a human does)."""
-    from precis.ingest import pcb_epro
+    from precis_pcb.ingest import pcb_epro
 
     data = _TAZ.read_bytes()
     project = epro.read_archive(data)
@@ -2200,7 +2200,7 @@ def test_taz15_import_export_reimport_structural(store, pcb, tmp_path) -> None:
 def test_the_committed_fixture_round_trips_structurally(store, pcb, tmp_path) -> None:
     """The same structural diff in CI, on the committed tiny fixture —
     the file a reviewer can regenerate without Reto's board."""
-    from precis.ingest import pcb_epro
+    from precis_pcb.ingest import pcb_epro
 
     fixture = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
     buf = io.BytesIO()
@@ -2888,7 +2888,7 @@ def test_handler_epro_without_verify_points_at_it(pcb, tmp_path):
 def test_handler_epro_verify_passes_on_an_imported_board(pcb, store, tmp_path):
     """The committed fixture imported, exported and verified: its fixed
     copper (lines, an arc, a via) and its pour ride the same check."""
-    from precis.ingest import pcb_epro
+    from precis_pcb.ingest import pcb_epro
 
     fixture = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
     buf = io.BytesIO()
@@ -2935,7 +2935,7 @@ def test_import_epro_refuses_a_board_copy_and_names_fork(pcb):
         assert '"from_": "eprotest"' in nxt
     assert pcb.store.get_ref(kind="pcb", id="eprotest-copy") is None
 
-    from precis.ingest import pcb_epro
+    from precis_pcb.ingest import pcb_epro
 
     fixture = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
     buf = io.BytesIO()

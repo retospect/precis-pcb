@@ -1,9 +1,9 @@
-"""Unit tests for ``precis.pcb.session`` — no DB. Focused on
-:func:`~precis.pcb.session.footprints_by_refdes`, the join between
+"""Unit tests for ``precis_pcb.session`` — no DB. Focused on
+:func:`~precis_pcb.session.footprints_by_refdes`, the join between
 :meth:`~precis.store.Store.pcb_footprints_for`'s C-number-keyed cache and
-:func:`~precis.pcb.realize.pad_geometry`'s refdes-keyed ``footprints`` arg
+:func:`~precis_pcb.realize.pad_geometry`'s refdes-keyed ``footprints`` arg
 (the missing link the "pads must be precisely what the footprint says"
-task closes: :attr:`~precis.pcb.ir.PcbIR.instance_part_lcsc` is the ONLY
+task closes: :attr:`~precis_pcb.ir.PcbIR.instance_part_lcsc` is the ONLY
 thing on the IR side that knows an instance's C-number).
 """
 
@@ -12,10 +12,10 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from precis.pcb import DEFAULT_STACKUP
-from precis.pcb.ir import from_graph
-from precis.pcb.resolved import declared_pin_nets, snapshot_pins
-from precis.pcb.session import build_ir, footprints_by_refdes
+from precis_pcb import DEFAULT_STACKUP
+from precis_pcb.ir import from_graph
+from precis_pcb.resolved import declared_pin_nets, snapshot_pins
+from precis_pcb.session import build_ir, footprints_by_refdes
 
 _FP = {"pads": [{"number": "1", "x": 0.0, "y": 0.0, "w": 1.0, "shape": "RECT"}]}
 
@@ -46,7 +46,7 @@ def test_footprints_by_refdes_omits_instances_with_no_cache_hit():
     """C1 has a real ``part_lcsc`` but no cached row yet, and J1 has no
     linked catalog part at all -- both are simply absent from the result
     (never a KeyError, never an invented entry); the caller
-    (:func:`precis.pcb.realize.pad_geometry`) already treats "absent" as
+    (:func:`precis_pcb.realize.pad_geometry`) already treats "absent" as
     "fall back to synthesized" for exactly this reason."""
     ir = from_graph(_graph(), stackup=DEFAULT_STACKUP)
     out = footprints_by_refdes(ir, {})
@@ -55,7 +55,7 @@ def test_footprints_by_refdes_omits_instances_with_no_cache_hit():
 
 def test_footprints_by_refdes_is_a_pure_remap_not_a_size_computation():
     """The function only remaps the KEY (C-number -> refdes) -- the VALUE
-    passes through byte-identical, since :func:`precis.pcb.realize.
+    passes through byte-identical, since :func:`precis_pcb.realize.
     pad_geometry` (not this function) is what turns a cached row into
     real per-pin geometry."""
     ir = from_graph(_graph(), stackup=DEFAULT_STACKUP)
@@ -144,7 +144,7 @@ def _two_pin_graph():
 
 
 def test_apply_real_pin_offsets_replaces_the_synthesized_guess():
-    from precis.pcb.session import apply_real_pin_offsets
+    from precis_pcb.session import apply_real_pin_offsets
 
     ir = from_graph(_two_pin_graph(), stackup=DEFAULT_STACKUP)
     assert bool(ir.pin_offsets_synthesized.all())
@@ -160,10 +160,10 @@ def test_apply_real_pin_offsets_replaces_the_synthesized_guess():
 
 def test_apply_real_pin_offsets_keeps_the_bound_where_there_is_no_footprint():
     """Same "absent means fall back, never invent" contract
-    :func:`~precis.pcb.realize.pad_geometry` already honours for size — a
+    :func:`~precis_pcb.realize.pad_geometry` already honours for size — a
     part with no cached/authored footprint keeps its landpattern offsets
     AND keeps saying so (``pin_offsets_synthesized``)."""
-    from precis.pcb.session import apply_real_pin_offsets
+    from precis_pcb.session import apply_real_pin_offsets
 
     ir = from_graph(_two_pin_graph(), stackup=DEFAULT_STACKUP)
     before = (ir.pin_dx.copy(), ir.pin_dy.copy())
@@ -178,11 +178,11 @@ def test_apply_real_pin_offsets_keeps_the_bound_where_there_is_no_footprint():
 def test_apply_real_pin_offsets_takes_the_first_pad_of_a_multi_pad_pin():
     """One pin, several pads — an EWOD electrode emits its crenellated
     BODY, then a neck stub, then a drilled via, all on one pin name
-    (:mod:`precis.pcb.generators`). Position must come from the SAME pad
+    (:mod:`precis_pcb.generators`). Position must come from the SAME pad
     that supplies the outline downstream (``realize._real_pad_sizes``'s
     own first-wins rule), or a real polygon gets anchored at another
     pad's centre — worse than the guess this replaces."""
-    from precis.pcb.session import apply_real_pin_offsets
+    from precis_pcb.session import apply_real_pin_offsets
 
     fp = {
         "pads": [
@@ -207,8 +207,8 @@ def test_apply_real_pin_offsets_carries_the_real_pad_size_and_outline():
     the same first pad as the centre, and the courtyard covers the pads."""
     from shapely.geometry import Polygon, box
 
-    from precis.pcb.ir import instance_courtyard_polygon
-    from precis.pcb.session import apply_real_pin_offsets
+    from precis_pcb.ir import instance_courtyard_polygon
+    from precis_pcb.session import apply_real_pin_offsets
 
     fp = {
         "pads": [
@@ -246,8 +246,8 @@ def test_a_pin_with_several_same_numbered_pads_is_covered_whole():
     the part's own copper."""
     from shapely.geometry import Polygon, box
 
-    from precis.pcb.ir import instance_courtyard_polygon, instance_land_rects
-    from precis.pcb.session import apply_real_pin_offsets
+    from precis_pcb.ir import instance_courtyard_polygon, instance_land_rects
+    from precis_pcb.session import apply_real_pin_offsets
 
     tabs = [(-4.0, -4.0), (4.0, -4.0), (4.0, 4.0), (-4.0, 4.0)]
     fp = {
@@ -312,7 +312,7 @@ def test_build_ir_wires_real_pin_offsets_from_both_footprint_sources():
 
 
 def test_mounting_holes_from_features_parses_drill_ring_and_plating():
-    from precis.pcb.session import mounting_holes_from_features
+    from precis_pcb.session import mounting_holes_from_features
 
     holes = mounting_holes_from_features(
         [
@@ -345,7 +345,7 @@ def test_mounting_holes_from_features_parses_drill_ring_and_plating():
 
 
 def test_keepouts_from_features_parses_poly_layers_and_reason():
-    from precis.pcb.session import keepouts_from_features
+    from precis_pcb.session import keepouts_from_features
 
     keepouts = keepouts_from_features(
         [
@@ -372,7 +372,7 @@ def test_keepouts_from_features_parses_poly_layers_and_reason():
 
 
 def test_build_ir_carries_mounting_holes_onto_the_ir():
-    from precis.pcb.session import build_ir, mounting_holes_from_features
+    from precis_pcb.session import build_ir, mounting_holes_from_features
 
     holes = mounting_holes_from_features(
         [{"ftype": "mounting_hole", "x": 2.0, "y": 3.0, "geom": {"diameter": 3.2}}]
@@ -385,7 +385,7 @@ def test_build_ir_carries_mounting_holes_onto_the_ir():
 
 
 # ── rigid "super footprint" groups / patterns (build_ir's own pass-through
-# of PcbIR.inst_group and friends, see precis.pcb.ir._parse_instance_groups)
+# of PcbIR.inst_group and friends, see precis_pcb.ir._parse_instance_groups)
 
 
 def test_build_ir_parses_an_authored_group_and_its_offset():
@@ -438,7 +438,7 @@ def test_build_ir_parses_pattern_instances_into_one_group_each():
     assert int(ir.group_pattern_index[g0]) == 0
     assert int(ir.group_pattern_index[g1]) == 1
     # a pattern member carries NO authored offset -- that's a post-seed
-    # tiling-stamp result (precis.pcb.optimize.seed_placement), never
+    # tiling-stamp result (precis_pcb.optimize.seed_placement), never
     # authored data.
     assert math.isnan(float(ir.inst_group_offset_dx[0]))
     assert math.isnan(float(ir.inst_group_offset_dy[0]))
@@ -512,8 +512,8 @@ def _two_pin_two_net_graph():
 
 
 def test_placement_drc_flags_fixed_via_drilled_into_foreign_pad():
-    from precis.pcb.capabilities import capability_for
-    from precis.pcb.session import placement_drc_findings, placement_drc_report
+    from precis_pcb.capabilities import capability_for
+    from precis_pcb.session import placement_drc_findings, placement_drc_report
 
     ir = build_ir(_two_pin_two_net_graph())
     # An authored escape via on NB sitting exactly on U1/1 (net NA) — the
@@ -548,8 +548,8 @@ def test_placement_drc_exempts_same_net_authored_via():
     # check_via_pad_keepout's same-net authored-via exemption: an escape via
     # on the SAME net as the pad it lands on is legal (that is what an escape
     # via IS) — the gate must not cry wolf over a board's own via stitching.
-    from precis.pcb.capabilities import capability_for
-    from precis.pcb.session import placement_drc_findings
+    from precis_pcb.capabilities import capability_for
+    from precis_pcb.session import placement_drc_findings
 
     ir = build_ir(_two_pin_two_net_graph())
     via_same_net = {
@@ -574,7 +574,7 @@ def test_placement_drc_report_is_silent_when_clean():
     # "clean" line, because this is a SUBSET check that never looked at trace
     # width / connectivity, so "clean" would overclaim (handlers/pcb.py's
     # pads-only DRC note guards the same way).
-    from precis.pcb.session import placement_drc_report
+    from precis_pcb.session import placement_drc_report
 
     n_errors, block = placement_drc_report([])
     assert n_errors == 0
@@ -582,7 +582,7 @@ def test_placement_drc_report_is_silent_when_clean():
 
 
 def _pad_overlap(a: str, b: str):
-    from precis.pcb.drc import DrcFinding
+    from precis_pcb.drc import DrcFinding
 
     return DrcFinding(
         rule="clearance",
@@ -598,7 +598,7 @@ def test_placement_drc_report_names_free_violators_without_the_fixed_hint():
     """gr489913 (b): taz15 has no fixed part, yet the report said a board
     with every part fixed='both' cannot be auto-shifted — read as locked
     parts. With nothing fixed it names the violators to pin or move."""
-    from precis.pcb.session import placement_drc_report
+    from precis_pcb.session import placement_drc_report
 
     n, block = placement_drc_report([_pad_overlap("SW3", "CN1")])
     assert n == 1 and block is not None
@@ -608,7 +608,7 @@ def test_placement_drc_report_names_free_violators_without_the_fixed_hint():
 
 
 def test_placement_drc_report_flags_fixed_violators_and_subject():
-    from precis.pcb.session import placement_drc_report
+    from precis_pcb.session import placement_drc_report
 
     _, block = placement_drc_report(
         [_pad_overlap("SW3", "CN1")], fixed_refdes={"CN1"}, subject="as annealed"
@@ -626,9 +626,9 @@ def test_courtyard_overlap_is_legalized_away_and_reported_naming_both_refdes():
     constraint, not a price), and (2) while it stands — here, both parts
     fixed so nothing may move it — the pre-route gate reports
     ``courtyard_overlap`` naming BOTH refdes."""
-    from precis.pcb.capabilities import capability_for
-    from precis.pcb.optimize import OptimizeConfig, optimize
-    from precis.pcb.session import placement_drc_findings
+    from precis_pcb.capabilities import capability_for
+    from precis_pcb.optimize import OptimizeConfig, optimize
+    from precis_pcb.session import placement_drc_findings
 
     def overlaps(ir):
         return [
@@ -670,8 +670,8 @@ def test_run_placement_drc_is_a_subset_of_run_geometric_drc():
     # never looks at connectivity/unrouted/trace_width/annular_ring — stays
     # silent, so acting on the early gate can only ever AGREE with the later
     # full run, never fire something it would not.
-    from precis.pcb import drc, realize
-    from precis.pcb.capabilities import capability_for
+    from precis_pcb import drc, realize
+    from precis_pcb.capabilities import capability_for
 
     graph = {
         "board": {"board_id": 1, "stackup": DEFAULT_STACKUP},

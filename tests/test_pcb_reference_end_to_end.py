@@ -42,7 +42,7 @@ retirement note above):
    with both keep-outs derived from each part's OWN land pattern rather
    than a single 1.0mm constant. 612 -> 234, and courtyard_overlap and
    board_edge_clearance both to zero.
-3. The vector router (``precis.pcb.vroute``).
+3. The vector router (``precis_pcb.vroute``).
    Copper is claimed on a shared occupancy grid before it is drawn, so
    inter-net overlap is structurally impossible. 234 -> 0.
 
@@ -69,10 +69,10 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
 from precis.store import Store
 from precis.workers.executors._common import TERMINAL, current_status
 from precis.workers.executors.job_inproc import run_job_inproc_pass
+from precis_pcb.handler import PcbHandler
 
 # Heavy compute (a full simulated-annealing place + route pass over a
 # 29-component / 20-net / 81-connection design) — see

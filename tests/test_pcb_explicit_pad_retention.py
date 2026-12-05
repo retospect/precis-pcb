@@ -9,7 +9,7 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
+from precis_pcb.handler import PcbHandler
 
 
 def _args():
@@ -80,7 +80,7 @@ def _forbid_post_commit(pcb, monkeypatch):
         pytest.fail("refused authoring attempted a provider or post-commit job")
 
     monkeypatch.setattr(pcb, "_queue_datasheets", forbidden)
-    monkeypatch.setattr("precis.handlers.pcb.fetch_footprint", forbidden)
+    monkeypatch.setattr("precis_pcb.handler.fetch_footprint", forbidden)
 
 
 @pytest.mark.parametrize("reverse", [False, True])
@@ -227,7 +227,7 @@ def test_database_pad_constraint_unwinds_before_error_translation(
     before = _snapshot(store)
     # Simulate validation missing a concurrent owner: the actual DB index
     # must still refuse, and diagnostic reads must run after savepoint unwind.
-    monkeypatch.setattr("precis.pcb.rows.validate_pin_declarations", lambda *a: None)
+    monkeypatch.setattr("precis_pcb.rows.validate_pin_declarations", lambda *a: None)
     with store.tx() as conn:
         component_id = conn.execute(
             "SELECT component_id FROM pcb_instances WHERE ref_id=%s",

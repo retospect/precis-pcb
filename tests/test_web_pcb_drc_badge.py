@@ -8,7 +8,13 @@ from pathlib import Path
 
 import pytest
 
+from precis_pcb.web import TEMPLATES_DIR
 from precis_web.deps import templates
+from precis_web.plugins import add_template_dir
+
+# ``precis_pcb.web.register`` adds the directory when the web app is built.
+# These tests render with the shared environment and build no app.
+add_template_dir(TEMPLATES_DIR)
 
 
 def _render(drc: object) -> str:

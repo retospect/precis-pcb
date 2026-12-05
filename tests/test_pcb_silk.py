@@ -1,5 +1,5 @@
-"""precis.pcb.silk -- the silkscreen builder. No DB (a plain-dict graph via
-precis.pcb.ir.from_graph, the same fixture style tests/test_pcb_realize.py
+"""precis_pcb.silk -- the silkscreen builder. No DB (a plain-dict graph via
+precis_pcb.ir.from_graph, the same fixture style tests/test_pcb_realize.py
 uses).
 
 Covers: courtyard/pin-1/refdes geometry off a real IR, refdes suppression
@@ -24,7 +24,7 @@ from shapely.geometry import Polygon as SPoly
 from shapely.geometry import box as sbox
 from shapely.ops import unary_union
 
-from precis.pcb import (
+from precis_pcb import (
     DEFAULT_STACKUP,
     drc,
     gerber,
@@ -33,22 +33,22 @@ from precis.pcb import (
     silk,
     stroke_font,
 )
-from precis.pcb.capabilities import (
+from precis_pcb.capabilities import (
     CapabilityRow,
     capability_for,
     load_capabilities,
 )
-from precis.pcb.furniture import board_furniture
-from precis.pcb.geom import convex_polygons_overlap, point_in_polygon
-from precis.pcb.ir import (
+from precis_pcb.furniture import board_furniture
+from precis_pcb.geom import convex_polygons_overlap, point_in_polygon
+from precis_pcb.ir import (
     COURTYARD_SIMPLIFY_MM,
     MountingHole,
     from_graph,
     instance_courtyard_polygon,
 )
-from precis.pcb.planes import plane_pours, point_in_pour
-from precis.pcb.profiles import profile_rules
-from precis.pcb.silk import (
+from precis_pcb.planes import plane_pours, point_in_pour
+from precis_pcb.profiles import profile_rules
+from precis_pcb.silk import (
     DEFAULT_REFDES_HEIGHT_MM,
     FIDUCIAL_COPPER_DIA_MM,
     FIDUCIAL_MARGIN_MM,
@@ -74,7 +74,7 @@ def _graph(
 ):
     """A single placed instance with ``n_pins`` distinct pins (one
     single-member net per pin — enough for ``from_graph`` to synthesize a
-    real land pattern via ``precis.pcb.landpattern.offsets_for``, no
+    real land pattern via ``precis_pcb.landpattern.offsets_for``, no
     segments needed for silk itself)."""
     return {
         "instances": [{"refdes": refdes, "x": x, "y": y, "rot": rot}],
@@ -729,7 +729,7 @@ def test_check_silk_missing_does_not_flag_a_deliberately_unmarked_passive():
     ``outcome="not_applicable"`` is neither a ``"dropped"`` item (the
     first pass) nor a claimed ``"placed"``/``"relocated"`` item with no
     matching draw (the cross-check pass)."""
-    from precis.pcb.drc import check_silk_missing
+    from precis_pcb.drc import check_silk_missing
 
     ir = from_graph(_graph("C1", 2, x=0.0, y=0.0), stackup=DEFAULT_STACKUP)
     result = build_silk(ir, pads=[])
@@ -820,7 +820,7 @@ def test_courtyard_clears_its_own_pad_at_the_old_bugs_exact_tangent_point():
     had encroached on it, when it had only ever touched its own copper.
 
     Since 2026-08-30 that is UNREPRESENTABLE rather than merely fixed:
-    :func:`precis.pcb.ir.instance_courtyard_polygon` offsets the hull of
+    :func:`precis_pcb.ir.instance_courtyard_polygon` offsets the hull of
     the part's own pads outward, so the boundary is at least the
     clearance away from every one of them by construction (see
     ``tests/test_pcb_ir.py`` for the property test over random
@@ -1191,7 +1191,7 @@ def test_a_courtyard_with_too_little_left_still_drops_whole():
     under copper has no readable outline, and scattering the few
     surviving millimetres across the board while reporting success is
     worse than saying so: below
-    :data:`~precis.pcb.silk._COURTYARD_MIN_KEPT_FRACTION` of its own
+    :data:`~precis_pcb.silk._COURTYARD_MIN_KEPT_FRACTION` of its own
     perimeter the courtyard drops whole and ``check_silk_missing``
     reports it."""
     ir = from_graph(_graph("U7", 2, x=0.0, y=0.0), stackup=DEFAULT_STACKUP)
@@ -1698,8 +1698,8 @@ def test_build_fiducials_is_a_pure_function_of_its_inputs():
 
 def test_fiducial_plane_blockers_cut_a_hole_in_a_pour():
     """The antipad guarantee: fold a fiducial's ``plane_blockers`` into
-    the SAME blocker list precis.pcb.realize._pad_blockers already builds
-    for a real pad, and precis.pcb.planes.plane_pours (read, not edited,
+    the SAME blocker list precis_pcb.realize._pad_blockers already builds
+    for a real pad, and precis_pcb.planes.plane_pours (read, not edited,
     per this task's file ownership) cuts the SAME antipad hole around it
     that it already cuts around a foreign pad/via -- proving the
     fiducial geometry this module produces is wired correctly for the
@@ -1962,7 +1962,7 @@ def test_sn_patch_relocates_off_a_via_passed_as_an_avoid_obstacle():
     vias marched through it). The handler folds routed vias into
     ``avoid`` via :func:`via_obstacles`; a via parked in the patch's
     first-choice spot must relocate the patch, never sit under it."""
-    from precis.pcb.silk import via_obstacles
+    from precis_pcb.silk import via_obstacles
 
     baseline = build_sn_patch(_BOARD_OUTLINE, pads=[])
     assert baseline.bbox is not None
@@ -2909,7 +2909,7 @@ def test_a_label_never_lands_over_a_neighbours_outline():
 
 def _point_in_polygon_independent(p, poly) -> bool:
     """Ray-cast point-in-polygon, retyped independently of
-    ``precis.pcb.geom.point_in_polygon`` -- same "don't verify the
+    ``precis_pcb.geom.point_in_polygon`` -- same "don't verify the
     builder's own primitive with itself" discipline as this file's other
     independent checkers above."""
     x, y = p
@@ -3919,7 +3919,7 @@ def test_unpolarized_flag_beats_an_inferred_polarity():
     ``polarized: false`` part labelled like an electrolytic is still
     unpolarized (``session.unpolarized_refdes`` names it and
     ``polarized_refdes`` does not)."""
-    from precis.pcb import session as pcb_session
+    from precis_pcb import session as pcb_session
 
     design = {
         "instances": [

@@ -11,10 +11,10 @@ import numpy as np
 import pytest
 from shapely.geometry import MultiPolygon, Point, Polygon, box
 
-from precis.pcb.ir import FootprintPad, footprint_pad_extent, from_graph
-from precis.pcb.realize import RealizedTrack, RealizedVia
-from precis.pcb.topoplace import proxy, realise
-from precis.pcb.topoplace.design import design_from_ir
+from precis_pcb.ir import FootprintPad, footprint_pad_extent, from_graph
+from precis_pcb.realize import RealizedTrack, RealizedVia
+from precis_pcb.topoplace import proxy, realise
+from precis_pcb.topoplace.design import design_from_ir
 from tests.test_pcb_topoplace_walls import _board
 
 

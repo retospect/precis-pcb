@@ -10,10 +10,10 @@ from shapely.geometry import box
 
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
-from precis.handlers.pcb import PcbHandler
 from precis.mcpd.calls import extract
-from precis.pcb import drc, inspection
 from precis.store import Store
+from precis_pcb import drc, inspection
+from precis_pcb.handler import PcbHandler
 
 
 def _track(

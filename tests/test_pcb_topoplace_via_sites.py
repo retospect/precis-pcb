@@ -11,13 +11,13 @@ import math
 
 import numpy as np
 
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import realise as realise_mod
-from precis.pcb.topoplace import wires as wires_mod
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.proxy import all_pin_world
-from precis.pcb.topoplace.realise import plan_route
-from precis.pcb.topoplace.wires import PlantedVia, WirePath
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import realise as realise_mod
+from precis_pcb.topoplace import wires as wires_mod
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.proxy import all_pin_world
+from precis_pcb.topoplace.realise import plan_route
+from precis_pcb.topoplace.wires import PlantedVia, WirePath
 from tests.fixtures.pcb.topo_example_a import example_a
 from tests.test_pcb_topoplace_realise import _via_fixture
 

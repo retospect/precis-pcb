@@ -12,11 +12,11 @@ import numpy as np
 import pytest
 
 import precis_geom.pcb as pcb
-from precis.pcb import local as kernel
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import design_from_ir, realise
-from precis.pcb.topoplace.design import TopoDesign, TopoZone
-from precis.pcb.topoplace.realise import _LADDER_ZV, _ladder_rules
+from precis_pcb import local as kernel
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import design_from_ir, realise
+from precis_pcb.topoplace.design import TopoDesign, TopoZone
+from precis_pcb.topoplace.realise import _LADDER_ZV, _ladder_rules
 
 _WIDTH = 0.15
 _CLR = 0.15

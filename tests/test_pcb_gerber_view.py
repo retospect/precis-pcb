@@ -1,4 +1,4 @@
-"""`precis.pcb.gerber_view` — read back what we hand the fab.
+"""`precis_pcb.gerber_view` — read back what we hand the fab.
 
 The valuable test here is a ROUND TRIP: geometry the writer emitted, read
 by an independent parser, compared to what went in. A reader tested only
@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import gerber, gerber_view
+from precis_pcb import gerber, gerber_view
 
 _LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 
@@ -95,7 +95,7 @@ def test_pads_reach_the_copper_and_the_mask() -> None:
 
 
 def test_the_mask_opening_follows_the_models_own_expansion() -> None:
-    """The mask film and :func:`precis.pcb.silk.silk_clearance_mm` start
+    """The mask film and :func:`precis_pcb.silk.silk_clearance_mm` start
     from the SAME swell — the courtyard is placed one mask expansion plus
     a silk-to-mask clearance off the copper, so a writer that ignored the
     board's own figure and kept its module default would draw openings
@@ -269,7 +269,7 @@ def test_npth_drill_is_dashed_pth_is_not() -> None:
     different things -- the fill alone (both render as the same void
     colour) cannot tell them apart, so the stroke must: solid for a plated
     via/pad hole, dashed for an unplated mechanical hole, the same cue
-    `precis.pcb.svg._drill_el` already uses."""
+    `precis_pcb.svg._drill_el` already uses."""
     model = _model(drills=[{"x": 5.0, "y": 5.0, "dia_mm": 3.2, "plated": False}])
     files = gerber.export_fab(model, name="t", allow_synthesized=True)
     assert "t-NPTH.drl" in files
@@ -905,7 +905,7 @@ def test_hostile_slug_cannot_break_out_of_the_document_title() -> None:
 
 
 # ── data-handle: the argue-with-the-design grammar stamped on the render
-#    (docs/backlog/pcb-argue-with-design.md slice 1; precis.pcb.argue) ───
+#    (docs/backlog/pcb-argue-with-design.md slice 1; precis_pcb.argue) ───
 def test_pad_flash_carries_its_refdes_pin_handle_where_the_gerber_named_it() -> None:
     """A pad the gerber named (``%TO.P``) is clickable as ``REFDES.PIN`` on
     copper. Mask and paste Gerbers carry no pad identity, so their artwork
@@ -1192,7 +1192,7 @@ def test_overlays_render_as_off_by_default_toggle_layers() -> None:
     (keepouts, courtyards, label boxes, router masks) ride the fab SVG as
     collapsible extra layers — one ``layer-<key>`` group, OFF by default,
     with a legend row that toggles it like any copper layer."""
-    from precis.pcb import gerber_view
+    from precis_pcb import gerber_view
 
     files = {"board-F_Cu.gbr": "%FSLAX46Y46*%\n%MOMM*%\nG04 empty*\nM02*\n"}
     body = gerber_view.render_fab_svg(
@@ -1220,7 +1220,7 @@ def test_overlay_lines_and_points_render() -> None:
     """Plan polylines and via sites ride the overlay rows as strokes and
     discs (Reto 2026-10-31: "the vectorized crossover free routing, and
     any corridor things, with layers")."""
-    from precis.pcb import gerber_view
+    from precis_pcb import gerber_view
 
     files = {"board-F_Cu.gbr": "%FSLAX46Y46*%\n%MOMM*%\nG04 empty*\nM02*\n"}
     body = gerber_view.render_fab_svg(

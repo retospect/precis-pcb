@@ -2,7 +2,7 @@
 Slices row 0b): a workspace script on a fixture board reads the board's
 3-D shape — outline polygon, one prism per placed part with height +
 ``origin`` honesty, hole centres/diameters, keepouts — **matching
-``precis.pcb.export.mechanical_profile``** (one derivation, in
+``precis_pcb.export.mechanical_profile``** (one derivation, in
 ``precis_geom.pcb_shape``), and ``shape.fits(...)`` answers a fit check
 against an se part or an enclosure.
 
@@ -20,12 +20,11 @@ from typing import Any
 import pytest
 
 import precis_geom.pcb as pcb
-import precis_se.board as se_board
 from precis.cad import dsl as cad_dsl
-from precis.pcb import export as pcb_export
-from precis.pcb import package_heights
 from precis_geom.pcb import Board, Footprint, pad, rect
 from precis_geom.pcb_shape import derive_shape
+from precis_pcb import export as pcb_export
+from precis_pcb import package_heights
 from tests.workspaces._script import load_module
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -166,7 +165,11 @@ def test_no_outline_reports_why_not() -> None:
 
 def test_se_binding_is_the_same_derivation() -> None:
     """derive_board's metres must equal this shape's mm — centred x/y,
-    z re-anchored to the lowest extent."""
+    z re-anchored to the lowest extent.
+
+    Needs precis-se, which this package does not depend on: skipped when
+    it is not installed."""
+    se_board = pytest.importorskip("precis_se.board")
     b = Board("parity", outline=rect(100, 80))
     b.hole(3.0, 3.0, drill=3.2, ring=6.0)
     b.hole(97.0, 77.0, drill=3.2, ring=6.0)

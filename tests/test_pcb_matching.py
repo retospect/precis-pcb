@@ -8,7 +8,7 @@ import random
 
 import pytest
 
-from precis.pcb.matching import Client, Role, Supply, solve
+from precis_pcb.matching import Client, Role, Supply, solve
 
 
 def _pos(table):
@@ -192,7 +192,7 @@ def test_unbounded_fanout():
 
 
 def test_channel_map_binds_by_net():
-    from precis.pcb.matching import ChannelRow, channel_map
+    from precis_pcb.matching import ChannelRow, channel_map
 
     sup = Supply("U", "r", (("A",), ("B",)))
     clients = [Client("C2", "1", "r"), Client("C1", "1", "r"), Client("C3", "1", "r")]
@@ -211,7 +211,7 @@ def test_channel_map_binds_by_net():
 
 
 def test_channel_map_role_must_match():
-    from precis.pcb.matching import channel_map
+    from precis_pcb.matching import channel_map
 
     sup = Supply("U", "other", (("A",),))
     nets = {("U", "A"): "N", ("C", "1"): "N"}
@@ -222,7 +222,7 @@ def test_channel_map_role_must_match():
 def test_channel_map_binds_two_suppliers_on_one_net():
     # Paralleled channels: two same-role terminals on the client's net
     # bind (deterministically, first sorted) instead of reading unbound.
-    from precis.pcb.matching import ChannelRow, channel_map
+    from precis_pcb.matching import ChannelRow, channel_map
 
     sup = Supply("U", "r", (("A",), ("B",)))
     nets = {("U", "A"): "N", ("U", "B"): "N", ("C", "1"): "N"}
@@ -234,7 +234,7 @@ def test_channel_map_binds_two_suppliers_on_one_net():
 def test_channel_map_reads_multi_pin_block_members():
     # Every member pin of a block is a terminal; a tuple client emits
     # one row per member.
-    from precis.pcb.matching import ChannelRow, channel_map
+    from precis_pcb.matching import ChannelRow, channel_map
 
     sup = Supply("U", "usb", (("DP", "DM"),))
     clients = [Client("J1", "A1", "usb", members=("A1", "A2"))]

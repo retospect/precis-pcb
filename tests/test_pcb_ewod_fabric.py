@@ -1,11 +1,11 @@
 """pcb-pre-place-route-blocks Slice 2 — ``ewod_pad_array`` emits its
 escape fabric (neck track + plaza via) as real copper. Rulings 2026-09-19
 item 11 gave each via a third row, a B.Cu breakout stub outward from it —
-Reto removed that row 2026-09-29 (see ``precis.pcb.generators``'s module
+Reto removed that row 2026-09-29 (see ``precis_pcb.generators``'s module
 docstring, "B.Cu breakout stub" section, for why); the geometry tests that
 used to cover it are gone from this file, not weakened.
 
-Pure-Python coverage (no DB) of :func:`precis.pcb.generators.expand`'s own
+Pure-Python coverage (no DB) of :func:`precis_pcb.generators.expand`'s own
 ``copper``/``ledger['fabric']`` contract, matching the style
 ``tests/test_pcb_ewod_generator_geometry.py`` already uses for this
 module; store/handler wiring (the DB round-trip through
@@ -14,11 +14,11 @@ module; store/handler wiring (the DB round-trip through
 store) and ``tests/test_pcb_fixed_copper.py`` (the storage seam itself,
 via a fake generator). The envelope-refusal test below is the one place
 this file goes through the store, since the refusal itself is store-layer
-behaviour (:meth:`precis.store._pcb_ops.PcbMixin.
+behaviour (:meth:`precis_pcb.store_ops.PcbMixin.
 _pcb_fixed_copper_envelope_mismatch`) this module only ever SUPPLIES data
 for.
 
-See ``precis.pcb.generators``'s module docstring ("pcb-pre-place-route-
+See ``precis_pcb.generators``'s module docstring ("pcb-pre-place-route-
 blocks Slice 2") for what this replaces, and
 ``tests/test_pcb_ewod_generator_drc.py``'s own module docstring for the
 KNOWN, documented clearance gap the constant-width track (vs. the former
@@ -33,8 +33,8 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import generators as G
+from precis_pcb import generators as G
+from precis_pcb.handler import PcbHandler
 
 
 def _copper_by_ctype(
@@ -79,7 +79,7 @@ def test_driven_electrode_emits_one_neck_and_one_via_row():
     assert via["ctype"] == "via"
     # The via's own span still reaches B.Cu (it is the router's landing
     # point there now that the breakout stub past it is gone -- see
-    # precis.pcb.connectivity.fixed_copper_pin_terminals, which offers a
+    # precis_pcb.connectivity.fixed_copper_pin_terminals, which offers a
     # via's terminal on every layer it spans).
     assert via["geom"]["span"] == ["F.Cu", "B.Cu"]
     assert via["geom"]["dia_mm"] > via["geom"]["drill_mm"] > 0
@@ -213,7 +213,7 @@ def test_envelope_refuses_reapply_after_the_board_stackup_shrinks(pcb):
     """docs/backlog/pcb-pre-place-route-blocks.md's "Rule envelope is a
     hard gate": the fabric records the layer count it was solved under
     (``ledger['fabric']`` doesn't carry this directly -- each copper
-    row's own ``envelope`` does, :func:`precis.pcb.generators.
+    row's own ``envelope`` does, :func:`precis_pcb.generators.
     _fabric_envelope`); a board whose stackup has since shrunk below that
     refuses re-apply with a named reason rather than keeping copper that
     may no longer be legal."""

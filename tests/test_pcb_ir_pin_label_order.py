@@ -20,10 +20,10 @@ from __future__ import annotations
 
 import pytest
 
-from precis.pcb import ir as ir_mod
-from precis.pcb import realize as pcb_realize
-from precis.pcb.landpattern import PASSIVE_PITCH_MM
-from precis.pcb.topoplace import design_from_ir
+from precis_pcb import ir as ir_mod
+from precis_pcb import realize as pcb_realize
+from precis_pcb.landpattern import PASSIVE_PITCH_MM
+from precis_pcb.topoplace import design_from_ir
 
 _HALF = PASSIVE_PITCH_MM / 2.0
 

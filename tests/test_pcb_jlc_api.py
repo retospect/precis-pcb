@@ -16,8 +16,8 @@ import httpx
 import pytest
 
 from precis import secrets
-from precis.pcb import jlc_api
-from precis.pcb._http import VendorError, VendorUnavailable, reset_circuit
+from precis.vendor import jlc_api
+from precis.vendor._http import VendorError, VendorUnavailable, reset_circuit
 
 _FAKE_SECRET = "test-secret-key"  # obviously fake — never a real credential
 
@@ -519,7 +519,7 @@ def test_parts_refresh_pass_alerts_on_empty_first_page(creds, store):
 
 
 def test_normalize_api_row_matches_parts_import_contract():
-    from precis.pcb import catalog
+    from precis.vendor import catalog
 
     raw = {
         "componentCode": "25804",

@@ -26,8 +26,8 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import drc
+from precis_pcb import drc
+from precis_pcb.handler import PcbHandler
 
 pytestmark = pytest.mark.db
 

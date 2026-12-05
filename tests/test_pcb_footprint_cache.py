@@ -5,8 +5,8 @@ args={'format':'json'}`` export door that fills it.
 A board script run locally (``pcb.run``, outside the sandbox) has no
 ``precis_client``, so every catalog part used to fall to the synthesized
 landpattern bound. The local kernel now reads an exported cache file
-(:func:`precis.pcb.local._catalog_footprints`), and a miss warns with the
-export call to run (:func:`precis.pcb.local._uncached_lcscs` + the
+(:func:`precis_pcb.local._catalog_footprints`), and a miss warns with the
+export call to run (:func:`precis_pcb.local._uncached_lcscs` + the
 ``_design`` warning).
 """
 
@@ -20,10 +20,10 @@ from pathlib import Path
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import local as kernel
-from precis.pcb import rows as pcb_rows
-from precis.pcb import session as pcb_session
+from precis_pcb import local as kernel
+from precis_pcb import rows as pcb_rows
+from precis_pcb import session as pcb_session
+from precis_pcb.handler import PcbHandler
 
 _ROW = {
     "pads": [
@@ -170,7 +170,7 @@ def test_export_document_round_trips_to_the_same_pads(pcb, tmp_path, monkeypatch
     feeds the local resolver the same row the store-side join hands
     ``pad_geometry`` — the sandbox path and the laptop path read the
     same pads. The document is the authoring-canonical row
-    (:func:`precis.pcb.rows.export_footprint_row`, gr536876 — vendor
+    (:func:`precis_pcb.rows.export_footprint_row`, gr536876 — vendor
     shapes mapped, ``pin_map`` completed), so the comparison is against
     the stored row's own normalised form."""
     pcb.put(id="cache-rt", args=_batch())

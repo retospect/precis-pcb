@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from precis.pcb.board_script import classified_batch, emit
+from precis_pcb.board_script import classified_batch, emit
 from tests.workspaces._script import load_module
 
 ROOT = Path(__file__).resolve().parents[1]

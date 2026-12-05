@@ -15,11 +15,11 @@ from typing import Any
 import pytest
 from shapely.geometry import Point
 
-from precis.pcb import DEFAULT_STACKUP, realize
-from precis.pcb import drc as pcb_drc
-from precis.pcb import session as pcb_session
-from precis.pcb.capabilities import capability_for
-from precis.pcb.ir import from_graph
+from precis_pcb import DEFAULT_STACKUP, realize
+from precis_pcb import drc as pcb_drc
+from precis_pcb import session as pcb_session
+from precis_pcb.capabilities import capability_for
+from precis_pcb.ir import from_graph
 
 _ROT = 45.0
 _W, _H = 4.0, 1.0

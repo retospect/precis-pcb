@@ -1,4 +1,4 @@
-"""Instance-placed pad geometry (precis.pcb.padplace) — the transform that
+"""Instance-placed pad geometry (precis_pcb.padplace) — the transform that
 turns a footprint's local pads into board-coordinate gerber pads. See the
 module docstring for the mirror -> rotate -> translate convention this
 pins down.
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from precis.pcb import padplace
+from precis_pcb import padplace
 
 _LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 
@@ -40,7 +40,7 @@ def test_top_side_no_rotation_is_pure_translation():
 def test_rotation_is_clockwise_from_north():
     # A pad 1mm to the local "east" (+X, rot=0 orientation), rotated 90°
     # CW, ends up 1mm "south" (-Y) of the instance origin -- the same
-    # CW-from-north convention precis.pcb.export.jlc_rotation documents.
+    # CW-from-north convention precis_pcb.export.jlc_rotation documents.
     inst = {"x": 0.0, "y": 0.0, "rot": 90.0, "layer": "top"}
     bx, by = padplace.place_pad_point(_pad(x=1.0, y=0.0), inst)
     assert bx == pytest.approx(0.0, abs=1e-9)

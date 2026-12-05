@@ -1,12 +1,12 @@
-"""gr341578 — :func:`precis.pcb.realize.pads_for_ir` used to emit only
+"""gr341578 — :func:`precis_pcb.realize.pads_for_ir` used to emit only
 ``layer/net/shape/x/y/w[/h][/poly]/synthesized/refdes/pin``, silently
 dropping a pad's ``paste``/``mask``/``role``/``drill`` even when the
 source footprint (real or authored-local) carried them. Consequence
 measured on prod: the fab preview (``view='svg', args={'level':'fab'}`` —
-:meth:`~precis.handlers.pcb.PcbHandler._render_fab_svg`, which reaches
-pads through :meth:`~precis.handlers.pcb.PcbHandler._drc_pads` ->
-:func:`~precis.pcb.realize.pads_for_ir`, NOT the ``view='gerber'`` export
-path's :func:`~precis.pcb.padplace.board_pads`) flashed a solder-paste
+:meth:`~precis_pcb.handler.PcbHandler._render_fab_svg`, which reaches
+pads through :meth:`~precis_pcb.handler.PcbHandler._drc_pads` ->
+:func:`~precis_pcb.realize.pads_for_ir`, NOT the ``view='gerber'`` export
+path's :func:`~precis_pcb.padplace.board_pads`) flashed a solder-paste
 aperture over every bare-ENIG electrode pad regardless of its authored
 ``paste: "none"``, because that fact never reached the model at all — so
 its F_Paste layer came out byte-identical to F_Cu. A drilled pad fared
@@ -24,13 +24,13 @@ from __future__ import annotations
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import gerber as pcb_gerber
+from precis_pcb import gerber as pcb_gerber
+from precis_pcb.handler import PcbHandler
 
 #: One footprint carrying both failure modes gr341578 names, plus an
 #: ordinary reference pad: a mask-covered ELECTRODE pad (``paste``
 #: omitted -> defaults to "none",
-#: :func:`precis.pcb.rows.normalize_pad`'s own
+#: :func:`precis_pcb.rows.normalize_pad`'s own
 #: rule), a drilled THT pad (``paste``/``mask``/``role`` all omitted ->
 #: default "solderable"/"open"/"full", same function -- and
 #: ``solderpaste_gerber`` skips ANY drilled pad regardless of ``paste``,
@@ -122,7 +122,7 @@ def test_pads_for_ir_carries_paste_and_mask_for_an_electrode_pad(pcb):
     assert e["role"] == "electrode"
     assert e["mask"] == "covered"
     # paste defaults to "none" for role=electrode when the author omits it
-    # (`precis.pcb.rows.normalize_pad`) -- the exact fact gr341578 says
+    # (`precis_pcb.rows.normalize_pad`) -- the exact fact gr341578 says
     # never reached this pad source.
     assert e["paste"] == "none"
 
@@ -144,7 +144,7 @@ def test_pads_for_ir_carries_drill_for_a_through_hole_pad(pcb):
 def test_pads_for_ir_omits_paste_mask_role_drill_for_a_synthesized_pad(pcb):
     """A pin with NO real/authored footprint at all (synthesized bound,
     ``pads_for_ir``'s own docstring) carries none of these keys -- the
-    same "no key" convention :func:`~precis.pcb.padplace.
+    same "no key" convention :func:`~precis_pcb.padplace.
     place_footprint_pads` uses for a bare pad, never an invented default
     on a fact nobody authored."""
     pcb.put(
@@ -184,15 +184,15 @@ def test_pads_for_ir_omits_paste_mask_role_drill_for_a_synthesized_pad(pcb):
 
 def test_fab_preview_paste_layer_is_not_byte_identical_to_copper(pcb):
     """The measured prod consequence, reproduced directly off the SAME
-    pad source :meth:`~precis.handlers.pcb.PcbHandler._render_fab_svg`
+    pad source :meth:`~precis_pcb.handler.PcbHandler._render_fab_svg`
     builds its ``export_fab`` model from
-    (:meth:`~precis.handlers.pcb.PcbHandler._drc_pads` ->
-    :func:`~precis.pcb.realize.pads_for_ir`) -- never the ``view='gerber'``
+    (:meth:`~precis_pcb.handler.PcbHandler._drc_pads` ->
+    :func:`~precis_pcb.realize.pads_for_ir`) -- never the ``view='gerber'``
     export path, which already carried ``paste`` correctly via
-    :func:`~precis.pcb.padplace.board_pads` and so never showed this bug.
+    :func:`~precis_pcb.padplace.board_pads` and so never showed this bug.
 
     Before the fix: no pad in this model carried a ``paste`` key at all,
-    so :func:`precis.pcb.gerber.solderpaste_gerber`'s ``pad.get("paste")
+    so :func:`precis_pcb.gerber.solderpaste_gerber`'s ``pad.get("paste")
     == "none"`` skip never fired for the electrode pad either -- the
     F_Paste layer flashed the SAME apertures as F_Cu."""
     slug = _seed(pcb)
@@ -253,7 +253,7 @@ def _slot_footprint(pad_rot: float) -> dict:
 def test_pads_for_ir_slot_matches_padplace_on_both_sides(pcb, layer, inst_rot, pad_rot):
     """The IR path (DRC/preview) and the fab path must agree on an oblique
     slot's end centres, including on a mirrored bottom-side part."""
-    from precis.pcb import padplace
+    from precis_pcb import padplace
 
     fp = _slot_footprint(pad_rot)
     pcb.store.part_footprint_put("CSLOT1", fp)

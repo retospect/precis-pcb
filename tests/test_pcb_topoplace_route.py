@@ -15,16 +15,16 @@ import numpy as np
 import pytest
 
 import precis_geom.pcb as pcb
-from precis.pcb import local as kernel
-from precis.pcb.topoplace import design_from_ir
-from precis.pcb.topoplace.design import (
+from precis_pcb import local as kernel
+from precis_pcb.topoplace import design_from_ir
+from precis_pcb.topoplace.design import (
     LAYER_FORCE_FREE,
     LAYER_FORCE_INNER,
     ObjectiveShares,
     TopoDesign,
 )
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.proxy import all_pin_world
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.proxy import all_pin_world
 from tests.fixtures.pcb.topo_example_a import example_a
 from tests.fixtures.pcb.topo_synth import synth_design
 
@@ -96,7 +96,7 @@ def test_th_header_t_junction_recovery_keeps_every_constraint() -> None:
     to walk. The mesh must build, and every constraint edge —
     courtyard, board outline AND each pad's rect ring — must be
     present and constrained."""
-    from precis.pcb.topoplace.mesh import _place
+    from precis_pcb.topoplace.mesh import _place
 
     pitch, pad, n_pin = 2.54, 1.7, 15
     cy_hx = (n_pin - 1) * pitch / 2 + pad / 2 + 0.4
@@ -190,7 +190,7 @@ def test_crossed_walk_bails_on_a_degenerate_soup() -> None:
     T1→T2→T3→T4→T1 forever: without the guard this test hangs, with it
     the walk bails to ``None`` and ``recover``'s full-scan fallback
     still computes the crossing set."""
-    from precis.pcb.topoplace.mesh import _Soup
+    from precis_pcb.topoplace.mesh import _Soup
 
     verts = np.asarray(
         [
@@ -230,7 +230,7 @@ def test_courtyard_overlap_meshes_and_records_the_conflict() -> None:
     # the crossing minted vertices: both rings' split sub-edges are
     # present and constrained, and Euler still holds
     assert len(_referenced(mesh)) - len(mesh.edges) + len(mesh.tris) == 1
-    from precis.pcb.topoplace.mesh import _place
+    from precis_pcb.topoplace.mesh import _place
 
     base: set[tuple[float, float]] = set()
     for pin in range(len(d.pin_xy)):
@@ -294,7 +294,7 @@ def test_opposite_side_overlap_is_not_a_violation() -> None:
 def test_pad_outside_outline_refused() -> None:
     """A pad vertex in no triangle (pad over the board edge) refuses
     with a fix hint rather than stranding the wire builder."""
-    from precis.pcb.topoplace.mesh import MeshConflictError
+    from precis_pcb.topoplace.mesh import MeshConflictError
 
     d = example_a()
     pose = d.pose0.copy()
@@ -307,7 +307,7 @@ def test_edge_owner_and_side() -> None:
     """Every courtyard edge is owned by its part (a wire may leave its
     own part); the board outline owns -1; an SMD part blocks only its
     mount-side outer layer, a TH part all layers."""
-    from precis.pcb.topoplace.mesh import (
+    from precis_pcb.topoplace.mesh import (
         OWNER_BOARD,
         SIDE_ALL,
         edge_blocks_layer,
@@ -342,8 +342,8 @@ def test_zones_constrain_and_report() -> None:
     ``zone_conflicts``."""
     import dataclasses
 
-    from precis.pcb.topoplace.design import TopoZone
-    from precis.pcb.topoplace.mesh import SIDE_ZONE
+    from precis_pcb.topoplace.design import TopoZone
+    from precis_pcb.topoplace.mesh import SIDE_ZONE
 
     d = example_a()
     ring = np.asarray([[2.0, -1.0], [4.0, -1.0], [4.0, 1.0], [2.0, 1.0], [2.0, -1.0]])
@@ -369,7 +369,7 @@ def test_zone_conflict_measures_the_part_body() -> None:
     above pins exactly that)."""
     import dataclasses
 
-    from precis.pcb.topoplace.design import TopoZone
+    from precis_pcb.topoplace.design import TopoZone
 
     ring = np.asarray([[2.0, -1.0], [4.0, -1.0], [4.0, 1.0], [2.0, 1.0], [2.0, -1.0]])
     zones = (TopoZone(kind="keepout", ring=ring, layers=(0,), name="k"),)
@@ -431,8 +431,8 @@ def test_legalize_separates_same_side_overlap() -> None:
     report marks the pose resolved."""
     import dataclasses
 
-    from precis.pcb.topoplace.legalize import legalize_pose
-    from precis.pcb.topoplace.proxy import overlap_area
+    from precis_pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.proxy import overlap_area
 
     d = example_a()
     pose = d.pose0.copy()
@@ -453,8 +453,8 @@ def test_legalize_th_part_collides_across_sides() -> None:
     opposite-side stack with a TH part is NOT a legal facing — legalize
     must separate it (the taz15 regression: a flipped TH header left a
     top SMD on its barrel)."""
-    from precis.pcb.topoplace.legalize import legalize_pose
-    from precis.pcb.topoplace.proxy import overlap_area
+    from precis_pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.proxy import overlap_area
 
     d = example_a(pin_side=2)
     pose = d.pose0.copy()
@@ -490,7 +490,7 @@ def test_nonconvex_outline_drops_exterior_tris() -> None:
     """A concave outline keeps every emitted triangle inside it."""
     import dataclasses
 
-    from precis.pcb.geom import point_in_polygon
+    from precis_pcb.geom import point_in_polygon
 
     d = example_a()
     outline = np.asarray(
@@ -525,7 +525,7 @@ def test_delaunay_input_joggle_is_deterministic() -> None:
     identical on every platform, bounded, and never mutating its input —
     the exact pinned rows flag any change to the hash, not a verdict on
     these particular values."""
-    from precis.pcb.topoplace.mesh import _JOGGLE_MM, _joggled
+    from precis_pcb.topoplace.mesh import _JOGGLE_MM, _joggled
 
     varr = np.asarray([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
     original = varr.copy()
@@ -556,7 +556,7 @@ def test_build_wires_example_a_branches() -> None:
     depart and arrive on layer 0, so each net that crosses an earlier
     wire pays two planted vias (up, over, back) and a detour around the
     closed corridor — A threads straight, B and C don't."""
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace.wires import build_wires
 
     d = example_a()
     mesh = build_mesh(d, d.pose0)
@@ -603,7 +603,7 @@ def _assert_routing_rule(
     mesh/design data; for the gap rule each ringed pad's rectangle is
     placed from ``pin_xy``/``pin_wh`` and the pose, inflated by
     ``trace/2 + clearance``, and clipped against the crossed edge."""
-    from precis.pcb.topoplace.mesh import _place
+    from precis_pcb.topoplace.mesh import _place
 
     trace_mm, clearance_mm = rule
     grow = trace_mm / 2.0 + clearance_mm
@@ -724,7 +724,7 @@ def test_routing_rule_oracle_catches_a_gap_leak(monkeypatch) -> None:
     wrapper re-opens every edge ``_pad_eval`` closed — and the wire
     threads the closed 0.25 mm channel, where
     ``_assert_routing_rule``'s own coverage recompute has to refuse."""
-    from precis.pcb.topoplace import wires as wires_mod
+    from precis_pcb.topoplace import wires as wires_mod
 
     d = _pad_row_design(0.75, 0.5, split=True)  # channel 0.25 < 0.45
     mesh = build_mesh(d, d.pose0)
@@ -758,7 +758,7 @@ def test_build_wires_order_and_routing_rule() -> None:
     their taut parameter within the tie tolerance — and the routing rule
     (see ``_assert_routing_rule``) holds on every crossed edge. This timing
     fixture shares pins, so check the ordinary wire loop before shove."""
-    from precis.pcb.topoplace.wires import _make_ctx, build_wires
+    from precis_pcb.topoplace.wires import _make_ctx, build_wires
 
     n_layers = 4
     d, _inst, _nets = synth_design(seed=0, n_parts=40, pad_mm=0.5)
@@ -794,8 +794,8 @@ def test_build_wires_routing_rule_on_zone_fixture() -> None:
     all-layer keepout between their endpoints and share corridor edges
     on the way around — every crossed edge still opens on a candidate
     layer and no branch crosses a zone edge (round-2 item 7)."""
-    from precis.pcb.topoplace.design import TopoDesign, TopoZone
-    from precis.pcb.topoplace.wires import _make_ctx, build_wires
+    from precis_pcb.topoplace.design import TopoDesign, TopoZone
+    from precis_pcb.topoplace.wires import _make_ctx, build_wires
 
     sq = lambda hx, hy: np.asarray(
         [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]], float
@@ -849,8 +849,8 @@ def test_build_wires_no_transit_through_same_net_part() -> None:
     pad keeps its walls, so no net-N branch crosses its fan boundary —
     while B's N-net pad still joins the tree (geodesic Prim attaches
     it) and net M routes its own branch."""
-    from precis.pcb.topoplace.design import TopoDesign
-    from precis.pcb.topoplace.wires import _make_ctx, build_wires
+    from precis_pcb.topoplace.design import TopoDesign
+    from precis_pcb.topoplace.wires import _make_ctx, build_wires
 
     sq = lambda hx, hy: np.asarray(
         [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]], float
@@ -902,8 +902,8 @@ def test_build_wires_two_owner_edge() -> None:
     through fan-boundary edges the ring does not cover)."""
     import dataclasses
 
-    from precis.pcb.topoplace.design import TopoZone
-    from precis.pcb.topoplace.wires import (
+    from precis_pcb.topoplace.design import TopoZone
+    from precis_pcb.topoplace.wires import (
         _cand_mask,
         _make_ctx,
         _open_layers,
@@ -958,8 +958,8 @@ def test_build_wires_zone_hug_crosses_no_zone_edge() -> None:
     rectangular keepout on both sides and over a range of pin heights,
     and for a CONCAVE multi-corner keepout (round-2 item 1, the re-walk
     must not cut a reflex corner)."""
-    from precis.pcb.topoplace.design import TopoDesign, TopoZone
-    from precis.pcb.topoplace.wires import _make_ctx, build_wires
+    from precis_pcb.topoplace.design import TopoDesign, TopoZone
+    from precis_pcb.topoplace.wires import _make_ctx, build_wires
 
     sq = lambda hx, hy: np.asarray(
         [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]], float
@@ -1016,7 +1016,7 @@ def test_build_wires_capacity_prices_pad_ends() -> None:
     """capacity_mm is the edge length minus each endpoint pad's extent
     projected onto the edge — a pin-touching edge loses half its pad's
     shadow, an edge between courtyard corners keeps its full length."""
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace.wires import build_wires
 
     d = example_a()
     mesh = build_mesh(d, d.pose0)
@@ -1051,8 +1051,8 @@ def test_build_wires_unreachable_pad_reported() -> None:
     rest of the design still routes (seam R-b)."""
     import dataclasses
 
-    from precis.pcb.topoplace.design import TopoZone
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace.design import TopoZone
+    from precis_pcb.topoplace.wires import build_wires
 
     d = example_a()
     ring = np.asarray(
@@ -1082,7 +1082,7 @@ def _ring_cage_design(ring_own: bool, wall_mid_on_net: bool):
     ``ring_own`` puts J's ring on the wire's own net (walls open to
     it); ``wall_mid_on_net`` puts T's middle wall pad on the net too
     (the reviewer's ``t`` repro)."""
-    from precis.pcb.topoplace.design import TopoDesign
+    from precis_pcb.topoplace.design import TopoDesign
 
     sq = lambda hx, hy: np.asarray(
         [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]], float
@@ -1125,8 +1125,8 @@ def test_build_wires_own_net_ring_opens() -> None:
     pads on the wire's OWN net — the walls are exempt by net and the
     own-flanked gaps are open, so the pin joins the tree and a branch
     crosses the ring's own fan edges to reach it (round-2 item 7)."""
-    from precis.pcb.topoplace.mesh import build_mesh
-    from precis.pcb.topoplace.wires import _make_ctx, build_wires
+    from precis_pcb.topoplace.mesh import build_mesh
+    from precis_pcb.topoplace.wires import _make_ctx, build_wires
 
     d = _ring_cage_design(ring_own=True, wall_mid_on_net=False)
     mesh = build_mesh(d, d.pose0)
@@ -1153,8 +1153,8 @@ def test_build_wires_foreign_net_ring_cages() -> None:
     owner. The ``t`` variant (T's middle wall pad on the net) still
     routes: every gap it escapes through is flanked by its own pad
     (round-2 item 2; the pad-wall mesh makes that escape real)."""
-    from precis.pcb.topoplace.mesh import build_mesh
-    from precis.pcb.topoplace.wires import _make_ctx, build_wires
+    from precis_pcb.topoplace.mesh import build_mesh
+    from precis_pcb.topoplace.wires import _make_ctx, build_wires
 
     d = _ring_cage_design(ring_own=False, wall_mid_on_net=False)
     w = build_wires(build_mesh(d, d.pose0), d, 2)
@@ -1250,8 +1250,8 @@ def test_build_wires_gap_priced_by_geometry() -> None:
     ring contribute nothing (finding 2); ``Wires.gap_free_mm``/
     ``gap_cap`` record the free stretch and how many further traces fit
     for slice 4."""
-    from precis.pcb.topoplace.mesh import build_mesh
-    from precis.pcb.topoplace.wires import _make_ctx, _pad_eval, build_wires
+    from precis_pcb.topoplace.mesh import build_mesh
+    from precis_pcb.topoplace.wires import _make_ctx, _pad_eval, build_wires
 
     r_def = 0.15 / 2.0 + 0.15  # default rule growth: need = 0.45 mm
 
@@ -1384,8 +1384,8 @@ def test_corridor_overflow_refused_cut_is_report_data_not_a_stop() -> None:
     refused record rides the plan only while a net it names is still
     failed — once the re-route rounds land the net the record is
     stale and drops.)"""
-    from precis.pcb.topoplace.mesh import build_mesh
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace.mesh import build_mesh
+    from precis_pcb.topoplace.wires import build_wires
 
     d = _channel_wall_design(3)
     mesh = build_mesh(d, d.pose0)
@@ -1405,7 +1405,7 @@ def test_corridor_overflow_refused_cut_is_report_data_not_a_stop() -> None:
 
     from types import SimpleNamespace
 
-    from precis.pcb.topoplace.realise import route_design
+    from precis_pcb.topoplace.realise import route_design
 
     # a refused-only cut does not refuse the board: the route completes,
     # the re-route rounds land the third net around the wall, and its
@@ -1429,8 +1429,8 @@ def test_corridor_cut_names_its_demanding_nets() -> None:
     routed demand overflows it, and the refusal's message lists them —
     capped at 3 edges x 6 nets with ``+N more`` — so the failure points
     at the nets to reroute, not just an edge index."""
-    from precis.pcb.topoplace.mesh import build_mesh
-    from precis.pcb.topoplace.wires import CorridorOverflow, build_wires
+    from precis_pcb.topoplace.mesh import build_mesh
+    from precis_pcb.topoplace.wires import CorridorOverflow, build_wires
 
     d = _channel_wall_design(6)
     w = build_wires(build_mesh(d, d.pose0), d, 2, negotiate=1)
@@ -1451,7 +1451,7 @@ def test_corridor_overflow_message_caps_edges_and_nets() -> None:
     counts the rest — the format a real refusal on a dense board
     (nano: 'edge at (38.70, 37.89) between J_N1, demand 6 > cap 4, nets
     D10 D7 D8 D9 SW9') must land in."""
-    from precis.pcb.topoplace.wires import CorridorCut, CorridorOverflow
+    from precis_pcb.topoplace.wires import CorridorCut, CorridorOverflow
 
     cuts = tuple(
         CorridorCut(
@@ -1486,7 +1486,7 @@ def test_wire_gap_rule_reads_the_outline_cover() -> None:
     0.3 mm top residual and sat its copper on the board edge."""
     import dataclasses
 
-    from precis.pcb.topoplace.wires import _make_ctx, _open_layers, build_wires
+    from precis_pcb.topoplace.wires import _make_ctx, _open_layers, build_wires
 
     r_def = 0.15 / 2.0 + 0.15
     d = dataclasses.replace(
@@ -1529,7 +1529,7 @@ def test_edge_clearance_mm_widens_the_outline_cover() -> None:
     off the outline and the residual's escape edges all go dead."""
     import dataclasses
 
-    from precis.pcb.topoplace.wires import _make_ctx, _open_layers
+    from precis_pcb.topoplace.wires import _make_ctx, _open_layers
 
     d = dataclasses.replace(
         _channel_wall_design(3),
@@ -1577,10 +1577,10 @@ def test_power_net_routes_at_routing_width_not_widen_target(
     import functools
     from types import SimpleNamespace
 
-    from precis.pcb.capabilities import capability_for
-    from precis.pcb.session import clearance_net_rules, route_net_rules
-    from precis.pcb.topoplace import wires as wires_mod
-    from precis.pcb.topoplace.realise import route_design
+    from precis_pcb.capabilities import capability_for
+    from precis_pcb.session import clearance_net_rules, route_net_rules
+    from precis_pcb.topoplace import wires as wires_mod
+    from precis_pcb.topoplace.realise import route_design
 
     # the control's refused negotiation is the single-pass semantics this
     # test pins — negotiated congestion would reroute N2 instead
@@ -1703,8 +1703,8 @@ def test_congestion_detours_before_refusing() -> None:
     second net around the walls' open bottom end instead of cramming a
     second wire through or refusing. Without the congestion term both
     nets take the channels and every channel edge cuts at demand 2."""
-    from precis.pcb.topoplace.mesh import build_mesh
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace.mesh import build_mesh
+    from precis_pcb.topoplace.wires import build_wires
 
     d = _slot_wall_design()
     mesh = build_mesh(d, d.pose0)
@@ -1730,8 +1730,8 @@ def test_build_wires_caged_first_pin_drops_net() -> None:
     the caged pin stays named once on ``w.unreachable`` with the zone
     owner (round-2 item 4; emission semantics flipped by S2's drop —
     was "keeps net" before F1)."""
-    from precis.pcb.topoplace.design import TopoDesign, TopoZone
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace.design import TopoDesign, TopoZone
+    from precis_pcb.topoplace.wires import build_wires
 
     sq = lambda hx, hy: np.asarray(
         [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]], float
@@ -1779,8 +1779,8 @@ def test_build_wires_t_lies_on_taut_path() -> None:
     """``t`` is geometry: the point at parameter ``t`` on a crossed edge
     lies on the branch's taut polyline — the crossing parameter a 2c
     via consumes is the real crossing."""
-    from precis.pcb.geom import dist_point_to_segment
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.geom import dist_point_to_segment
+    from precis_pcb.topoplace.wires import build_wires
 
     d = example_a()
     mesh = build_mesh(d, d.pose0)
@@ -1803,7 +1803,7 @@ def test_build_wires_corridor_adjacency() -> None:
     """``tris`` is a real corridor: edge ``i`` is shared by tris
     ``i``/``i+1``, ``tris[0]`` holds pin_a's vertex, ``tris[-1]``
     pin_b's."""
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace.wires import build_wires
 
     d, _inst, _nets = synth_design(seed=0, n_parts=40)
     mesh = build_mesh(d, d.pose0)
@@ -1934,13 +1934,13 @@ def test_build_wires_tie_order_consistent() -> None:
     fixture — its nets share pins by construction (a physical short),
     so routed counts are NOT asserted here; the pins below measure
     ties on whatever the search honestly routes."""
-    from precis.pcb.geom import segments_cross
-    from precis.pcb.topoplace.crossings import (
+    from precis_pcb.geom import segments_cross
+    from precis_pcb.topoplace.crossings import (
         branch_geom,
         crossing_events,
         resolve_crossings,
     )
-    from precis.pcb.topoplace.wires import build_wires, obstacle_vertices
+    from precis_pcb.topoplace.wires import build_wires, obstacle_vertices
 
     n_layers = 4
     d, _inst, _nets = synth_design(seed=0, n_parts=40, pad_mm=0.5)
@@ -2153,7 +2153,7 @@ def test_build_wires_capacity_honours_rotation() -> None:
     x-aligned edge sees the local-y extent, not the local-x one."""
     import dataclasses
 
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace.wires import build_wires
 
     d = example_a()
     pose = d.pose0.copy()
@@ -2205,7 +2205,7 @@ def test_build_wires_rate_printed() -> None:
     """
     import time
 
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace.wires import build_wires
 
     d, _inst, _nets = synth_design(seed=0, n_parts=100)
     mesh = build_mesh(d, d.pose0)
@@ -2263,8 +2263,8 @@ def test_build_wires_deterministic(monkeypatch) -> None:
     here; the small shove-enabled fixture in wire_shove covers real guarded
     emission and its default ordering.
     """
-    from precis.pcb.topoplace import wires as wires_mod
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace import wires as wires_mod
+    from precis_pcb.topoplace.wires import build_wires
 
     monkeypatch.setattr(wires_mod._Shove, "_preserves_guard", lambda *_a: True)
     d, _inst, _nets = synth_design(seed=3, pad_mm=0.5)
@@ -2369,7 +2369,7 @@ def test_overlap_proxy_term() -> None:
     """The placer prices same-side courtyard overlap between rung-2
     evals: ``overlap_area`` agrees with the mesh conflict data, and a
     staged move that resolves the overlap drops the term."""
-    from precis.pcb.topoplace.proxy import ProxyState, overlap_area
+    from precis_pcb.topoplace.proxy import ProxyState, overlap_area
 
     d = example_a()
     pose = d.pose0.copy()
@@ -2398,8 +2398,8 @@ def test_build_wires_crosses_a_two_owner_edge_on_the_surviving_layer() -> None:
     without a via)."""
     import dataclasses
 
-    from precis.pcb.topoplace.design import TopoZone
-    from precis.pcb.topoplace.wires import _make_ctx, build_wires
+    from precis_pcb.topoplace.design import TopoZone
+    from precis_pcb.topoplace.wires import _make_ctx, build_wires
 
     ring = np.asarray([[0.3, 1.7], [1.4, 1.7], [1.4, 2.3], [0.3, 2.3], [0.3, 1.7]])
     d = dataclasses.replace(
@@ -2448,7 +2448,7 @@ def _two_wall_design() -> TopoDesign:
     ``_PORTAL_EDGE_MM``. The midpoint metric prices the hall crossing
     at ~2x its length, so it chooses the detour; the gated portal
     metric prices it honestly and goes direct."""
-    from precis.pcb.topoplace.design import TopoZone
+    from precis_pcb.topoplace.design import TopoZone
 
     sq = lambda hx, hy: np.asarray(
         [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy], [-hx, -hy]], float
@@ -2492,8 +2492,8 @@ def test_step_cost_portal_on_long_edge_and_midpoint_on_short() -> None:
     """The per-step price: a step touching a >=_PORTAL_EDGE_MM edge is
     charged the symmetric mid->segment (portal) distance, a step
     between short edges the midpoint distance."""
-    from precis.pcb.topoplace import wires as W
-    from precis.pcb.topoplace.wires import _make_ctx, _pt_seg
+    from precis_pcb.topoplace import wires as W
+    from precis_pcb.topoplace.wires import _make_ctx, _pt_seg
 
     d = _two_wall_design()
     mesh = build_mesh(d, d.pose0)
@@ -2526,8 +2526,8 @@ def test_build_wires_portal_gate_picks_short_homotopy(monkeypatch) -> None:
     metric takes the ~44 mm direct run across the open hall; force the
     old all-midpoint metric (gate off) and the same search prefers the
     ~77 mm channel detour — the mispricing the gate exists to fix."""
-    from precis.pcb.topoplace import wires as W
-    from precis.pcb.topoplace.wires import build_wires
+    from precis_pcb.topoplace import wires as W
+    from precis_pcb.topoplace.wires import build_wires
 
     d = _two_wall_design()
     mesh = build_mesh(d, d.pose0)

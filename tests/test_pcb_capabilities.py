@@ -1,11 +1,11 @@
 """JLCPCB capability rule table — the accessor over the packaged data file,
-never Python constants (see :mod:`precis.pcb.capabilities`)."""
+never Python constants (see :mod:`precis_pcb.capabilities`)."""
 
 from __future__ import annotations
 
 import pytest
 
-from precis.pcb import capabilities as caps
+from precis_pcb import capabilities as caps
 
 
 def test_loads_both_tiers_for_every_row():
@@ -19,7 +19,7 @@ def test_loads_both_tiers_for_every_row():
 
 #: Fields the flat house_default margin rule deliberately does NOT apply
 #: to, each with the reason the JSON ``_note`` and
-#: :mod:`precis.pcb.capabilities`' own docstring record. These are not
+#: :mod:`precis_pcb.capabilities`' own docstring record. These are not
 #: exempt from checking — :func:`test_not_margined_fields_are_equal_not_lower`
 #: below pins them to EQUALITY, which is a stricter statement than "at
 #: least 10% above", not a hole in the ladder.
@@ -304,7 +304,7 @@ def test_flex_rows_carry_only_published_figures(process):
 
 
 def test_meta_process_selects_the_declared_row():
-    from precis.pcb import session as pcb_session
+    from precis_pcb import session as pcb_session
 
     row = pcb_session.board_capability(
         _stackup(2), meta={"process": "flex-2layer-18um"}
@@ -315,7 +315,7 @@ def test_meta_process_selects_the_declared_row():
 def test_meta_process_rejects_a_layer_count_mismatch():
     """A declared process contradicting the stackup is refused, not
     quietly checked against a process nobody picked."""
-    from precis.pcb import session as pcb_session
+    from precis_pcb import session as pcb_session
 
     with pytest.raises(ValueError, match="flex-2layer-18um.*2-layer"):
         pcb_session.board_capability(_stackup(4), meta={"process": "flex-2layer-18um"})
@@ -328,14 +328,14 @@ def test_meta_process_rejects_a_layer_count_mismatch():
 
 
 def test_meta_process_unknown_names_the_known_set():
-    from precis.pcb import session as pcb_session
+    from precis_pcb import session as pcb_session
 
     with pytest.raises(ValueError, match="flex-9layer"):
         pcb_session.board_capability(_stackup(2), meta={"process": "flex-9layer"})
 
 
 def test_no_declared_process_keeps_the_layer_count_derivation():
-    from precis.pcb import session as pcb_session
+    from precis_pcb import session as pcb_session
 
     assert pcb_session.board_capability(_stackup(4), meta={}).process == "4layer"
     assert pcb_session.board_capability(_stackup(2)).process == "2layer"

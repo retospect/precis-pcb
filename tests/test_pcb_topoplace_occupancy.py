@@ -16,10 +16,10 @@ import dataclasses
 import numpy as np
 from shapely.geometry import LineString, Point
 
-from precis.pcb.topoplace import wires as wires_mod
-from precis.pcb.topoplace.design import TopoZone
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.wires import (
+from precis_pcb.topoplace import wires as wires_mod
+from precis_pcb.topoplace.design import TopoZone
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.wires import (
     WirePath,
     _edge_layers,
     build_wires,
@@ -310,8 +310,8 @@ def test_the_chord_split_is_what_takes_the_net_round(monkeypatch) -> None:
     assert w.shove_grows > 0, "the committed crossing sent net 1 to the shove"
     assert set(by_net) == {0, 1}
     assert _crosses(by_net[0], by_net[1])
-    from precis.pcb.rules import NetRules
-    from precis.pcb.topoplace.realise import _plan_failed_nets, plan_route
+    from precis_pcb.rules import NetRules
+    from precis_pcb.topoplace.realise import _plan_failed_nets, plan_route
 
     plan = plan_route(
         d,
@@ -477,7 +477,7 @@ def test_a_closure_blocked_net_is_named_after_one_negotiation() -> None:
 
 
 def test_the_assign_pass_keeps_the_layers_the_search_pass_gave() -> None:
-    from precis.pcb.topoplace.realise import _layers_segment
+    from precis_pcb.topoplace.realise import _layers_segment
 
     d = _cross_board()
     _mesh, w, by_net = _route(d)

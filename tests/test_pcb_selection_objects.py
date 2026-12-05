@@ -12,8 +12,8 @@ import pytest
 
 from precis.design import history
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis_web import design_turn, pcb_design
+from precis_pcb.handler import PcbHandler
+from precis_pcb.web import design_turn, pcb_design
 
 
 def seed(store, slug="object_fixture"):

@@ -1,7 +1,7 @@
 """pcb-ewod-multitile Slice 2 rounds 3-4, pcb-pre-place-route-blocks Slice
 2 — DRC rules against REAL generator output, no DB.
 
-Round 3: ``precis.handlers.pcb.PcbHandler._render_drc`` gated the whole
+Round 3: ``precis_pcb.handler.PcbHandler._render_drc`` gated the whole
 ``view='drc'`` on ``pcb_copper_list`` (router-realized copper) being
 non-empty — a pre-route-DRC contract from ``pcb-guided-place-route``,
 predating this generator. A standalone ``ewod_pad_array`` board has every
@@ -18,11 +18,11 @@ EWOD board now has realized copper from the moment ``generators:[...]``
 is applied, so ``view='drc'`` runs the FULL pass, not the reduced one
 (``test_pcb_ewod_generator.py``'s own handler-level contract test).
 
-These tests still drive :mod:`precis.pcb.drc`'s rules directly against
+These tests still drive :mod:`precis_pcb.drc`'s rules directly against
 the SAME board-coordinate geometry the production path emits — pads via
-:func:`precis.pcb.padplace.board_pads` (now electrode BODIES only, one
-per pin), copper via :attr:`~precis.pcb.generators.GeneratorExpansion.
-copper` flattened the same way :meth:`precis.store._pcb_ops.PcbMixin.
+:func:`precis_pcb.padplace.board_pads` (now electrode BODIES only, one
+per pin), copper via :attr:`~precis_pcb.generators.GeneratorExpansion.
+copper` flattened the same way :meth:`precis_pcb.store_ops.PcbMixin.
 pcb_fixed_copper_list` flattens a stored row — independent of the
 handler/DB layer, the fastest, most targeted way to stress specific
 rule/geometry interactions (e.g. the exact-geometry sweeps below) without
@@ -50,7 +50,7 @@ residues" item; the first by docs/backlog/pcb-ewod-multitile.md
    width (emitted 0.038mm copper JLC cannot etch). The ruling instead
    sizes the chamfer FROM the corridor a fab-legal stub actually needs
    (``stub_width_floor + 2*trace_spacing_floor + slack`` —
-   ``precis.pcb.generators.resolve_ewod_sizing``'s own
+   ``precis_pcb.generators.resolve_ewod_sizing``'s own
    ``plaza_corner_chamfer`` derivation) and re-solves the meshing wall's
    own margin against the resulting (much larger) chamfer
    (``_edge_sign``'s ``margin_t0``/``margin_t1``, and the MIRROR-side
@@ -79,13 +79,13 @@ import pytest
 from shapely.geometry import Point as SPoint
 from shapely.geometry import Polygon
 
-from precis.pcb import DEFAULT_STACKUP, drc
-from precis.pcb import generators as pcb_generators
-from precis.pcb.capabilities import capability_for
-from precis.pcb.padplace import board_pads
-from precis.pcb.rows import normalize_footprint as _normalize_local_footprint
-from precis.pcb.rules import resolve_net_rules
 from precis.workers.child_compute import run_in_child
+from precis_pcb import DEFAULT_STACKUP, drc
+from precis_pcb import generators as pcb_generators
+from precis_pcb.capabilities import capability_for
+from precis_pcb.padplace import board_pads
+from precis_pcb.rows import normalize_footprint as _normalize_local_footprint
+from precis_pcb.rules import resolve_net_rules
 
 _CAP4 = capability_for("4layer")
 _LAYERS = [str(layer["name"]) for layer in DEFAULT_STACKUP]
@@ -100,8 +100,8 @@ def _pin_for_net(name: str, net: str) -> str:
 def _flatten_copper(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """``expansion.copper``'s nested ``{ctype, layer, net, geom, ...}``
     shape flattened to the ``{ctype, layer, net, **geom}`` shape
-    :mod:`precis.pcb.drc` (and every other ``model["copper"]`` consumer)
-    expects — the same flattening :meth:`precis.store._pcb_ops.PcbMixin.
+    :mod:`precis_pcb.drc` (and every other ``model["copper"]`` consumer)
+    expects — the same flattening :meth:`precis_pcb.store_ops.PcbMixin.
     pcb_fixed_copper_list` does at DB read time, reproduced here since
     these tests never touch the DB. ``fixed: True`` on every row too —
     every ``expansion.copper`` row IS this generator's own authored fixed
@@ -204,7 +204,7 @@ def test_gap_under_the_fab_floor_is_a_clearance_error_naming_the_floor():
     OWN minimum copper isolation is a DRC ERROR (the net-class override
     only ever changes the WARN threshold — the ERROR floor is
     ``jlc_min``, untouched by any override, module docstring of
-    ``precis.pcb.generators``)."""
+    ``precis_pcb.generators``)."""
     jlc_min = _CAP4.jlc_min["trace_spacing_mm"]
     assert jlc_min is not None
     bad_gap = jlc_min / 2.0
@@ -236,7 +236,7 @@ def test_diagonal_escape_electrode_bodies_stay_clear_of_each_other(grid):
     corners, and those corners sit only ``gap/sqrt(2)`` from that line —
     a pure trigonometric fact, independent of stub width, that sits BELOW
     the fab's own absolute copper floor at default sizing.
-    ``precis.pcb.generators._electrode_polygon`` chamfers exactly those
+    ``precis_pcb.generators._electrode_polygon`` chamfers exactly those
     two flanking corners (``plaza_corner_chamfer``) back out to the
     array's own uniform ``gap`` design target — checked here against
     ELECTRODE BODIES ONLY (no copper), which pcb-pre-place-route-blocks
@@ -269,9 +269,9 @@ def test_diagonal_escape_stub_track_clears_the_fab_floor(grid):
     here (module docstring item 1's old text); the corridor
     ``plaza_corner_chamfer`` opens is now sized FROM the fab-minimum
     track width plus two fab clearances
-    (:func:`precis.pcb.generators.resolve_ewod_sizing`'s own derivation),
+    (:func:`precis_pcb.generators.resolve_ewod_sizing`'s own derivation),
     not a fixed +0.01mm margin on top of ``gap`` — a diagonal escape's
-    constant-width neck track (:func:`precis.pcb.generators.
+    constant-width neck track (:func:`precis_pcb.generators.
     _stub_track_row`) now clears its two flanking neighbours' bodies by
     construction, at DEFAULT sizing, across every grid this file
     sweeps."""
@@ -348,7 +348,7 @@ def _brute_force_old_ring_min_foreign_clearance(
     hv_separation + slack) / (2*sin(22.5deg))``, EVERY slot (cardinal or
     diagonal) on that one ring, cardinals at radius ``R`` directly,
     diagonals at ``(R/sqrt(2), R/sqrt(2))`` in magnitude — reusing this
-    file's own :func:`precis.pcb.generators._family_foreign_clearance`
+    file's own :func:`precis_pcb.generators._family_foreign_clearance`
     (a pure geometry function, unaffected by which slot family calls it)
     to measure it, so this comparison is exact, not approximated."""
     slack = pcb_generators._GEOMETRY_ROUNDING_SLACK_MM
@@ -384,8 +384,8 @@ def test_plaza_family_all_28_slot_pairs_clear_the_via_via_floor():
     """docs/backlog/pcb-ewod-multitile.md "Rulings 2026-09-19" item 8's
     own pairwise constraint, checked EXHAUSTIVELY (all C(8,2)=28 pairs
     among the family's 8 slots, not just the 3 chord shapes
-    :func:`precis.pcb.generators._family_min_pair_chord` reduces to) at
-    the ``(slot_a, slot_b)`` :func:`precis.pcb.generators._plaza_capacity`
+    :func:`precis_pcb.generators._family_min_pair_chord` reduces to) at
+    the ``(slot_a, slot_b)`` :func:`precis_pcb.generators._plaza_capacity`
     actually picked for the default via/hv numbers."""
     cap = pcb_generators.capability_for(pcb_generators._FAB_PROCESS)
     via_dia = cap.jlc_min["via_diameter_mm"]
@@ -419,12 +419,12 @@ def test_plaza_family_via_to_via_clearance_survives_coordinate_rounding():
     """Companion round-4 finding, now against the axis-aligned family
     (docs/backlog/pcb-ewod-multitile.md "Rulings 2026-09-19" item 8):
     every one of the family's 28 slot pairs sits AT LEAST
-    :func:`precis.pcb.generators._pair_floor` apart, and the closest
+    :func:`precis_pcb.generators._pair_floor` apart, and the closest
     pair(s) sit EXACTLY there with zero margin whenever ``hv_separation``
     itself falls back to the fab's own ``jlc_min`` floor (no
     ``drive_voltage_v`` declared) — the SAME floor
     ``check_clearance``'s ERROR tier checks against. Placed-pad
-    coordinate rounding (4 decimal places, :func:`precis.pcb.padplace.
+    coordinate rounding (4 decimal places, :func:`precis_pcb.padplace.
     place_footprint_pads`) can then shave a few 0.00001mm off the exact
     analytic chord, enough at zero margin to flip a genuinely-
     manufacturable family into a spurious ERROR. Isolated to VIA-VS-VIA
@@ -625,7 +625,7 @@ def test_rim_corner_via_clears_its_flanking_cardinal_neighbours_vias(grid):
     of round 3's suspected sibling gap: two independently-reached vias
     with nothing guaranteeing their mutual clearance. ``_rim_via_point``
     routes every rim pad's via through the SAME
-    :func:`precis.pcb.generators._plaza_slot_point` ring construction a
+    :func:`precis_pcb.generators._plaza_slot_point` ring construction a
     real plaza's own consumers use, which is what proves mutual
     clearance in the first place. Isolated to VIA-VS-VIA pairs, same as
     the full-grid plaza-ring test above."""

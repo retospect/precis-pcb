@@ -10,8 +10,9 @@ import math
 import numpy as np
 import pytest
 
-from precis.pcb.geom import segments_cross
-from precis.pcb.topoplace import (
+from precis_geom.pcb import PinConflict
+from precis_pcb.geom import segments_cross
+from precis_pcb.topoplace import (
     FlexSlot,
     PinAssignment,
     SwapGroup,
@@ -19,8 +20,7 @@ from precis.pcb.topoplace import (
     assign_pins,
     check_slots,
 )
-from precis.pcb.topoplace.writeback import pins_h
-from precis_geom.pcb import PinConflict
+from precis_pcb.topoplace.writeback import pins_h
 
 
 def _design(
@@ -101,7 +101,7 @@ def _crosses(wires: list[tuple[tuple[float, float], tuple[float, float]]]) -> in
 
 
 def _world(d: TopoDesign) -> np.ndarray:
-    from precis.pcb.topoplace.proxy import all_pin_world
+    from precis_pcb.topoplace.proxy import all_pin_world
 
     return all_pin_world(d, d.pose0)
 
@@ -275,8 +275,8 @@ def test_anchor_survives_an_accepted_move() -> None:
     dropped the first time a move touched its net — the wire model
     silently lost the anchor it was built with. After the member
     exchange is accepted, net 0's wires still end at the anchor."""
-    from precis.pcb.topoplace import pins as _pins
-    from precis.pcb.topoplace.proxy import all_pin_world
+    from precis_pcb.topoplace import pins as _pins
+    from precis_pcb.topoplace.proxy import all_pin_world
 
     d = _design(
         parts=("RN1", "J1"),

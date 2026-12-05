@@ -1,17 +1,17 @@
-"""gripe gr346033 — :func:`precis.pcb.ir.pin_point` called
-:func:`precis.pcb.landpattern.rotate_offset` without ``mirrored=``, while
-:func:`precis.pcb.padplace._transform_local_point` (the gerber-export
+"""gripe gr346033 — :func:`precis_pcb.ir.pin_point` called
+:func:`precis_pcb.landpattern.rotate_offset` without ``mirrored=``, while
+:func:`precis_pcb.padplace._transform_local_point` (the gerber-export
 path) negates a bottom instance's local x BEFORE rotating
-(:func:`~precis.pcb.padplace.is_bottom_instance`). So for a bottom-mounted
+(:func:`~precis_pcb.padplace.is_bottom_instance`). So for a bottom-mounted
 footprint with an off-centre pin, every IR consumer that reaches a pin
 through ``pin_point`` (router/DRC/connectivity, all via
-:func:`precis.pcb.realize.pads_for_ir`) computed the MIRROR IMAGE of the
+:func:`precis_pcb.realize.pads_for_ir`) computed the MIRROR IMAGE of the
 pad gerber actually fabricates. Measured on prod: the bottom-mounted
 HV507 sink's ``HVOUTn`` goals landed 17mm across the ring from the real
 pad, and every EWOD fabric net failed ``no_path``.
 
 These tests pin ``pin_point`` directly against
-:func:`precis.pcb.padplace.place_pad_point` -- the ONE gerber-side
+:func:`precis_pcb.padplace.place_pad_point` -- the ONE gerber-side
 transform (mirror -> rotate -> translate) -- for a bottom instance at
 rot=0 (mirror alone), a bottom instance at rot=90 (mirror-before-rotate
 order matters once rotation is non-trivial), and a top instance
@@ -22,8 +22,8 @@ from __future__ import annotations
 
 import pytest
 
-from precis.pcb import ir as ir_mod
-from precis.pcb import padplace
+from precis_pcb import ir as ir_mod
+from precis_pcb import padplace
 
 #: One instance, one off-centre pin -- the smallest graph `from_graph`
 #: will build a real IR from. `from_graph` synthesizes `pin_dx`/`pin_dy`

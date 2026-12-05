@@ -58,12 +58,12 @@ from typing import Any
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import drc
-from precis.pcb.snapshot import load_snapshot, read_snapshot
 from precis.store import Store
 from precis.workers.executors._common import SUCCEEDED, TERMINAL, current_status
 from precis.workers.executors.job_inproc import run_job_inproc_pass
+from precis_pcb import drc
+from precis_pcb.handler import PcbHandler
+from precis_pcb.snapshot import load_snapshot, read_snapshot
 from tests.fixtures.pcb import nano_usb_pd_testboard as nano_fx
 
 FIXTURES = Path(__file__).parent
@@ -742,7 +742,7 @@ def _refresh_generators(store: Store, pcb: PcbHandler, slug: str) -> int:
     re-places its output). Both board copies get the same refresh."""
     ref = store.get_ref(kind="pcb", id=slug)
     assert ref is not None
-    from precis.pcb import generators as pcb_generators
+    from precis_pcb import generators as pcb_generators
 
     rows = store.pcb_generators_for(ref.id)
     n = 0

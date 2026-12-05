@@ -6,9 +6,9 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, Polygon
 
-from precis.pcb.realize import RealizedVia, RealizeResult
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import realise
+from precis_pcb.realize import RealizedVia, RealizeResult
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import realise
 from tests.test_pcb_topo_fanout_clearance import _case, _line, _track
 
 

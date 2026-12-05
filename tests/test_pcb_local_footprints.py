@@ -18,8 +18,8 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import gerber as pcb_gerber
+from precis_pcb import gerber as pcb_gerber
+from precis_pcb.handler import PcbHandler
 
 # A single hexagon-ish electrode pad -- role=electrode, mask=covered (the
 # field-wide mask_open feature below is what actually opens it), paste
@@ -169,7 +169,7 @@ def test_catalog_part_footprint_label_is_not_a_reference(pcb):
 
 def test_lcsc_alias_counts_as_a_catalog_part(pcb):
     """The refusal's "has a catalog part" test reads the same three
-    aliases :mod:`precis.pcb.rows` and ``local.py`` do —
+    aliases :mod:`precis_pcb.rows` and ``local.py`` do —
     ``part_lcsc``/``part``/``lcsc`` — so an ``lcsc``-keyed part's
     ``footprint`` is a label, not a reference."""
     resp = pcb.put(
@@ -207,8 +207,8 @@ def test_empty_footprint_string_is_a_dangling_name(pcb):
 
 def test_batch_to_graph_refuses_the_same_dangling_name():
     """gr524240 — the offline board-script path
-    (:func:`precis.pcb.local.batch_to_graph`) refuses identically."""
-    from precis.pcb import local as pcb_local
+    (:func:`precis_pcb.local.batch_to_graph`) refuses identically."""
+    from precis_pcb import local as pcb_local
 
     batch = {
         "components": [
@@ -222,7 +222,7 @@ def test_batch_to_graph_refuses_the_same_dangling_name():
 def test_batch_to_graph_refuses_blank_footprint():
     """The same blank on the offline path — ``""`` is a dangling name
     there too, so the two paths agree."""
-    from precis.pcb import local as pcb_local
+    from precis_pcb import local as pcb_local
 
     batch = {"components": [{"refdes": "S1", "footprint": "", "pins": [{"name": "A"}]}]}
     with pytest.raises(pcb_local.LocalError, match="not registered"):

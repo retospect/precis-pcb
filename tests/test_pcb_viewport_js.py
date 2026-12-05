@@ -20,8 +20,9 @@ from pathlib import Path
 
 import pytest
 
+from tests._static import PCB_STATIC, PCB_TEMPLATES, node_env, static_file
+
 _REPO = Path(__file__).resolve().parents[1]
-_STATIC = _REPO / "src" / "precis_web" / "static"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -33,12 +34,13 @@ def test_pcb_viewport_smoke() -> None:
         text=True,
         encoding="utf-8",
         timeout=60,
+        env=node_env(),
     )
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
 
 
 def test_viewport_keys_ride_shortcuts_js_not_a_second_handler() -> None:
-    js = (_STATIC / "viewport.js").read_text(encoding="utf-8")
+    js = static_file("viewport.js").read_text(encoding="utf-8")
     # data-shortcut is the only key registration — set by viewport.js on
     # the active pane's [data-vp] buttons, read by static/shortcuts.js.
     assert "data-shortcut" in js
@@ -47,36 +49,32 @@ def test_viewport_keys_ride_shortcuts_js_not_a_second_handler() -> None:
     assert "'f'" not in js.split("VP_KEYS")[0] or True  # keys table only
     for name in ("in", "out", "fit", "reset"):
         assert f'data-vp="{name}"' in (
-            _REPO / "src" / "precis_web" / "templates" / "pcb" / "detail.html.j2"
+            PCB_TEMPLATES / "pcb" / "detail.html.j2"
         ).read_text(encoding="utf-8")
 
 
 def test_layer_toggle_button_and_persistence_are_wired() -> None:
     """No browser e2e harness exists for the pcb page; the pinning maths is
     in the node smoke, this pins the page wiring (gr497528)."""
-    tpl = (
-        _REPO / "src" / "precis_web" / "templates" / "pcb" / "detail.html.j2"
-    ).read_text(encoding="utf-8")
-    js = (_STATIC / "pcb-workbench.js").read_text(encoding="utf-8")
+    tpl = (PCB_TEMPLATES / "pcb" / "detail.html.j2").read_text(encoding="utf-8")
+    js = static_file("pcb-workbench.js").read_text(encoding="utf-8")
     assert 'id="pcb-layers-toggle"' in tpl
     assert "pcb-layers-toggle" in js
     assert "precis:pcb-workbench:layers-hidden" in js
     assert "setLegendHidden" in js
-    assert "pinLegend" in (_STATIC / "viewport.js").read_text(encoding="utf-8")
+    assert "pinLegend" in static_file("viewport.js").read_text(encoding="utf-8")
 
 
 # ── sheets (pcb-workbench-layout.md slice 2) ──────────────────────────
 
 
 def test_sheet_tabs_and_map_are_on_the_page() -> None:
-    tpl = (
-        _REPO / "src" / "precis_web" / "templates" / "pcb" / "detail.html.j2"
-    ).read_text(encoding="utf-8")
+    tpl = (PCB_TEMPLATES / "pcb" / "detail.html.j2").read_text(encoding="utf-8")
     assert 'id="pcb-sheet-tabs"' in tpl
     assert 'data-sheet=""' in tpl  # the overview tab
     assert 'id="pcb-sheet-map"' in tpl
     assert "pcb-sheets.js" in tpl
-    assert "pcb-sheets.js" in [p.name for p in _STATIC.iterdir()]
+    assert "pcb-sheets.js" in [p.name for p in PCB_STATIC.iterdir()]
 
 
 def test_crossprobe_switches_to_the_sheet_holding_the_object() -> None:
@@ -84,9 +82,9 @@ def test_crossprobe_switches_to_the_sheet_holding_the_object() -> None:
     the object's refdes(es), asks PcbSchem.pickSheet and setSheet's it;
     focus and sheet share the object's URL state through PcbSchem.refresh
     (no second '?')."""
-    xp = (_STATIC / "pcb-crossprobe.js").read_text(encoding="utf-8")
-    sheets = (_STATIC / "pcb-sheets.js").read_text(encoding="utf-8")
-    focus = (_STATIC / "pcb-focus.js").read_text(encoding="utf-8")
+    xp = static_file("pcb-crossprobe.js").read_text(encoding="utf-8")
+    sheets = static_file("pcb-sheets.js").read_text(encoding="utf-8")
+    focus = static_file("pcb-focus.js").read_text(encoding="utf-8")
     assert "PcbSchem.pickSheet" in xp and "PcbSchem.setSheet" in xp
     assert "selRefdeses" in xp
     # the selection is re-lit in the reloaded sheet document

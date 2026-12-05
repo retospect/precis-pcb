@@ -11,10 +11,10 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, box
 
-from precis.pcb import capabilities as caps
-from precis.pcb import drc
-from precis.pcb.topoplace import wires as wires_mod
-from precis.pcb.topoplace.mesh import build_mesh
+from precis_pcb import capabilities as caps
+from precis_pcb import drc
+from precis_pcb.topoplace import wires as wires_mod
+from precis_pcb.topoplace.mesh import build_mesh
 from tests.test_pcb_topoplace_walls import _board
 
 _R_SITE = 0.3

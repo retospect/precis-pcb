@@ -7,10 +7,10 @@ import weakref
 
 import numpy as np
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.topoplace import wires
-from precis.pcb.topoplace.copper_index import CopperIndex
-from precis.pcb.topoplace.mesh import build_mesh
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.topoplace import wires
+from precis_pcb.topoplace.copper_index import CopperIndex
+from precis_pcb.topoplace.mesh import build_mesh
 from tests.fixtures.pcb.topo_example_a import example_a
 
 

@@ -12,8 +12,8 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import export
+from precis_pcb import export
+from precis_pcb.handler import PcbHandler
 
 # ── a small placed board (centroid coords in mm) ─────────────────────
 _MODEL = {
@@ -284,7 +284,7 @@ def test_dsn_placeholder_pins_do_not_overlap():
 
 
 def test_dsn_uses_real_footprint_geometry_when_cached():
-    # Real persisted shape (precis.pcb.easyeda.parse_component / what
+    # Real persisted shape (precis_pcb.easyeda.parse_component / what
     # part_footprints actually stores): pads keyed by "number", pin_map
     # values are {"name":..., "tags":[...]} dicts — NOT the flat
     # {"1": "1"} shape this fixture used to assert against, which masked

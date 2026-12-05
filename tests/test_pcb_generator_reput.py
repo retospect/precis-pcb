@@ -33,10 +33,10 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import generators as pcb_generators
-from precis.pcb.snapshot import load_snapshot, read_snapshot
 from precis.store import Store
+from precis_pcb import generators as pcb_generators
+from precis_pcb.handler import PcbHandler
+from precis_pcb.snapshot import load_snapshot, read_snapshot
 
 
 def _hydrate(store: Store) -> Any:

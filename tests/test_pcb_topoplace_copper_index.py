@@ -7,8 +7,8 @@ from __future__ import annotations
 import numpy as np
 from shapely.geometry import LineString, Point, Polygon, box
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.topoplace.copper_index import ANY_NET, Body, CopperIndex
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.topoplace.copper_index import ANY_NET, Body, CopperIndex
 
 
 def test_pad_rect_blocks_the_barrel_keepout_only() -> None:

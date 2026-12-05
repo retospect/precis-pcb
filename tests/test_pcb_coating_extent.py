@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import capabilities, generators
+from precis_pcb import capabilities, generators
 
 
 def _grid_params(**over: Any) -> dict[str, Any]:

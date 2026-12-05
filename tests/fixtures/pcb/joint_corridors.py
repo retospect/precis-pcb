@@ -11,10 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import precis_geom.pcb as pcb
-from precis.pcb import local
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import design_from_ir
-from precis.pcb.topoplace.realise import RoutePiece, RoutePlan
+from precis_pcb import local
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import design_from_ir
+from precis_pcb.topoplace.realise import RoutePiece, RoutePlan
 
 
 @dataclass(frozen=True)

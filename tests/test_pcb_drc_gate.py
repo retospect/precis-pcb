@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
-from precis.workers.auto_check_evaluators import netlist_drc_clean
+from precis_pcb.auto_check import netlist_drc_clean
 
 if TYPE_CHECKING:
     from precis.store import Store

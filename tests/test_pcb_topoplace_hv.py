@@ -7,8 +7,8 @@ pre-existing code path — bit-for-bit identical wires to the no-arg call.
 
 from __future__ import annotations
 
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.wires import (
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.wires import (
     HV_WEIGHT_LOW,
     HV_WEIGHT_MED,
     PlantedVia,

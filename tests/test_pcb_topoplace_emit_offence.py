@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import numpy as np
 from shapely.geometry import LineString
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace.design import TopoDesign
-from precis.pcb.topoplace.realise import (
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace.design import TopoDesign
+from precis_pcb.topoplace.realise import (
     RoutePiece,
     RoutePlan,
     _emit_shapes,

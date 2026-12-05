@@ -18,15 +18,15 @@ import random
 
 import pytest
 
-from precis.pcb import landpattern, support_groups
-from precis.pcb.cost import COURTYARD_MIN_SEPARATION_MM
-from precis.pcb.ir import (
+from precis_pcb import landpattern, support_groups
+from precis_pcb.cost import COURTYARD_MIN_SEPARATION_MM
+from precis_pcb.ir import (
     COURTYARD_CLEARANCE_MM,
     courtyard_bound_radius_mm,
     from_graph,
     instance_courtyard_polygons,
 )
-from precis.pcb.optimize import (
+from precis_pcb.optimize import (
     OptimizeConfig,
     optimize,
     seed_placement,

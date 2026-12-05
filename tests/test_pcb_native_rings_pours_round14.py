@@ -9,10 +9,10 @@ import pytest
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
-from precis.pcb import drc, realize
-from precis.pcb.capabilities import capability_for
-from precis.pcb.ir import from_graph
-from precis.pcb.session import apply_real_pin_offsets
+from precis_pcb import drc, realize
+from precis_pcb.capabilities import capability_for
+from precis_pcb.ir import from_graph
+from precis_pcb.session import apply_real_pin_offsets
 from tests.test_pcb_geometry_round12 import _placed
 
 

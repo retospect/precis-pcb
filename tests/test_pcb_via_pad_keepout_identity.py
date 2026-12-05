@@ -24,8 +24,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from precis.pcb import drc
-from precis.pcb.capabilities import capability_for
+from precis_pcb import drc
+from precis_pcb.capabilities import capability_for
 
 _CAP4 = capability_for("4layer")
 

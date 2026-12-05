@@ -2,9 +2,9 @@
 emission seam (docs/backlog/pcb-pre-place-route-blocks.md).
 
 Slice 1 ships with **no generator emitting copper yet** -- these tests
-exercise :meth:`precis.store._pcb_ops.PcbMixin._pcb_apply`'s routing of
-:attr:`precis.pcb.generators.GeneratorExpansion.copper` in isolation, via a
-FAKE generator registered by monkeypatching :func:`precis.pcb.generators.
+exercise :meth:`precis_pcb.store_ops.PcbMixin._pcb_apply`'s routing of
+:attr:`precis_pcb.generators.GeneratorExpansion.copper` in isolation, via a
+FAKE generator registered by monkeypatching :func:`precis_pcb.generators.
 expand` (the injection route the spec itself names -- real generators stay
 untouched). Coverage: the fabric round-trips through
 :meth:`~PcbMixin.pcb_fixed_copper_put`/:meth:`~PcbMixin.
@@ -24,8 +24,8 @@ from typing import Any
 
 import pytest
 
-from precis.pcb.generators import GeneratorExpansion
 from precis.store import Store
+from precis_pcb.generators import GeneratorExpansion
 
 
 def _fake_expansion(
@@ -61,7 +61,7 @@ def fake_gen(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """Registers ``generator='fake_fixed_copper_gen'`` against a
     test-controlled expansion: set ``state['expansion']`` (or
     ``state['by_name'][name]`` for multiple calls in one batch) before
-    ``store.pcb_apply(...)``. Monkeypatches :func:`precis.pcb.generators.
+    ``store.pcb_apply(...)``. Monkeypatches :func:`precis_pcb.generators.
     expand` directly -- the module-level function ``_pcb_ops.py`` calls as
     ``pcb_generators.expand(...)``, so patching the module attribute
     intercepts every call site."""
@@ -75,7 +75,7 @@ def fake_gen(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             return exp(gen_name, params)
         return exp
 
-    monkeypatch.setattr("precis.pcb.generators.expand", _expand)
+    monkeypatch.setattr("precis_pcb.generators.expand", _expand)
     return state
 
 

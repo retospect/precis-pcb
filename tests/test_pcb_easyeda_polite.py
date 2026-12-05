@@ -13,14 +13,14 @@ from itertools import pairwise
 import httpx
 import pytest
 
-from precis.pcb import easyeda
-from precis.pcb._http import (
+from precis.vendor._http import (
     EASYEDA_POLICY,
     VendorError,
     VendorUnavailable,
     reset_circuit,
     with_backoff,
 )
+from precis_pcb import easyeda
 
 
 @pytest.fixture(autouse=True)
@@ -165,7 +165,7 @@ def test_refusal_log_carries_body_prefix_and_cf_id(caplog):
         headers={"x-amz-cf-id": "cf-abc123", "set-cookie": "secret=1"},
         text="A" * 1000,
     )
-    with caplog.at_level(logging.WARNING, logger="precis.pcb._http"):
+    with caplog.at_level(logging.WARNING, logger="precis.vendor._http"):
         with pytest.raises(VendorError):
             _call(lambda: refusal, clock)
     assert "cf-abc123" in caplog.text

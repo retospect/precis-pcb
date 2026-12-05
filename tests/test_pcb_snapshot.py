@@ -12,8 +12,8 @@ import pytest
 from psycopg.types.json import Jsonb
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb.snapshot import (
+from precis_pcb.handler import PcbHandler
+from precis_pcb.snapshot import (
     TABLES,
     _upgrade_legacy,
     export_query,
@@ -421,13 +421,13 @@ def test_exact_ewod_copy_matches_snapshot_and_stored_route_summary(store):
 def test_config_field_added_after_capture_leaves_reexport_identical(store, monkeypatch):
     """gr497768: a config field added after a capture must not move its
     re-export — replay params carry the recorded route_config verbatim."""
-    from precis.pcb.realize import RealizeConfig
+    from precis_pcb.realize import RealizeConfig
 
     @dataclasses.dataclass(frozen=True)
     class _PostCaptureRealizeConfig(RealizeConfig):
         post_capture_knob: float = 9.0
 
-    monkeypatch.setattr("precis.pcb.realize.RealizeConfig", _PostCaptureRealizeConfig)
+    monkeypatch.setattr("precis_pcb.realize.RealizeConfig", _PostCaptureRealizeConfig)
     fixture = read_snapshot(Path("tests/fixtures/pcb/ewod-dogfood-6-replay-v1.json.gz"))
     with store.pool.connection() as conn:
         _, params = load_snapshot(conn, fixture, "ewod-config-drift")

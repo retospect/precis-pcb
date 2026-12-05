@@ -1,4 +1,4 @@
-"""precis.pcb.argue — the handle grammar and its resolution, DB-free.
+"""precis_pcb.argue — the handle grammar and its resolution, DB-free.
 
 docs/backlog/pcb-argue-with-design.md: one notation, no synonyms; a token
 is a handle iff it resolves; dangling anchors are a read-time report.
@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import argue
+from precis_pcb import argue
 
 VALID: dict[str, Any] = {
     "parts": ["U1", "R_BLEED", "ARR1"],

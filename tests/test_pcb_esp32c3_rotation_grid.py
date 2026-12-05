@@ -32,8 +32,8 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
 from precis.store import Store
+from precis_pcb.handler import PcbHandler
 from tests.test_pcb_reference_end_to_end import _drain_one_job
 
 pytestmark = pytest.mark.slow

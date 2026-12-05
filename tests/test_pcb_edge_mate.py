@@ -10,10 +10,10 @@ from shapely.geometry import Polygon
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import DEFAULT_STACKUP, drc, edge_mate
-from precis.pcb.ir import from_graph
-from precis.pcb.optimize import OptimizeConfig, optimize
+from precis_pcb import DEFAULT_STACKUP, drc, edge_mate
+from precis_pcb.handler import PcbHandler
+from precis_pcb.ir import from_graph
+from precis_pcb.optimize import OptimizeConfig, optimize
 
 _OUTLINE = [(0.0, 0.0), (40.0, 0.0), (40.0, 30.0), (0.0, 30.0)]
 _RING = [list(p) for p in _OUTLINE]

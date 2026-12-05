@@ -1,11 +1,11 @@
-"""precis.pcb.argue — board-object handles are the selection catalogue keys,
+"""precis_pcb.argue — board-object handles are the selection catalogue keys,
 verbatim (gr479844 follow-up). DB-free."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from precis.pcb import argue
+from precis_pcb import argue
 
 VALID: dict[str, Any] = {
     "parts": ["U1"],

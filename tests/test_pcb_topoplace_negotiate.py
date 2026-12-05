@@ -19,9 +19,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from precis.pcb.topoplace import wires as wm
-from precis.pcb.topoplace.crossings import crossing_events
-from precis.pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace import wires as wm
+from precis_pcb.topoplace.crossings import crossing_events
+from precis_pcb.topoplace.mesh import build_mesh
 from tests.test_pcb_topoplace_walls import _NOVIA, _RULE, _board, _wall_pair
 
 
@@ -663,7 +663,7 @@ def _sanity_ledger():
     an empty ``_Occupancy`` — for the ledger tests that fold grown and
     fabricated wires in (the invariant file's TAZ boards are absent
     locally)."""
-    from precis.pcb import topoplace as topo
+    from precis_pcb import topoplace as topo
     from tests.test_pcb_topoplace_invariant import _board as _ledger_board
 
     design, ir, fps, _spots = _ledger_board("sanity")

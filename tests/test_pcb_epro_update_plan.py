@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from precis.ingest import pcb_epro
-from precis.pcb import epro
+from precis_pcb import epro
+from precis_pcb.ingest import pcb_epro
 
 
 def _inst(refdes: str, **over: Any) -> dict[str, Any]:

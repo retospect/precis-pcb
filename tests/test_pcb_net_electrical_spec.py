@@ -24,11 +24,11 @@ import numpy as np
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import cost as pcb_cost
-from precis.pcb import drc as pcb_drc
-from precis.pcb import objectives as obj
-from precis.pcb.capabilities import capability_for, conductor_spacing_mm
+from precis_pcb import cost as pcb_cost
+from precis_pcb import drc as pcb_drc
+from precis_pcb import objectives as obj
+from precis_pcb.capabilities import capability_for, conductor_spacing_mm
+from precis_pcb.handler import PcbHandler
 
 # Two parallel tracks on F.Cu, 0.4 mm apart edge-to-edge: comfortably clear
 # of JLC's 4-layer spacing floor, and comfortably INSIDE IPC-2221B's

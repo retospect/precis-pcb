@@ -13,11 +13,11 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import eyes as pcb_eyes
-from precis.pcb import generators
-from precis.pcb.optimize import resolve_measures
 from precis.store import Store
+from precis_pcb import eyes as pcb_eyes
+from precis_pcb import generators
+from precis_pcb.handler import PcbHandler
+from precis_pcb.optimize import resolve_measures
 from tests._pcb_outline import closed_outline
 
 _6X6 = {"grid": [6, 6]}

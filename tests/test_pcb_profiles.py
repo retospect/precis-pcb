@@ -14,9 +14,9 @@ from typing import Any
 import pytest
 
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import profiles
-from precis.pcb.capabilities import FIELDS
+from precis_pcb import profiles
+from precis_pcb.capabilities import FIELDS
+from precis_pcb.handler import PcbHandler
 
 from .test_pcb_declared_pins import _mini_design
 

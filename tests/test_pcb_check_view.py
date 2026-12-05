@@ -7,7 +7,7 @@ later ERC — reports one finding list, filterable on ``rule`` /
 continuity (its own accept bullet: byte-identical output for an
 unchanged fixture). ``op='phase'`` writes the authored design phase to
 ``pcb_boards.meta['phase']`` — the only way ``fab`` is ever judged at —
-and :func:`precis.pcb.drc.derive_phase` stays the default otherwise.
+and :func:`precis_pcb.drc.derive_phase` stays the default otherwise.
 
 Covered here, per the slice's accept list:
 
@@ -31,8 +31,8 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import check_run
+from precis_pcb import check_run
+from precis_pcb.handler import PcbHandler
 from tests.fixtures.pcb.stackups import LEGACY_V1_STACKUP
 
 from .test_pcb_declared_pins import _mini_design
@@ -110,7 +110,7 @@ def test_check_delta_second_run_reports_all_still(pcb: PcbHandler) -> None:
 
 @pytest.fixture
 def run_spy(monkeypatch: pytest.MonkeyPatch) -> list[int]:
-    """A counting wrapper over :func:`precis.pcb.check_run.run` — reuse
+    """A counting wrapper over :func:`precis_pcb.check_run.run` — reuse
     must never reach it."""
     calls: list[int] = []
     real = check_run.run
@@ -581,8 +581,8 @@ def test_check_netlist_unrouted_only_board_reads_clean(
     """A netlist-phase run whose ONLY rows are unrouted nets reads clean
     under the collapse line — ``— no findings ✓``, not the misleading
     "no findings match the filter" tail (there IS no filter)."""
-    from precis.handlers import pcb as pcb_handler
-    from precis.pcb import drc as pcb_drc
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb import handler as pcb_handler
 
     pcb.put(id="chk-only-unrouted", args=_mini_design())
     findings = [
@@ -604,8 +604,8 @@ def _stub_run(
 ) -> None:
     """Serve ``findings`` as the check run — the same seam
     ``test_pcb_handler._stub_drc_run`` uses on ``view='drc'``."""
-    from precis.handlers import pcb as pcb_handler
-    from precis.pcb import drc as pcb_drc
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb import handler as pcb_handler
 
     run = pcb_handler._DrcRun(
         "abcdef0123", findings, False, pcb_drc.FindingDelta(previous_run_id=None)
@@ -621,7 +621,7 @@ def test_check_by_net_rollup_names_the_nets_driving_the_count(
     counted once, so a two-net pair counts toward each of its nets and an
     ERC row (whose objects name pins, not the net) lands on its
     ``net <name>`` where."""
-    from precis.pcb import drc as pcb_drc
+    from precis_pcb import drc as pcb_drc
 
     pcb.put(id="chk-bynet", args=_mini_design())
     F = pcb_drc.DrcFinding
@@ -661,7 +661,7 @@ def test_check_by_net_rollup_needs_ten_findings_and_caps_the_list(
 ) -> None:
     """Below the summary minimum no tally lines appear; past the net cap
     the rollup shows the top offenders and a ``+N more`` tail."""
-    from precis.pcb import drc as pcb_drc
+    from precis_pcb import drc as pcb_drc
 
     pcb.put(id="chk-bynet-small", args=_mini_design())
     F = pcb_drc.DrcFinding
@@ -875,7 +875,7 @@ def test_check_pours_fixed_copper_board_so_pour_nets_read_connected(
     split or unrouted (taz15-r2: GND, 3V3, PV+, 12V_POWER). The check run
     pours them with realize's own pour code, so pads its own net's fill
     reaches count as connected."""
-    from precis.pcb import check_run
+    from precis_pcb import check_run
 
     pcb.put(id="chk-fixed-pour", args=_mini_design())
     ref_id = _fixed_vdd_stub_and_gnd_pour(store, "chk-fixed-pour")
@@ -911,7 +911,7 @@ def test_check_treats_dangling_nets_as_nothing(pcb: PcbHandler, store: Any) -> N
     unrouted. The check run drops them by the route job's own
     ``net_member_counts`` rule: no unrouted row, no warn, in the run and in
     ``view='drc'``."""
-    from precis.pcb import check_run
+    from precis_pcb import check_run
 
     ref_id = _with_dangling_nets("chk-dangling", pcb, store)
     ran = check_run.run(store, ref_id, store.pcb_load(ref_id), eval_phase="routed")
@@ -924,7 +924,7 @@ def test_check_treats_dangling_nets_as_nothing(pcb: PcbHandler, store: Any) -> N
 def test_two_pad_net_without_copper_stays_unrouted(pcb: PcbHandler, store: Any) -> None:
     """The dangling-net exemption can't hide a real unrouted net: SIG has
     two pads and no track or pour, so it stays an ``unrouted`` error."""
-    from precis.pcb import check_run
+    from precis_pcb import check_run
 
     assert [
         c["refdes"] for c in _mini_design()["connections"] if c["net"] == "SIG"
@@ -946,7 +946,7 @@ def test_check_run_derives_phase_from_live_route_rows(
     predates the route stage's write-back (the topo place job's own
     in-proc check derived ``phase placed`` over committed track rows);
     the run derives its phase off the LIVE rows, not the snapshot."""
-    from precis.pcb import check_run
+    from precis_pcb import check_run
 
     pcb.put(id="chk-stale", args=_mini_design())
     ref = store.get_ref(kind="pcb", id="chk-stale")

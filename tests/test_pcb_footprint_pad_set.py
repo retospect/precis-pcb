@@ -20,9 +20,9 @@ from typing import Any
 import pytest
 from shapely.geometry import Polygon, box
 
-from precis.pcb import DEFAULT_STACKUP, connectivity
-from precis.pcb import realize as pcb_realize
-from precis.pcb.ir import (
+from precis_pcb import DEFAULT_STACKUP, connectivity
+from precis_pcb import realize as pcb_realize
+from precis_pcb.ir import (
     NO_NET,
     NO_PIN,
     footprint_pad_set,
@@ -30,8 +30,8 @@ from precis.pcb.ir import (
     instance_courtyard_polygon,
     instance_land_rects,
 )
-from precis.pcb.realize import pads_for_ir
-from precis.pcb.session import apply_real_pin_offsets
+from precis_pcb.realize import pads_for_ir
+from precis_pcb.session import apply_real_pin_offsets
 
 _LAYERS = [layer["name"] for layer in DEFAULT_STACKUP]
 
@@ -393,8 +393,8 @@ def test_small_part_inside_the_body_is_a_courtyard_overlap() -> None:
     unions and the bodied set threaded (the round-2 inputs), it grades
     as the ERROR Reto ruled — L1's lands sit inside PV1's modelled
     body, a proven collision, not a margin shortfall."""
-    from precis.pcb.drc import check_courtyard_overlap
-    from precis.pcb.ir import bodied_refdes, world_courtyard_polygons
+    from precis_pcb.drc import check_courtyard_overlap
+    from precis_pcb.ir import bodied_refdes, world_courtyard_polygons
 
     ir = _body_ir({"PV1": _wide_body_fp()}, footprint_sources={"PV1": "catalog"})
     assert bodied_refdes(ir) == frozenset({"PV1"})
@@ -420,7 +420,7 @@ def _pv1_l1_overlap_inputs(ir):
     courtyards at the placer clearance, zero-clearance occupied unions,
     and model pads for both parts (L1's lands sit inside PV1's modelled
     body span, clear of PV1's real lands)."""
-    from precis.pcb.ir import world_courtyard_polygons
+    from precis_pcb.ir import world_courtyard_polygons
 
     polys = world_courtyard_polygons(ir, clearance_mm=0.4)
     bodies = [
@@ -471,8 +471,8 @@ def test_graphic_hint_body_reserves_but_does_not_prove_a_collision() -> None:
     margin shortfall (WARN), not a proven collision (ERROR)."""
     from shapely.geometry import Point
 
-    from precis.pcb.drc import check_courtyard_overlap
-    from precis.pcb.ir import (
+    from precis_pcb.drc import check_courtyard_overlap
+    from precis_pcb.ir import (
         bodied_refdes,
         verified_bodied_refdes,
     )
@@ -516,8 +516,8 @@ def test_unmarked_easyeda_cache_row_is_reclassified_as_hint_on_read() -> None:
     — the keep-out reservation stands, but :func:`verified_bodied_refdes`
     excludes it and DRC grades an overlap reaching it a WARN, not a
     proven collision."""
-    from precis.pcb.drc import check_courtyard_overlap
-    from precis.pcb.ir import verified_bodied_refdes
+    from precis_pcb.drc import check_courtyard_overlap
+    from precis_pcb.ir import verified_bodied_refdes
 
     ir = _body_ir({"PV1": _wide_body_fp()}, footprint_sources={"PV1": "catalog"})
     assert ir.inst_body_provenance[0] == "graphic_hint"
@@ -540,7 +540,7 @@ def test_unmarked_cache_row_matching_the_pad_extent_is_pad_extent() -> None:
     pads' own extent is ``"pad_extent"`` on read — the reservation
     stands (the box still keeps the placer out) but it claims nothing
     beyond the pads, so it is not a verified body either."""
-    from precis.pcb.ir import verified_bodied_refdes
+    from precis_pcb.ir import verified_bodied_refdes
 
     fp = _wide_body_fp()
     fp["courtyard"] = {"bbox": [-12.2, -4.0, 12.2, 4.0]}  # == pad extent
@@ -554,7 +554,7 @@ def test_unmarked_cache_row_with_unparseable_pads_stays_conservative() -> None:
     """The re-derivation needs the pads' extent to compare against; a row
     whose pads do not parse gives no signal, so the conservative unknown
     reading ``"catalog"`` survives and the body stays verified."""
-    from precis.pcb.ir import footprint_body_bboxes, footprint_body_provenances
+    from precis_pcb.ir import footprint_body_bboxes, footprint_body_provenances
 
     ir = from_graph(_body_graph(), stackup=DEFAULT_STACKUP)
     bad = {
@@ -613,7 +613,7 @@ def _mixed_pair_ir(l1_x: float):
 
 
 def _mixed_pair_inputs(ir):
-    from precis.pcb.ir import world_courtyard_polygons
+    from precis_pcb.ir import world_courtyard_polygons
 
     courtyards = [
         (str(ir.instance_refdes[i]), p)
@@ -637,8 +637,8 @@ def test_mixed_pair_hint_reservation_beside_verified_body_is_a_warn() -> None:
     clears) and only L1's hint reservation reaches PV1's courtyard
     margin — a shortfall (WARN) naming the inferred reservation, while
     the reservation itself still reports (the pair is not silent)."""
-    from precis.pcb.drc import check_courtyard_overlap
-    from precis.pcb.ir import verified_bodied_refdes
+    from precis_pcb.drc import check_courtyard_overlap
+    from precis_pcb.ir import verified_bodied_refdes
 
     ir = _mixed_pair_ir(63.2)
     assert verified_bodied_refdes(ir) == frozenset({"PV1"})
@@ -703,8 +703,8 @@ def test_mixed_pair_verified_body_against_real_lands_is_still_an_error() -> None
     does not shield a REAL proximity — L1's lands sit within the margin
     of PV1's verified body, so the overlap fills with geometry both
     sides stand behind and the pair stays a proven collision (ERROR)."""
-    from precis.pcb.drc import check_courtyard_overlap
-    from precis.pcb.ir import verified_bodied_refdes
+    from precis_pcb.drc import check_courtyard_overlap
+    from precis_pcb.ir import verified_bodied_refdes
 
     ir = _mixed_pair_ir(62.4)
     assert verified_bodied_refdes(ir) == frozenset({"PV1"})
@@ -771,7 +771,7 @@ def test_explicit_provenance_marker_wins_over_the_equality_check() -> None:
     filled), ``"graphic_hint"`` is an inferred envelope (reservation
     kept, not verified). The marker is stronger information than the
     equality heuristic."""
-    from precis.pcb.ir import verified_bodied_refdes
+    from precis_pcb.ir import verified_bodied_refdes
 
     fp = _wide_body_fp()
     fp["courtyard"] = {"bbox": [-12.2, -4.0, 12.2, 4.0], "provenance": "authored"}
@@ -794,12 +794,12 @@ def test_explicit_provenance_marker_wins_over_the_equality_check() -> None:
 def test_a_rigid_group_pair_is_exempt_from_the_overlap_rule() -> None:
     """The authored exemption, end to end: two instances of one rigid
     ``inst_group`` assembly get no pair rule at all
-    (:func:`precis.pcb.ir.rigid_refdes_pairs` — the placer's
+    (:func:`precis_pcb.ir.rigid_refdes_pairs` — the placer's
     ``rigid_pairs`` ruling). Overlapping courtyards that would ERROR
     between strangers — a nested pair, the authored-adjacency case the
     ruling names — report nothing between group mates."""
-    from precis.pcb.drc import check_courtyard_overlap
-    from precis.pcb.ir import (
+    from precis_pcb.drc import check_courtyard_overlap
+    from precis_pcb.ir import (
         bodied_refdes,
         rigid_refdes_pairs,
         world_courtyard_polygons,
@@ -837,16 +837,16 @@ def test_a_pattern_group_is_not_a_rigid_pair() -> None:
     tile is a post-seed stamp, NOT a mover unit — ``design_from_ir``'s
     ``group_of`` build skips it, so ``rigid_refdes_pairs`` must skip it
     too or DRC would hide a collision the placer moves independently.
-    Both demotions share :func:`precis.pcb.ir.rigid_instance_groups`:
+    Both demotions share :func:`precis_pcb.ir.rigid_instance_groups`:
     the pattern members get no exemption (the nested pair reports) and
     the placer agrees — ``group_members`` is empty either way."""
-    from precis.pcb.drc import check_courtyard_overlap
-    from precis.pcb.ir import (
+    from precis_pcb.drc import check_courtyard_overlap
+    from precis_pcb.ir import (
         bodied_refdes,
         rigid_refdes_pairs,
         world_courtyard_polygons,
     )
-    from precis.pcb.topoplace.design import design_from_ir
+    from precis_pcb.topoplace.design import design_from_ir
 
     graph = _body_graph()
     for inst in graph["instances"]:
@@ -883,9 +883,9 @@ def test_a_shapeless_group_is_not_a_rigid_pair() -> None:
     J1/J2 pose-overlap inside group 'hdr' while J3 is poseless: the
     pair reports (``rigid_refdes_pairs`` empty) and
     ``design_from_ir`` demotes the same group."""
-    from precis.pcb.drc import check_courtyard_overlap
-    from precis.pcb.ir import rigid_refdes_pairs, world_courtyard_polygons
-    from precis.pcb.topoplace.design import design_from_ir
+    from precis_pcb.drc import check_courtyard_overlap
+    from precis_pcb.ir import rigid_refdes_pairs, world_courtyard_polygons
+    from precis_pcb.topoplace.design import design_from_ir
 
     ir = from_graph(
         {

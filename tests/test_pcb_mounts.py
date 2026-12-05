@@ -8,9 +8,9 @@ from typing import Any
 import pytest
 
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import mounts
-from precis.pcb.session import mounting_holes_from_features, outline_from_features
+from precis_pcb import mounts
+from precis_pcb.handler import PcbHandler
+from precis_pcb.session import mounting_holes_from_features, outline_from_features
 
 from .test_pcb_declared_pins import _mini_design
 from .test_pcb_profiles import pcb  # noqa: F401  (fixture)

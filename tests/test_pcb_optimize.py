@@ -1,10 +1,10 @@
-"""Unit + property tests for precis.pcb.optimize — the joint place+route
+"""Unit + property tests for precis_pcb.optimize — the joint place+route
 optimizer. No DB.
 
 Covers: the locality invariant (each move kind dirties exactly the levels
 its own IR mutator dirties, nothing else), delta correctness (the
 highest-value test in this slice — an incremental delta must equal a
-fresh full :func:`~precis.pcb.cost.evaluate_cost` call, over many random
+fresh full :func:`~precis_pcb.cost.evaluate_cost` call, over many random
 moves of EVERY kind and both the apply and undo paths), determinism, the
 `fixed='xy'|'rot'|'both'` move restrictions (and that locked parts still
 contribute cost), SA improving on the constructive seed, the digest's
@@ -14,7 +14,7 @@ exclusion contract and its measured crossing reduction.
 
 Also covers rigid groups/patterns end to end against the REAL
 ``nano_oc_switch.json`` fixture, built the same way ``pcb_place.py``'s
-job does (:func:`precis.pcb.session.build_ir` + its real outline/holes) —
+job does (:func:`precis_pcb.session.build_ir` + its real outline/holes) —
 see :func:`test_real_pipeline_shape_nano_fixture_ends_fully_legal_and_
 congruent`'s own docstring for the round-3-review defect this exists to
 pin down (four real bugs a synthetic-graph unit test could not see).
@@ -33,19 +33,19 @@ from unittest import mock
 
 import pytest
 
-from precis.pcb import session as pcb_session
-from precis.pcb.cost import (
+from precis_pcb import session as pcb_session
+from precis_pcb.cost import (
     COURTYARD_MIN_SEPARATION_MM,
     CostConfig,
     courtyard_overlap_pair_term,
     evaluate_cost,
 )
-from precis.pcb.geom import (
+from precis_pcb.geom import (
     convex_polygons_overlap,
     convex_polygons_signed_separation,
     point_in_polygon,
 )
-from precis.pcb.ir import (
+from precis_pcb.ir import (
     COURTYARD_CLEARANCE_MM,
     Level,
     MountingHole,
@@ -54,8 +54,8 @@ from precis.pcb.ir import (
     instance_courtyard_polygons,
     plane_layers_of,
 )
-from precis.pcb.landpattern import place_points, rotate_offset
-from precis.pcb.optimize import (
+from precis_pcb.landpattern import place_points, rotate_offset
+from precis_pcb.optimize import (
     _EXACT_OVERLAP_AREA_MM2,
     MOVE_GENERATORS,
     Move,
@@ -401,7 +401,7 @@ def test_layer_assign_and_plane_promote_refresh_layer_count():
 
 
 # ── via_count term (gr, 2026-08-28): derived from seg_layer, no longer
-# structurally zero -- see precis.pcb.rules.implied_via_count's docstring
+# structurally zero -- see precis_pcb.rules.implied_via_count's docstring
 # for the defect this closes (ir.n_vias had zero production writers).
 def test_layer_assign_refreshes_via_count_by_a_local_bounded_delta():
     """The engine's own O(1) delta (:meth:`OptimizeEngine.
@@ -440,7 +440,7 @@ def test_layer_assign_refreshes_via_count_by_a_local_bounded_delta():
 
 def test_plane_promote_zeroes_via_count_for_a_transitioned_segment():
     """A plane-promoted net's segments dog-bone instead of transitioning
-    layers (:func:`precis.pcb.rules.implied_via_count`'s dog-bone branch)
+    layers (:func:`precis_pcb.rules.implied_via_count`'s dog-bone branch)
     -- exercised here through a segment that already had real implied vias
     from an earlier LAYER_ASSIGN, mirroring ``gap_capacity``'s own
     plane-promote-clears-the-penalty test above."""
@@ -467,7 +467,7 @@ def test_plane_promote_zeroes_via_count_for_a_transitioned_segment():
 def _crossing_ir_with_positions():
     """A GEOMETRIC fixture — replaces the old K5 pin-reuse construction,
     which faked non-planarity for the now-retired Euler-bound backing
-    (see :func:`precis.pcb.ir.same_layer_crossing_bound`'s docstring for
+    (see :func:`precis_pcb.ir.same_layer_crossing_bound`'s docstring for
     the forest proof of why that trick was ever necessary, and why it
     can't back a real cost signal). Net A (U0-U1) and net B (U2-U3) are
     ORDINARY 2-pin nets forming an X — the crossing comes from real 2D
@@ -548,7 +548,7 @@ def test_side_flip_remains_cost_neutral_even_with_crossings_registered():
     """**Reported, not silently worked around**: unlike LAYER_ASSIGN,
     SIDE_FLIP genuinely cannot become cost-sensitive at this engine's
     fidelity. ``crossings`` is backed by
-    :func:`precis.pcb.ir.same_layer_crossing_count`, which reads segment
+    :func:`precis_pcb.ir.same_layer_crossing_count`, which reads segment
     endpoints at PAD granularity — a side flip never
     perturbs a pin's position, so a straight-line count is
     structurally blind to it (the module docstring's SIDE_FLIP note has
@@ -789,12 +789,12 @@ def test_recentre_in_outline_centers_the_finished_pack():
     rigid translation (:func:`recentre_in_outline`) — the seed itself
     stays deliberately corner-anchored (see its docstring: a centred seed
     flipped two reference-fixture seeds to ``no_path``)."""
-    from precis.pcb.ir import (
+    from precis_pcb.ir import (
         COURTYARD_CLEARANCE_MM,
         courtyard_bound_radius_mm,
         instance_courtyard_polygons,
     )
-    from precis.pcb.optimize import COURTYARD_MIN_SEPARATION_MM
+    from precis_pcb.optimize import COURTYARD_MIN_SEPARATION_MM
 
     graph = _board(10, seed=50)
     ir = from_graph(graph, stackup=LEGACY_V1_STACKUP)
@@ -908,7 +908,7 @@ def test_derive_placement_bounds_stays_seed_capped_inside_a_huge_outline():
 # ── pin swap left the anneal ──────────────────────────────────────────
 def test_pin_swap_is_not_an_anneal_move():
     """Pin assignment moved out of the anneal: the supply/client matching
-    (``precis.pcb.matching``) runs before routing instead."""
+    (``precis_pcb.matching``) runs before routing instead."""
     assert not hasattr(MoveKind, "PIN_SWAP")
     assert "pin_swap_groups" not in {f.name for f in dataclasses.fields(OptimizeConfig)}
     assert not hasattr(OptimizeConfig(), "pin_swap_groups")
@@ -1196,7 +1196,7 @@ def _taz15_headers_graph(*, pin: float | None, fixed: bool) -> dict:
     room to fix what 'both' cannot.
 
     The overlap was 0.225 until the disjoint-cluster bridge landed in
-    :func:`precis.pcb.ir.instance_courtyard_polygon`: the old corner-hull
+    :func:`precis_pcb.ir.instance_courtyard_polygon`: the old corner-hull
     fallback measured ``hull(pad points) + clearance`` (hull first), the
     new path ``hull(union(pads) + clearance)`` (buffer first) — buffer
     first fills the inter-pad notches before any hull sees them, which is
@@ -1494,7 +1494,7 @@ def test_digest_carries_per_term_and_per_region_breakdown():
 def test_region_cells_cap_long_lists_with_a_count():
     """ewod-dogfood-6 job 461063: one region named every electrode pair and
     the summary overran the response frame."""
-    from precis.pcb.optimize import _capped_list
+    from precis_pcb.optimize import _capped_list
 
     keys = tuple(f"N{i}" for i in range(1500))
     assert _capped_list(keys) == "N0,N1,N2,N3,N4,N5,N6,N7,+1492 more"
@@ -1847,7 +1847,7 @@ def test_swap_never_touches_an_authored_group_with_no_pattern():
     """A plain authored group (no ``"pattern"``) may never trade anchors
     with anything -- not another ungrouped instance, not itself, nothing
     -- since it names no congruent counterpart to trade with (the SWAP
-    docstring note on :class:`~precis.pcb.optimize.Move`)."""
+    docstring note on :class:`~precis_pcb.optimize.Move`)."""
     ir = _group_ir(3)
     engine = OptimizeEngine(ir, OptimizeConfig(seed=3))
     rng = random.Random(4)
@@ -2107,7 +2107,7 @@ def _u_shaped_pads(inst: int):
     the convex hull of the same courtyard covers it entirely — the
     geometry gr525380's SAT false positive needed. Pad union, not the
     disjoint-cluster hull fallback (gaps close over the bottom bar)."""
-    from precis.pcb.ir import FootprintPad
+    from precis_pcb.ir import FootprintPad
 
     return [
         FootprintPad(
@@ -2176,7 +2176,7 @@ def test_a_part_inside_another_parts_concave_courtyard_notch_is_legal():
     """gr525380, part-vs-part arm: two concave courtyards whose hulls
     interlock (a small part parked in the ∪'s notch) are legal when the
     pad unions stay disjoint — hull SAT said ``courtyard_overlap``."""
-    from precis.pcb.ir import FootprintPad
+    from precis_pcb.ir import FootprintPad
 
     ir = from_graph(
         {"instances": [{"refdes": "U1"}, {"refdes": "U2"}], "nets": []},
@@ -2210,7 +2210,7 @@ def test_a_part_inside_another_parts_concave_courtyard_notch_is_legal():
 
 
 def test_mounting_holes_from_features_carries_the_owning_part():
-    from precis.pcb.session import mounting_holes_from_features
+    from precis_pcb.session import mounting_holes_from_features
 
     holes = mounting_holes_from_features(
         [
@@ -2278,7 +2278,7 @@ def test_a_concave_courtyards_notch_is_not_a_hole_keepout():
     hole parked inside a courtyard notch — so the keep-out read overlap
     where DRC's shapely ``courtyard_hole`` check (and the board itself)
     saw none. The notch must be legal; a hole on the pads must not."""
-    from precis.pcb.ir import FootprintPad
+    from precis_pcb.ir import FootprintPad
 
     # A 10x6 U opening upward: two 3mm arms and a base bar, a 4mm mouth —
     # the same ring test_pcb_ir's concave-courtyard test uses.
@@ -2345,7 +2345,7 @@ def _square_pad_instance(inst: int, w: float = 2.0, h: float = 2.0) -> tuple:
     gr529963) is exactly that pad and its courtyard the same square grown
     by ``COURTYARD_CLEARANCE_MM``: any obstacle in the 0.4mm band between
     them is a courtyard-only bite, the shape the gr536411 tests need."""
-    from precis.pcb.ir import FootprintPad
+    from precis_pcb.ir import FootprintPad
 
     return (
         FootprintPad(
@@ -2374,9 +2374,9 @@ def test_courtyard_biting_a_hole_keepout_is_legal_when_the_body_clears():
     the graded corridor (0.3mm), so the hole margin prices nothing."""
     from shapely.geometry import Polygon
 
-    from precis.pcb.drc import check_courtyard_hole
-    from precis.pcb.ir import world_courtyard_polygons
-    from precis.pcb.optimize import (
+    from precis_pcb.drc import check_courtyard_hole
+    from precis_pcb.ir import world_courtyard_polygons
+    from precis_pcb.optimize import (
         _HOLE_KEY_BASE,
         _pair_key,
         mounting_hole_keepout_polygon,
@@ -2468,9 +2468,9 @@ def test_settle_leaves_a_body_clear_of_the_fab_bar_alone():
     and the house default (0.6mm) — keeps its pose even though its
     +0.4mm courtyard crowds to 0.3mm of the edge, inside DRC's error
     tier measured the old way. Same pose: settle quiet, DRC clean."""
-    from precis.pcb import drc as pcb_drc
-    from precis.pcb.ir import world_courtyard_polygons
-    from precis.pcb.optimize import _courtyard_edge_gap_mm
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb.ir import world_courtyard_polygons
+    from precis_pcb.optimize import _courtyard_edge_gap_mm
 
     outline = [[0.0, 0.0], [40.0, 0.0], [40.0, 20.0], [0.0, 20.0]]
     ir = from_graph(
@@ -2558,7 +2558,7 @@ def _nano_fixture_graph() -> tuple[
     """The nano fixture's ``components``/``nets``/``connections``/
     ``features`` create-op shape (as authored — see ``tests/fixtures/pcb/
     nano_oc_switch.json``), converted into the ``{"instances": [...],
-    "nets": [...]}`` graph shape :func:`~precis.pcb.session.build_ir`
+    "nets": [...]}`` graph shape :func:`~precis_pcb.session.build_ir`
     consumes -- the SAME shape :meth:`~precis.store.Store.pcb_graph`
     hoists group/pattern fields onto (pinned by ``tests/test_pcb_handler.
     py::test_pcb_graph_round_trips_group_and_pattern_fields``), built
@@ -2625,8 +2625,8 @@ def test_real_pipeline_shape_nano_fixture_ends_fully_legal_and_congruent():
        anneal) tens of millimetres off-board — root cause:
        ``_cluster_instances`` has no notion of "pattern" membership, so a
        tile's own netlist-connected members landed in unrelated
-       clusters; :func:`~precis.pcb.optimize._merge_pattern_clusters` +
-       :func:`~precis.pcb.optimize._compact_pattern_leaders` close it.
+       clusters; :func:`~precis_pcb.optimize._merge_pattern_clusters` +
+       :func:`~precis_pcb.optimize._compact_pattern_leaders` close it.
     2. J1/J2 rendered end-to-end (one long column) instead of two
        parallel rows — the FIXTURE authored the group_offset along the
        header's own pin-row axis instead of perpendicular to it (fixed
@@ -2639,14 +2639,14 @@ def test_real_pipeline_shape_nano_fixture_ends_fully_legal_and_congruent():
        shared delta was clamped against only the PICKED member's own
        ``bounds_for``, which could still walk a BIGGER group-mate out of
        ITS OWN (tighter) domain --
-       :func:`~precis.pcb.optimize._gen_translate` now clamps to the
+       :func:`~precis_pcb.optimize._gen_translate` now clamps to the
        INTERSECTION of every member's domain, sampling UNIFORMLY across
        a corridor too wide for a normal step to explore
-       (:func:`~precis.pcb.optimize._sample_delta_1d`) so a single
+       (:func:`~precis_pcb.optimize._sample_delta_1d`) so a single
        reachable-but-blocked corner cannot freeze a tile forever.
 
     Built the SAME way ``pcb_place.py``'s own job builds it
-    (:func:`~precis.pcb.session.build_ir` with the fixture's real
+    (:func:`~precis_pcb.session.build_ir` with the fixture's real
     outline/mounting holes, see :func:`_nano_fixture_graph`), then a
     REAL seed + anneal (not a hand-picked move sequence) — so any of
     the four defects above reappearing fails this test directly.
@@ -2853,7 +2853,7 @@ def test_a_through_hole_part_blocks_the_opposite_side_too():
     bottom-side XH headers' pads, 0.000 mm apart on F.Cu, because this
     exemption read only the side. Same geometry as the arms above; the
     drilled pad is the only difference."""
-    from precis.pcb.ir import FootprintPad
+    from precis_pcb.ir import FootprintPad
 
     for drilled in (0, 1):
         ir = _two_part_ir(second_layer="bottom")
@@ -2898,7 +2898,7 @@ def test_courtyard_overlap_cost_prices_a_through_hole_part_on_the_opposite_side(
     """gr489913: legality refuses a top part over a bottom THT part's
     drilled pads (``_sides_clear``), so the graded term must price that
     overlap too — a flat zero gave the anneal no slope off XH pads."""
-    from precis.pcb.ir import FootprintPad
+    from precis_pcb.ir import FootprintPad
 
     config = CostConfig()
     for drilled in (0, 1):
@@ -2927,7 +2927,7 @@ def _via_ir(*, lands, via_xy, second_layer: str = "bottom"):
     authored 0.6mm via at ``via_xy``."""
     import numpy as np
 
-    from precis.pcb.ir import FixedVia
+    from precis_pcb.ir import FixedVia
 
     ir = _two_part_ir(second_layer=second_layer)
     ir.inst_x[1], ir.inst_y[1] = 40.0, 40.0
@@ -2950,8 +2950,8 @@ def test_a_land_may_not_sit_on_an_authored_via_but_the_body_may_cover_one():
     via's 0.3mm annulus by the router's 0.15mm, so with the land centred
     3mm from the part origin and 0.5mm half-wide the part is legal from
     x = 3.95 and illegal just short of it."""
-    from precis.pcb.optimize import _FIXED_VIA_CLEARANCE_MM
-    from precis.pcb.realize import RealizeConfig
+    from precis_pcb.optimize import _FIXED_VIA_CLEARANCE_MM
+    from precis_pcb.realize import RealizeConfig
 
     assert RealizeConfig().clearance_mm == _FIXED_VIA_CLEARANCE_MM
 
@@ -2979,7 +2979,7 @@ def test_authored_via_gap_owes_the_pairs_net_floor(via_net, floors, legal_from):
     router clearance; a same-net pair keeps the router clearance. One land
     centred 3mm left of the origin, 0.5mm half-wide: its edge sits at
     ``x - 3.5`` and the 0.6mm via's annulus at 0.3."""
-    from precis.pcb.ir import FixedVia
+    from precis_pcb.ir import FixedVia
 
     ir = _via_ir(lands=[(-3.0, 0.0, 0.5, 0.5)], via_xy=(0.0, 0.0))
     ir.fixed_vias = (FixedVia(x=0.0, y=0.0, dia_mm=0.6, net=via_net),)
@@ -3041,7 +3041,7 @@ def test_a_part_stored_inside_a_dense_via_field_is_legalized_before_the_anneal()
     rejected and the part never moved (``ewod-dogfood-6``, 2026-10-01: 0
     of 3000 accepted). The start pass moves it to the nearest legal pose
     and names it."""
-    from precis.pcb.ir import FixedVia
+    from precis_pcb.ir import FixedVia
 
     ir = _via_ir(lands=_TWO_LANDS, via_xy=(0.0, 0.0))
     ir.fixed_vias = tuple(
@@ -3192,7 +3192,7 @@ def test_settle_moves_a_courtyard_off_a_cut_corner_and_leaves_the_rest():
     Since gr529963 fix1 the edge bar is the BODY's (the courtyard here
     still pokes — the settle's margin arm catches the body's <0.4mm
     clearance it leaves)."""
-    from precis.pcb.optimize import _courtyard_edge_gap_mm, _courtyard_in_outline
+    from precis_pcb.optimize import _courtyard_edge_gap_mm, _courtyard_in_outline
 
     ir = _chamfered_corner_ir()
     engine = OptimizeEngine(ir, OptimizeConfig(seed=3))
@@ -3233,7 +3233,7 @@ def test_settle_pulls_a_body_out_of_the_edge_margin_too():
     the edge. The settle treats the shortfall like the overhang it
     already owned, and lands the part at or past the house margin when
     one exists in radius, so the finding does not survive at any tier."""
-    from precis.pcb.optimize import _courtyard_edge_gap_mm, _courtyard_in_outline
+    from precis_pcb.optimize import _courtyard_edge_gap_mm, _courtyard_in_outline
 
     ir = _chamfered_corner_ir()
     engine = OptimizeEngine(ir, OptimizeConfig(seed=3))
@@ -3265,7 +3265,7 @@ def test_settle_leaves_a_courtyard_in_the_warn_band_untouched():
     not the house figure — a part whose BODY (the bar since gr529963
     fix1, same as DRC's) sits inside at 0.45mm off the edge owes a warn
     to DRC, not a move. Only an ERROR-class shortfall earns the nudge."""
-    from precis.pcb.optimize import _courtyard_edge_gap_mm, _courtyard_in_outline
+    from precis_pcb.optimize import _courtyard_edge_gap_mm, _courtyard_in_outline
 
     ir = _chamfered_corner_ir()
     engine = OptimizeEngine(ir, OptimizeConfig(seed=3))
@@ -3293,8 +3293,8 @@ def test_the_edge_bar_reads_the_body_on_a_sub_margin_capability():
     the edge while its courtyard skirt crosses the outline is legal to
     ``_placement_is_legal(in_outline=True)`` and ``settle_into_outline``
     leaves it where it is."""
-    from precis.pcb.capabilities import capability_for
-    from precis.pcb.optimize import _courtyard_in_outline
+    from precis_pcb.capabilities import capability_for
+    from precis_pcb.optimize import _courtyard_in_outline
 
     cap30 = dataclasses.replace(
         capability_for("4layer"),
@@ -3414,13 +3414,13 @@ def test_build_ir_hydrates_authored_vias_and_real_lands_from_the_footprint():
 
 
 def test_margin_table_risk_equals_the_full_scan_through_sets_pops():
-    from precis.pcb.cost import (
+    from precis_pcb.cost import (
         _BY_NAME,
         _CRITICALITY_WEIGHT,
         TermValue,
         hardened_penalty,
     )
-    from precis.pcb.optimize import _MarginTable
+    from precis_pcb.optimize import _MarginTable
 
     names = ["gap_capacity", "courtyard_overlap", "crossings", "coupling"]
     table = _MarginTable()
@@ -3485,7 +3485,7 @@ def test_seed_without_groups_is_the_touching_stack_from_the_min_corner():
     the board. The spread (gr503556) re-rolls every seed's anneal start
     and on the group-free esp32c3 reference left seed 4 with a net
     unrouted, so it is gated to grouped boards only."""
-    from precis.pcb.cost import outline_bbox
+    from precis_pcb.cost import outline_bbox
 
     ir = from_graph(_board(20, seed=3), stackup=LEGACY_V1_STACKUP)
     ir.outline = [(0.0, 0.0), (30.0, 0.0), (30.0, 60.0), (0.0, 60.0)]
@@ -3513,7 +3513,7 @@ def test_seed_with_authored_group_spreads_shelves_over_the_board(seed):
     (the old bottom-aligned pack put ~85 % in one band)."""
     import numpy as np
 
-    from precis.pcb.cost import outline_bbox
+    from precis_pcb.cost import outline_bbox
 
     graph, outline, holes = _nano_fixture_graph()
     ir = pcb_session.build_ir(graph, outline=outline, mounting_holes=holes)

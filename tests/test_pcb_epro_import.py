@@ -27,10 +27,10 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.ingest import pcb_epro
-from precis.pcb import epro, padplace, session
-from precis.pcb import ir as pcb_ir
+from precis_pcb import epro, padplace, session
+from precis_pcb import ir as pcb_ir
+from precis_pcb.handler import PcbHandler
+from precis_pcb.ingest import pcb_epro
 
 _FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
 
@@ -64,7 +64,7 @@ def test_by_default_only_source_locked_parts_are_locked(store, imported) -> None
 def test_alignment_candidates_are_listed_not_locked() -> None:
     """Reto, 2026-10-02 (pcb-easyeda-round-trip-5): the import lists parts
     that look alignment-critical; it locks none of them."""
-    from precis.pcb import epro
+    from precis_pcb import epro
 
     design = epro.Design(
         components=[
@@ -100,7 +100,7 @@ def test_alignment_candidates_are_listed_not_locked() -> None:
 def test_edge_connector_uses_the_outline_polygon_not_its_bbox() -> None:
     """An L-shaped board: a connector on the inner edge of the notch is an
     edge connector; one in the notch near the bounding-box corner is not."""
-    from precis.pcb import epro
+    from precis_pcb import epro
 
     design = epro.Design(
         components=[
@@ -495,7 +495,7 @@ def test_datasheet_pull_fires_for_imported_c_numbers(store) -> None:
     """The ``datasheet_pull`` trigger (``datasheets.enqueue_pulls``) sees
     the imported C-numbers — the proof for slice 3's trigger clause.
     Dev DB only."""
-    from precis.pcb import datasheets
+    from precis.vendor import datasheets
 
     result = pcb_epro.import_epro(store, _catalog_stream(), slug="epro-ds-1")
     assert datasheets.live_lcscs(store, result.ref_id) == ["C1525", "C2892"]
@@ -518,7 +518,7 @@ def test_import_links_datasheets_the_store_already_has(store) -> None:
     already in the store — by ``meta.part_lcsc``, or by sharing the
     part's datasheet_url (the family case) — gets a ``datasheet-of``
     link per C-number, never a second copy."""
-    from precis.pcb import catalog, datasheets
+    from precis.vendor import catalog, datasheets
 
     url = "https://datasheet.test/family.pdf"
     store.parts_import(
@@ -568,7 +568,7 @@ def test_mpn_lookup_resolves_a_c_number_the_source_omitted(store) -> None:
     """The component claims no ``Supplier Part`` but its Manufacturer Part
     names a catalog row — the resolved C-number joins the catalog (and the
     datasheet queue) exactly as if the source had printed it."""
-    from precis.pcb import catalog, datasheets
+    from precis.vendor import catalog, datasheets
 
     store.parts_import(
         [
@@ -1422,7 +1422,7 @@ def test_a_real_board_imports_at_full_scale(store) -> None:
     # Slice 1c at real scale: the report runs, measures copper on most
     # nets, and sees the pads (no "gaps are partial" note). Printed under
     # -s because reading it is the point of running this test at all.
-    from precis.pcb import copper_report
+    from precis_pcb import copper_report
 
     assert result.copper is not None
     assert result.copper.notes == []
@@ -1479,7 +1479,7 @@ def test_a_dry_run_reports_the_same_copper_as_the_real_import(store) -> None:
     without pads (there is no written board to read them from) until
     2026-10-02, when the real board's dry run on prod said so in a note
     and the real import did not; it now places the pads in memory."""
-    from precis.pcb import copper_report
+    from precis_pcb import copper_report
 
     dry = pcb_epro.import_epro(store, _zip(), slug="epro-dry-copper", dry_run=True)
     real = pcb_epro.import_epro(store, _zip(), slug="epro-real-copper")
@@ -1800,7 +1800,7 @@ def test_tht_drills_survive_import_into_the_fab_render(store, pcb) -> None:
     assert math.hypot(x2 - x1, y2 - y1) == pytest.approx(1.524 - 0.6096)
     # DRC sees the same drills off the pad rows, not off this list:
     # annular-ring / via-pad-keepout read pad["drill"].
-    from precis.pcb import drc
+    from precis_pcb import drc
 
     assert len(drc._drilled_pad_ring_items(model)) == 7
 
@@ -1869,7 +1869,7 @@ def test_the_schematic_renders_on_the_imported_board(store, imported) -> None:
     """gr496856 — get(view='schematic') TypeError'd on taz15-r2: an
     imported part's named pins next to numeric ones made the pin sort
     compare int < str."""
-    from precis.pcb import schematic
+    from precis_pcb import schematic
 
     ref = store.get_ref(kind="pcb", id="epro-import-1")
     svg = schematic.render_schematic_svg(store.pcb_graph(ref.id))

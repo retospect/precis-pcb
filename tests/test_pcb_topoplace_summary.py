@@ -10,7 +10,7 @@ import re
 import numpy as np
 import pytest
 
-from precis.pcb.topoplace import (
+from precis_pcb.topoplace import (
     ObjectiveShares,
     TopoPlaceResult,
     assign_pins,
@@ -18,7 +18,7 @@ from precis.pcb.topoplace import (
     runstore,
     topo_place,
 )
-from precis.pcb.topoplace.summary import ranked_edits, render_summary
+from precis_pcb.topoplace.summary import ranked_edits, render_summary
 from tests.fixtures.pcb.topo_synth import synth_design
 
 W = ObjectiveShares()
@@ -111,7 +111,7 @@ def test_ranked_edits_probe_lighter_when_the_base_run_moved_nothing(
     """gr524239: an all-fixed base run (0 evals) prices its unlock probes
     at effort/100, not effort/10 — a probe moves ONE part, and the full
     figure re-ran a settle per try (~26 s of the taz-leaf summary)."""
-    import precis.pcb.topoplace.summary as tps
+    import precis_pcb.topoplace.summary as tps
 
     d, _inst, _nets = synth_design(seed=0, n_parts=10, n_nets=20, n_fixed=10)
     result = topo_place(d, objective=W, effort=_EFFORT, seed=1)

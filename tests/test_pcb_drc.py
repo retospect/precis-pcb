@@ -3,9 +3,9 @@
 Covers: each rule firing on a deliberate violation and staying quiet on a
 clean board, the two-tier (error/warn) margin numbers, ``None`` capability
 fields not crashing, V-cut vs. routed board-edge clearance, and — the
-highest-value test here — the O(n^2) reference oracle (:func:`precis.pcb.
+highest-value test here — the O(n^2) reference oracle (:func:`precis_pcb.
 drc.clearance_violations_naive`) checked against the STRtree-accelerated
-engine (:func:`precis.pcb.drc.clearance_pairs_indexed`) over many
+engine (:func:`precis_pcb.drc.clearance_pairs_indexed`) over many
 randomized track/via layouts.
 """
 
@@ -17,19 +17,19 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import DEFAULT_STACKUP, drc
-from precis.pcb.capabilities import capability_for
-from precis.pcb.ir import from_graph
-from precis.pcb.profiles import profile_rules
-from precis.pcb.realize import (
+from precis_geom.pcb_shape import Keepout
+from precis_pcb import DEFAULT_STACKUP, drc
+from precis_pcb.capabilities import capability_for
+from precis_pcb.ir import from_graph
+from precis_pcb.profiles import profile_rules
+from precis_pcb.realize import (
     RealizedTrack,
     RealizedVia,
     RealizeResult,
     to_gerber_model,
 )
-from precis.pcb.rules import NetRules, resolve_net_rules
-from precis.pcb.silk import SilkPlacement
-from precis_geom.pcb_shape import Keepout
+from precis_pcb.rules import NetRules, resolve_net_rules
+from precis_pcb.silk import SilkPlacement
 
 _CAP4 = capability_for("4layer")
 # 4-layer trace_spacing_mm: jlc_min=0.09, house_default=0.15 (capabilities.py)
@@ -212,7 +212,7 @@ def _hv_model(gap: float) -> dict[str, Any]:
 def test_min_clearance_mm_is_an_error_floor_not_a_warn_tier():
     """A 0.4mm-class net vs GND: 0.3mm is an ERROR (not a warn), 0.45mm
     clean — the spec's own acceptance numbers."""
-    from precis.pcb.rules import resolve_net_rules
+    from precis_pcb.rules import resolve_net_rules
 
     rules = {
         "HV250": resolve_net_rules(
@@ -234,7 +234,7 @@ def test_min_clearance_mm_is_an_error_floor_not_a_warn_tier():
 def test_working_voltage_v_derives_the_spacing():
     """250V resolves to the IPC-2221B B4 (coated) 0.4mm; 600V is refused
     (past the table's 500V top band — no extrapolation)."""
-    from precis.pcb.rules import resolve_net_rules
+    from precis_pcb.rules import resolve_net_rules
 
     r = resolve_net_rules(
         "hv",
@@ -434,7 +434,7 @@ def _pour(
 
 
 # A 10x10mm GND pour with a 2x2mm antipad hole punched around (5, 5) — the
-# same shape :func:`precis.pcb.planes.plane_pours` emits around a foreign
+# same shape :func:`precis_pcb.planes.plane_pours` emits around a foreign
 # via/track passing through a poured layer.
 _POUR_SQUARE = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)]
 _POUR_HOLE = [(4.0, 4.0), (6.0, 4.0), (6.0, 6.0), (4.0, 6.0)]
@@ -516,7 +516,7 @@ def test_check_annular_ring_fires_on_a_real_realized_via():
     unmanufacturable per capabilities.py's own published figures. That was
     the defect (via_diameter_mm margined as an independent tunable instead
     of derived from drill+ring) -- now that via_diameter_mm is DERIVED
-    (:func:`precis.pcb.capabilities._derive_via_diameter_mm`), a
+    (:func:`precis_pcb.capabilities._derive_via_diameter_mm`), a
     default-sized via's ring matches house_default's own annular_ring_mm
     exactly, and this must stay QUIET.
 
@@ -652,7 +652,7 @@ def test_check_annular_ring_slotted_pad_measures_the_lateral_ring():
 def test_check_annular_ring_fires_on_a_drilled_pad_hole():
     """pcb-ewod-multitile Slice 2 round 3: a plaza via is, BY DESIGN, a
     drilled THT footprint pad, never a ``model["copper"]`` via row (see
-    ``precis.pcb.generators``'s own module docstring) -- so a pad with
+    ``precis_pcb.generators``'s own module docstring) -- so a pad with
     ``drill`` set is the ONLY representation its annular ring ever gets.
     Before this fix ``check_annular_ring`` iterated ``model["copper"]``
     vias exclusively, so a too-small plaza-via ring was a check that could
@@ -670,7 +670,7 @@ def test_check_annular_ring_fires_on_a_drilled_pad_hole():
 
 
 def test_check_annular_ring_dedupes_a_drilled_pad_flashed_on_every_layer():
-    """:mod:`precis.pcb.padplace`'s own ``place_footprint_pads`` flashes a
+    """:mod:`precis_pcb.padplace`'s own ``place_footprint_pads`` flashes a
     THT pad once PER COPPER LAYER -- the SAME physical hole must be
     ring-checked once, not once per layer."""
     jlc_min = _CAP4.jlc_min["annular_ring_mm"]
@@ -868,7 +868,7 @@ def test_check_clearance_rotated_multi_pad_part_pads_stay_distinct():
     rotated land, into the neighbouring pin's pad: five phantom
     pad-vs-pad errors on the two nano bucks (U_B9/U_B15). The pads are
     the same rigid set at every rotation, so they must stay distinct."""
-    from precis.pcb import padplace
+    from precis_pcb import padplace
 
     raw_pads = [
         # SOIC-8-EP stand-in: one gull-wing pin plus the centre exposed pad
@@ -1109,7 +1109,7 @@ def test_check_via_pad_keepout_exempts_a_same_net_fixed_via():
     this rule's circumscribed-circle approximation of the electrode's
     real (crenellated/chamfered) outline. Narrowest correct fix: exempt
     ``via_net == pad_net`` ONLY when the via is authored FIXED copper
-    (``item["fixed"]`` — :meth:`precis.store._pcb_ops.PcbMixin.
+    (``item["fixed"]`` — :meth:`precis_pcb.store_ops.PcbMixin.
     pcb_fixed_copper_list`'s own marker) — a same-net FIXED via is this
     net's own designed fabric, not a foreign intrusion; an ordinary
     router-placed via stays fully checked (test immediately above)."""
@@ -1194,7 +1194,7 @@ def test_check_via_pad_keepout_ignores_a_pad_outside_the_vias_span():
 def test_check_via_pad_keepout_fires_on_a_polygon_electrode_pad():
     """pcb-ewod-multitile Slice 2: an EWOD electrode is a ``shape:
     polygon`` pad. This rule reads a pad's bbox (``w``/``h``), which
-    :meth:`precis.store._pcb_ops.PcbMixin` already fills from the
+    :meth:`precis_pcb.store_ops.PcbMixin` already fills from the
     polygon's own vertex extent -- a router-placed via must still be kept
     off an electrode exactly like any rect/obround pad, no waiver, no
     special case (round-3 verification that the ``one component, many
@@ -1235,7 +1235,7 @@ def _rect_polygon_pad(net: str, *, w: float, h: float, x: float = 0.0, y: float 
 def test_check_via_pad_keepout_quiet_on_a_real_non_square_pad_gr346004():
     """gr346004: prod design ``ewod-dogfood-2``'s merged reservoir pad
     (``ARR1_RESV``) is a long, non-square electrode -- every real EWOD
-    electrode is a ``shape: polygon`` pad (:mod:`precis.pcb.generators`'s
+    electrode is a ``shape: polygon`` pad (:mod:`precis_pcb.generators`'s
     own module docstring), never a bare circle. The OLD
     ``pr = max(w, h) / 2.0`` keep-out radius (a circumscribed circle) read
     that pad as reaching a full ``max(w, h) / 2`` in EVERY direction,
@@ -1686,8 +1686,8 @@ def test_check_courtyard_hole_flags_a_courtyard_over_a_plated_hole():
     """docs/backlog/pcb-always-valid-board-invariant.md "no courtyard-vs-hole
     rule": a part whose courtyard covers a plated solder-nut hole while its
     pads miss it was DRC-clean, though the placer refuses that pose."""
-    from precis.pcb.ir import MountingHole
-    from precis.pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
+    from precis_pcb.ir import MountingHole
+    from precis_pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
 
     margin = hole_fab_clearance_mm(_CAP4)
     nut = MountingHole(x=0.0, y=0.0, drill_mm=3.2, ring_dia_mm=6.0, plated=True)
@@ -1712,8 +1712,8 @@ def test_check_courtyard_hole_measures_the_body_when_passed():
     keep-out while its body clears it is clean when ``bodies`` is passed,
     and a body that bites the keep-out still errors. ``bodies=None``
     keeps the courtyard measure, byte-identical to before."""
-    from precis.pcb.ir import MountingHole
-    from precis.pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
+    from precis_pcb.ir import MountingHole
+    from precis_pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
 
     nut = MountingHole(x=0.0, y=0.0, drill_mm=3.2, ring_dia_mm=6.0, plated=True)
     margin = hole_fab_clearance_mm(_CAP4)
@@ -1736,8 +1736,8 @@ def test_check_courtyard_hole_measures_the_body_when_passed():
 
 
 def test_run_geometric_drc_threads_bodies_into_the_courtyard_hole_rule():
-    from precis.pcb.ir import MountingHole
-    from precis.pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
+    from precis_pcb.ir import MountingHole
+    from precis_pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
 
     hole = MountingHole(x=0.0, y=0.0, drill_mm=3.2)
     model = {"layers": ["F.Cu", "B.Cu"], "copper": [], "pads": [], "drills": []}
@@ -1759,8 +1759,8 @@ def test_run_geometric_drc_threads_bodies_into_the_courtyard_hole_rule():
     # body reaches x=2.2 (0.2mm clear): no finding under the ruling.
     assert [f for f in findings if f.rule == "courtyard_hole"] == []
 
-    from precis.pcb.ir import MountingHole
-    from precis.pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
+    from precis_pcb.ir import MountingHole
+    from precis_pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
 
     hole = MountingHole(x=0.0, y=0.0, drill_mm=3.2)
     model = {"layers": ["F.Cu", "B.Cu"], "copper": [], "pads": [], "drills": []}
@@ -1786,8 +1786,8 @@ def test_check_courtyard_hole_skips_a_parts_own_cutout_but_not_a_neighbour():
     standoff hole, so CN1's courtyard covers it by design (8 false
     courtyard_hole errors on prod). The same hole still errors against any
     other part."""
-    from precis.pcb.ir import MountingHole
-    from precis.pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
+    from precis_pcb.ir import MountingHole
+    from precis_pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
 
     own = MountingHole(x=0.0, y=0.0, drill_mm=6.4, part="CN1")
     holes = [
@@ -1810,8 +1810,8 @@ def test_check_courtyard_hole_measures_the_body_at_the_fab_margin():
     2.95/cos(pi/16) ~= 3.008, so a polygon-overlap test still flagged
     it) while 2.90mm fails — and the verdict is identical under a
     half-sector-rotated keep-out polygon."""
-    from precis.pcb.ir import MountingHole
-    from precis.pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
+    from precis_pcb.ir import MountingHole
+    from precis_pcb.optimize import hole_fab_clearance_mm, mounting_hole_keepout_polygon
 
     margin = hole_fab_clearance_mm(_CAP4)
     assert margin == pytest.approx(0.45)
@@ -2388,7 +2388,7 @@ def _rounded_edge_outline() -> list[list[float]]:
     ``geom.rounded_polygon`` already flattens a ``corner_radius_mm``
     outline feature for every consumer — the curved edge the taz-leaf-b
     case hinged on."""
-    from precis.pcb import geom as pcb_geom
+    from precis_pcb import geom as pcb_geom
 
     return [
         [x, y]
@@ -2458,7 +2458,7 @@ def test_check_courtyard_edge_clearance_exempts_a_declared_edge_mate():
     ``check_edge_mating`` owns its verdict, this rule must not pile on."""
     jlc_min = _CAP4.jlc_min["board_edge_clearance_vcut_mm"]
     assert jlc_min is not None
-    from precis.pcb import edge_mate as em
+    from precis_pcb import edge_mate as em
 
     half = 0.5
     # Courtyard flush against the left edge (x=0): gap 0, deep inside
@@ -2641,7 +2641,7 @@ def test_run_geometric_drc_threads_net_rules_into_clearance_only():
 
 # ── silk missing / printability ────────────────────────────────────────
 #
-# `precis.pcb.silk.SilkPlacement` fixtures below deliberately use refdes
+# `precis_pcb.silk.SilkPlacement` fixtures below deliberately use refdes
 # strings with no symmetry (`TP7`, `U9`) rather than anything like `S`/`N`
 # -- this module's own recent lesson (see the vocabulary taxonomy (tn559460) and this
 # subsystem's silk fixture postmortem): a symmetric fixture cannot see a
@@ -2896,9 +2896,9 @@ def _random_real_board_model(
     rng: random.Random, *, n_nets: int, span: float
 ) -> dict[str, Any]:
     """A board's stored-copper model — instances, nets, a track on a
-    random layer with a real :class:`~precis.pcb.realize.RealizedVia` at
+    random layer with a real :class:`~precis_pcb.realize.RealizedVia` at
     each endpoint, converted through the production
-    :func:`~precis.pcb.realize.to_gerber_model` hand-off — NOT the
+    :func:`~precis_pcb.realize.to_gerber_model` hand-off — NOT the
     synthetic ``_via`` dict helper the rest of this file uses. The
     randomized oracle-agreement property must exercise real vias, per this
     task's own requirement (the master backlog's via-geometry gap). (Was
@@ -3284,13 +3284,13 @@ def test_clearance_finding_falls_back_to_the_net_for_an_anonymous_pad():
 
 def test_resolve_net_rules_ignores_the_layers_key():
     """Rulings 2026-09-19 item 7's ``"layers"`` net-class key is consumed
-    entirely by :mod:`precis.pcb.realize` (:func:`_net_class_layers`) —
+    entirely by :mod:`precis_pcb.realize` (:func:`_net_class_layers`) —
     the shared per-net resolver every DRC/cost consumer reads through
     (module docstring) never asks about it and must not choke on it (an
     unrecognized ``pcb_net_classes.rules`` key from a class another
     consumer added is exactly the kind of forward-compatibility this
     resolver's plain ``dict.get`` already gives every OTHER unknown key)."""
-    from precis.pcb.rules import resolve_net_rules
+    from precis_pcb.rules import resolve_net_rules
 
     without = resolve_net_rules(
         "escape", layer_is_outer=True, fab_caps=_CAP4, overrides={}
@@ -3544,7 +3544,7 @@ def test_coating_extent_fits_either_orientation_and_skips_no_outline():
 
 
 def _slot_pads(pad_w: float, pad_h: float, inst_rot: float = 0.0, pad_rot: float = 0.0):
-    from precis.pcb import padplace
+    from precis_pcb import padplace
 
     inst = {"x": 10.0, "y": 5.0, "rot": inst_rot, "layer": "top"}
     pads, _ = padplace.place_footprint_pads(

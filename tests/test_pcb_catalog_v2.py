@@ -7,8 +7,8 @@ import sqlite3
 
 import pytest
 
-from precis.pcb import catalog
-from precis.store import _pcb_ops
+from precis.store import _parts_ops as _pcb_ops
+from precis.vendor import catalog
 
 _V2_DDL = (
     "CREATE TABLE meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);"

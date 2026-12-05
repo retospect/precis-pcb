@@ -1,6 +1,6 @@
 """SVG rendering — round-trip a small synthetic copper model (the same
 shape ``test_pcb_gerber.py`` uses) and a synthetic IR through
-:mod:`precis.pcb.svg`, checking well-formedness, true arcs, deterministic
+:mod:`precis_pcb.svg`, checking well-formedness, true arcs, deterministic
 ordering, subset rendering, the scale bar, and layer distinguishability
 without colour. Never a real board file.
 """
@@ -11,8 +11,8 @@ import re
 import xml.etree.ElementTree as ET
 from typing import Any
 
-from precis.pcb import ir as pcb_ir
-from precis.pcb import svg
+from precis_pcb import ir as pcb_ir
+from precis_pcb import svg
 
 # A small synthetic 2-layer board mirroring test_pcb_gerber.py's _MODEL:
 # two tracks (one with an arc segment), a pour, a via, pads on both outer
@@ -324,7 +324,7 @@ def test_sketch_skips_unplaced_instances():
 
 # ── capability map (pcb-ewod-multitile Slice 2 pt 2) ────────────────────
 def _ewod_expansion(**params):
-    from precis.pcb import generators as pcb_generators
+    from precis_pcb import generators as pcb_generators
 
     return pcb_generators.expand("ewod_pad_array", "ARR1", params)
 

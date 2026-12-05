@@ -12,8 +12,8 @@ import dataclasses
 import numpy as np
 import pytest
 
-from precis.pcb.topoplace import ObjectiveShares, ProxyState, TopoDesign
-from precis.pcb.topoplace.proxy import cutcap_total, fanout_total
+from precis_pcb.topoplace import ObjectiveShares, ProxyState, TopoDesign
+from precis_pcb.topoplace.proxy import cutcap_total, fanout_total
 from tests.test_pcb_topoplace_route_proxies import _design
 
 _SQUARE = np.array(
@@ -155,7 +155,7 @@ def test_cutcap_revert_drops_the_staged_delta() -> None:
 def test_fanout_cutcap_shares_normalise_and_the_compact_preset_carries_both() -> None:
     """``__post_init__`` folds the two new terms into the same total
     every earlier share normalised against (design step 1)."""
-    from precis.pcb.topoplace.design import PRESETS
+    from precis_pcb.topoplace.design import PRESETS
 
     w = ObjectiveShares(crossings=0.5, ratsnest=0.0, fanout=0.25, cutcap=0.25)
     assert w.crossings + w.fanout + w.cutcap == pytest.approx(1.0)

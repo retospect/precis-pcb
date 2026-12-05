@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import connectivity, gerber, gerber_view
+from precis_pcb import connectivity, gerber, gerber_view
 
 
 def _pad(refdes: str, x: float, y: float, **extra: Any) -> dict[str, Any]:
@@ -240,7 +240,7 @@ def test_connectivity_is_only_queried_for_pending_nets(
 def test_handler_passes_the_exact_export_model_to_connectivity(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from precis.handlers.pcb import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
     model = _model()
     handler = object.__new__(PcbHandler)

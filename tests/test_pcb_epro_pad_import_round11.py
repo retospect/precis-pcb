@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from precis.pcb import epro, padplace, rows
+from precis_pcb import epro, padplace, rows
 
 
 def test_polygon_reader_supplies_dimensions_without_moving_origin() -> None:

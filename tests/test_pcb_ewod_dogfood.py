@@ -40,15 +40,15 @@ on top — ``rules.py::PAD_LAYER`` forced every pad's IR layer to 0
 regardless of the instance's real ``layer='bottom'`` side, so courtyard/
 clearance checks had no way to know the sink and the array are on
 OPPOSITE physical sides. Fixed: the IR now carries a real per-instance
-side (:attr:`precis.pcb.ir.PcbIR.inst_bottom`), and
-:func:`precis.pcb.realize.pads_for_ir` emits each pad's own outer layer
+side (:attr:`precis_pcb.ir.PcbIR.inst_bottom`), and
+:func:`precis_pcb.realize.pads_for_ir` emits each pad's own outer layer
 off it. ``test_dogfood_drc_view_findings_are_all_the_documented_side_gap``
 now asserts the array-vs-sink pair produces ZERO cross-layer findings,
 not merely that the array's own geometry is clean.
 
 (Round 7's much larger third gap — synthesized per-pin POSITIONS reaching
 DRC/routing/connectivity while pad SIZE came from the real footprint,
-gripe 338983 — is FIXED as of round 8: ``precis.pcb.session.
+gripe 338983 — is FIXED as of round 8: ``precis_pcb.session.
 apply_real_pin_offsets``, wired into ``build_ir``. The pad-source
 agreement it restored is pinned directly by
 ``test_dogfood_drc_pads_sit_where_the_exported_copper_does``.)
@@ -63,8 +63,8 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
 from precis.store import Store
+from precis_pcb.handler import PcbHandler
 
 # HV507PG-G, 64-channel push-pull HV shift register (docs/backlog/
 # pcb-ewod-multitile.md's own dogfood choice, "the OpenDrop-proven EWOD
@@ -90,7 +90,7 @@ def _grid_footprint(
     pad_h: float = 0.5,
 ) -> dict[str, Any]:
     """A synthetic EasyEDA-shaped footprint (the ``{pads, pin_map}`` cache
-    row :func:`precis.pcb.easyeda.parse_component` would normally produce)
+    row :func:`precis_pcb.easyeda.parse_component` would normally produce)
     for a part this test invents: one rectangular pad per name, laid out
     in a plain grid (NOT the part's real package outline -- see module
     docstring). Good enough to exercise real pad geometry through
@@ -471,7 +471,7 @@ def test_dogfood_applies_and_places_69_channel_sink_under_the_array(pcb):
     # synthesized-lands seeds alone — a via conflict computed on guessed
     # geometry is a guess. The stored pose is therefore the emitted
     # centroid seed itself — assert it literally, not by proximity.
-    from precis.pcb import generators as pcb_generators
+    from precis_pcb import generators as pcb_generators
 
     emitted = {
         c["refdes"]: c
@@ -547,9 +547,9 @@ def test_dogfood_drc_view_findings_are_all_the_documented_side_gap(pcb, store):
     # SAME nets as the electrodes they drive, so a net-name filter over
     # the whole board's findings could never tell an array-internal pair
     # from an array-vs-sink one.
-    from precis.pcb import drc as pcb_drc
-    from precis.pcb.capabilities import capability_for
-    from precis.pcb.rules import resolve_net_rules
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb.capabilities import capability_for
+    from precis_pcb.rules import resolve_net_rules
 
     design = store.pcb_load(ref.id)
     layer_names = [str(layer["name"]) for layer in design["board"]["stackup"]]
@@ -646,7 +646,7 @@ def test_dogfood_drc_pads_sit_where_the_exported_copper_does(pcb):
     package's recurring defect, the same shape the ``pads_for_ir``
     docstring records for the size half of it.
     """
-    from precis.pcb import padplace
+    from precis_pcb import padplace
 
     slug = _seed(pcb)
     ref = pcb.store.get_ref(kind="pcb", id=slug)
@@ -905,8 +905,8 @@ def _foreign_lands_on_authored_vias(pcb, store, slug: str) -> list[Any]:
     land that is not the array's own, measured NET-BLIND (the via's net is
     blanked so the rule's same-net carve-out for an electrode's own drop
     point cannot excuse a driver land that happens to share that net)."""
-    from precis.pcb import drc as pcb_drc
-    from precis.pcb.capabilities import capability_for
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb.capabilities import capability_for
 
     ref = store.get_ref(kind="pcb", id=slug)
     assert ref is not None

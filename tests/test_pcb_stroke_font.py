@@ -1,4 +1,4 @@
-"""precis.pcb.stroke_font -- the single-stroke (Hershey Simplex-modeled)
+"""precis_pcb.stroke_font -- the single-stroke (Hershey Simplex-modeled)
 silkscreen vector font.
 
 Covers: every supported glyph draws real, non-degenerate strokes with a
@@ -7,7 +7,7 @@ thing that distinguishes real Hershey-style metrics from a fixed monospace
 grid) and a laid-out string's total width is always the sum of its own
 glyphs' advances (layout and metrics cannot drift apart); rotation and
 mirror route through the SAME transform
-(:func:`precis.pcb.landpattern.rotate_offset`) every placed pad offset
+(:func:`precis_pcb.landpattern.rotate_offset`) every placed pad offset
 uses, so a property (bbox area preserved under a pure rotation) is a real
 cross-check, not a restatement of the code.
 """
@@ -19,7 +19,7 @@ import string
 
 import pytest
 
-from precis.pcb import stroke_font
+from precis_pcb import stroke_font
 
 # every printable-ASCII character except lowercase a-z, which folds to
 # uppercase before lookup (see module docstring) -- see
@@ -249,7 +249,7 @@ def test_bbox_matches_the_actual_layout_extent():
             assert min(ys) - 1e-6 <= y <= max(ys) + 1e-6
 
 
-# ── rotation / mirror -- routed through precis.pcb.landpattern.rotate_offset ──
+# ── rotation / mirror -- routed through precis_pcb.landpattern.rotate_offset ──
 def test_rotation_preserves_bbox_area():
     """A pure rotation must not change the swept box's AREA (an independent
     cross-check via the shoelace formula, not the implementation's own
@@ -286,7 +286,7 @@ def test_rotation_by_90_swaps_bbox_extent():
 
 def test_mirror_reflects_before_rotate_matching_landpattern_convention():
     """Mirror negates local X before any rotation is applied -- the same
-    order :func:`precis.pcb.landpattern.rotate_offset` documents for every
+    order :func:`precis_pcb.landpattern.rotate_offset` documents for every
     other placed pad offset in this subsystem."""
     plain = stroke_font.layout_text("A", anchor=(0.0, 0.0), height_mm=1.0)
     mirrored = stroke_font.layout_text(

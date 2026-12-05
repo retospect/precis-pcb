@@ -11,8 +11,8 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import eyes
+from precis_pcb import eyes
+from precis_pcb.handler import PcbHandler
 
 _CENTERS = [(-2, 1), (0, 1), (3, 1), (-2, -1), (0, -1), (3, -1)]
 _NAMES = ["VCC", "CLK", "DATA", "GND", "NC", "AUX"]
@@ -236,7 +236,7 @@ def test_handler_read_only_repeatable_and_legacy_compatibility(
     def forbidden(*args, **kwargs):
         pytest.fail("preview attempted authoring, provider fetch or enqueue")
 
-    monkeypatch.setattr("precis.handlers.pcb.fetch_footprint", forbidden)
+    monkeypatch.setattr("precis_pcb.handler.fetch_footprint", forbidden)
     monkeypatch.setattr(board, "_queue_datasheets", forbidden)
     monkeypatch.setattr(store, "pcb_apply", forbidden)
     with store.pool.connection() as conn, conn.transaction():
@@ -375,7 +375,7 @@ def test_catalog_cache_provenance_missing_cache_never_fetches(
     def forbidden(*args, **kwargs):
         pytest.fail("preview fetched a provider or queued work")
 
-    monkeypatch.setattr("precis.handlers.pcb.fetch_footprint", forbidden)
+    monkeypatch.setattr("precis_pcb.handler.fetch_footprint", forbidden)
     monkeypatch.setattr(board, "_queue_datasheets", forbidden)
     missing = board.get(
         id="preview-test#J_CACHED", view="pinout-preview", args={"pins": _proposals()}

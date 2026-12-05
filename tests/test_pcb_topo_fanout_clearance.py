@@ -12,12 +12,12 @@ import numpy as np
 import pytest
 from shapely.geometry import LineString, Point, Polygon
 
-from precis.pcb.clearance import outward_circle
-from precis.pcb.gerber import DEFAULT_SILK_WIDTH_MM
-from precis.pcb.realize import RealizedTrack, RealizedVia, RealizeResult
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import realise, wires
-from precis.pcb.topoplace.design import SilkRoom, TopoDesign, TopoZone
+from precis_pcb.clearance import outward_circle
+from precis_pcb.gerber import DEFAULT_SILK_WIDTH_MM
+from precis_pcb.realize import RealizedTrack, RealizedVia, RealizeResult
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import realise, wires
+from precis_pcb.topoplace.design import SilkRoom, TopoDesign, TopoZone
 from tests.test_pcb_topo_plane_fanout import _escape_case, _escape_mesh
 
 

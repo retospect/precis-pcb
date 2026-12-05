@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from precis.pcb.board_script import board_batch, emit
 from precis.provenance.refs import Annotation, find_annotations
+from precis_pcb.board_script import board_batch, emit
 from tests.test_pcb_board_script import _exec, _tiny_batch
 
 

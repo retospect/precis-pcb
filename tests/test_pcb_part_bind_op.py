@@ -16,9 +16,9 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import catalog as pcb_catalog
-from precis.pcb import export as pcb_export
+from precis.vendor import catalog as pcb_catalog
+from precis_pcb import export as pcb_export
+from precis_pcb.handler import PcbHandler
 from tests.test_pcb_footprint_op import _fake_footprint
 
 

@@ -10,8 +10,8 @@ from typing import Any
 import numpy as np
 import pytest
 
-from precis.pcb.place import autoplace
-from precis.pcb.topoplace import (
+from precis_pcb.place import autoplace
+from precis_pcb.topoplace import (
     ObjectiveShares,
     ProxyState,
     backtrack_total,
@@ -21,9 +21,9 @@ from precis.pcb.topoplace import (
     topo_place,
     via_estimate_total,
 )
-from precis.pcb.topoplace.archive import mean_displacement, rotations_differ
-from precis.pcb.topoplace.legalize import LegalizeResult
-from precis.pcb.topoplace.shove import ShoveResult
+from precis_pcb.topoplace.archive import mean_displacement, rotations_differ
+from precis_pcb.topoplace.legalize import LegalizeResult
+from precis_pcb.topoplace.shove import ShoveResult
 from tests.fixtures.pcb.topo_example_a import example_a
 from tests.fixtures.pcb.topo_synth import synth_design
 
@@ -89,7 +89,7 @@ def test_proxy_throughput_floor_and_printed_rate() -> None:
     clock excludes time when the test thread is descheduled. Contention
     can still affect measured CPU time through cache interference and
     CPU frequency changes. The test also prints the wall-clock rate."""
-    from precis.pcb.topoplace.design import PRESETS
+    from precis_pcb.topoplace.design import PRESETS
 
     d, _inst, _nets = synth_design(seed=0)
     movable = np.flatnonzero(~d.fixed)
@@ -124,7 +124,7 @@ def test_spread_proxy_term_parity_and_direction() -> None:
     """The loop's board-fill term (gr515107): staged/commit tracks the
     full recompute, clumping raises it, dispersal lowers it, and parts
     sharing a net never repel each other."""
-    from precis.pcb.topoplace.proxy import _part_shared, spread_total
+    from precis_pcb.topoplace.proxy import _part_shared, spread_total
 
     d, _inst, _nets = synth_design(seed=0)
     w = ObjectiveShares(crossings=0.5, ratsnest=0.1, overlap=0.2, spread=0.2)
@@ -170,7 +170,7 @@ def test_route_proxy_terms_parity_300_moves() -> None:
     against the module totals every 25 moves — a wrong ``_d_sk`` or
     ``_d_mg`` would drift silently across commits otherwise."""
     d, _inst, _nets = synth_design(seed=0)
-    from precis.pcb.topoplace.proxy import (
+    from precis_pcb.topoplace.proxy import (
         _SILK_ROOM_REQ_MM,
         _ring_silkroom_total,
         margin_total,
@@ -275,7 +275,7 @@ def _margin_label_fixture(
     """Tiny hand-built design for the margin label/edge axis tests:
     ``spec`` rows are ``(refdes, x, y, ring_half_mm)`` on a 30mm square
     board, one pin per part, no nets."""
-    from precis.pcb.topoplace.design import TopoDesign
+    from precis_pcb.topoplace.design import TopoDesign
 
     n = len(spec)
 
@@ -307,7 +307,7 @@ def test_margin_label_axis_blocked_when_surrounded() -> None:
     """The label axis pays _LBL_NO_SPOT_MM when every canonical spot's
     box is covered (taz-leaf run 34's R23: edge to the south, rings
     east/west/north) and 0 again the moment one blocker moves off."""
-    from precis.pcb.topoplace.proxy import _LBL_NO_SPOT_MM, margin_total
+    from precis_pcb.topoplace.proxy import _LBL_NO_SPOT_MM, margin_total
 
     off = 2.2  # ring-to-ring 0.4mm — inside the label box gap
     spec = [("R1", 15.0, 15.0, 0.9)]
@@ -343,7 +343,7 @@ def test_margin_edge_axis_flat_even_for_big_rings() -> None:
     requirement's shortfall — under the retired want its circumradius
     (> room) priced 0, which is exactly how run 34's R23 hugged the
     outline for free. Edge-mated parts stay exempt."""
-    from precis.pcb.topoplace.proxy import _SILK_EDGE_REQ_MM
+    from precis_pcb.topoplace.proxy import _SILK_EDGE_REQ_MM
 
     d = _margin_label_fixture([("U1", 5.8, 15.0, 5.0)])
     w = ObjectiveShares(crossings=0.5, overlap=0.3, margin=0.2)
@@ -360,8 +360,8 @@ def test_label_spots_for_pins_canonical_greedy() -> None:
     """The pins are LABEL_SPOT_ORDER members, one per un-crowded part,
     chosen boxes never overlap, a fully surrounded part gets none, and
     the pick is deterministic across calls."""
-    from precis.pcb.silk import LABEL_SPOT_ORDER
-    from precis.pcb.topoplace import label_spots_for
+    from precis_pcb.silk import LABEL_SPOT_ORDER
+    from precis_pcb.topoplace import label_spots_for
 
     spread = _margin_label_fixture(
         [("R1", 6.0, 6.0, 0.9), ("R2", 15.0, 15.0, 0.9), ("R3", 24.0, 24.0, 0.9)]
@@ -381,7 +381,7 @@ def test_label_spots_for_pins_canonical_greedy() -> None:
     pins_c = label_spots_for(crowded, crowded.pose0)
     assert "R1" not in pins_c  # every canonical box covered → no pin
     # chosen boxes pairwise non-overlapping (the greedy's own invariant)
-    from precis.pcb.topoplace.proxy import _label_spot_boxes, _ring_geom
+    from precis_pcb.topoplace.proxy import _label_spot_boxes, _ring_geom
 
     boxes = []
     for i, refdes in enumerate(crowded.parts):
@@ -410,7 +410,7 @@ def test_label_boxes_for_route_keepouts() -> None:
     is a non-degenerate polygon."""
     from shapely.geometry import Polygon
 
-    from precis.pcb.topoplace import label_boxes_for, label_spots_for
+    from precis_pcb.topoplace import label_boxes_for, label_spots_for
 
     spread = _margin_label_fixture(
         [("R1", 6.0, 6.0, 0.9), ("R2", 15.0, 15.0, 0.9), ("R3", 24.0, 24.0, 0.9)]
@@ -433,8 +433,8 @@ def _pair_gap_fixture(
     """Two 0402-class parts on a 30 mm board: 1.0×0.5 mm pad bodies
     (``part_body``), courtyards the bodies + 0.4 mm. ``poses`` rows are
     (x, y, rot_q, side)."""
-    from precis.pcb.capabilities import capability_for
-    from precis.pcb.topoplace.design import SilkRoom, TopoDesign
+    from precis_pcb.capabilities import capability_for
+    from precis_pcb.topoplace.design import SilkRoom, TopoDesign
 
     n = len(poses)
     body = np.asarray(
@@ -473,8 +473,8 @@ def test_hard_pair_gap_legalizes_to_silk_separation() -> None:
     requirement) end at least 1.00 mm pad gap after legalise, the
     separation two full outlines at the JLC-min 0.275 mm target need to
     draw without sharing a wall (2·0.275 + 3·0.15 hull-to-hull)."""
-    from precis.pcb.topoplace.legalize import legalize_pose
-    from precis.pcb.topoplace.proxy import _body_geom
+    from precis_pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.proxy import _body_geom
 
     # centres 1.9mm apart: pad gap 1.9 - 1.0 = 0.9mm, courtyard gap 0.1mm
     d = _pair_gap_fixture([[10.0, 15.0, 0.0, 0.0], [11.9, 15.0, 0.0, 0.0]])
@@ -495,9 +495,9 @@ def test_hard_pair_gap_exempts_one_body_pairs() -> None:
     ``pair_req_mm``."""
     import dataclasses
 
-    from precis.pcb.topoplace.design import TopoMeasure
-    from precis.pcb.topoplace.legalize import legalize_pose
-    from precis.pcb.topoplace.proxy import _ring_geom
+    from precis_pcb.topoplace.design import TopoMeasure
+    from precis_pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.proxy import _ring_geom
 
     d = _pair_gap_fixture([[10.0, 15.0, 0.0, 0.0], [10.8, 15.0, 0.0, 0.0]])
     grouped = dataclasses.replace(
@@ -539,8 +539,8 @@ def test_hard_pair_gap_fixed_fixed_reports_not_fails() -> None:
     movable side still resolves or fails."""
     import dataclasses
 
-    from precis.pcb.topoplace.legalize import legalize_pose
-    from precis.pcb.topoplace.proxy import pair_gap_flagged, pair_gap_violations
+    from precis_pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.proxy import pair_gap_flagged, pair_gap_violations
 
     d = _pair_gap_fixture([[10.0, 15.0, 0.0, 0.0], [10.8, 15.0, 0.0, 0.0]])
     locked = dataclasses.replace(d, fixed=np.asarray([True, True]))
@@ -567,12 +567,12 @@ def test_legalize_moves_a_part_off_anothers_body() -> None:
     BODY — a small part seeded in the gap between a wide part's
     far-apart lands (the taz-leaf L1-inside-PV1 case, synthetic) is a
     collision the legalizer must move it out of, not an open spot."""
-    from precis.pcb import DEFAULT_STACKUP
-    from precis.pcb.ir import from_graph
-    from precis.pcb.session import apply_real_pin_offsets
-    from precis.pcb.topoplace.design import design_from_ir
-    from precis.pcb.topoplace.legalize import legalize_pose
-    from precis.pcb.topoplace.proxy import _ring_geom
+    from precis_pcb import DEFAULT_STACKUP
+    from precis_pcb.ir import from_graph
+    from precis_pcb.session import apply_real_pin_offsets
+    from precis_pcb.topoplace.design import design_from_ir
+    from precis_pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.proxy import _ring_geom
 
     graph = {
         "instances": [
@@ -636,8 +636,8 @@ def test_legalize_escapes_a_seesaw_by_relocating_the_wedged_part() -> None:
     oscillation."""
     import dataclasses
 
-    from precis.pcb.topoplace.legalize import legalize_pose
-    from precis.pcb.topoplace.proxy import _ring_geom
+    from precis_pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.proxy import _ring_geom
 
     # R2 fixed at (15,17), R3 fixed at (15,13): a movable R1 at (15,15)
     # needs |dy| >= 2.3 from each (0.65 ring + 1.0 req + 0.65 ring) —
@@ -668,7 +668,7 @@ def test_legalize_names_the_pair_when_no_legal_spot_exists() -> None:
     never a silently half-swept pose."""
     import dataclasses
 
-    from precis.pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.legalize import legalize_pose
 
     # Same sandwich on a 6mm board, the fixed pair given board-spanning
     # rings (the 0.20mm courtyard requirement no longer lets two plain
@@ -704,7 +704,7 @@ def test_legalize_escape_stays_in_the_neighbourhood_or_names_it() -> None:
     teleport — and promptly, not after the full round budget."""
     import dataclasses
 
-    from precis.pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.legalize import legalize_pose
 
     wall = np.asarray(
         [[-4.0, -2.0], [4.0, -2.0], [4.0, 2.0], [-4.0, 2.0], [-4.0, -2.0]]
@@ -734,7 +734,7 @@ def test_legalize_escape_radius_scales_with_the_obstacle() -> None:
     radius would have set the pair aside."""
     import dataclasses
 
-    from precis.pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.legalize import legalize_pose
 
     big = np.asarray(
         [[-10.0, -4.0], [10.0, -4.0], [10.0, 4.0], [-10.0, 4.0], [-10.0, -4.0]]
@@ -765,8 +765,8 @@ def test_legalize_escape_keeps_a_hard_near_measure() -> None:
     the measure, so the fight is set aside and named."""
     import dataclasses
 
-    from precis.pcb.topoplace.design import TopoMeasure
-    from precis.pcb.topoplace.legalize import legalize_pose
+    from precis_pcb.topoplace.design import TopoMeasure
+    from precis_pcb.topoplace.legalize import legalize_pose
 
     def measure(goal: float) -> TopoMeasure:
         return TopoMeasure(
@@ -818,8 +818,8 @@ def test_silkroom_resolves_from_capability_not_fallback() -> None:
     design; the capability still answers where the tiers differ
     (``via_to_silk_mm`` 0.25 vs the 0.15 fallback). The fallback path
     stays available for capability-less designs."""
-    from precis.pcb.capabilities import capability_for
-    from precis.pcb.topoplace.design import SilkRoom
+    from precis_pcb.capabilities import capability_for
+    from precis_pcb.topoplace.design import SilkRoom
 
     silk = SilkRoom.from_capability(capability_for("4layer"))
     assert silk.pair_req_mm == pytest.approx(0.2, abs=1e-9)
@@ -845,7 +845,7 @@ def test_settle_label_room_nudges_walkers_and_edge_parts() -> None:
     part's label room comes back — walk 0 — and a part parked in the
     edge band comes off the outline. Survivors it cannot fix are left
     in place (honest, not hidden)."""
-    from precis.pcb.topoplace import label_room_walks, settle_label_room
+    from precis_pcb.topoplace import label_room_walks, settle_label_room
 
     off = 2.2
     spec = [("R1", 15.0, 15.0, 0.9)]
@@ -879,7 +879,7 @@ def _decap_fixture(*, c1_fixed: bool = False):
     origin, within 2 mm (topo-route-review A7)."""
     import dataclasses
 
-    from precis.pcb.topoplace.design import TopoMeasure
+    from precis_pcb.topoplace.design import TopoMeasure
 
     d = _margin_label_fixture([("U1", 15.0, 15.0, 2.6), ("C1", 24.0, 15.0, 0.6)])
     spec = TopoMeasure(
@@ -900,8 +900,8 @@ def _decap_fixture(*, c1_fixed: bool = False):
 def test_settle_measures_lands_the_decap_by_its_pin() -> None:
     """The anneal prices a hard measure; the settle meets it: C1 moves
     next to U1's pad, legally (no ring overlap), and U1 stays put."""
-    from precis.pcb.topoplace import settle_measures
-    from precis.pcb.topoplace.proxy import _measure_violation, _ring_geom
+    from precis_pcb.topoplace import settle_measures
+    from precis_pcb.topoplace.proxy import _measure_violation, _ring_geom
 
     d, spec = _decap_fixture()
     assert _measure_violation(spec, d.pose0[1], d.pose0[0]) > 0.0
@@ -914,7 +914,7 @@ def test_settle_measures_lands_the_decap_by_its_pin() -> None:
 
 
 def test_settle_measures_never_moves_a_fixed_mover_or_the_ic() -> None:
-    from precis.pcb.topoplace import settle_measures
+    from precis_pcb.topoplace import settle_measures
 
     d, _spec = _decap_fixture(c1_fixed=True)
     np.testing.assert_array_equal(settle_measures(d, d.pose0), d.pose0)
@@ -930,9 +930,9 @@ def test_settle_measures_moves_a_blocker_off_the_only_spots() -> None:
     import dataclasses
     import itertools
 
-    from precis.pcb.topoplace import settle_measures
-    from precis.pcb.topoplace.design import TopoMeasure
-    from precis.pcb.topoplace.proxy import _measure_violation, _ring_geom
+    from precis_pcb.topoplace import settle_measures
+    from precis_pcb.topoplace.design import TopoMeasure
+    from precis_pcb.topoplace.proxy import _measure_violation, _ring_geom
 
     # Every candidate within 2mm of the pad either overlaps U1 (the
     # measure pair may touch, never overlap — round-3 ruling) or sits
@@ -963,7 +963,7 @@ def test_settle_measures_moves_a_blocker_off_the_only_spots() -> None:
     assert _measure_violation(spec, pose[1], pose[0]) == 0.0
     assert not np.array_equal(pose[1], d.pose0[1])  # the decap landed
     assert not np.array_equal(pose[2], d.pose0[2])  # the blocker moved
-    from precis.pcb.topoplace.proxy import one_body_pairs
+    from precis_pcb.topoplace.proxy import one_body_pairs
 
     exempt = one_body_pairs(d)
     rings = [_ring_geom(d, pose[k], k) for k in range(len(d.parts))]
@@ -985,9 +985,9 @@ def test_settle_measures_carries_a_crystals_load_caps() -> None:
     import dataclasses
     import itertools
 
-    from precis.pcb.topoplace import settle_measures
-    from precis.pcb.topoplace.design import TopoMeasure
-    from precis.pcb.topoplace.proxy import _measure_violation, _ring_geom
+    from precis_pcb.topoplace import settle_measures
+    from precis_pcb.topoplace.design import TopoMeasure
+    from precis_pcb.topoplace.proxy import _measure_violation, _ring_geom
 
     d = _margin_label_fixture(
         [
@@ -1034,8 +1034,8 @@ def test_settle_measures_carries_a_crystals_load_caps() -> None:
 def test_settle_pose_label_room_keeps_a_met_hard_measure() -> None:
     """The label settle runs after the measure settle and must not buy a
     label spot with the decap's DRC error."""
-    from precis.pcb.topoplace import settle_pose
-    from precis.pcb.topoplace.proxy import _measure_violation
+    from precis_pcb.topoplace import settle_pose
+    from precis_pcb.topoplace.proxy import _measure_violation
 
     d, spec = _decap_fixture()
     pose = settle_pose(d, d.pose0)
@@ -1054,8 +1054,8 @@ def test_settle_label_room_never_pushes_past_edge_clearance() -> None:
     compliant pose, and the label conflict stays honestly reported."""
     import dataclasses
 
-    from precis.pcb.topoplace import label_room_walks, settle_label_room
-    from precis.pcb.topoplace.proxy import (
+    from precis_pcb.topoplace import label_room_walks, settle_label_room
+    from precis_pcb.topoplace.proxy import (
         _outline_geom,
         _ring_edge_violation,
         _ring_geom,
@@ -1101,7 +1101,7 @@ def test_overlap_proxy_parity_over_staged_moves() -> None:
     ``overlap`` totals must stay equal to the ``overlap_area`` recompute
     through side flips, stacked staged moves (a swap's first half) and
     revert/commit interleaving."""
-    from precis.pcb.topoplace.proxy import overlap_area
+    from precis_pcb.topoplace.proxy import overlap_area
 
     def _area(d: Any, proxy: ProxyState) -> float:
         pose = proxy.pose.copy()
@@ -1260,7 +1260,7 @@ def test_topo_place_self_measured_ref_survives_unplaced_pose0() -> None:
     that scattered state measures."""
     import dataclasses
 
-    from precis.pcb.topoplace.placer import _domain, _legal_xy, _scatter
+    from precis_pcb.topoplace.placer import _domain, _legal_xy, _scatter
 
     d, _inst, _nets = synth_design(seed=0)
     pose0 = np.array(d.pose0, copy=True)
@@ -1359,8 +1359,8 @@ def test_settle_pose_capped_at_post_passes_on_a_fight(monkeypatch) -> None:
             pose=p, resolved=False, rounds=1, moved_mm=0.01, remaining=()
         )
 
-    monkeypatch.setattr("precis.pcb.topoplace.shove.shove_pose", fake_shove)
-    monkeypatch.setattr("precis.pcb.topoplace.legalize.legalize_pose", fake_legalize)
+    monkeypatch.setattr("precis_pcb.topoplace.shove.shove_pose", fake_shove)
+    monkeypatch.setattr("precis_pcb.topoplace.legalize.legalize_pose", fake_legalize)
     d = example_a()
     placer._settle_pose(d, d.pose0)
     assert calls["s"] == placer._POST_PASSES == 50
@@ -1394,8 +1394,8 @@ def test_settle_pose_stops_when_conflicts_stop_improving(monkeypatch) -> None:
             pose=p, resolved=False, rounds=1, moved_mm=0.01, remaining=()
         )
 
-    monkeypatch.setattr("precis.pcb.topoplace.shove.shove_pose", fake_shove)
-    monkeypatch.setattr("precis.pcb.topoplace.legalize.legalize_pose", fake_legalize)
+    monkeypatch.setattr("precis_pcb.topoplace.shove.shove_pose", fake_shove)
+    monkeypatch.setattr("precis_pcb.topoplace.legalize.legalize_pose", fake_legalize)
     d = example_a()
     _pose, shoved, legal = placer._settle_pose(d, d.pose0)
     assert calls["s"] == 2
@@ -1440,8 +1440,8 @@ def test_settle_pose_returns_the_best_pose_seen(monkeypatch) -> None:
             remaining=((0, 1, 0.25),) if calls["s"] == 1 else ((0, 1, 0.25),) * 3,
         )
 
-    monkeypatch.setattr("precis.pcb.topoplace.shove.shove_pose", fake_shove)
-    monkeypatch.setattr("precis.pcb.topoplace.legalize.legalize_pose", fake_legalize)
+    monkeypatch.setattr("precis_pcb.topoplace.shove.shove_pose", fake_shove)
+    monkeypatch.setattr("precis_pcb.topoplace.legalize.legalize_pose", fake_legalize)
     d = example_a()
     pose, shoved, legal = placer._settle_pose(d, d.pose0)
     # pass 1: 2+1 conflicts, pose P1; pass 2: 4+3 (no improvement) ->
@@ -1482,8 +1482,8 @@ def test_settle_pose_pose_hash_breaks_an_oscillation(monkeypatch) -> None:
             pose=p, resolved=False, rounds=1, moved_mm=0.5, remaining=()
         )
 
-    monkeypatch.setattr("precis.pcb.topoplace.shove.shove_pose", fake_shove)
-    monkeypatch.setattr("precis.pcb.topoplace.legalize.legalize_pose", fake_legalize)
+    monkeypatch.setattr("precis_pcb.topoplace.shove.shove_pose", fake_shove)
+    monkeypatch.setattr("precis_pcb.topoplace.legalize.legalize_pose", fake_legalize)
     d = example_a()
     placer._settle_pose(d, d.pose0)
     assert calls["s"] == 1
@@ -1521,8 +1521,8 @@ def test_fixed_side_strips_the_back_side_freedom() -> None:
     """gr520370's per-part lock: ``fixed_side`` on an instance denies the
     BACK_SIDE freedom — the placer can't flip it, whatever the board's
     placement_sides says."""
-    from precis.pcb.ir import from_graph
-    from precis.pcb.topoplace.design import FREEDOM_BACK_SIDE, design_from_ir
+    from precis_pcb.ir import from_graph
+    from precis_pcb.topoplace.design import FREEDOM_BACK_SIDE, design_from_ir
 
     ir = from_graph(
         {
@@ -1555,7 +1555,7 @@ def test_authored_proximity_measure_pulls_parts_together() -> None:
     2 mm bound."""
     import dataclasses
 
-    from precis.pcb.topoplace.design import TopoMeasure
+    from precis_pcb.topoplace.design import TopoMeasure
 
     d, _inst, _nets = synth_design(seed=0, n_parts=4, n_nets=0, n_multinet=0, n_fixed=0)
     d = dataclasses.replace(
@@ -1585,7 +1585,7 @@ def test_rigid_group_keeps_authored_offsets_through_the_anneal() -> None:
     the authored member offset and relative rotation intact."""
     import dataclasses
 
-    from precis.pcb.topoplace.design import qrot
+    from precis_pcb.topoplace.design import qrot
 
     d, _inst, _nets = synth_design(seed=0, n_parts=6, n_nets=4, n_multinet=0, n_fixed=0)
     # U1/U2 are one assembly: U2 sits +12 mm x off the group's anchor,
@@ -1616,8 +1616,8 @@ def test_fixed_group_member_pins_the_whole_group() -> None:
     is rebuilt rigidly off the pinned member's anchor (J2's authored
     xy is overridden by its ``group_offset``), and all members land in
     ``d.fixed`` so no mover touches them."""
-    from precis.pcb.ir import from_graph
-    from precis.pcb.topoplace.design import design_from_ir
+    from precis_pcb.ir import from_graph
+    from precis_pcb.topoplace.design import design_from_ir
 
     ir = from_graph(
         {
@@ -1666,8 +1666,8 @@ def test_group_without_offsets_or_poses_stays_independent() -> None:
     a permanent stack the legalizer, shove LP and ``_part_hit`` all skip
     (same-group pairs), invisible to every gate. The members place
     independently and the run warns once, naming the group."""
-    from precis.pcb.ir import from_graph
-    from precis.pcb.topoplace.design import design_from_ir
+    from precis_pcb.ir import from_graph
+    from precis_pcb.topoplace.design import design_from_ir
 
     ir = from_graph(
         {
@@ -1691,8 +1691,8 @@ def test_group_of_posed_members_stays_rigid() -> None:
     every member placed — the pose0-implied shape still makes one rigid
     body, exactly as before (only a member with NEITHER source of shape
     demotes the group)."""
-    from precis.pcb.ir import from_graph
-    from precis.pcb.topoplace.design import design_from_ir
+    from precis_pcb.ir import from_graph
+    from precis_pcb.topoplace.design import design_from_ir
 
     ir = from_graph(
         {
@@ -1734,8 +1734,8 @@ def test_partly_poseless_group_stays_independent() -> None:
     carry neither offset nor pose: before the gate, the poseless
     members' nonfinite rel read as offset (0,0) and the normalisation
     stacked them onto the anchor's xy."""
-    from precis.pcb.ir import from_graph
-    from precis.pcb.topoplace.design import design_from_ir
+    from precis_pcb.ir import from_graph
+    from precis_pcb.topoplace.design import design_from_ir
 
     ir = from_graph(
         {
@@ -1819,9 +1819,9 @@ def test_margin_edge_axis_prices_vendor_silk_extent_not_the_ring() -> None:
     edge margin — so a part whose vendor silk reaches past its courtyard
     still keeps everything inside the board. A ring-outlined part keeps
     the courtyard-ring + edge_req pricing."""
-    from precis.pcb import DEFAULT_STACKUP
-    from precis.pcb.ir import from_graph
-    from precis.pcb.topoplace.design import design_from_ir
+    from precis_pcb import DEFAULT_STACKUP
+    from precis_pcb.ir import from_graph
+    from precis_pcb.topoplace.design import design_from_ir
 
     graph = {
         "instances": [
@@ -1873,7 +1873,7 @@ def test_margin_edge_axis_prices_vendor_silk_extent_not_the_ring() -> None:
     # inside the 0.6 silk edge margin, so the edge axis reads 0 against
     # the EXTENT. Against the courtyard ring + edge_req it would also
     # pass here; the discrimination test is a part at the edge.
-    from precis.pcb.topoplace.proxy import margin_total
+    from precis_pcb.topoplace.proxy import margin_total
 
     pose = d.pose0.copy()
     pose[0, 0] = 5.0  # ink -x edge now 5.0 - 4.06 = 0.94 — still legal
@@ -1885,9 +1885,9 @@ def test_margin_edge_axis_prices_vendor_silk_extent_not_the_ring() -> None:
 def test_design_from_ir_part_silk_empty_without_graphics() -> None:
     """A footprint with no silk graphics contributes no extent — the
     edge axis then prices the courtyard ring as before."""
-    from precis.pcb import DEFAULT_STACKUP
-    from precis.pcb.ir import from_graph
-    from precis.pcb.topoplace.design import design_from_ir
+    from precis_pcb import DEFAULT_STACKUP
+    from precis_pcb.ir import from_graph
+    from precis_pcb.topoplace.design import design_from_ir
 
     graph = {
         "instances": [{"refdes": "R1", "x": 10.0, "y": 10.0}],

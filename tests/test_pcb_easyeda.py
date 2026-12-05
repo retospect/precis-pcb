@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from precis.pcb import easyeda, padplace
+from precis_pcb import easyeda, padplace
 
 FIXTURE = Path(__file__).parent / "fixtures" / "pcb" / "easyeda_c42163081_trimmed.json"
 # Current API shape (spike-verified 2026-09-02, C2765186, editorVersion

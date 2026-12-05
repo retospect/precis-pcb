@@ -15,12 +15,12 @@ from typing import Any
 
 import pytest
 
-from precis.checklist.pcb import _check_drc
 from precis.dispatch import Hub
-from precis.handlers.pcb import PcbHandler
-from precis.pcb.argue import vitals
-from precis.workers.auto_check_evaluators import netlist_drc_clean
-from precis_web.quest_board import _drc_section
+from precis_pcb.argue import vitals
+from precis_pcb.auto_check import netlist_drc_clean
+from precis_pcb.checklist_bridge import _check_drc
+from precis_pcb.handler import PcbHandler
+from precis_pcb.web.quest_board import _drc_section
 
 from .test_pcb_declared_pins import _mini_design
 

@@ -8,7 +8,7 @@ path (``pcb.local._design``) converted it into the rows
 ``pcb_features`` row with its ``net`` dropped and wrote no ``pcb_planes``
 row at all — so the bench poured GND while every job run routed it as a
 36-branch signal tree. Both paths now read the feature through
-:func:`precis.pcb.planes.plane_rows_from_features`.
+:func:`precis_pcb.planes.plane_rows_from_features`.
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import local
-from precis.pcb import session as pcb_session
-from precis.pcb import session_store as pcb_session_store
+from precis_pcb import local
+from precis_pcb import session as pcb_session
+from precis_pcb import session_store as pcb_session_store
+from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
 
 _P2: dict[str, Any] = {

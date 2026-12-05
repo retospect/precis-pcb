@@ -9,9 +9,9 @@ import itertools
 
 import numpy as np
 
-from precis.pcb.topoplace.mesh import TopoMesh
-from precis.pcb.topoplace.realise import _geometric_regions
-from precis.pcb.topoplace.wires import WirePath, Wires
+from precis_pcb.topoplace.mesh import TopoMesh
+from precis_pcb.topoplace.realise import _geometric_regions
+from precis_pcb.topoplace.wires import WirePath, Wires
 
 _N_COLS = 6
 

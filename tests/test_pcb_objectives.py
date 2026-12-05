@@ -1,4 +1,4 @@
-"""Unit tests for precis.pcb.objectives — objective vectors, the loop-
+"""Unit tests for precis_pcb.objectives — objective vectors, the loop-
 scoped impedance objective, and the coupling formula. No DB.
 """
 
@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import pytest
 
-from precis.pcb.objectives import (
+from precis_pcb.objectives import (
     NetAnnotation,
     ObjectiveVector,
     SignalLevel,

@@ -15,7 +15,7 @@ import numpy as np
 import pytest
 from shapely.geometry import Polygon
 
-from precis.pcb.topoplace.masks import (
+from precis_pcb.topoplace.masks import (
     _collinear_banks,
     _opening,
     build_masks,
@@ -117,7 +117,7 @@ def _square_ring(cx: float, cy: float, half: float):
 
 
 def test_corridor_score_empty_layer_is_free() -> None:
-    from precis.pcb.topoplace.masks import LayerMasks, corridor_score
+    from precis_pcb.topoplace.masks import LayerMasks, corridor_score
 
     lm = LayerMasks(
         route_block=(), spines=(), route_block_free=1.0, via_prevent_free=1.0
@@ -126,7 +126,7 @@ def test_corridor_score_empty_layer_is_free() -> None:
 
 
 def test_corridor_score_zero_length_line() -> None:
-    from precis.pcb.topoplace.masks import LayerMasks, corridor_score
+    from precis_pcb.topoplace.masks import LayerMasks, corridor_score
 
     lm = LayerMasks(
         route_block=(_square_ring(5, 0, 1),),
@@ -138,7 +138,7 @@ def test_corridor_score_zero_length_line() -> None:
 
 
 def test_corridor_score_blocked_fraction_is_length_share() -> None:
-    from precis.pcb.topoplace.masks import LayerMasks, corridor_score
+    from precis_pcb.topoplace.masks import LayerMasks, corridor_score
 
     # 10 mm corridor, middle 4 mm inside a 2 mm-half square block
     lm = LayerMasks(
@@ -152,7 +152,7 @@ def test_corridor_score_blocked_fraction_is_length_share() -> None:
 
 
 def test_corridor_score_spine_crossing_width_aware() -> None:
-    from precis.pcb.topoplace.masks import LayerMasks, Spine, corridor_score
+    from precis_pcb.topoplace.masks import LayerMasks, Spine, corridor_score
 
     spine = Spine(pts=((5, 1.0), (5, 3.0)), width_mm=1.0, refdes="U1", layer=0)
     lm = LayerMasks(
@@ -168,7 +168,7 @@ def test_corridor_score_spine_crossing_width_aware() -> None:
 
 
 def test_corridor_score_blocked_capped_at_one() -> None:
-    from precis.pcb.topoplace.masks import LayerMasks, corridor_score
+    from precis_pcb.topoplace.masks import LayerMasks, corridor_score
 
     lm = LayerMasks(
         route_block=(_square_ring(5, 0, 3),),  # swallows the whole corridor

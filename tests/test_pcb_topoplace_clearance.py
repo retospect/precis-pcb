@@ -15,11 +15,11 @@ import pytest
 from shapely.geometry import LineString, Point, Polygon
 
 import precis_geom.pcb as pcb
-from precis.pcb import local as kernel
-from precis.pcb.topoplace import design_from_ir
-from precis.pcb.topoplace.mesh import build_mesh
-from precis.pcb.topoplace.realise import SpreadOverflow, _spread_places, route_design
-from precis.pcb.topoplace.wires import build_wires
+from precis_pcb import local as kernel
+from precis_pcb.topoplace import design_from_ir
+from precis_pcb.topoplace.mesh import build_mesh
+from precis_pcb.topoplace.realise import SpreadOverflow, _spread_places, route_design
+from precis_pcb.topoplace.wires import build_wires
 from tests._timing import budget
 from tests.test_pcb_topoplace_route import _channel_wall_design
 from tests.workspaces.test_pcb_tier2 import _example
@@ -272,9 +272,9 @@ def test_sanity_board_routes_all_twenty_nets_with_clean_drc() -> None:
     shared sliver edges: stubs and runs on layer 3 must not run over a
     neighbour. 18/20 realised before the spread fix (G2f: two nets withdrawn
     as short-risk), and every one now."""
-    from precis.pcb import drc as pcb_drc
-    from precis.pcb import realize as pcb_realize
-    from precis.pcb import session as pcb_session
+    from precis_pcb import drc as pcb_drc
+    from precis_pcb import realize as pcb_realize
+    from precis_pcb import session as pcb_session
 
     board = _example("sanity")
     design = kernel._design(board, None)
@@ -316,7 +316,7 @@ def test_a_pad_near_the_edge_opens_the_band_to_its_own_net_only() -> None:
     ring opens for the pad's own net on the pad's layer so the pad stays
     reachable. It must not open for another net, nor on the other face: a
     bottom-layer wire entering the band would run inside edge clearance."""
-    from precis.pcb.topoplace import wires as wires_mod
+    from precis_pcb.topoplace import wires as wires_mod
 
     b = pcb.Board("edge", stackup=4, outline=pcb.rect(30.0, 20.0))
     dot = b.footprint(pcb.Footprint("DOT", [pcb.pad("1", "rect", 0, 0, w=0.9, h=0.9)]))
@@ -353,7 +353,7 @@ def test_flat_sliver_loop_that_cannot_progress_raises_instead_of_cycling(
     forever; a triple that comes back more often than the mesh has vertices
     now raises ``MeshConflictError``. (Real boards bring a triple back up to
     four times while a sliver walks a collinear row, and still finish.)"""
-    from precis.pcb.topoplace import mesh as mesh_mod
+    from precis_pcb.topoplace import mesh as mesh_mod
 
     td, _ir = _topo(_pad_board([]))
     calls = {"n": 0}

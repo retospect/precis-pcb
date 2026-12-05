@@ -14,9 +14,9 @@ from typing import Any
 
 import pytest
 
-from precis.pcb import copper_report
-from precis.pcb.capabilities import capability_for
-from precis.pcb.rules import resolve_net_rules
+from precis_pcb import copper_report
+from precis_pcb.capabilities import capability_for
+from precis_pcb.rules import resolve_net_rules
 
 LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 

@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from precis.pcb.board_library import catalog_matches
-from precis.pcb.board_script import classified_batch, emit
-from precis.pcb.rows import normalize_footprint
 from precis_geom.pcb import PcbBuilderError
+from precis_pcb.board_library import catalog_matches
+from precis_pcb.board_script import classified_batch, emit
+from precis_pcb.rows import normalize_footprint
 from tests.workspaces._script import load_module
 
 

@@ -1,4 +1,4 @@
-"""Unit tests for :func:`precis.pcb.session.content_hash` (gr266041) — the
+"""Unit tests for :func:`precis_pcb.session.content_hash` (gr266041) — the
 ``op=`` idempotency digest must cover every store surface the
 ``pcb_place``/``pcb_route`` workers actually read, but must NOT cover the
 fields those same jobs write back (else a completed job's own checkpoint
@@ -11,7 +11,7 @@ from __future__ import annotations
 import copy
 from typing import TYPE_CHECKING, Any, cast
 
-from precis.pcb.session import content_hash
+from precis_pcb.session import content_hash
 
 if TYPE_CHECKING:
     from precis.store import Store
@@ -328,7 +328,7 @@ class _FakeStore:
 
 
 def test_session_state_has_exactly_the_keys_enqueue_op_used() -> None:
-    from precis.pcb.session_store import load_snapshot
+    from precis_pcb.session_store import load_snapshot
 
     snap = load_snapshot(cast("Store", _FakeStore(board_id=7)), 1)
     state = snap.session_state()
@@ -349,7 +349,7 @@ def test_session_state_has_exactly_the_keys_enqueue_op_used() -> None:
 
 
 def test_load_snapshot_boardless_has_empty_fixed_copper() -> None:
-    from precis.pcb.session_store import load_snapshot
+    from precis_pcb.session_store import load_snapshot
 
     store = _FakeStore(board_id=None)
     snap = load_snapshot(cast("Store", store), 1)
@@ -368,7 +368,7 @@ def test_workers_read_hashed_surfaces_through_load_snapshot() -> None:
     import re
     from pathlib import Path
 
-    import precis.workers.job_types.pcb_place as place_mod
+    import precis_pcb.job_types.pcb_place as place_mod
 
     direct = re.compile(
         r"store\.(pcb_(?:graph|features_list|routes_get|planes_list"

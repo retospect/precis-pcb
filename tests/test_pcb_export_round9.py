@@ -6,10 +6,10 @@ import pytest
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from precis.pcb import drc, epro, epro_write, gerber, padplace
-from precis.pcb.capabilities import capability_for
-from precis.pcb.clearance import body_of, gap
-from precis.pcb.gerber_view import parse_gerber
+from precis_pcb import drc, epro, epro_write, gerber, padplace
+from precis_pcb.capabilities import capability_for
+from precis_pcb.clearance import body_of, gap
+from precis_pcb.gerber_view import parse_gerber
 
 
 def _art_geometry(text):

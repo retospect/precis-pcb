@@ -7,15 +7,15 @@ import numpy as np
 import pytest
 from shapely.geometry import LineString, Point, Polygon, box
 
-from precis.pcb.clearance import FAB_QUANTUM_MM
-from precis.pcb.rules import NetRules
-from precis.pcb.topoplace import realise
-from precis.pcb.topoplace.design import TopoDesign, TopoZone
-from precis.pcb.topoplace.legalize import legalize_pose
-from precis.pcb.topoplace.mesh import TopoMesh
-from precis.pcb.topoplace.realise import RoutePiece, RoutePlan
-from precis.pcb.topoplace.shove import shove_pose
-from precis.pcb.topoplace.wires import WirePath, Wires
+from precis_pcb.clearance import FAB_QUANTUM_MM
+from precis_pcb.rules import NetRules
+from precis_pcb.topoplace import realise
+from precis_pcb.topoplace.design import TopoDesign, TopoZone
+from precis_pcb.topoplace.legalize import legalize_pose
+from precis_pcb.topoplace.mesh import TopoMesh
+from precis_pcb.topoplace.realise import RoutePiece, RoutePlan
+from precis_pcb.topoplace.shove import shove_pose
+from precis_pcb.topoplace.wires import WirePath, Wires
 from tests.test_pcb_topo_fanout_clearance import _case
 from tests.test_pcb_topoplace_legalize import _design
 
@@ -138,7 +138,7 @@ def test_midpoint_repair_remains_an_alternative() -> None:
 
 @pytest.mark.parametrize("solver", [legalize_pose, shove_pose])
 def test_placement_reserves_export_quantum_at_hole(solver) -> None:
-    from precis.pcb.optimize import _hole_polygon
+    from precis_pcb.optimize import _hole_polygon
 
     x, y, radius = 5.8006, 5.8006, 0.424999873978
     ring = np.asarray(

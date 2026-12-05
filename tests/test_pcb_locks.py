@@ -10,8 +10,8 @@ import pytest
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.handlers.pcb import PcbHandler
-from precis.pcb import padplace
+from precis_pcb import padplace
+from precis_pcb.handler import PcbHandler
 
 
 @pytest.fixture
