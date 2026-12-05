@@ -160,6 +160,9 @@ _CONNS_SQL = (
     "WHERE n.ref_id = %s AND n.retired_at IS NULL "
     "ORDER BY n.name, i.refdes, p.name"
 )
+_FOOTPRINT_NOTES_SQL = (
+    "SELECT name, note FROM pcb_local_footprints WHERE ref_id = %s AND note IS NOT NULL"
+)
 
 
 class BoardScriptError(ValueError):
@@ -983,6 +986,10 @@ def emit(
             "graphics",
         }:
             loss.append(f"footprint {fp['name']!r}: unknown key {k!r}")
+    for name, r in (batch.get("roles") or {}).items():
+        if isinstance(r, dict):
+            for k in sorted(set(r) - {"name", "voltage"}):
+                loss.append(f"role {name!r}: {k!r} cannot emit")
     if loss and not allow_loss:
         raise BoardScriptError(
             "batch carries keys precis_geom.pcb cannot express: "
@@ -1351,10 +1358,21 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
     Reads only: ``get_ref``/``pcb_graph``/``pcb_load``/
     ``pcb_features_list``/``pcb_local_footprints_for``/
     ``pcb_measures_list``/``pcb_generators_for``/``part_ref_id``, plus the
-    two raw SELECTs above for pin ``pad``/``description``/``note`` and the
-    netconn ``note``, which no reader returns complete. Order is stored
-    order (instance / net name / stored netconn), not the lost authored
-    order.
+    raw SELECTs above for pin ``pad``/``description``/``note``, the
+    netconn ``note`` and the ``note`` of a design-local footprint, which no
+    reader returns complete. Order is stored order (instance / net name /
+    stored netconn), not the lost authored order.
+
+    A part's row carries what a put stored and what the operations wrote
+    on it since: ``polarized`` and ``supply``; the pad overrides of
+    ``op='pad'``; ``label_spot``, ``fixed_side`` and ``group_fixed`` of
+    ``op='move'``. A put takes each of them for a new part. A role carries
+    its ``fanout`` when that is not 1. Left out, and in no batch: ``room_id``
+    (it names a feature by its database id, and a feature has none in a
+    batch), the ``frame`` stamp of a script run, the snapshot of the
+    catalogue's courtyard and centroid on a component (a put stamps it
+    again), and the verdict ``local_fp_lcsc``/``local_fp_diff`` (a put
+    stamps it again).
 
     What a generator emitted is named once. Its recipe is in
     ``generators``; of its output the batch holds the components (they
@@ -1394,6 +1412,10 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
             if row[3] is not None:
                 k["note"] = row[3]
             connections.append(k)
+        footprint_notes = {
+            str(row[0]): row[1]
+            for row in conn.execute(_FOOTPRINT_NOTES_SQL, (ref_id,)).fetchall()
+        }
 
     graph_by_refdes = {str(i["refdes"]): i for i in graph["instances"]}
     components = []
@@ -1423,6 +1445,15 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
             c["fixed"] = inst["fixed"]
         if inst.get("max_travel_mm") is not None:
             c["max_travel_mm"] = inst["max_travel_mm"]
+        for key in ("fixed_side", "group_fixed"):
+            if inst.get(key):
+                c[key] = True
+        # False is a declaration too: the part is not polarized.
+        if inst.get("polarized") is not None:
+            c["polarized"] = bool(inst["polarized"])
+        for key in ("supply", "label_spot", "pad_overrides"):
+            if inst.get(key):
+                c[key] = inst[key]
         # component meta blobs pcb_apply wrote from the batch —
         # graph's hoisted `part` is c.meta["part"] (the catalog-identity
         # blob), NOT the lcsc.
@@ -1487,6 +1518,8 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
             entry["holes"] = fp["holes"]
         if fp.get("graphics"):
             entry["graphics"] = fp["graphics"]
+        if footprint_notes.get(name) is not None:
+            entry["note"] = footprint_notes[name]
         footprints.append(entry)
 
     batch: dict[str, Any] = {
@@ -1516,14 +1549,15 @@ def board_batch(store: Any, slug: str) -> tuple[dict[str, Any], dict[str, Any]]:
     if planes:
         batch["planes"] = planes
     if graph.get("roles"):
-        batch["roles"] = {
-            str(k): (
-                {"name": str(k), "voltage": v["voltage_v"]}
-                if v.get("voltage_v") is not None
-                else {"name": str(k)}
-            )
-            for k, v in graph["roles"].items()
-        }
+        batch["roles"] = {}
+        for k, v in graph["roles"].items():
+            role: dict[str, Any] = {"name": str(k)}
+            if v.get("voltage_v") is not None:
+                role["voltage"] = v["voltage_v"]
+            # 1 is what a role has when none is given; null is unbounded.
+            if v.get("fanout", 1) != 1:
+                role["fanout"] = v.get("fanout")
+            batch["roles"][str(k)] = role
     if generators:
         batch["generators"] = [
             {

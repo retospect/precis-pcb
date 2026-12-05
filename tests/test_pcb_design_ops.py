@@ -118,8 +118,10 @@ def test_a_move_onto_another_part_is_refused_and_nothing_is_written(
         _run(store, op="move", refdes="R2", x=6.5)
     with pytest.raises(BadInput, match="not found"):
         _run(store, op="move", refdes="R9", x=1.0)
-    with pytest.raises(BadInput, match="kept in the database only"):
+    with pytest.raises(BadInput, match="label_spot is a key of the part's row"):
         _run(store, op="move", refdes="R2", label_spot="top")
+    with pytest.raises(BadInput, match="room_id names a feature by its database id"):
+        _run(store, op="move", refdes="R2", room_id=7)
     with pytest.raises(BadInput, match="not an operation on design files"):
         _run(store, op="stackup", preset="4l")
 

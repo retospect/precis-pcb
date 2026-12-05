@@ -69,10 +69,12 @@ from precis_pcb.docstore import (
 )
 from precis_pcb.rules import clearance_rule_problems
 
-#: What ``op='move'`` of the database takes and these operations do not: the
-#: files give them no place, or the move needs the generator's copper moved
-#: with the part.
-_MOVE_NOT_HERE = ("max_travel_mm", "label_spot", "fixed_side", "group_fixed", "room_id")
+#: What ``op='move'`` of the database takes and the move on design files
+#: does not. The first four are keys of the part's row in board.json and
+#: are changed there; a room is a feature named by its database id, which
+#: the files do not have.
+_MOVE_IN_THE_BOARD = ("max_travel_mm", "label_spot", "fixed_side", "group_fixed")
+_MOVE_NOT_HERE = (*_MOVE_IN_THE_BOARD, "room_id")
 
 #: A pose that differs by less than this is the same pose (mm, degrees).
 _SAME_POSE = 1e-6
@@ -226,9 +228,22 @@ def _move_entries(args: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
         )
     not_here = [k for k in _MOVE_NOT_HERE if k in args]
     if not_here:
+        in_the_board = [k for k in not_here if k in _MOVE_IN_THE_BOARD]
         raise BadInput(
-            f"op='move' on design files takes x / y / rot / side / fixed; "
-            f"{', '.join(not_here)} are kept in the database only",
+            "op='move' on design files takes x / y / rot / side / fixed, not "
+            + ", ".join(not_here)
+            + (
+                f"; {', '.join(in_the_board)} is a key of the part's row in "
+                "board.json and is changed there"
+                if in_the_board
+                else ""
+            )
+            + (
+                "; room_id names a feature by its database id, which the "
+                "files do not have"
+                if "room_id" in not_here
+                else ""
+            ),
         )
     change = _pose_change(args)
     if "fixed" in args:

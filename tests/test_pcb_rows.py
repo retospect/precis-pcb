@@ -391,6 +391,66 @@ def test_local_has_no_row_shaping_mirror() -> None:
     assert defined.isdisjoint({"_pin_facts", "_norm_pad", "_INSTANCE_PASSTHROUGH"})
 
 
+def test_roles_come_as_a_list_or_as_the_mapping_of_a_batch() -> None:
+    """``put`` takes the list; ``Board.to_batch()`` and the batch of a
+    stored design give a mapping by name, with ``voltage``. Both are the
+    same roles."""
+    expected = [("drv", 300.0, 4), ("bus", None, None), ("one", 5.0, 1)]
+    assert (
+        pcb_rows.normalize_roles(
+            [
+                {"name": "drv", "voltage_v": 300, "fanout": 4},
+                {"name": "bus", "voltage_v": None, "fanout": None},
+                {"name": "one", "voltage_v": 5},
+            ]
+        )
+        == expected
+    )
+    assert (
+        pcb_rows.normalize_roles(
+            {
+                "drv": {"name": "drv", "voltage": 300, "fanout": 4},
+                "bus": {"fanout": None, "voltage": None},
+                "one": {"voltage": 5, "voltage_v": None},
+            }
+        )
+        == expected
+    )
+    for roles, message in (
+        ("drv", "must be a list"),
+        ({"drv": 300}, "must be an object"),
+        ({"drv": {"name": "other"}}, "its name is given as 'other' too"),
+        ({"drv": {"voltage": 300, "voltage_v": 5}}, "two voltages"),
+        ({"drv": {"voltage": "high"}}, "voltage_v must be a number or null"),
+        ({"drv": {"fanout": 0}}, "fanout must be a positive integer or null"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            pcb_rows.normalize_roles(roles)
+
+
+def test_the_row_of_a_part_carries_what_the_operations_wrote() -> None:
+    """The engines that run on a batch read a part's pad overrides, its
+    locks, its label spot and its procurement record from this row."""
+    row = pcb_rows.instance_row(
+        {
+            "refdes": "U1",
+            "pad_overrides": {"2": {"dx": 0.1}},
+            "label_spot": "top-right",
+            "supply": {"mode": "consign", "mpn": "X-1"},
+            "fixed_side": True,
+            "group_fixed": True,
+            "polarized": False,
+        }
+    )
+    assert row["pad_overrides"] == {"2": {"dx": 0.1}}
+    assert row["label_spot"] == "top-right"
+    assert row["supply"] == {"mode": "consign", "mpn": "X-1"}
+    assert row["fixed_side"] is True and row["group_fixed"] is True
+    assert row["polarized"] is False
+    bare = pcb_rows.instance_row({"refdes": "U2", "pad_overrides": {}})
+    assert not {"pad_overrides", "label_spot", "supply", "fixed_side"} & bare.keys()
+
+
 def test_batch_to_graph_matches_pcb_graph(store: Store) -> None:
     """The wheel's preview and the store's truth emit identical rows."""
     b = _parity_board()

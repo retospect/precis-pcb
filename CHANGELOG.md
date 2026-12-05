@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- The batch of a stored design (`board_script.board_batch`, the batch of
+  `board.json` in an export) carries what it dropped: of a part
+  `polarized`, `supply`, the pad overrides of `op='pad'`, and
+  `label_spot`, `fixed_side` and `group_fixed` of `op='move'`; of a role
+  its `fanout` when that is not 1; of a design-local footprint its `note`.
+  The archive of an export had them all; the design a person or the kernel
+  works on did not, so a check on the files judged the pads of the
+  catalogue where the design had moved one.
+- `put(kind='pcb')` takes `pad_overrides`, `label_spot`, `fixed_side` and
+  `group_fixed` for a new part and judges each by its shape
+  (`padplace.pad_overrides_problem` for the first). For a part that is
+  there it keeps what the part has and names the key under "ignored on
+  re-put" with the operation that writes it.
+- `put(kind='pcb')` takes `roles` as the mapping by name that
+  `Board.to_batch()` and the batch of a stored design give
+  (`{name: {voltage, fanout}}`), beside the list. It refused the mapping,
+  so a board script with a role and an exported design with one could not
+  be put.
+- The engines that run on a batch read a part's pad overrides, its label
+  spot and its `supply` (`rows.instance_row`).
+- The script of a batch (`board_script.emit`) names a role's `fanout` as
+  something it cannot write, where it dropped it.
+- Proof: the exported batch, put under another name, gives the same rows
+  as the design, table by table and column by column without ids and
+  times; three columns and one `meta` key are not in a batch and are named
+  with their reasons (`docs/design-files.md`, "What the batch carries of a
+  part").
 - `precis pcb export-files` writes the designs that were deleted too. A
   retired design is its archive alone, `<name>/archive/` with no
   `board.json`: the delete retired its rows, so there is no design to write

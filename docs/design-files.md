@@ -303,6 +303,42 @@ not of the form stay.
 | every row of every `pcb_` table of the design, live and retired; its history in `precis.design.history`; its ref row | `archive/` |
 | a design that was deleted: the same, and its events | `archive/` alone, under its slug, or under `retired-<ref id>` when a later design took the slug |
 
+### What the batch carries of a part
+
+The row of a part in `batch.components` has what a put stored for it and
+what the operations wrote on it since:
+
+| Key | Written by | Read by |
+|---|---|---|
+| `polarized` (true or false) | a put | the silk's pin-1 mark, the polarity rules of the check |
+| `supply` | a put | the bill of materials and the other exporters |
+| `pad_overrides` | `op='pad'`: a pad moved, resized, re-drilled, removed or added, and the holes of the footprint | everything that places the part's pads: the check, the router, the fabrication files |
+| `label_spot` | `op='move'` | the silk |
+| `fixed_side`, `group_fixed` | `op='move'` | the placer |
+
+A role in `batch.roles` has its `fanout` when that is not 1 (null: any
+number), and a design-local footprint in `batch.footprints` its `note`.
+`put` takes each of these keys for a new part and judges it by its shape,
+as the operation would have; for a part that is there it keeps what the
+part has and names the key in its reply. `put` takes `roles` as the list
+it always took and as the mapping by name that a batch has.
+
+So the batch of the documents, put under another name, gives the rows the
+design has. The test of the export compares them table by table and column
+by column, without the numbers the database gave the rows and without the
+times (`test_a_design_put_back_from_its_export_has_the_same_rows`). It
+names what the batch leaves out, and the archive has each:
+
+| Not in the batch | Why |
+|---|---|
+| `pcb_instances.room_id` | It names a feature by its database id, and a feature has no name in a batch. No engine reads it. |
+| `pcb_components.courtyard`, `centroid` | A snapshot on the component that no engine reads: courtyard and centroid come from the footprint. A put stamps the catalogue's again. |
+| `frame` in the `meta` of a component and of an instance | The stamp of the script run that made the part. It is of that run. |
+
+The verdict of a design-local footprint against the catalogue's
+(`local_fp_lcsc`, `local_fp_diff` in an instance's `meta`) is not in the
+batch either: a put works it out again.
+
 `log.jsonl` of an export holds the events precis recorded for the design,
 and that is little: the plugin writes an event only when a design is
 deleted, so the document holds what the core recorded (a job that ran, a
@@ -396,7 +432,11 @@ and the comparison with the run before are the database's check
 The kernel builds the board from the batch of `board.json` with the poses
 and the fixed copper of `placement.json`; the keys of `board_meta` are laid
 over the batch's `meta`, where the kernel reads what the database reads off
-the board row.
+the board row. From a part's row it reads the pad overrides, the two locks,
+the label spot, `polarized` and `supply`, as the engines on the database
+read them off the instance. `move` does not set `max_travel_mm`,
+`label_spot`, `fixed_side` or `group_fixed`: they are keys of the part's
+row in `board.json` and are changed there.
 
 ## Not in form 1
 

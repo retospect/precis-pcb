@@ -493,6 +493,73 @@ def drills_for_pads(pads: list[dict[str, Any]]) -> list[dict[str, Any]]:
 #: numbering and out of :func:`apply_pad_overrides`' dead-override tally.
 HOLES_OVERRIDE_KEY = "#holes"
 
+#: The keys of one pad's entry in a ``pad_overrides`` map.
+_PAD_OVERRIDE_KEYS = frozenset({"dx", "dy", "w", "h", "drill", "remove", "add"})
+
+
+def _mm(value: Any, *, positive: bool = False) -> bool:
+    """Whether ``value`` is a finite number of mm (above zero when asked)."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return math.isfinite(value) and (not positive or value > 0)
+
+
+def pad_overrides_problem(overrides: Any) -> str | None:
+    """What is wrong with a ``pad_overrides`` map, or ``None``.
+
+    The map is what ``op='pad'`` writes and :func:`apply_pad_overrides`
+    reads. A batch may carry it for a part (the batch of a stored design
+    does), so a put judges its shape here: every entry is one the
+    operation could have written. Whether a pad number is on the part's
+    footprint is not judged; :func:`apply_pad_overrides` reports an entry
+    that meets no pad as dead.
+    """
+    if not isinstance(overrides, dict):
+        return "must be an object keyed by pad number"
+    for key, entry in overrides.items():
+        if not isinstance(key, str) or not key.strip():
+            return f"key {key!r} is not a pad number"
+        if not isinstance(entry, dict) or not entry:
+            return f"entry {key!r} must be a non-empty object"
+        if key == HOLES_OVERRIDE_KEY:
+            if unknown := sorted(set(entry) - {"add", "remove"}):
+                return f"entry {key!r} has unknown keys {unknown}"
+            added = entry.get("add") or []
+            if not isinstance(added, list) or not all(
+                isinstance(h, dict)
+                and _mm(h.get("x"))
+                and _mm(h.get("y"))
+                and _mm(h.get("dia_mm"), positive=True)
+                for h in added
+            ):
+                return f"entry {key!r}: add must be a list of holes {{x, y, dia_mm}}"
+            removed = entry.get("remove") or []
+            if not isinstance(removed, list) or not all(
+                isinstance(i, int) and not isinstance(i, bool) and i >= 1
+                for i in removed
+            ):
+                return f"entry {key!r}: remove must be a list of hole numbers from 1"
+            continue
+        if key.startswith("#"):
+            return f"entry {key!r} is not known (only {HOLES_OVERRIDE_KEY!r} is)"
+        if unknown := sorted(set(entry) - _PAD_OVERRIDE_KEYS):
+            return f"pad {key!r} has unknown keys {unknown}"
+        for name in ("dx", "dy"):
+            if name in entry and not _mm(entry[name]):
+                return f"pad {key!r}: {name} must be a finite number of mm"
+        for name in ("w", "h", "drill"):
+            if name in entry and not _mm(entry[name], positive=True):
+                return f"pad {key!r}: {name} must be a number of mm above zero"
+        if "remove" in entry and entry["remove"] is not True:
+            return f"pad {key!r}: remove must be true"
+        if "add" in entry:
+            pad = entry["add"]
+            if not isinstance(pad, dict) or not (
+                _mm(pad.get("x")) and _mm(pad.get("y"))
+            ):
+                return f"pad {key!r}: add must be a pad with x and y in mm"
+    return None
+
 
 def _patch_pad(pad: dict[str, Any], ov: dict[str, Any]) -> dict[str, Any]:
     """One pad (copied) with an ``op='pad'`` field patch applied —
@@ -743,6 +810,7 @@ __all__ = [
     "is_bottom_instance",
     "pad_hole_targets",
     "pad_label",
+    "pad_overrides_problem",
     "place_footprint_pads",
     "place_pad_point",
 ]

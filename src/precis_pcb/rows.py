@@ -252,11 +252,28 @@ def validate_tuple_clients(pins: list[dict[str, Any]], component: str) -> None:
 
 
 def normalize_roles(roles: Any) -> list[tuple[str, float | None, int | None]]:
-    """Validate the top-level ``roles`` list: ``[{name, voltage_v, fanout}]``
-    (``voltage_v`` number or null, ``fanout`` positive int or null =
-    unbounded; absent fanout defaults to 1)."""
+    """Validate the top-level ``roles`` section, in either shape it comes
+    in: the list ``[{name, voltage_v, fanout}]``, or the mapping by name
+    ``{name: {voltage, fanout}}`` that ``Board.to_batch()`` and the batch of
+    a stored design (``board_script.board_batch``) give. The voltage is
+    ``voltage_v`` or ``voltage`` (a number or null), ``fanout`` a positive
+    int or null = unbounded; an absent fanout is 1."""
+    if isinstance(roles, dict):
+        rows: list[Any] = []
+        for key, r in roles.items():
+            if not isinstance(r, dict):
+                raise ValueError("pcb role must be an object {name, voltage_v, fanout}")
+            if r.get("name") not in (None, key):
+                raise ValueError(
+                    f"pcb role {key!r}: its name is given as {r.get('name')!r} too"
+                )
+            rows.append({**r, "name": key})
+        roles = rows
     if not isinstance(roles, list):
-        raise ValueError("pcb roles must be a list of {name, voltage_v, fanout}")
+        raise ValueError(
+            "pcb roles must be a list of {name, voltage_v, fanout}, or an "
+            "object by name of {voltage, fanout}"
+        )
     out: list[tuple[str, float | None, int | None]] = []
     for r in roles:
         if not isinstance(r, dict):
@@ -264,7 +281,12 @@ def normalize_roles(roles: Any) -> list[tuple[str, float | None, int | None]]:
         name = r.get("name")
         if not isinstance(name, str) or not name.strip():
             raise ValueError("pcb role needs a non-empty string name")
-        volt = r.get("voltage_v")
+        given = [r[k] for k in ("voltage_v", "voltage") if r.get(k) is not None]
+        if len(given) == 2 and given[0] != given[1]:
+            raise ValueError(
+                f"pcb role {name!r}: voltage_v and voltage are two voltages"
+            )
+        volt = given[0] if given else None
         if volt is not None and (
             isinstance(volt, bool) or not isinstance(volt, int | float)
         ):
@@ -1104,8 +1126,9 @@ def instance_row(
     (``layer``/``label``), ``rot`` parsed via :func:`rot_deg`,
     ``part_lcsc`` canonicalised via :func:`lcsc_id`, the i.meta
     placement-constraint keys (``group``/``group_offset``/``pattern``/
-    ``pattern_instance``/``edge_mate``/``local_fp_lcsc``/``local_fp_diff``)
-    and the c.meta component facts (``pin_swap_groups``/``pin_decls``/
+    ``pattern_instance``/``edge_mate``/``local_fp_lcsc``/``local_fp_diff``/
+    ``pad_overrides``, and ``label_spot``/``supply`` as ``pcb_load`` hoists
+    them) and the c.meta component facts (``pin_swap_groups``/``pin_decls``/
     ``supplies`` — normalised — /``part_meta`` -> ``part``) hoisted when
     present, the
     0219 lock columns hoisted when set. ``polarized`` IS emitted now
@@ -1165,6 +1188,17 @@ def instance_row(
     ):
         if c.get(k) is not None:
             inst[k] = copy.deepcopy(c[k])
+    # ``op='pad'``'s map, which the batch of a stored design carries: an
+    # empty one is none.
+    if c.get("pad_overrides"):
+        inst["pad_overrides"] = copy.deepcopy(c["pad_overrides"])
+    # ``pcb_load`` gives these two and ``pcb_graph`` does not. This row is
+    # both to the engines that run on a batch: the silk reads the spot of a
+    # part's label from it, the exporters the procurement record.
+    if c.get("label_spot"):
+        inst["label_spot"] = str(c["label_spot"])
+    if c.get("supply"):
+        inst["supply"] = copy.deepcopy(c["supply"])
     if c.get("pin_swap_groups") is not None:
         inst["pin_swap_groups"] = copy.deepcopy(c["pin_swap_groups"])
     if c.get("pin_decls") is not None:

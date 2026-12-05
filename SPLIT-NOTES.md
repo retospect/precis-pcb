@@ -311,7 +311,7 @@ copy samples its own handlers), and three tests of
   and its two halves, every document through both stores, the revision and
   staleness rules, the unit a design is written as, two writers, the
   messages of the schema check, the two commands, and the worked design
-  against its generator. `tests/test_pcb_export_files.py` (26 cases,
+  against its generator. `tests/test_pcb_export_files.py` (29 cases,
   database) is the proof of the export, and `tests/test_pcb_design_ops.py`
   (17 cases, no database) of the work on a design in files; see "Which
   way this goes".
@@ -676,6 +676,27 @@ sent to the coordinating session, and its first steps are on the branch
    none. Such a design is written as `retired-<ref id>`. So the export
    lists retired designs by ref id (`pcb_retired_ref_ids`), not by slug.
    Nothing reads a retired design back from its archive.
+
+   The batch against the rows. The proof of step 2 compared two batches
+   (the design's and that of its copy), so it could not see what
+   `board_batch` drops, and it dropped facts of a part: `polarized`,
+   `supply`, the pad overrides of `op='pad'`, `label_spot`, `fixed_side`
+   and `group_fixed` of `op='move'`; and a role's `fanout` and a
+   footprint's `note`. `put` also refused the `roles` section in the shape
+   the batch has, so a design with a role did not go back at all. The
+   archive had every one of these; the living form did not. Now the batch
+   carries them, `put` takes them for a new part and takes both shapes of
+   `roles`, and the proof compares the rows of the design with the rows of
+   its copy, table by table and column by column, without ids and times
+   (`test_a_design_put_back_from_its_export_has_the_same_rows`; the
+   generator design is compared the same way). What a batch leaves out is
+   a list in that test, each with its reason and each shown to be in the
+   archive: `pcb_instances.room_id`, the courtyard and centroid snapshot
+   on a component, and the `frame` stamp of a script run. The test design
+   has what the fixtures of this repository know. A database that has
+   lived may hold a key in a `meta` that no fixture has, so at the
+   rehearsal the keys of every `meta` in the archived rows are to be
+   listed against the keys the batch carries or is known to leave.
 
    Reading back. `precis_pcb.design_ops` works on a design in a
    `DocumentStore` with no row in a `pcb_` table: `move`, `plane_net`,

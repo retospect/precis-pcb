@@ -544,6 +544,17 @@ def test_unexpressible_keys_refuse_or_report() -> None:
     assert "dropped keys" in text
 
 
+def test_a_fanout_of_a_role_is_named_not_dropped() -> None:
+    """The builder's role has a name and a voltage. The batch of a stored
+    design carries a fanout that is not 1, and the script says so."""
+    batch = _tiny_batch()
+    batch["roles"] = {"drv": {"name": "drv", "voltage": 300.0, "fanout": 4}}
+    with pytest.raises(BoardScriptError, match="role 'drv': 'fanout' cannot emit"):
+        emit(batch, "t", "test")
+    del batch["roles"]["drv"]["fanout"]
+    assert "b.role('drv', voltage=300.0)" in emit(batch, "t", "test")
+
+
 def test_readback_roundtrip_store(store) -> None:
     """Slice 4's chain minus the epro front end: ``pcb_apply`` ->
     ``board_batch`` -> ``emit`` -> ``to_batch`` equal."""

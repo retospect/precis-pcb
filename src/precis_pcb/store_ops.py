@@ -62,6 +62,7 @@ from precis_pcb import padplace as pcb_padplace
 from precis_pcb import planes as pcb_planes
 from precis_pcb import route_state as pcb_route_state
 from precis_pcb import rows as pcb_rows
+from precis_pcb import silk as pcb_silk
 from precis_pcb.capabilities import capability_for, conductor_spacing_mm
 from precis_pcb.rows import (
     first_present as _first_present,
@@ -212,6 +213,37 @@ _UNSET: Any = object()
 #: "same footprint" can sit a few hundredths of a mm apart; a mismatch
 #: that actually matters (a different land pattern) is an order bigger.
 _LOCAL_FP_MATCH_TOL_MM = 0.05
+
+
+def _check_written_facts(c: dict[str, Any], refdes: str) -> None:
+    """Refuse a component row whose ``fixed_side``, ``group_fixed``,
+    ``label_spot`` or ``pad_overrides`` is not what ``op='move'`` and
+    ``op='pad'`` would have written. A batch carries them for a new part
+    (the batch of a stored design does), and the operations judge them when
+    they write: a put judges them here, by their shape."""
+    for key in ("fixed_side", "group_fixed"):
+        if c.get(key) is not None and not isinstance(c[key], bool):
+            raise BadInput(
+                f"pcb component {refdes!r}: {key!r} is a boolean flag "
+                f"(true/false), got {c[key]!r}",
+                next=f"{key}: true|false (JSON bool, not a string)",
+            )
+    spot = c.get("label_spot")
+    if spot is not None and spot not in pcb_silk.LABEL_SPOT_ORDER:
+        raise BadInput(
+            f"pcb component {refdes!r}: label_spot must be one of "
+            f"{', '.join(pcb_silk.LABEL_SPOT_ORDER)} (got {spot!r})",
+            options=list(pcb_silk.LABEL_SPOT_ORDER),
+        )
+    if c.get("pad_overrides") is not None:
+        problem = pcb_padplace.pad_overrides_problem(c["pad_overrides"])
+        if problem:
+            raise BadInput(
+                f"pcb component {refdes!r}: pad_overrides {problem}",
+                next="pad_overrides is the map op='pad' writes: {pad number: "
+                "{dx, dy, w, h, drill} | {remove: true} | {add: {pad}}}, and "
+                "'#holes': {add: [{x, y, dia_mm}], remove: [hole number]}",
+            )
 
 
 def pads_differ(local_pads: Any, catalog_pads: Any) -> str | None:
@@ -1158,6 +1190,7 @@ class PcbMixin:
                     f"flag (true/false), got {c.get('polarized')!r}",
                     next="polarized: true|false (JSON bool, not a string)",
                 )
+            _check_written_facts(c, refdes)
             if refdes in inst_by_refdes:
                 comp_id = inst_by_refdes[refdes][1]
                 # gr520369 — the whole authored dict is dropped for an
@@ -1418,7 +1451,7 @@ class PcbMixin:
                 "       i.roles, i.meta, i.max_travel_mm, "
                 "       c.label, c.part_lcsc, c.footprint, c.courtyard, "
                 "       c.centroid, c.height_mm, c.note, c.meta, "
-                "       c.component_id "
+                "       c.component_id, i.fixed_side, i.group_fixed "
                 "FROM pcb_instances i "
                 "JOIN pcb_components c ON c.component_id = i.component_id "
                 "WHERE i.ref_id = %s AND i.retired_at IS NULL "
@@ -1474,6 +1507,8 @@ class PcbMixin:
         "pattern",
         "pattern_instance",
         "edge_mate",
+        "pad_overrides",
+        "label_spot",
     )
 
     #: A re-put's ``c.meta`` component-fact keys, diffed against the
@@ -1548,6 +1583,8 @@ class PcbMixin:
         for k in cls._REPUT_INSTANCE_META_KEYS:
             changed(k, i_meta.get(k))
         changed("max_travel_mm", row[8])
+        changed("fixed_side", bool(row[18]))
+        changed("group_fixed", bool(row[19]))
         # An authored label '' stores as the refdes
         # (`_pcb_insert_component`'s `label or refdes`), so diff the
         # EFFECTIVE value — a re-put authoring `label: ''` on the part it
@@ -3053,16 +3090,24 @@ class PcbMixin:
                 # gr519925 — the procurement record (consigned/non-assembled
                 # sourcing). `pcb_load` hoists it back; the exporters read it.
                 "supply",
+                # What `op='pad'` and `op='move'` write on a part that is
+                # there. A new part takes them from the batch, so that the
+                # batch of a stored design (`board_script.board_batch`) put
+                # under another name is the same design. An empty map of
+                # overrides is none.
+                "pad_overrides",
+                "label_spot",
             )
-            if c.get(k) is not None
+            if c.get(k) is not None and c.get(k) != {}
         }
         max_travel = c.get("max_travel_mm")
         row = conn.execute(
             """
             INSERT INTO pcb_instances
                 (ref_id, board_id, component_id, refdes, x, y, rot, layer,
-                 fixed, roles, note, meta, max_travel_mm)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 fixed, roles, note, meta, max_travel_mm, fixed_side,
+                 group_fixed)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING instance_id
             """,
             (
@@ -3079,6 +3124,8 @@ class PcbMixin:
                 c.get("note"),
                 Jsonb(meta),
                 float(max_travel) if max_travel is not None else None,
+                bool(c.get("fixed_side")),
+                bool(c.get("group_fixed")),
             ),
         ).fetchone()
         assert row is not None

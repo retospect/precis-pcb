@@ -36,8 +36,10 @@ from psycopg.types.json import Jsonb
 
 from precis.design import history
 from precis.dispatch import Hub
+from precis.errors import BadInput
 from precis.store import Store
 from precis_pcb import check_run, export_files
+from precis_pcb import local as pcb_local
 from precis_pcb.board_script import board_batch
 from precis_pcb.cli import pcb as pcb_cli
 from precis_pcb.design_files import (
@@ -509,6 +511,292 @@ def test_the_exported_batch_put_back_gives_the_same_design(
     assert _findings(store, "exp-copy") == found
 
 
+#: The tables a put of a batch writes. The others hold the work of the
+#: router, of the checks and of a generator's copper, and the notes: a batch
+#: has none of them.
+_PUT_TABLES = (
+    "pcb_boards",
+    "pcb_components",
+    "pcb_pins",
+    "pcb_instances",
+    "pcb_nets",
+    "pcb_netconns",
+    "pcb_features",
+    "pcb_measures",
+    "pcb_local_footprints",
+    "pcb_net_classes",
+    "pcb_roles",
+    "pcb_planes",
+    "pcb_generators",
+)
+
+#: What of a row says nothing of the design: the number the database gave
+#: the row, the design and the board it is of, and its times.
+_NO_FACT = frozenset(
+    {
+        "ref_id",
+        "board_id",
+        "class_id",
+        "feature_id",
+        "measure_id",
+        "netconn_id",
+        "plane_id",
+        "role_id",
+        "created_at",
+        "updated_at",
+        "retired_at",
+    }
+)
+
+#: What the batch of a stored design does not carry of the rows a put
+#: writes, each with the reason: a column, or a key of a ``meta``. The
+#: archive has every one.
+_NOT_IN_A_BATCH = {
+    "pcb_instances.room_id": "it names a feature by its database id, and a "
+    "feature has no name in a batch; no engine reads it",
+    "pcb_components.courtyard": "a snapshot on the component that no engine "
+    "reads: the courtyard comes from the footprint",
+    "pcb_components.centroid": "as the courtyard",
+    "pcb_components.meta.frame": "the stamp of the script run that made the "
+    "part: of that run, and a run that makes it again stamps its own",
+    "pcb_instances.meta.frame": "as on the component",
+}
+
+
+def _named_rows(archived: dict[str, list[dict[str, Any]]]) -> dict[str, list[str]]:
+    """The live rows of the tables a put writes, each as canonical JSON
+    without what says nothing of the design, and with a part, a net and a
+    pin by its name where the row has the number of one."""
+    part = {row["component_id"]: row["refdes"] for row in archived["pcb_instances"]}
+    names = {
+        "component_id": part,
+        "instance_id": {
+            row["instance_id"]: row["refdes"] for row in archived["pcb_instances"]
+        },
+        "net_id": {row["net_id"]: row["name"] for row in archived["pcb_nets"]},
+        "pin_id": {
+            row["pin_id"]: f"{part[row['component_id']]}.{row['name']}"
+            for row in archived["pcb_pins"]
+        },
+    }
+    out = {}
+    for table in _PUT_TABLES:
+        rows = []
+        for row in archived[table]:
+            if row.get("retired_at") is not None:
+                continue
+            plain = {
+                column: names[column][value] if column in names else value
+                for column, value in row.items()
+                if column not in _NO_FACT and f"{table}.{column}" not in _NOT_IN_A_BATCH
+            }
+            if isinstance(plain.get("meta"), dict):
+                plain["meta"] = {
+                    key: value
+                    for key, value in plain["meta"].items()
+                    if f"{table}.meta.{key}" not in _NOT_IN_A_BATCH
+                }
+            rows.append(canonical_json(plain))
+        out[table] = sorted(rows)
+    return out
+
+
+def _left_out(rows: dict[str, list[dict[str, Any]]], name: str) -> list[Any]:
+    """The values the rows hold where ``name`` of ``_NOT_IN_A_BATCH`` says."""
+    table, _, column = name.partition(".")
+    if column.startswith("meta."):
+        key = column.removeprefix("meta.")
+        return [row["meta"][key] for row in rows[table] if key in row["meta"]]
+    return [row[column] for row in rows[table] if row[column] is not None]
+
+
+def _with_every_fact(pcb: PcbHandler, store: Any, slug: str) -> int:
+    """A design with what a put stores of a part, a net, a role and a
+    footprint, and what the operations write on a part afterwards."""
+    batch = _mini_design()
+    batch["footprints"][0] = {**batch["footprints"][0], "note": "from the drawing"}
+    first, second = batch["components"]
+    first.update(polarized=True, max_travel_mm=2.0, note="the driver", frame="f1")
+    second.update(
+        polarized=False,
+        supply={"mode": "consign", "mpn": "MINI-8Q"},
+        courtyard=[[-4.0, -1.0], [5.0, -1.0], [5.0, 1.0], [-4.0, 1.0]],
+        centroid=[0.5, 0.0],
+    )
+    batch["roles"] = [
+        {"name": "drv", "voltage_v": 300, "fanout": 4},
+        {"name": "bus", "voltage_v": None, "fanout": None},
+        {"name": "one", "voltage_v": 5},
+    ]
+    batch["net_classes"] = {"power": {"clearance_mm": 0.5}}
+    batch["nets"][1] = {
+        "name": "VDD",
+        "class": "power",
+        "current": 0.5,
+        "note": "the rail",
+    }
+    batch["features"].append({"ftype": "room", "x": 0.0, "y": 0.0, "geom": {}})
+    batch["measures"] = [
+        {
+            "metric": "separation",
+            "goal": 10.0,
+            "strength": "soft",
+            "operands": [{"refdes": "U1"}, {"refdes": "U2"}],
+            "reason": "keep the two apart",
+        }
+    ]
+    pcb.put(id=slug, args=batch)
+    ref = store.get_ref(kind="pcb", id=slug)
+    room = next(f for f in store.pcb_features_list(ref.id) if f["ftype"] == "room")
+    for args in (
+        {"op": "pad", "refdes": "U1", "pad": "2", "dx": 0.1, "w": 0.5},
+        {"op": "pad", "refdes": "U1", "hole": "add", "x": 0.5, "y": 2.0, "drill": 1.0},
+        {
+            "op": "move",
+            "refdes": "U1",
+            "label_spot": "top-right",
+            "fixed_side": True,
+            "group_fixed": True,
+            "room_id": room["feature_id"],
+        },
+    ):
+        pcb.put(id=slug, args=args)
+    assert store.pcb_assign_plane(ref.id, "F.Cu", "GND")
+    return int(ref.id)
+
+
+def test_a_design_put_back_from_its_export_has_the_same_rows(
+    pcb: PcbHandler, store: Any
+) -> None:
+    """The acceptance test of the form. The batch of the documents, put
+    under another name, gives the rows the design has: table by table and
+    column by column, without the numbers and the times, and with nothing
+    left out but what ``_NOT_IN_A_BATCH`` names with its reason.
+
+    The test above cannot see a fact the batch drops, because both of its
+    sides are batches. This one compares the rows, so a column or a key of
+    a ``meta`` that a put or an operation writes and the batch does not
+    carry fails here."""
+    ref_id = _with_every_fact(pcb, store, "exp-facts")
+    documents = MemoryStore()
+    export_design(store, documents, "exp-facts")
+    original = load_design(documents, "exp-facts")
+
+    part = {str(c["refdes"]): c for c in original.board["components"]}
+    assert part["U1"]["polarized"] is True and part["U2"]["polarized"] is False
+    assert part["U2"]["supply"] == {"mode": "consign", "mpn": "MINI-8Q"}
+    assert part["U1"]["pad_overrides"] == {
+        "2": {"dx": 0.1, "w": 0.5},
+        "#holes": {"add": [{"x": 0.5, "y": 2.0, "dia_mm": 1.0}]},
+    }
+    assert part["U1"]["label_spot"] == "top-right"
+    assert part["U1"]["fixed_side"] is True and part["U1"]["group_fixed"] is True
+    assert not {"pad_overrides", "label_spot", "fixed_side"} & part["U2"].keys()
+    assert original.board["roles"] == {
+        "bus": {"name": "bus", "fanout": None},
+        "drv": {"name": "drv", "voltage": 300.0, "fanout": 4},
+        "one": {"name": "one", "voltage": 5.0},
+    }
+    assert original.board["footprints"][0]["note"] == "from the drawing"
+
+    pcb.put(id="exp-facts-copy", args=original.batch())
+
+    copied = store.get_ref(kind="pcb", id="exp-facts-copy")
+    theirs = store.pcb_archive_rows(ref_id)
+    ours = store.pcb_archive_rows(copied.id)
+    # What the batch leaves out is in the design and in its archive, and
+    # not in the copy: each exception is one.
+    archive = _archive(documents, "exp-facts")
+    # A table with no row of the design has no document.
+    archived = {
+        table: archive.get(f"rows/{table}.json", {"rows": []})["rows"]
+        for table in _PUT_TABLES
+    }
+    for name in _NOT_IN_A_BATCH:
+        assert _left_out(theirs, name), f"the design has no {name}"
+        assert _left_out(archived, name) == _left_out(theirs, name)
+        assert _left_out(ours, name) == [], name
+    expected, got = _named_rows(theirs), _named_rows(ours)
+    for table in _PUT_TABLES:
+        assert got[table] == expected[table], table
+    # The generators are in the test below.
+    assert [t for t in _PUT_TABLES if not expected[t]] == ["pcb_generators"]
+
+    # The engines that run on the batch read the same facts as the ones
+    # that run on the database.
+    graph = {str(i["refdes"]): i for i in store.pcb_graph(ref_id)["instances"]}
+    load = {str(i["refdes"]): i for i in store.pcb_load(ref_id)["instances"]}
+    for row in pcb_local.batch_to_graph(original.batch())["instances"]:
+        refdes = str(row["refdes"])
+        for key in ("pad_overrides", "polarized", "fixed_side", "group_fixed"):
+            assert row.get(key) == graph[refdes].get(key), (refdes, key)
+        for key in ("label_spot", "supply"):
+            assert row.get(key) == load[refdes].get(key), (refdes, key)
+
+
+def test_the_exported_batch_put_again_names_nothing_of_a_part_as_ignored(
+    pcb: PcbHandler, store: Any
+) -> None:
+    """A put on a part that is there keeps what the part has. The batch of
+    the documents gives what the design has, so the reply names nothing as
+    ignored and no row changes; a fact of a part that differs is named with
+    the operation that writes it."""
+    ref_id = _with_every_fact(pcb, store, "exp-again")
+    documents = MemoryStore()
+    export_design(store, documents, "exp-again")
+    batch = load_design(documents, "exp-again").batch()
+    # A feature and a measure have no key, and a put inserts each one it is
+    # given: a batch that is put again goes without them.
+    del batch["features"], batch["measures"]
+    before = _named_rows(store.pcb_archive_rows(ref_id))
+
+    reply = pcb.put(id="exp-again", args=batch)
+
+    assert "ignored on re-put" not in reply.body
+    assert _named_rows(store.pcb_archive_rows(ref_id)) == before
+
+    first = next(c for c in batch["components"] if c["refdes"] == "U1")
+    first.update(pad_overrides={"2": {"dx": 0.3}}, label_spot="left", fixed_side=False)
+    reply = pcb.put(id="exp-again", args=batch)
+
+    block = reply.body.split("## ignored on re-put", 1)[1]
+    line = next(l for l in block.splitlines() if l.startswith("- U1:"))
+    assert "pad_overrides" in line and "op='pad'" in line
+    assert "label_spot" in line and "fixed_side" in line and "op='move'" in line
+    assert "group_fixed" not in line
+    assert _named_rows(store.pcb_archive_rows(ref_id)) == before
+
+
+def test_a_put_judges_what_the_operations_would_have_judged(
+    pcb: PcbHandler, store: Any
+) -> None:
+    """A batch may carry for a new part what ``op='move'`` and ``op='pad'``
+    write. A put judges each by its shape and stores nothing of a batch it
+    refuses."""
+    for key, value, message in (
+        ("fixed_side", "yes", "'fixed_side' is a boolean flag"),
+        ("group_fixed", 1, "'group_fixed' is a boolean flag"),
+        ("label_spot", "middle", "label_spot must be one of"),
+        ("pad_overrides", [], "pad_overrides must be an object"),
+        ("pad_overrides", {"2": {"dz": 1.0}}, "pad '2' has unknown keys"),
+        ("pad_overrides", {"2": {"w": 0}}, "w must be a number of mm above zero"),
+        ("pad_overrides", {"#silk": {"add": []}}, "entry '#silk'"),
+    ):
+        batch = _mini_design()
+        batch["components"][0][key] = value
+        with pytest.raises(BadInput, match=message):
+            pcb.put(id="exp-refused", args=batch)
+        assert store.get_ref(kind="pcb", id="exp-refused") is None
+
+    batch = _mini_design()
+    batch["roles"] = {"drv": {"name": "other", "voltage": 300}}
+    with pytest.raises(BadInput, match="its name is given as 'other' too"):
+        pcb.put(id="exp-refused", args=batch)
+    batch["roles"] = {"drv": {"voltage": 300, "voltage_v": 5}}
+    with pytest.raises(BadInput, match="two voltages"):
+        pcb.put(id="exp-refused", args=batch)
+
+
 def test_a_design_with_a_generator_put_back_is_the_same_design(
     pcb: PcbHandler, store: Any
 ) -> None:
@@ -543,6 +831,11 @@ def test_a_design_with_a_generator_put_back_is_the_same_design(
     assert canonical_json(copy.board) == canonical_json(original.board)
     assert copy.poses == original.poses
     assert _without_id(copy.fixed_copper) == _without_id(original.fixed_copper)
+    expected = _named_rows(store.pcb_archive_rows(made.id))
+    got = _named_rows(store.pcb_archive_rows(copied.id))
+    assert expected["pcb_generators"] and expected["pcb_measures"]
+    for table in _PUT_TABLES:
+        assert got[table] == expected[table], table
 
 
 # --- a complete copy ------------------------------------------------------------

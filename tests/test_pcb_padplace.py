@@ -416,3 +416,40 @@ def test_slot_follows_the_pad_own_rotation_and_the_bottom_flip():
     (x1, y1), (x2, y2) = drills[0]["slot"]
     assert sorted([x1, x2]) == pytest.approx([-0.5, 0.5])
     assert y1 == y2 == 0.0
+
+
+def test_a_map_of_pad_overrides_is_judged_by_its_shape():
+    """Every entry ``op='pad'`` writes passes; an entry it could not have
+    written is named."""
+    written = {
+        "1": {"dx": 0.1, "dy": -0.2, "w": 0.5, "h": 0.4, "drill": 0.8},
+        "3": {"remove": True},
+        "4": {"remove": True, "add": {"x": 0, "y": 0.0, "w": 0.6, "h": 0.6}},
+        "9": {"add": {"x": 2.0, "y": 0.0, "shape": "rect"}, "dx": 0.1},
+        "#holes": {"add": [{"x": 0.5, "y": 0.0, "dia_mm": 1.0}], "remove": [2]},
+    }
+    assert padplace.pad_overrides_problem(written) is None
+    assert padplace.pad_overrides_problem({}) is None
+    for overrides, problem in (
+        ([], "must be an object keyed by pad number"),
+        ({1: {"dx": 0.1}}, "key 1 is not a pad number"),
+        ({"1": {}}, "entry '1' must be a non-empty object"),
+        ({"1": {"dz": 0.1}}, "pad '1' has unknown keys ['dz']"),
+        ({"1": {"dx": "0.1"}}, "pad '1': dx must be a finite number of mm"),
+        ({"1": {"dy": float("inf")}}, "pad '1': dy must be a finite number of mm"),
+        ({"1": {"h": -1}}, "pad '1': h must be a number of mm above zero"),
+        ({"1": {"drill": True}}, "pad '1': drill must be a number of mm above zero"),
+        ({"1": {"remove": False}}, "pad '1': remove must be true"),
+        ({"1": {"add": {"x": 1.0}}}, "pad '1': add must be a pad with x and y in mm"),
+        ({"#silk": {"add": []}}, "entry '#silk' is not known (only '#holes' is)"),
+        ({"#holes": {"move": []}}, "entry '#holes' has unknown keys ['move']"),
+        (
+            {"#holes": {"add": [{"x": 0, "y": 0, "dia_mm": 0}]}},
+            "entry '#holes': add must be a list of holes {x, y, dia_mm}",
+        ),
+        (
+            {"#holes": {"remove": [0]}},
+            "entry '#holes': remove must be a list of hole numbers from 1",
+        ),
+    ):
+        assert padplace.pad_overrides_problem(overrides) == problem
