@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from precis.workers.job_types import JobTypeSpec
+from precis.workers.registry import ServiceKind, ServiceSpec
 from precis_pcb import realize as pcb_realize
 from precis_pcb import resolved as pcb_resolved
 from precis_pcb import run_record as pcb_run_record
@@ -2349,6 +2350,17 @@ SPEC = JobTypeSpec(
     description=DESCRIPTION,
     run=_run,
     dispatch=_dispatch,
+    # The row precis-mcp's factory console and cost lines read (label,
+    # category). In-process and bounded: nothing reserves an external slot.
+    service=ServiceSpec(
+        name="pcb_place",
+        label="PCB place (job)",
+        category="jobs",
+        kind=ServiceKind.JOB,
+        one_line="Placement-only anneal over a pcb design's graph — "
+        'minted by create {"path": "pcb/put", "op": "place"}.',
+        doc_skill="precis-pcb-help",
+    ),
 )
 
 

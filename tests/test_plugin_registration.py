@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import json
+import subprocess
+import sys
 from importlib.metadata import distribution
 
 import pytest
@@ -98,6 +101,48 @@ def test_job_types_are_known_to_the_worker() -> None:
     assert EXPECTED["precis.job_types"] <= known
     for name in EXPECTED["precis.job_types"]:
         assert get_job_type(name).name == name
+
+
+#: job type -> (uses a model, cost sources, the guide its row points at).
+SERVICE_ROWS = {
+    "pcb_place": (False, (), "precis-pcb-help"),
+    "pcb_argue": (True, ("pcb-argue",), "precis-pcb-help"),
+    "pcb_review": (True, ("pcb-review",), "precis-pcb-review-help"),
+}
+
+_ROWS_PROBE = """
+import json, sys
+if sys.argv[1] == "job-types-first":
+    from precis.workers.job_types import get_job_type
+    assert get_job_type("pcb_place") is not None
+from precis.workers.registry import SERVICES, SERVICES_BY_NAME
+rows = {n: SERVICES_BY_NAME[n] for n in sys.argv[2:] if n in SERVICES_BY_NAME}
+listed = {s.name for s in SERVICES}
+print(json.dumps({
+    n: [r.kind.name, r.uses_model, list(r.cost_sources), r.doc_skill, n in listed]
+    for n, r in rows.items()
+}))
+"""
+
+
+@pytest.mark.parametrize("first", ["registry-first", "job-types-first"])
+def test_each_job_type_has_its_service_row(first: str) -> None:
+    """precis's service table merges the rows when it is first imported, by
+    loading the job types; it must hold all three whichever of the two a
+    process touches first, so each order runs in a fresh interpreter."""
+    done = subprocess.run(
+        [sys.executable, "-c", _ROWS_PROBE, first, *SERVICE_ROWS],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    rows = json.loads(done.stdout.strip().splitlines()[-1])
+    assert rows == {
+        name: ["JOB", uses_model, list(sources), guide, True]
+        for name, (uses_model, sources, guide) in SERVICE_ROWS.items()
+    }
 
 
 def test_mcpd_kind_is_discovered() -> None:

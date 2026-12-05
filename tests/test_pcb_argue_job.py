@@ -18,6 +18,7 @@ from precis.utils.llm.router import LlmResult, Tier
 from precis.utils.notes import open_questions
 from precis.workers.executors._context import DispatchContext
 from precis.workers.job_types import get_job_type, known_job_types
+from precis.workers.registry import SERVICES_BY_NAME, ServiceKind
 from precis_pcb import argue
 from precis_pcb.handler import PcbHandler
 from precis_pcb.job_types import pcb_argue as pa
@@ -154,10 +155,9 @@ def test_registered_as_inproc_bounded_job_type():
     assert spec is not None
     assert spec.compatible_executors == frozenset({"job_inproc"})
     assert "pcb_argue" in known_job_types()
-    # precis-mcp's service table (``precis.workers.registry``) has no row for
-    # a job type that a plugin registers, and no seam to add one: the label,
-    # ``uses_model`` and the cost source the row carried are not declared
-    # anywhere now (SPLIT-NOTES, "What the package needs from precis-mcp").
+    svc = SERVICES_BY_NAME["pcb_argue"]
+    assert svc.kind is ServiceKind.JOB
+    assert svc.uses_model
 
 
 def test_pcb_parent_kind_accepts_the_job(pcb, store):

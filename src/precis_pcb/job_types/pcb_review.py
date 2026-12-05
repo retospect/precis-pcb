@@ -36,6 +36,7 @@ from precis.checklist.status import NOT_CHECKABLE
 from precis.errors import BadInput
 from precis.mcpd.verbcall import render_verb
 from precis.workers.job_types import JobTypeSpec
+from precis.workers.registry import ServiceKind, ServiceSpec
 from precis_pcb import check_run, review
 from precis_pcb.checklist_bridge import MECH_ENV_CHECKLIST, MECH_ENV_INPUT, PcbBridge
 
@@ -211,6 +212,19 @@ SPEC = JobTypeSpec(
     description=DESCRIPTION,
     run=_run,
     dispatch=_dispatch,
+    # The row precis-mcp's factory console and cost lines read. The job
+    # spends model budget under the cost source ``pcb-review``.
+    service=ServiceSpec(
+        name="pcb_review",
+        label="PCB review (job)",
+        category="jobs",
+        kind=ServiceKind.JOB,
+        uses_model=True,
+        cost_sources=("pcb-review",),
+        one_line="Re-check a pcb design against pcb-tapeout — minted by "
+        'create {"path": "pcb/put", "op": "review"}.',
+        doc_skill="precis-pcb-review-help",
+    ),
 )
 
 

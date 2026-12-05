@@ -21,6 +21,7 @@ from precis.store import Store
 from precis.utils.llm.router import LlmResult, Tier
 from precis.workers.executors._context import DispatchContext
 from precis.workers.job_types import get_job_type, known_job_types
+from precis.workers.registry import SERVICES_BY_NAME, ServiceKind
 from precis_pcb import review
 from precis_pcb.checklist_bridge import PcbBridge
 from precis_pcb.checklists import checklists_dir
@@ -157,10 +158,10 @@ def test_registered_as_inproc_job_type() -> None:
     assert spec is not None
     assert spec.compatible_executors == frozenset({"job_inproc"})
     assert "pcb_review" in known_job_types()
-    # precis-mcp's service table (``precis.workers.registry``) has no row for
-    # a job type that a plugin registers, and no seam to add one: the label,
-    # ``uses_model`` and the cost source the row carried are not declared
-    # anywhere now (SPLIT-NOTES, "What the package needs from precis-mcp").
+    svc = SERVICES_BY_NAME["pcb_review"]
+    assert svc.kind is ServiceKind.JOB
+    assert svc.uses_model
+    assert svc.doc_skill == "precis-pcb-review-help"
 
 
 # ── parse ─────────────────────────────────────────────────────────────

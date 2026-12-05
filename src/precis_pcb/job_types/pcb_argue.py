@@ -63,6 +63,7 @@ from typing import TYPE_CHECKING, Any
 
 from precis.utils.notes import NoteSpec, open_questions
 from precis.workers.job_types import JobTypeSpec
+from precis.workers.registry import ServiceKind, ServiceSpec
 from precis_pcb import argue
 from precis_pcb import check_run as pcb_check_run
 from precis_pcb import eyes as pcb_eyes
@@ -597,6 +598,20 @@ SPEC = JobTypeSpec(
     description=DESCRIPTION,
     run=_run,
     dispatch=_dispatch,
+    # The row precis-mcp's factory console and cost lines read. The job
+    # spends model budget under the cost source ``pcb-argue``.
+    service=ServiceSpec(
+        name="pcb_argue",
+        label="PCB argue (job)",
+        category="jobs",
+        kind=ServiceKind.JOB,
+        uses_model=True,
+        cost_sources=("pcb-argue",),
+        one_line="Answer a pcb design's open argument notes in place — "
+        'minted by create {"path": "job/put", "job_type": "pcb_argue", '
+        '"parent_id": "<pcb>"}.',
+        doc_skill="precis-pcb-help",
+    ),
 )
 
 
