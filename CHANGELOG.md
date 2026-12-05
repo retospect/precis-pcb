@@ -25,7 +25,9 @@
   every write and delete names what it expects to replace (`expect=`: a
   revision, `None` or `ANY`, no default); `apply` makes several changes
   (`Write`, `Delete`) as one unit that is checked whole before anything is
-  changed, and `atomic` says whether the unit survives a crash whole. Two
+  changed, and `atomic` says whether the unit survives a crash whole. The
+  name of one document is not a directory of another's (`a` and
+  `a/b.json`): such a write is `BadName` in every store. Two
   implementations: a directory on disk (not atomic) and a dict in memory.
   Standard library only. `tests/docstore_contract.py` is the contract as
   one function over a store factory, `check_store(make, api)`, written to

@@ -303,9 +303,9 @@ copy samples its own handlers), and three tests of
   its two lint commands, and no check this repository does not have.
 - On the branch `standalone`: `tests/docstore_contract.py` is the contract
   of a document store as one function over a store factory
-  (`check_store(make, api)`, 15 rules, standard library only, nothing of
+  (`check_store(make, api)`, 16 rules, standard library only, nothing of
   this package), written to be copied to where another store is built.
-  `tests/test_pcb_docstore.py` (50 cases) runs it against both stores, one
+  `tests/test_pcb_docstore.py` (55 cases) runs it against both stores, one
   case per rule, and has what is of these two stores only.
   `tests/test_pcb_design_files.py` (51 cases) covers the form: the batch
   and its two halves, every document through both stores, the revision and

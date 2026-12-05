@@ -325,6 +325,85 @@ def a_unit_that_is_refused_changes_nothing(store: Any, api: Any) -> None:
     assert store.read_json("d/a.json") == 2
 
 
+def a_name_is_not_a_directory_of_another(store: Any, api: Any) -> None:
+    # `a` and `a/b.json` are not both documents, in any store, so that any
+    # set of documents can be kept as files in a directory.
+    store.write_json("a/b.json", 1, expect=None)
+    store.write_bytes("c", b"x", expect=None)
+    store.write_json("p/q/r.json", 1, expect=None)
+    before = _state(store)
+    # Against the documents that are there, both ways and at any depth ...
+    _raises(api.BadName, store.write_bytes, "a", b"x", expect=api.ANY)
+    _raises(api.BadName, store.write_bytes, "a", b"x", expect=None)
+    _raises(api.BadName, store.write_json, "c/d.json", 1, expect=api.ANY)
+    _raises(api.BadName, store.write_bytes, "c/d/e.txt", b"x", expect=None)
+    _raises(api.BadName, store.write_bytes, "p", b"x", expect=None)
+    _raises(api.BadName, store.write_bytes, "p/q", b"x", expect=None)
+    _raises(api.BadName, store.write_bytes, "p/q/r.json/s", b"x", expect=None)
+    # ... and in a unit, of which then nothing is made.
+    for clash in (
+        api.Write("a", b"x", expect=None),
+        api.Write("c/d.json", 1, expect=None),
+    ):
+        _raises(api.BadName, store.apply, [api.Write("z.json", 1, expect=None), clash])
+        _raises(api.BadName, store.apply, [clash, api.Write("z.json", 1, expect=None)])
+    # Against the other names the unit writes, in either order.
+    below = api.Write("n/m.json", 1, expect=None)
+    deep = api.Write("n/m/o/p.txt", b"x", expect=None)
+    for above in (
+        api.Write("n", b"x", expect=None),
+        api.Write("n/m", b"x", expect=None),
+    ):
+        for other in (below, deep) if above.name == "n" else (deep,):
+            _raises(api.BadName, store.apply, [above, other])
+            _raises(api.BadName, store.apply, [other, above])
+    # What is there counts as it is before the unit, also when the unit
+    # removes it: no order of the changes makes such a unit legal.
+    gone = api.Delete("c", expect=api.ANY)
+    _raises(api.BadName, store.apply, [gone, api.Write("c/d.json", 1, expect=None)])
+    _raises(api.BadName, store.apply, [api.Write("c/d.json", 1, expect=None), gone])
+    gone = api.Delete("a/b.json", expect=api.ANY)
+    _raises(api.BadName, store.apply, [gone, api.Write("a", b"x", expect=None)])
+    assert _state(store) == before
+    # A name that would be a directory, or would lie under a document, is
+    # a legal name of a document that is not there.
+    assert store.revision("a") is None
+    assert store.revision("c/d.json") is None
+    _raises(api.DocumentMissing, store.read, "p/q")
+    _raises(api.DocumentMissing, store.delete, "c/d.json", expect=api.ANY)
+    # In two units it is made.
+    store.delete("c", expect=api.ANY)
+    store.write_json("c/d.json", 1, expect=None)
+    store.delete("a/b.json", expect=api.ANY)
+    store.write_bytes("a", b"x", expect=None)
+    assert store.names() == ["a", "c/d.json", "p/q/r.json"]
+    # A name that only begins like another is no directory of it, and a
+    # document that is there is written again.
+    store.write_bytes("a.b", b"x", expect=None)
+    store.write_bytes("a-b/c", b"x", expect=None)
+    store.write_json("c.json", 1, expect=None)
+    store.write_bytes("p/q/r", b"x", expect=None)
+    store.write_json("c/d.json", 2, expect=api.ANY)
+    store.apply(
+        [
+            api.Write("p/q/r.json", 2, expect=api.ANY),
+            api.Write("p/q/s.json", 1, expect=None),
+            api.Write("p/t.json", 1, expect=None),
+        ]
+    )
+    assert store.names() == [
+        "a",
+        "a-b/c",
+        "a.b",
+        "c.json",
+        "c/d.json",
+        "p/q/r",
+        "p/q/r.json",
+        "p/q/s.json",
+        "p/t.json",
+    ]
+
+
 #: The rules, each a function of ``(store, api)`` on a fresh store.
 CHECKS: tuple[Callable[[Any, Any], None], ...] = (
     a_store_says_whether_a_unit_is_atomic,
@@ -342,6 +421,7 @@ CHECKS: tuple[Callable[[Any, Any], None], ...] = (
     names_are_listed_sorted_and_by_prefix,
     a_unit_is_several_changes,
     a_unit_that_is_refused_changes_nothing,
+    a_name_is_not_a_directory_of_another,
 )
 
 

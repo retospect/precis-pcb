@@ -182,6 +182,13 @@ and not against a file system:
   letters, digits, `.`, `_` and `-`. No capitals: two names that differ only
   in case are one file in a directory of macOS or Windows. The name of a
   design is the first segment, so a design is named by the same rule.
+- The name of one document is not a directory of another's: `a` and
+  `a/b.json` are not both documents. A write that would make it so is
+  refused (`BadName`) by every store, also by one that could hold both, so
+  that any set of documents can be written to a directory. The name is
+  compared with the documents that are there before the unit, also with
+  one the unit removes, and with the other names the unit writes: putting
+  `a/b.json` where `a` was takes two units.
 - A document is JSON or bytes, and the name says which: a name that ends in
   `.json` is a JSON value, every other name is bytes.
 - A document has a revision, an opaque string that is another after every
@@ -203,7 +210,8 @@ Two stores are written. `DirectoryStore` keeps each document as a file under
 a root and is not atomic: the files of a unit are replaced one after the
 other, under a lock. A file there whose path is not a legal name (a
 `README.md`, a file that starts with a dot) is not a document: it is not
-listed and it is left alone. `MemoryStore` keeps the documents in a dict and
+listed and it is left alone. A name that is a directory there cannot be
+written, whatever the directory holds. `MemoryStore` keeps the documents in a dict and
 is the working copy a change is tried in: `round_trip(design)` writes a
 design there and reads it back, and refuses a design that does not come
 back as it went in. A store over records of a database (a JSON value or a
