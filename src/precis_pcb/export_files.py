@@ -55,7 +55,7 @@ from precis_pcb.design_files import (
     write_archive,
     write_design,
 )
-from precis_pcb.docstore import DocumentStore, canonical_json
+from precis_pcb.docstore import ANY, DocumentStore, canonical_json
 from precis_pcb.rows import export_footprint_row
 
 __all__ = [
@@ -479,8 +479,8 @@ def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
         raise DesignError(
             f"{slug}: the documents do not give back the batch of the database"
         )
-    revision = write_design(documents, stored.design)
-    write_archive(documents, slug, stored.archive)
+    revision = write_design(documents, stored.design, expect=ANY)
+    write_archive(documents, slug, stored.archive, expect=ANY)
     return Exported(
         slug=slug,
         revision=revision,

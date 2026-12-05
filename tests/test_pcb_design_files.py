@@ -32,17 +32,19 @@ from precis_pcb.design_files import (
     load_design,
     round_trip,
     split_batch,
-    stored_revision,
     validate,
     write_archive,
     write_design,
 )
 from precis_pcb.docstore import (
     ANY,
+    Delete,
     DirectoryStore,
+    Document,
     DocumentStore,
     MemoryStore,
     RevisionConflict,
+    Write,
     canonical_json,
 )
 from tests.workspaces._script import load_module
@@ -140,7 +142,7 @@ def test_the_nano_board_round_trips(store: DocumentStore) -> None:
     assert sorted(loaded.footprints["footprints"]) == [
         "C14877", "C165948", "C2678061", "C44377", "C621942", "C919581",
     ]  # fmt: skip
-    assert revision == loaded.revision() == stored_revision(store, design.slug)
+    assert revision == loaded.revision()
     assert list_designs(store) == ["nano-usb-pd-test"]
 
 
@@ -157,7 +159,7 @@ def test_every_document_round_trips(store: DocumentStore) -> None:
     design.snapshots = [{"content_hash": "abc", "pins": [["R1.1", "VIN"]], "at": None}]
     design.notes = [{"name": "n1", "kind": "question", "body": "é?\nsecond line"}]
     design.log = [{"op": "put", "at": None, "before": None, "after": design.revision()}]
-    write_design(store, design)
+    write_design(store, design, expect=ANY)
     assert store.names("blinky/") == [
         "blinky/board.json",
         "blinky/checks/0001.json",
@@ -188,7 +190,7 @@ def test_fold_lines_are_of_the_revision_and_the_order_is_not(
     store: DocumentStore,
 ) -> None:
     design = _blinky()
-    plain = write_design(store, design)
+    plain = write_design(store, design, expect=ANY)
     assert "fold_lines" not in store.read_json("blinky/board.json")
 
     design.order = {"jlc_order": {"batch": "B1"}}
@@ -212,12 +214,12 @@ def test_fold_lines_are_of_the_revision_and_the_order_is_not(
     assert "blinky/order.json" not in store.names()
     with pytest.raises(DesignError, match=r"order\.json: 'jlc_order' is missing"):
         design.order = {"batch": "B1"}
-        write_design(store, design)
+        write_design(store, design, expect=ANY)
 
 
 def test_the_archive_is_kept_and_not_read(store: DocumentStore) -> None:
     design = _blinky()
-    revision = write_design(store, design)
+    revision = write_design(store, design, expect=ANY)
     written = write_archive(
         store,
         "blinky",
@@ -225,6 +227,7 @@ def test_the_archive_is_kept_and_not_read(store: DocumentStore) -> None:
             "rows/pcb_nets.json": {"table": "pcb_nets", "rows": [{"net_id": 1}]},
             "ref.json": {"ref": {"slug": "blinky"}},
         },
+        expect=None,
     )
     assert written == ["blinky/archive/ref.json", "blinky/archive/rows/pcb_nets.json"]
     assert store.read_json("blinky/archive/ref.json") == {
@@ -233,7 +236,7 @@ def test_the_archive_is_kept_and_not_read(store: DocumentStore) -> None:
     }
     # Not read, not of the revision, and a write of the design leaves it.
     assert load_design(store, "blinky") == design
-    assert stored_revision(store, "blinky") == revision
+    assert load_design(store, "blinky").revision() == revision
     design.title = "Blinky, again"
     write_design(store, design, expect=revision)
     assert set(written) <= set(store.names())
@@ -245,15 +248,23 @@ def test_the_archive_is_kept_and_not_read(store: DocumentStore) -> None:
         ("notes.txt", {}, r"archive/notes\.txt: .* ends in \.json"),
     ):
         with pytest.raises(DesignError, match=says):
-            write_archive(store, "blinky", {name: content})
+            write_archive(store, "blinky", {name: content}, expect=ANY)
         assert set(written) <= set(store.names())
 
+    # expect=None: there must be no archive yet. An archive has no revision.
+    for documents in ({"ref.json": {"ref": {}}}, {"other.json": {"ref": {}}}, {}):
+        with pytest.raises(RevisionConflict, match=r"blinky/archive/"):
+            write_archive(store, "blinky", documents, expect=None)
+        assert store.names("blinky/archive/") == written
+    with pytest.raises(TypeError, match="an archive has no revision"):
+        write_archive(store, "blinky", {}, expect=revision)
+
     # The archive is replaced whole.
-    assert write_archive(store, "blinky", {"ref.json": {"ref": {}}}) == [
+    assert write_archive(store, "blinky", {"ref.json": {"ref": {}}}, expect=ANY) == [
         "blinky/archive/ref.json"
     ]
     assert store.names("blinky/archive/") == ["blinky/archive/ref.json"]
-    assert write_archive(store, "blinky", {}) == []
+    assert write_archive(store, "blinky", {}, expect=ANY) == []
     assert store.names("blinky/") == ["blinky/board.json", "blinky/placement.json"]
 
 
@@ -262,6 +273,8 @@ def test_round_trip_proves_a_design_in_memory() -> None:
     design.notes = [{"name": "n1", "kind": "question", "body": "?"}]
     back = round_trip(design)
     assert back == design and back is not design
+    # The trial store is gone: neither design is stored anywhere by it.
+    assert back.stored is None and design.stored is None
     # A tuple is a list in JSON: the same value, so it survives.
     design.fixed_copper = [{"ctype": "track", "points": ((0, 0), (1, 0))}]
     assert round_trip(design).fixed_copper == [
@@ -281,7 +294,9 @@ def test_round_trip_proves_a_design_in_memory() -> None:
 def test_the_two_stores_hold_the_same_documents(tmp_path: Path) -> None:
     design = _routed(_blinky())
     memory, directory = MemoryStore(), DirectoryStore(tmp_path)
-    assert write_design(memory, design) == write_design(directory, design)
+    assert write_design(memory, design, expect=ANY) == write_design(
+        directory, design, expect=ANY
+    )
     assert memory.names() == directory.names()
     for name in memory.names():
         if name.endswith(".json"):
@@ -295,28 +310,28 @@ def test_write_removes_its_own_documents_and_no_others(store: DocumentStore) -> 
     design = _routed(_blinky())
     design.checks.append({**design.checks[0], "run": "r2"})
     design.notes = [{"name": "n", "kind": "question", "body": "?"}]
-    write_design(store, design)
-    store.write_bytes("blinky/out/gerbers.zip", b"PK")
-    store.write_bytes("blinky/README.txt", b"mine\n")
-    store.write_json("blinky/checks/scratch.json", {"mine": True})
-    store.write_json("other/board.json", {"not": "touched"})
+    write_design(store, design, expect=ANY)
+    store.write_bytes("blinky/out/gerbers.zip", b"PK", expect=None)
+    store.write_bytes("blinky/readme.txt", b"mine\n", expect=None)
+    store.write_json("blinky/checks/scratch.json", {"mine": True}, expect=None)
+    store.write_json("other/board.json", {"not": "touched"}, expect=None)
 
     design.routes, design.notes = None, []
     design.checks = design.checks[:1]
-    write_design(store, design)
-    assert store.names() == [
-        "blinky/README.txt",
-        "blinky/board.json",
-        "blinky/checks/0001.json",
-        "blinky/checks/scratch.json",
-        "blinky/out/gerbers.zip",
-        "blinky/placement.json",
-        "other/board.json",
-    ]
+    for expect in (ANY, design.revision()):
+        write_design(store, design, expect=expect)
+        assert store.names() == [
+            "blinky/board.json",
+            "blinky/checks/0001.json",
+            "blinky/checks/scratch.json",
+            "blinky/out/gerbers.zip",
+            "blinky/placement.json",
+            "blinky/readme.txt",
+            "other/board.json",
+        ]
 
 
 def test_no_such_design(store: DocumentStore) -> None:
-    assert stored_revision(store, "nope") is None
     assert list_designs(store) == []
     with pytest.raises(
         DesignError, match=r"no design 'nope': there is no nope/board\.json"
@@ -332,7 +347,7 @@ def test_no_such_design(store: DocumentStore) -> None:
 
 def test_the_revision_is_of_board_and_placement(store: DocumentStore) -> None:
     design = _blinky()
-    revision = write_design(store, design)
+    revision = write_design(store, design, expect=ANY)
     assert revision == design_revision(
         store.read_json("blinky/board.json"), store.read_json("blinky/placement.json")
     )
@@ -401,30 +416,205 @@ def test_expect_refuses_the_second_of_two_writers(store: DocumentStore) -> None:
     assert write_design(store, second, expect=ANY) != moved
 
 
+class _Recording(MemoryStore):
+    """A store in memory that keeps the units it was given."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.units: list[list[Write | Delete]] = []
+
+    def apply(self, changes: Any) -> dict[str, str | None]:
+        self.units.append(list(changes))
+        return super().apply(self.units[-1])
+
+
+def test_a_design_is_written_as_one_unit_in_an_order_that_can_be_read() -> None:
+    """The two documents of the revision first, the log last: on a store
+    that is not atomic a process that dies in between leaves a design at
+    its new revision whose derived documents read as stale, and no log
+    line of a change that is not there."""
+    store = _Recording()
+    design = _routed(_blinky())
+    design.script = "x = 1\n"
+    design.notes = [{"name": "n", "kind": "question", "body": "?"}]
+    design.log = [{"op": "route"}]
+    design.order = {"jlc_order": {"batch": "B1"}}
+    revision = write_design(store, design, expect=None)
+    assert len(store.units) == 1
+    assert [(type(c), c.name, c.expect) for c in store.units[0]] == [
+        (Write, "blinky/board.json", None),
+        (Write, "blinky/placement.json", None),
+        (Write, "blinky/main.py", None),
+        (Write, "blinky/routes.json", None),
+        (Write, "blinky/checks/0001.json", None),
+        (Write, "blinky/notes.jsonl", None),
+        (Write, "blinky/order.json", None),
+        (Write, "blinky/log.jsonl", None),
+    ]
+
+    # What the design no longer has is removed in the same unit, after
+    # what is written; each change expects the state the design was
+    # written as.
+    was = dict(design.stored or {})
+    design.routes, design.checks, design.order = None, [], None
+    design.log.append({"op": "rip"})
+    write_design(store, design, expect=revision)
+    assert len(store.units) == 2
+    assert [(type(c), c.name, c.expect) for c in store.units[1]] == [
+        (Write, "blinky/board.json", was["board.json"]),
+        (Write, "blinky/placement.json", was["placement.json"]),
+        (Write, "blinky/main.py", was["main.py"]),
+        (Write, "blinky/notes.jsonl", was["notes.jsonl"]),
+        (Delete, "blinky/checks/0001.json", was["checks/0001.json"]),
+        (Delete, "blinky/order.json", was["order.json"]),
+        (Delete, "blinky/routes.json", was["routes.json"]),
+        (Write, "blinky/log.jsonl", was["log.jsonl"]),
+    ]
+    # ANY for the design is ANY for each of its documents.
+    design.log = []
+    write_design(store, design, expect=ANY)
+    assert {c.expect for c in store.units[2]} == {ANY}
+    assert (Delete, "blinky/log.jsonl") == (
+        type(store.units[2][-1]),
+        store.units[2][-1].name,
+    )
+
+
+def test_a_design_remembers_what_it_is_stored_as(store: DocumentStore) -> None:
+    design = _routed(_blinky())
+    assert design.stored is None
+    write_design(store, design, expect=None)
+    names = store.names("blinky/")
+    assert names == [
+        "blinky/board.json",
+        "blinky/checks/0001.json",
+        "blinky/placement.json",
+        "blinky/routes.json",
+    ]
+    stored = {name[len("blinky/") :]: store.revision(name) for name in names}
+    assert design.stored == stored
+    loaded = load_design(store, "blinky")
+    assert loaded.stored == stored
+    # It is not content: not compared, not shown, not of the revision.
+    assert loaded == design and "stored" not in repr(loaded)
+    loaded.stored = None
+    assert loaded == design and loaded.revision() == design.revision()
+
+
 def test_expect_holds_when_another_writer_gets_in_between() -> None:
     """The design is compared, and then another writer replaces board.json
-    before this one does: the write of board.json is refused, because the
-    document is no longer the one that was compared."""
+    before the unit is made: the unit is refused, because the document is
+    no longer the one that was compared, and nothing of it is written."""
 
     class Raced(MemoryStore):
         racing = False
 
-        def write_json(self, name: str, value: Any, *, expect: Any = ANY) -> str:
-            if self.racing and name == "blinky/placement.json":
+        def apply(self, changes: Any) -> dict[str, str | None]:
+            if self.racing:
                 self.racing = False
                 other = self.read_json("blinky/board.json")
                 other["title"] = "the other writer's"
-                super().write_json("blinky/board.json", other)
-            return super().write_json(name, value, expect=expect)
+                self.write_json("blinky/board.json", other, expect=ANY)
+            return super().apply(changes)
 
     store = Raced()
-    revision = write_design(store, _blinky())
-    mine = load_design(store, "blinky")
-    mine.poses["R1"]["x"] = 7.0
-    store.racing = True
+    revision = write_design(store, _blinky(), expect=ANY)
+    for loaded in (True, False):
+        mine = load_design(store, "blinky") if loaded else _blinky()
+        mine.title = "Blinky"
+        mine.poses["R1"]["x"] = 7.0
+        store.write_json(
+            "blinky/board.json",
+            {**store.read_json("blinky/board.json"), "title": "Blinky"},
+            expect=ANY,
+        )
+        placement = store.revision("blinky/placement.json")
+        store.racing = True
+        with pytest.raises(RevisionConflict, match=r"blinky/board\.json"):
+            write_design(store, mine, expect=revision)
+        assert store.read_json("blinky/board.json")["title"] == "the other writer's"
+        assert store.revision("blinky/placement.json") == placement
+
+
+def test_a_loaded_design_is_written_back_only_if_no_document_changed(
+    store: DocumentStore,
+) -> None:
+    """The revision is of board.json and placement.json. Two writers that
+    loaded the same design and changed only derived documents both expect
+    the revision that is still there; the second would undo the first."""
+    revision = write_design(store, _routed(_blinky()), expect=None)
+    first, second = load_design(store, "blinky"), load_design(store, "blinky")
+
+    first.checks.append({**first.checks[0], "run": "r2"})
+    assert write_design(store, first, expect=revision) == revision
+    second.routes["copper"] = []
+    with pytest.raises(RevisionConflict) as added:
+        write_design(store, second, expect=revision)
+    assert added.value.name == "blinky/checks/0002.json"
+    assert added.value.expected is None
+    assert load_design(store, "blinky") == first
+
+    # Changed, and removed.
+    third = load_design(store, "blinky")
+    first.routes["copper"] = [{"ctype": "track", "layer": "B.Cu", "net": "LED_A"}]
+    write_design(store, first, expect=revision)
+    third.notes = [{"name": "n", "kind": "question", "body": "?"}]
+    with pytest.raises(RevisionConflict) as changed:
+        write_design(store, third, expect=revision)
+    assert changed.value.name == "blinky/routes.json"
+    fourth = load_design(store, "blinky")
+    first.checks = []
+    write_design(store, first, expect=revision)
+    with pytest.raises(RevisionConflict) as removed:
+        write_design(store, fourth, expect=revision)
+    assert removed.value.name == "blinky/checks/0001.json"
+    assert removed.value.found is None
+    assert load_design(store, "blinky") == first
+
+    # The one who was refused loads again and is then the only writer.
+    again = load_design(store, "blinky")
+    again.notes = third.notes
+    assert write_design(store, again, expect=revision) == revision
+    # ANY overwrites, as it says.
+    assert write_design(store, second, expect=ANY) == revision
+    assert load_design(store, "blinky") == second
+
+
+def test_a_design_from_another_store_expects_what_is_found() -> None:
+    """A store's revisions are its own. A design loaded from one store and
+    written to another that holds it at the same design revision is
+    compared with what that store has."""
+
+    class Versions(MemoryStore):
+        """Revisions that are not the hashes of the two plain stores."""
+
+        def revision(self, name: str) -> str | None:
+            found = super().revision(name)
+            return None if found is None else "v-" + found
+
+        def read(self, name: str) -> Document:
+            document = super().read(name)
+            return Document(
+                name, "v-" + document.revision, document.json, document.data
+            )
+
+        def apply(self, changes: Any) -> dict[str, str | None]:
+            made = super().apply(changes)
+            return {n: None if r is None else "v-" + r for n, r in made.items()}
+
+    plain, other = MemoryStore(), Versions()
+    revision = write_design(plain, _routed(_blinky()), expect=None)
+    assert write_design(other, _routed(_blinky()), expect=None) == revision
+    design = load_design(plain, "blinky")
+    design.routes["copper"] = []
+    assert write_design(other, design, expect=revision) == revision
+    assert load_design(other, "blinky") == design
+    # It is stored there now, so the next write expects that store's states.
+    assert design.stored == load_design(other, "blinky").stored
+    design.checks = []
+    assert write_design(other, design, expect=revision) == revision
     with pytest.raises(RevisionConflict, match=r"blinky/board\.json"):
-        write_design(store, mine, expect=revision)
-    assert store.read_json("blinky/board.json")["title"] == "the other writer's"
+        write_design(plain, design, expect="0" * 64)
 
 
 # --- the schema --------------------------------------------------------------------
@@ -498,19 +688,19 @@ def test_validate_passes_the_real_thing_and_names_at_most_five() -> None:
 
 
 def test_the_loader_names_the_document(store: DocumentStore) -> None:
-    write_design(store, _routed(_blinky()))
+    write_design(store, _routed(_blinky()), expect=ANY)
     good = {name: store.revision(name) for name in store.names()}
 
     def broken(name: str, change: Any, says: str) -> None:
         if name.endswith(".json"):
             document = store.read_json(name)
             change(document)
-            store.write_json(name, document)
+            store.write_json(name, document, expect=ANY)
         else:
-            store.write_bytes(name, change)
+            store.write_bytes(name, change, expect=ANY)
         with pytest.raises(DesignError, match=says):
             load_design(store, "blinky")
-        write_design(store, _routed(_blinky()))
+        write_design(store, _routed(_blinky()), expect=ANY)
         assert {n: store.revision(n) for n in store.names()} == good
 
     broken(
@@ -593,7 +783,7 @@ def test_the_two_modules_load_nothing_of_precis() -> None:
         "batch = {'components': [{'refdes': 'R1', 'x': 1.0, 'y': 2.0}], 'nets': [], 'connections': []}\n"
         "with tempfile.TemporaryDirectory() as root:\n"
         "    store = DirectoryStore(root)\n"
-        "    write_design(store, design_from_batch('d', 'D', batch))\n"
+        "    write_design(store, design_from_batch('d', 'D', batch), expect=None)\n"
         "    assert load_design(store, 'd').batch() == batch\n"
         "print(sorted(m for m in sys.modules if m.split('.')[0] in ('precis', 'precis_web', 'psycopg')))\n"
     )

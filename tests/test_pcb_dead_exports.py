@@ -573,6 +573,23 @@ _KNOWN_UNWIRED: dict[str, str] = {
         ".py"
     ),
     # ---- class methods/properties: legitimately unwired ------------------
+    # The short forms of the document store. The interface is one shape for
+    # every package that keeps documents, and `tests/docstore_contract.py`
+    # holds each store to all of it. In this package `design_files` reads
+    # with `read` (content and revision of one state) and writes with
+    # `apply` (a design is one unit), so the forms for one document have no
+    # caller here.
+    **{
+        f"src/precis_pcb/docstore.py::{owner}.{method}": (
+            "the document store's short form for one document, part of the "
+            "interface shared with the other packages and held by "
+            "tests/docstore_contract.py; design_files reads with read() and "
+            "writes a design as one unit with apply(), so no module of this "
+            "package calls it"
+        )
+        for owner in ("DocumentStore", "MemoryStore", "DirectoryStore")
+        for method in ("read_json", "write_json", "write_bytes", "delete")
+    },
 }
 
 

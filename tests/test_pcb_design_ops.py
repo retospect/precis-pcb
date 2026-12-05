@@ -73,7 +73,7 @@ def _design(*, placed: bool = True) -> Design:
 @pytest.fixture
 def store() -> DocumentStore:
     documents = MemoryStore()
-    write_design(documents, _design())
+    write_design(documents, _design(), expect=None)
     return documents
 
 
@@ -136,6 +136,35 @@ def test_several_moves_are_judged_as_one(store: DocumentStore) -> None:
     )
     poses = load_design(store, SLUG).poses
     assert (poses["R1"]["x"], poses["R2"]["x"]) == (14.0, 6.0)
+
+
+def test_two_checks_of_one_revision_do_not_overwrite_each_other(
+    store: DocumentStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A check does not change the revision, so two that loaded the same
+    design both expect the revision that is still there. The second is
+    refused all the same: a document of the design was added meanwhile."""
+    real = design_ops.apply
+
+    def meanwhile(
+        design: Design, args: dict[str, Any], *, at: str | None = None
+    ) -> str:
+        text = real(design, args, at=at)
+        monkeypatch.setattr(design_ops, "apply", real)
+        _run(store, op="check")  # somebody else's run, in between
+        return text
+
+    monkeypatch.setattr(design_ops, "apply", meanwhile)
+    with pytest.raises(RevisionConflict, match=r"ops/checks/0001\.json"):
+        _run(store, op="check")
+    design = load_design(store, SLUG)
+    assert len(design.checks) == 1
+    assert [line["op"] for line in design.log] == ["check"]
+
+    _run(store, op="check")
+    design = load_design(store, SLUG)
+    assert len(design.checks) == 2
+    assert [line["op"] for line in design.log] == ["check", "check"]
 
 
 def test_a_lock_and_a_side_are_of_the_pose(store: DocumentStore) -> None:
@@ -245,7 +274,7 @@ def test_a_check_without_routes_says_so(store: DocumentStore) -> None:
 
 def test_place_gives_every_part_a_pose() -> None:
     documents = MemoryStore()
-    write_design(documents, _design(placed=False))
+    write_design(documents, _design(placed=False), expect=None)
     assert load_design(documents, SLUG).poses == {}
     for op in ("route", "check"):
         with pytest.raises(BadInput, match="needs every part placed"):
@@ -415,7 +444,7 @@ def test_a_generated_part_is_not_moved_alone() -> None:
 
 def test_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     documents = DirectoryStore(tmp_path, create=True)
-    write_design(documents, _design())
+    write_design(documents, _design(), expect=None)
     before = load_design(documents, SLUG).revision()
 
     status = design_ops.main(

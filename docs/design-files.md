@@ -68,18 +68,33 @@ A derived document is stale when what it names is not what is there now. A
 `for` of null is stale: unknown is not current. `Design.stale()` lists the
 stale documents (`routes.json`, and `checks/<run>` by the name of the
 run). This is the whole of the rule that holds the documents
-together, so no store needs a transaction over several documents: a writer
-changes the design in memory, and writes the derived documents before
-`placement.json` and `board.json`.
+together, so each state on the way of a design that is written document by
+document can be read. A writer changes the design in memory and gives all
+its documents to the store as one unit: `board.json` and `placement.json`
+first, then the derived documents, `log.jsonl` last. On a directory, where
+a unit is not atomic, a process that dies in between leaves the design at
+its new revision with derived documents that read as stale, and a log that
+tells of no change that is not there. Between the first two it can leave a
+pose for a part the board no longer has; the loader refuses that design and
+names both documents.
 
 The fold lines are in `board.json` and so of the revision: they say what
 the board is. `order.json` is not of the revision: an order is placed for a
 board and does not change it. Nothing under `archive/` is of the revision.
 
-`write_design(store, design, expect=<revision>)` writes only when the stored
-design is at that revision, and replaces `board.json` and `placement.json`
-only if they are still the documents it compared. Of two writers that
-expected the same revision, one is refused.
+Every write says what it replaces. `write_design(store, design, expect=...)`
+takes `ANY` (whatever is there), `None` (the design must not exist yet) or
+the revision the stored design must be at; otherwise it raises
+`RevisionConflict` and writes nothing.
+
+With a revision, each document is also expected in the state it was read
+in. `load_design` keeps the store's revision of every document it read
+(`Design.stored`), and the write is refused when one of them was changed,
+added or removed since, also one the revision does not cover: a second
+check run, other routes. Of two writers that loaded the same design one is
+refused, whatever they changed. The one refused loads again. A design that
+was built and not loaded is compared with what the store has when the
+revision is checked.
 
 ## Each document
 
@@ -162,26 +177,45 @@ jobs), and the part catalogue. The events of the design are in `log.jsonl`.
 The form is written against an interface, `precis_pcb.docstore.DocumentStore`,
 and not against a file system:
 
-- A document has a name: a relative path of plain segments
-  (`blinky/checks/0001.json`).
+- A document has a name: a relative path (`blinky/checks/0001.json`). A
+  segment starts with a lower-case letter or a digit and holds lower-case
+  letters, digits, `.`, `_` and `-`. No capitals: two names that differ only
+  in case are one file in a directory of macOS or Windows. The name of a
+  design is the first segment, so a design is named by the same rule.
 - A document is JSON or bytes, and the name says which: a name that ends in
   `.json` is a JSON value, every other name is bytes.
 - A document has a revision, an opaque string that is another after every
-  change. A write may name the revision it expects to replace (`expect=`),
-  or `None` for "must not exist yet", and is refused when the document is at
-  another.
-- The operations are `names(prefix)`, `revision`, `read_json`, `read_bytes`,
-  `write_json`, `write_bytes`, `delete`. There are no directories, no
-  modification times, no partial reads and no appending: `notes.jsonl` and
-  `log.jsonl` are replaced whole.
+  change. `read(name)` gives the content and the revision of one state.
+- Every write and every delete says what it expects to replace (`expect=`,
+  which has no default): a revision, `None` for "must not exist yet", or
+  `ANY`. It is refused (`RevisionConflict`) when the document is in another
+  state.
+- `apply(changes)` makes several writes and deletes as one unit. Everything
+  is checked before anything is changed, so a unit that is refused changes
+  nothing. A store says with `atomic` whether a unit also survives the
+  death of the process whole or not at all.
+- The operations are `names(prefix)`, `revision`, `read`, `read_json`,
+  `read_bytes`, `write_json`, `write_bytes`, `delete` and `apply`. There are
+  no directories, no modification times, no partial reads and no appending:
+  `notes.jsonl` and `log.jsonl` are replaced whole.
 
 Two stores are written. `DirectoryStore` keeps each document as a file under
-a root; `MemoryStore` keeps them in a dict and is the working copy a change
-is tried in: `round_trip(design)` writes a design there and reads it back,
-and refuses a design that does not come back as it went in. A store over
-records of a database (JSON in a json column,
-bytes in a blob, the record's version as the revision) fits the interface
-and is not written.
+a root and is not atomic: the files of a unit are replaced one after the
+other, under a lock. A file there whose path is not a legal name (a
+`README.md`, a file that starts with a dot) is not a document: it is not
+listed and it is left alone. `MemoryStore` keeps the documents in a dict and
+is the working copy a change is tried in: `round_trip(design)` writes a
+design there and reads it back, and refuses a design that does not come
+back as it went in. A store over records of a database (a JSON value or a
+blob per record, the record's hash as the revision, a unit in one
+transaction) fits the interface and is not written here.
+
+The interface is meant to be the same in every package that keeps
+documents. `tests/docstore_contract.py` is its contract as one function,
+`check_store(make, api)`: `make()` gives a fresh, empty store and `api` is
+the module with `ANY`, `Write`, `Delete`, `Document` and the four errors.
+It imports the standard library only and nothing of this package, so the
+file is copied as it is to where another store is built.
 
 On disk a JSON document is written with sorted keys, one member per line,
 and a list or an object on one line when it fits in 100 characters, so that

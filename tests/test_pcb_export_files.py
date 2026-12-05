@@ -327,7 +327,9 @@ def test_an_export_replaces_the_earlier_one_and_keeps_other_files(
     names = documents.names(SLUG + "/")
     assert f"{SLUG}/routes.json" not in names
     assert f"{SLUG}/archive/rows/pcb_copper.json" not in names
-    assert f"{SLUG}/out/gerbers.zip" in names and f"{SLUG}/README.md" in names
+    assert f"{SLUG}/out/gerbers.zip" in names
+    # A file with a capital in its name is not a document; it is left alone.
+    assert f"{SLUG}/README.md" not in names
     assert (root / SLUG / "README.md").read_text() == "mine\n"
     design = load_design(documents, SLUG)
     assert design.routes is None
@@ -361,6 +363,22 @@ def test_a_design_with_only_its_authored_rows(pcb: PcbHandler, store: Any) -> No
     assert design.phase is None and design.routes is None and design.checks == []
     stored = export_files._plain(board_batch(store, "exp-bare")[0])
     assert _ordered(stored_batch(design)) == _ordered(stored)
+
+
+def test_a_design_whose_name_is_not_a_document_name_is_refused(
+    pcb: PcbHandler, store: Any
+) -> None:
+    """A document name has no capital. The database has no such rule for
+    the name of a design, so the export says which design it cannot write
+    and why, and writes nothing of it."""
+    pcb.put(id="Exp-Caps", args=_mini_design())
+    assert store.get_ref(kind="pcb", id="Exp-Caps").slug == "Exp-Caps"
+    documents = MemoryStore()
+    with pytest.raises(
+        DesignError, match=r"not a design name: 'Exp-Caps': .* lower-case letter"
+    ):
+        export_design(store, documents, "Exp-Caps")
+    assert documents.names() == []
 
 
 def test_nothing_is_written_for_a_design_that_does_not_come_back(

@@ -8,20 +8,33 @@ rest of this package.
 The interface, :class:`DocumentStore`:
 
 - A document has a **name**: a relative POSIX path such as
-  ``nano/board.json``. Segments are letters, digits, ``.``, ``_`` and ``-``,
-  never start with a dot, and are never ``..``.
+  ``nano/board.json``. A segment starts with a lower-case letter or a
+  digit, holds lower-case letters, digits, ``.``, ``_`` and ``-``, and does
+  not end with a dot. No capitals: two names that differ only in case are
+  one file in a directory of macOS or Windows.
 - A document is **JSON or bytes**, and the name says which: a name that ends
   in ``.json`` is a JSON document (any JSON value), every other name is
   bytes. A store keeps a JSON document as a value, not as text; how it is
   spelled at rest is the store's business.
 - A document has a **revision**: an opaque string that names one state of
-  the document and is another string after every change of its content. A
-  write may name the revision it expects to replace (``expect=``); when
-  the document is at another revision the write is refused with
-  :class:`RevisionConflict` and nothing changes. ``expect=None`` means
-  "must not exist yet". The two stores here use a hash of the content; a
+  the document and is another string after every change of its content.
+  :meth:`DocumentStore.read` gives the content and its revision of one
+  state, in one call. The two stores here use a hash of the content; a
   caller must not count on that (a store over database records would use
   the record's version).
+- Every write and every delete says what it **expects** to replace
+  (``expect=``, a keyword without a default): a revision, ``None`` for
+  "must not exist yet", or :data:`ANY`. When the document is in another
+  state the change is refused with :class:`RevisionConflict` and nothing
+  changes.
+- :meth:`DocumentStore.apply` makes **several changes as one unit**: a
+  list of :class:`Write` and :class:`Delete`, each with its own
+  expectation. Every name, every content and every expectation is checked
+  before anything is changed, so a refused unit changes nothing. What
+  happens when the process dies in the middle is the store's ``atomic``:
+  True, and the unit is there whole or not at all; False, and the changes
+  made up to then stay. On such a store the caller orders the changes so
+  that each state on the way can be read.
 
 Nothing in the interface is a file-system notion: no directories, no
 modification times, no partial reads, no appending. :class:`DirectoryStore`
@@ -42,19 +55,23 @@ import math
 import os
 import re
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import KW_ONLY, dataclass
 from pathlib import Path
-from typing import Any, Final, Protocol, runtime_checkable
+from typing import Any, Final, Protocol, cast, runtime_checkable
 
 __all__ = [
     "ANY",
     "BadDocument",
     "BadName",
+    "Delete",
     "DirectoryStore",
+    "Document",
     "DocumentMissing",
     "DocumentStore",
     "MemoryStore",
     "RevisionConflict",
+    "Write",
     "canonical_json",
     "check_name",
     "is_json_name",
@@ -64,7 +81,7 @@ __all__ = [
 
 
 class _Any:
-    """The default of ``expect=``: replace whatever is there."""
+    """``expect=ANY``: replace whatever is there."""
 
     def __repr__(self) -> str:
         return "ANY"
@@ -100,7 +117,7 @@ class RevisionConflict(RuntimeError):
         super().__init__(f"{name!r} is {was}; the write expected it {want}")
 
 
-_SEGMENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*\Z")
+_SEGMENT = re.compile(r"[a-z0-9][a-z0-9._-]*\Z")
 
 
 def check_name(name: str) -> str:
@@ -110,8 +127,9 @@ def check_name(name: str) -> str:
     for segment in name.split("/"):
         if not _SEGMENT.match(segment) or segment.endswith("."):
             raise BadName(
-                f"{name!r}: each segment is letters, digits, '.', '_' or '-', "
-                "does not start or end with a dot, and the path is relative"
+                f"{name!r}: each segment starts with a lower-case letter or a "
+                "digit, holds lower-case letters, digits, '.', '_' and '-', does "
+                "not end with a dot, and the path is relative"
             )
     return name
 
@@ -216,9 +234,50 @@ def revision_of(content: Any) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+@dataclass(frozen=True)
+class Document:
+    """One document as read: its content and the revision of that state.
+
+    The name says where the content is (:func:`is_json_name`): ``json`` for
+    a JSON document, ``data`` for bytes; the other is None. A JSON document
+    whose value is null has ``json=None`` too, so ask the name, not the
+    field."""
+
+    name: str
+    revision: str
+    json: Any = None
+    data: bytes | None = None
+
+
+@dataclass(frozen=True)
+class Write:
+    """A change for :meth:`DocumentStore.apply`: replace the document
+    ``name`` whole with ``content``, a JSON value for a ``.json`` name and
+    bytes for any other."""
+
+    name: str
+    content: Any
+    _: KW_ONLY
+    expect: Any
+
+
+@dataclass(frozen=True)
+class Delete:
+    """A change for :meth:`DocumentStore.apply`: remove the document
+    ``name``."""
+
+    name: str
+    _: KW_ONLY
+    expect: Any
+
+
 @runtime_checkable
 class DocumentStore(Protocol):
     """Named documents with revisions. See the module text for the rules."""
+
+    #: Whether :meth:`apply` survives the death of the process whole or not
+    #: at all. False: the changes made up to then stay.
+    atomic: bool
 
     def names(self, prefix: str = "") -> list[str]:
         """The names that start with ``prefix``, sorted."""
@@ -226,6 +285,11 @@ class DocumentStore(Protocol):
 
     def revision(self, name: str) -> str | None:
         """The document's revision, or None when there is none."""
+        ...
+
+    def read(self, name: str) -> Document:
+        """The document with the revision of the state that was read.
+        :class:`DocumentMissing`."""
         ...
 
     def read_json(self, name: str) -> Any:
@@ -236,16 +300,27 @@ class DocumentStore(Protocol):
         """The content of a bytes document. :class:`DocumentMissing`."""
         ...
 
-    def write_json(self, name: str, value: Any, *, expect: Any = ANY) -> str:
+    def write_json(self, name: str, value: Any, *, expect: Any) -> str:
         """Replace a JSON document whole; returns the new revision."""
         ...
 
-    def write_bytes(self, name: str, data: bytes, *, expect: Any = ANY) -> str:
+    def write_bytes(self, name: str, data: bytes, *, expect: Any) -> str:
         """Replace a bytes document whole; returns the new revision."""
         ...
 
-    def delete(self, name: str, *, expect: Any = ANY) -> None:
+    def delete(self, name: str, *, expect: Any) -> None:
         """Remove a document. :class:`DocumentMissing` when there is none."""
+        ...
+
+    def apply(self, changes: Iterable[Write | Delete]) -> dict[str, str | None]:
+        """Make the changes as one unit, in the order given. Returns the
+        new revision by name, None for a document that was removed.
+
+        Before anything is changed every change is checked: its name
+        (:class:`BadName`), its content (:class:`BadDocument`), that no
+        two changes name one document (``ValueError``), that a document to
+        remove is there (:class:`DocumentMissing`) and that each document
+        is in the state its change expects (:class:`RevisionConflict`)."""
         ...
 
 
@@ -269,17 +344,58 @@ def _bytes(name: str, data: Any) -> bytes:
     return bytes(data)
 
 
-def _compare(name: str, expect: Any, found: str | None) -> None:
-    if expect is ANY:
-        return
-    if expect is not None and not isinstance(expect, str):
-        raise TypeError("expect= is a revision, None (must not exist) or ANY")
-    if expect != found:
-        raise RevisionConflict(name, expect, found)
+#: The content of a step that removes its document.
+_REMOVE: Final = object()
+
+
+def _steps(changes: Iterable[Write | Delete]) -> list[tuple[str, Any, Any]]:
+    """The changes as (name, expect, content), each checked as far as it
+    can be without the store. The content is the plain JSON value, the
+    bytes, or :data:`_REMOVE`."""
+    steps: list[tuple[str, Any, Any]] = []
+    named: set[str] = set()
+    for change in changes:
+        if isinstance(change, Write):
+            name = check_name(change.name)
+            if is_json_name(name):
+                content = _plain(change.content, "$")
+            else:
+                content = _bytes(name, change.content)
+        elif isinstance(change, Delete):
+            name, content = check_name(change.name), _REMOVE
+        else:
+            raise TypeError(
+                f"a change is a Write or a Delete, got {type(change).__name__}"
+            )
+        expect = change.expect
+        if expect is not ANY and expect is not None and not isinstance(expect, str):
+            raise TypeError("expect= is a revision, None (must not exist) or ANY")
+        if name in named:
+            raise ValueError(f"two changes of one unit name {name!r}")
+        named.add(name)
+        steps.append((name, expect, content))
+    return steps
+
+
+def _expected(
+    steps: list[tuple[str, Any, Any]], revision: Callable[[str], str | None]
+) -> None:
+    """Every document is in the state its step expects, or the first that
+    is not is named."""
+    for name, expect, content in steps:
+        found = revision(name)
+        if content is _REMOVE and found is None:
+            raise DocumentMissing(name)
+        if expect is not ANY and expect != found:
+            raise RevisionConflict(name, expect, found)
 
 
 class MemoryStore:
     """The documents in a dict. Nothing outlives the object."""
+
+    #: A unit is checked whole and then made; nothing can die in between
+    #: that the dict would outlive.
+    atomic = True
 
     def __init__(self) -> None:
         self._docs: dict[str, tuple[Any, str]] = {}
@@ -291,39 +407,50 @@ class MemoryStore:
         found = self._docs.get(check_name(name))
         return found[1] if found else None
 
-    def _read(self, name: str) -> Any:
+    def read(self, name: str) -> Document:
         try:
-            return self._docs[name][0]
+            content, revision = self._docs[check_name(name)]
         except KeyError:
             raise DocumentMissing(name) from None
+        if is_json_name(name):
+            # a fresh copy: the caller may change what it was given
+            return Document(name, revision, json=json.loads(content))
+        return Document(name, revision, data=content)
 
     def read_json(self, name: str) -> Any:
-        # a fresh copy: the caller may change what it was given
-        return json.loads(self._read(_json_name(name)))
+        return self.read(_json_name(name)).json
 
     def read_bytes(self, name: str) -> bytes:
-        return bytes(self._read(_bytes_name(name)))
+        return cast(bytes, self.read(_bytes_name(name)).data)
 
-    def write_json(self, name: str, value: Any, *, expect: Any = ANY) -> str:
-        text = canonical_json(value)
-        _compare(_json_name(name), expect, self.revision(name))
-        revision = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        self._docs[name] = (text, revision)
-        return revision
+    def write_json(self, name: str, value: Any, *, expect: Any) -> str:
+        made = self.apply([Write(_json_name(name), value, expect=expect)])
+        return cast(str, made[name])
 
-    def write_bytes(self, name: str, data: bytes, *, expect: Any = ANY) -> str:
-        data = _bytes(_bytes_name(name), data)
-        _compare(name, expect, self.revision(name))
-        revision = revision_of(data)
-        self._docs[name] = (data, revision)
-        return revision
+    def write_bytes(self, name: str, data: bytes, *, expect: Any) -> str:
+        made = self.apply([Write(_bytes_name(name), data, expect=expect)])
+        return cast(str, made[name])
 
-    def delete(self, name: str, *, expect: Any = ANY) -> None:
-        found = self.revision(name)
-        if found is None:
-            raise DocumentMissing(name)
-        _compare(name, expect, found)
-        del self._docs[name]
+    def delete(self, name: str, *, expect: Any) -> None:
+        self.apply([Delete(name, expect=expect)])
+
+    def apply(self, changes: Iterable[Write | Delete]) -> dict[str, str | None]:
+        steps = _steps(changes)
+        _expected(steps, self.revision)
+        made: dict[str, str | None] = {}
+        for name, _, content in steps:
+            if content is _REMOVE:
+                del self._docs[name]
+                made[name] = None
+                continue
+            if is_json_name(name):
+                content = canonical_json(content)
+                revision = hashlib.sha256(content.encode("utf-8")).hexdigest()
+            else:
+                revision = revision_of(content)
+            self._docs[name] = (content, revision)
+            made[name] = revision
+        return made
 
 
 class DirectoryStore:
@@ -334,17 +461,26 @@ class DirectoryStore:
     shows what changed; its revision is taken of the value, so editing the
     file by hand without changing the value changes nothing. A write goes to
     a temporary file beside the target and is renamed over it: a reader
-    sees the old document or the new one, never half of one. Names that
-    start with a dot are not documents (the temporary files, what
-    a version-control tool keeps there). A name that a symbolic link would
-    lead out of the root is refused, and such a file is not listed.
+    sees the old document or the new one, never half of one. A file whose
+    path is not a legal name is not a document and is not listed: one that
+    starts with a dot (the temporary files, what a version-control tool
+    keeps there), one with a capital (a person's ``README.md``). A name
+    that a symbolic link would lead out of the root is refused, and such a
+    file is not listed.
 
-    ``expect=`` is compared and the file replaced under an exclusive lock
-    on the root directory, so two writers through this class do not both win.
-    Where the platform has no ``fcntl`` the comparison still happens, without
-    the lock. An editor or a ``git checkout`` takes no lock: a caller that
-    must not lose such a change passes the revision it read.
+    The expectations of a unit are compared and its files replaced under
+    an exclusive lock on the root directory, so two writers through this
+    class do not both win. Where the platform has no ``fcntl`` the
+    comparison still happens, without the lock. An editor or a
+    ``git checkout`` takes no lock: a caller that must not lose such a
+    change passes the revision it read.
+
+    A unit is not atomic here: its files are replaced one after the other,
+    in the order given, and a process that dies in between leaves the
+    first of them replaced.
     """
+
+    atomic = False
 
     def __init__(self, root: str | os.PathLike[str], *, create: bool = False) -> None:
         self.root = Path(root)
@@ -384,45 +520,58 @@ class DirectoryStore:
         return sorted(found)
 
     def revision(self, name: str) -> str | None:
-        path = self._path(name)
         try:
-            data = path.read_bytes()
-        except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+            return self.read(name).revision
+        except DocumentMissing:
             return None
-        if is_json_name(name):
-            return revision_of(_parse(name, data))
-        return revision_of(data)
 
-    def read_json(self, name: str) -> Any:
-        return _parse(name, self._data(_json_name(name)))
-
-    def read_bytes(self, name: str) -> bytes:
-        return self._data(_bytes_name(name))
-
-    def _data(self, name: str) -> bytes:
+    def read(self, name: str) -> Document:
         try:
-            return self._path(name).read_bytes()
+            data = self._path(name).read_bytes()
         except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
             raise DocumentMissing(name) from None
+        if is_json_name(name):
+            value = _parse(name, data)
+            return Document(name, revision_of(value), json=value)
+        return Document(name, revision_of(data), data=data)
 
-    def write_json(self, name: str, value: Any, *, expect: Any = ANY) -> str:
-        text = readable_json(value)
-        self._replace(_json_name(name), text.encode("utf-8"), expect)
-        return revision_of(value)
+    def read_json(self, name: str) -> Any:
+        return self.read(_json_name(name)).json
 
-    def write_bytes(self, name: str, data: bytes, *, expect: Any = ANY) -> str:
-        data = _bytes(_bytes_name(name), data)
-        self._replace(name, data, expect)
-        return revision_of(data)
+    def read_bytes(self, name: str) -> bytes:
+        return cast(bytes, self.read(_bytes_name(name)).data)
 
-    def delete(self, name: str, *, expect: Any = ANY) -> None:
-        path = self._path(name)
+    def write_json(self, name: str, value: Any, *, expect: Any) -> str:
+        made = self.apply([Write(_json_name(name), value, expect=expect)])
+        return cast(str, made[name])
+
+    def write_bytes(self, name: str, data: bytes, *, expect: Any) -> str:
+        made = self.apply([Write(_bytes_name(name), data, expect=expect)])
+        return cast(str, made[name])
+
+    def delete(self, name: str, *, expect: Any) -> None:
+        self.apply([Delete(name, expect=expect)])
+
+    def apply(self, changes: Iterable[Write | Delete]) -> dict[str, str | None]:
+        steps = _steps(changes)
+        paths = {name: self._path(name) for name, _, _ in steps}
+        made: dict[str, str | None] = {}
         with self._locked():
-            found = self.revision(name)
-            if found is None:
-                raise DocumentMissing(name)
-            _compare(name, expect, found)
-            path.unlink()
+            _expected(steps, self.revision)
+            for name, _, content in steps:
+                if content is _REMOVE:
+                    self._remove(paths[name])
+                    made[name] = None
+                    continue
+                data = content
+                if is_json_name(name):
+                    data = readable_json(content).encode("utf-8")
+                self._replace(paths[name], data)
+                made[name] = revision_of(content)
+        return made
+
+    def _remove(self, path: Path) -> None:
+        path.unlink()
         # leave no empty directory behind: a directory is not a document
         for parent in path.relative_to(self.root).parents:
             if str(parent) == ".":
@@ -430,24 +579,22 @@ class DirectoryStore:
             with contextlib.suppress(OSError):
                 (self.root / parent).rmdir()
 
-    def _replace(self, name: str, data: bytes, expect: Any) -> None:
-        path = self._path(name)
-        with self._locked():
-            _compare(name, expect, self.revision(name))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            handle, temporary = tempfile.mkstemp(
-                dir=path.parent, prefix=".tmp-", suffix="-" + path.name
-            )
-            try:
-                with os.fdopen(handle, "wb") as out:
-                    out.write(data)
-                    out.flush()
-                    os.fsync(out.fileno())
-                os.replace(temporary, path)
-            except BaseException:
-                with contextlib.suppress(OSError):
-                    os.unlink(temporary)
-                raise
+    @staticmethod
+    def _replace(path: Path, data: bytes) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(
+            dir=path.parent, prefix=".tmp-", suffix="-" + path.name
+        )
+        try:
+            with os.fdopen(handle, "wb") as out:
+                out.write(data)
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(temporary, path)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(temporary)
+            raise
 
     @contextlib.contextmanager
     def _locked(self) -> Iterator[None]:

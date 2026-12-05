@@ -37,7 +37,10 @@ the revision they belong to (``for``); when that is not the current one they
 are stale. A check that judged the routes also names them (``routes``, the
 :func:`content_hash` of ``routes.json``) and is stale when they are no
 longer those. That is the whole of the consistency rule between documents,
-so a store needs no transaction over several of them.
+so each state on the way of a design that is written document by document
+can be read. :func:`write_design` gives the documents to the store as one
+unit all the same (``DocumentStore.apply``), each with the state it
+expects to replace.
 
 Run ``python -m precis_pcb.design_files --help`` for the two commands:
 ``from-script`` (a board script to a design) and ``show``.
@@ -52,7 +55,8 @@ import importlib.util
 import json
 import re
 import sys
-from dataclasses import dataclass, field, fields
+from collections.abc import Callable
+from dataclasses import dataclass, field, fields, replace
 from functools import cache
 from importlib import resources
 from pathlib import Path
@@ -61,11 +65,14 @@ from typing import Any
 from precis_pcb.docstore import (
     ANY,
     BadDocument,
+    Delete,
     DirectoryStore,
+    Document,
     DocumentMissing,
     DocumentStore,
     MemoryStore,
     RevisionConflict,
+    Write,
     canonical_json,
     check_name,
     is_json_name,
@@ -87,7 +94,6 @@ __all__ = [
     "main",
     "round_trip",
     "split_batch",
-    "stored_revision",
     "validate",
     "write_archive",
     "write_design",
@@ -320,6 +326,11 @@ class Design:
     #: a fabricator (``jlc_order``). It is written when the order is placed
     #: and does not change the board, so the revision does not cover it.
     order: dict[str, Any] | None = None
+    #: Not content: the store's revision of each document of the design, by
+    #: its name below ``<slug>/``, as :func:`load_design` read them or
+    #: :func:`write_design` wrote them last. None: neither happened.
+    #: :func:`write_design` expects to find these states again.
+    stored: dict[str, str] | None = field(default=None, compare=False, repr=False)
 
     def batch(self) -> dict[str, Any]:
         """The batch with poses, as ``put(kind='pcb')`` takes it."""
@@ -429,33 +440,50 @@ def list_designs(store: DocumentStore) -> list[str]:
     )
 
 
-def stored_revision(store: DocumentStore, slug: str) -> str | None:
-    """The revision of the design as stored, None when it is not there."""
-    prefix = _slug(slug) + "/"
-    try:
-        board = store.read_json(prefix + BOARD)
-    except DocumentMissing:
-        return None
-    try:
-        placement = store.read_json(prefix + PLACEMENT)
-    except DocumentMissing:
-        placement = {"form": FORM, "poses": {}, "fixed_copper": []}
-    return design_revision(board, placement)
+def _stored_pair(
+    store: DocumentStore, prefix: str
+) -> tuple[str | None, dict[str, str | None]]:
+    """The design revision as stored (None: there is no ``board.json``) and
+    the store's revisions of the two documents it was taken of, each read
+    with its content in one call."""
+    found: dict[str, str | None] = {}
+    values: dict[str, Any] = {}
+    for local in (BOARD, PLACEMENT):
+        try:
+            document = store.read(prefix + local)
+        except DocumentMissing:
+            found[local] = None
+        else:
+            found[local], values[local] = document.revision, document.json
+    if BOARD not in values:
+        return None, found
+    placement = values.get(PLACEMENT, {"form": FORM, "poses": {}, "fixed_copper": []})
+    return design_revision(values[BOARD], placement), found
 
 
 def load_design(store: DocumentStore, slug: str) -> Design:
     """Read the design ``slug`` and check every document against the form.
     A design is there when its ``board.json`` is; every other document may
-    be absent."""
+    be absent. The design keeps the store's revision of each document it
+    was read from (``stored``): :func:`write_design` expects to find them
+    again."""
     prefix = _slug(slug) + "/"
+    stored: dict[str, str] = {}
 
-    def optional(name: str, kind: str) -> Any:
+    def read(name: str) -> Document | None:
         try:
-            document = store.read_json(prefix + name)
+            document = store.read(prefix + name)
         except DocumentMissing:
             return None
-        validate(document, kind, prefix + name)
+        stored[name] = document.revision
         return document
+
+    def optional(name: str, kind: str) -> Any:
+        document = read(name)
+        if document is None:
+            return None
+        validate(document.json, kind, prefix + name)
+        return document.json
 
     def content(document: dict[str, Any] | None) -> dict[str, Any] | None:
         if document is None:
@@ -463,10 +491,8 @@ def load_design(store: DocumentStore, slug: str) -> Design:
         return {key: value for key, value in document.items() if key != "form"}
 
     def text(name: str) -> bytes | None:
-        try:
-            return store.read_bytes(prefix + name)
-        except DocumentMissing:
-            return None
+        document = read(name)
+        return None if document is None else document.data
 
     try:
         board = optional(BOARD, "board")
@@ -498,39 +524,70 @@ def load_design(store: DocumentStore, slug: str) -> Design:
         (SNAPSHOTS, "snapshot", design.snapshots),
     ):
         for _, name in _numbered(store, prefix + family):
-            document = store.read_json(name)
-            validate(document, kind, name)
-            into.append(content(document))
+            document = optional(name[len(prefix) :], kind)
+            if document is not None:  # None: removed since it was listed
+                into.append(content(document))
     design.batch()  # every pose belongs to a component
+    design.stored = stored
     return design
 
 
-def write_design(store: DocumentStore, design: Design, *, expect: Any = ANY) -> str:
+def _expected_states(
+    store: DocumentStore, design: Design, expect: Any, there: list[str]
+) -> Callable[[str], Any]:
+    """What :func:`write_design` expects of each document, by its name
+    below the prefix. ``there``: the documents of the design the store has
+    now."""
+    if expect is ANY:
+        return lambda local: ANY
+    if expect is not None and not isinstance(expect, str):
+        raise TypeError("expect= is a design revision, None (must not exist) or ANY")
+    prefix = design.slug + "/"
+    at, found = _stored_pair(store, prefix)
+    if at != expect:
+        raise RevisionConflict(prefix + BOARD, expect, at)
+    known = design.stored
+    if known is not None and all(known.get(n) == found[n] for n in found):
+        return known.get
+    for local in there:
+        if local not in found:
+            found[local] = store.revision(prefix + local)
+    return found.get
+
+
+def write_design(store: DocumentStore, design: Design, *, expect: Any) -> str:
     """Write every document of the design and remove those of its documents
     the design no longer has (a deleted ``routes.json``, a check run that is
-    gone). Returns the revision.
+    gone), as one unit of the store. Returns the revision.
 
-    ``expect``: the design revision the stored design must be at (None: it
-    must not exist yet); otherwise
-    :class:`~precis_pcb.docstore.RevisionConflict`. The two documents the
-    revision is taken of are then replaced only if they are still the ones
-    that were compared, so of two writers that both expected the same
-    revision one is refused. The derived documents are written before
-    ``placement.json`` and ``board.json``: a reader that sees the new
-    revision finds the documents that belong to it."""
+    ``expect`` says what the write replaces: :data:`ANY` whatever is there,
+    None nothing (the design must not exist yet), or the design revision
+    the stored design must be at. Otherwise
+    :class:`~precis_pcb.docstore.RevisionConflict`, and nothing is written.
+
+    With a revision expected, every document is also expected in the state
+    it was read in. For a design that :func:`load_design` read from this
+    store that is its state at the load: the write is refused when a
+    document of the design was changed, added or removed since, also one
+    the revision does not cover (a second check run, other routes). Of two
+    writers that loaded the same design one is refused, whatever they
+    changed. For a design that was not loaded from this store it is the
+    state found when the revision was compared.
+
+    The order of the unit matters on a store that is not atomic:
+    ``board.json`` and ``placement.json``, the other documents, the
+    removals, ``log.jsonl`` last. A process that dies in between leaves the
+    design at its new revision with derived documents of the old one, which
+    read as stale, and a log that tells of no change that is not there.
+    Between the first two it can leave a pose for a part the board no
+    longer has; the loader refuses that design and names both documents."""
     prefix = _slug(design.slug) + "/"
     board, placement = design.board_document(), design.placement_document()
     validate(board, "board", prefix + BOARD)
     validate(placement, "placement", prefix + PLACEMENT)
     design.batch()
-    seen: dict[str, Any] = {BOARD: ANY, PLACEMENT: ANY}
-    if expect is not ANY:
-        seen = {name: store.revision(prefix + name) for name in seen}
-        found = stored_revision(store, design.slug)
-        if found != expect:
-            raise RevisionConflict(prefix + BOARD, expect, found)
 
-    wanted: dict[str, Any] = {}
+    wanted: dict[str, Any] = {BOARD: board, PLACEMENT: placement}
     if design.script is not None:
         wanted[SCRIPT] = design.script.encode("utf-8")
     if design.footprints is not None:
@@ -551,44 +608,70 @@ def write_design(store: DocumentStore, design: Design, *, expect: Any = ANY) -> 
             wanted[name] = document
     if design.notes:
         wanted[NOTES] = _jsonl(design.notes, "note", prefix + NOTES)
-    if design.log:
-        wanted[LOG] = _jsonl(design.log, "change", prefix + LOG)
     order = design.order_document()
     if order is not None:
         validate(order, "order", prefix + ORDER)
         wanted[ORDER] = order
-    wanted[PLACEMENT] = placement
-    wanted[BOARD] = board
+    log = _jsonl(design.log, "change", prefix + LOG) if design.log else None
 
     ours = {SCRIPT, FOOTPRINTS, ROUTES, NOTES, LOG, ORDER, PLACEMENT, BOARD}
+    there = []
     for name in store.names(prefix):
         local = name[len(prefix) :]
         numbered = any(
             local.startswith(f) and _NUMBERED.match(local[len(f) :])
             for f in (CHECKS, SNAPSHOTS)
         )
-        if (local in ours or numbered) and local not in wanted:
-            store.delete(name)
-    for local, content in wanted.items():
-        if isinstance(content, bytes):
-            store.write_bytes(prefix + local, content)
-        else:
-            store.write_json(prefix + local, content, expect=seen.get(local, ANY))
+        if local in ours or numbered:
+            there.append(local)
+    expected = _expected_states(store, design, expect, there)
+
+    changes: list[Write | Delete] = [
+        Write(prefix + local, content, expect=expected(local))
+        for local, content in wanted.items()
+    ]
+    changes += [
+        Delete(prefix + local, expect=expected(local))
+        for local in there
+        if local not in wanted and local != LOG
+    ]
+    if log is not None:
+        changes.append(Write(prefix + LOG, log, expect=expected(LOG)))
+    elif LOG in there:
+        changes.append(Delete(prefix + LOG, expect=expected(LOG)))
+    made = store.apply(changes)
+    design.stored = {
+        name[len(prefix) :]: revision
+        for name, revision in made.items()
+        if revision is not None
+    }
     return design.revision()
 
 
 def write_archive(
-    store: DocumentStore, slug: str, documents: dict[str, dict[str, Any]]
+    store: DocumentStore,
+    slug: str,
+    documents: dict[str, dict[str, Any]],
+    *,
+    expect: Any,
 ) -> list[str]:
     """Replace the archive of the design ``slug``: the documents under
-    ``<slug>/archive/``. ``documents`` maps a name below that prefix to a
-    JSON object; each is written with ``form``, and an archived document
-    that is not among them is removed. Returns the names written.
+    ``<slug>/archive/``, as one unit of the store. ``documents`` maps a
+    name below that prefix to a JSON object; each is written with ``form``,
+    and an archived document that is not among them is removed. Returns the
+    names written.
+
+    ``expect``: :data:`ANY` to replace whatever archive is there, None when
+    there must be none yet
+    (:class:`~precis_pcb.docstore.RevisionConflict` otherwise). An archive
+    has no revision of its own to expect.
 
     The archive holds what a design had where it lived before and what the
     form gives no meaning: :func:`load_design` does not read it,
     :func:`write_design` leaves it as it is, the revision does not cover
     it. It is there so that nothing is lost, not to be worked with."""
+    if expect is not ANY and expect is not None:
+        raise TypeError("expect= is ANY or None: an archive has no revision")
     prefix = _slug(slug) + "/" + ARCHIVE
     wanted: dict[str, dict[str, Any]] = {}
     for local, content in documents.items():
@@ -600,11 +683,15 @@ def write_archive(
         document = {"form": FORM, **content}
         validate(document, "archive", name)
         wanted[name] = document
-    for name in store.names(prefix):
-        if name not in wanted:
-            store.delete(name)
-    for name, document in wanted.items():
-        store.write_json(name, document)
+    changes: list[Write | Delete] = [
+        Write(name, document, expect=expect) for name, document in wanted.items()
+    ]
+    changes += [
+        Delete(name, expect=expect)
+        for name in store.names(prefix)
+        if name not in wanted
+    ]
+    store.apply(changes)
     return sorted(wanted)
 
 
@@ -615,9 +702,13 @@ def round_trip(design: Design) -> Design:
     and on the way out, and each part of what comes back is what went in
     (:class:`DesignError` otherwise, naming the part)."""
     trial = MemoryStore()
-    write_design(trial, design)
+    # a copy: what the trial store wrote is not what `design` is stored as
+    write_design(trial, replace(design, stored=None), expect=None)
     back = load_design(trial, design.slug)
+    back.stored = None
     for part in fields(Design):
+        if not part.compare:
+            continue
         before, after = getattr(design, part.name), getattr(back, part.name)
         if canonical_json(before) != canonical_json(after):
             raise DesignError(
@@ -715,7 +806,7 @@ def main(argv: list[str] | None = None) -> int:
             design = design_from_script(args.script, slug=args.slug, title=args.title)
             round_trip(design)
             store = DirectoryStore(args.root, create=True)
-            write_design(store, design)
+            write_design(store, design, expect=ANY)
             print(_show(load_design(store, design.slug)))
             return 0
         store = DirectoryStore(args.root)

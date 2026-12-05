@@ -292,14 +292,19 @@ copy samples its own handlers), and three tests of
   `test_route_fix_brief_is_written_for_this_repository`: the brief of the
   route-fix slicer names files that exist here, this repository's runner and
   its two lint commands, and no check this repository does not have.
-- On the branch `standalone`: `tests/test_pcb_docstore.py` (59 cases) holds
-  both stores to one contract, and `tests/test_pcb_design_files.py` (45
-  cases) covers the form: the batch and its two halves, every document
-  through both stores, the revision and staleness rules, two writers, the
+- On the branch `standalone`: `tests/docstore_contract.py` is the contract
+  of a document store as one function over a store factory
+  (`check_store(make, api)`, 15 rules, standard library only, nothing of
+  this package), written to be copied to where another store is built.
+  `tests/test_pcb_docstore.py` (50 cases) runs it against both stores, one
+  case per rule, and has what is of these two stores only.
+  `tests/test_pcb_design_files.py` (51 cases) covers the form: the batch
+  and its two halves, every document through both stores, the revision and
+  staleness rules, the unit a design is written as, two writers, the
   messages of the schema check, the two commands, and the worked design
-  against its generator. `tests/test_pcb_export_files.py` (21 cases,
+  against its generator. `tests/test_pcb_export_files.py` (22 cases,
   database) is the proof of the export, and `tests/test_pcb_design_ops.py`
-  (16 cases, no database) of the work on a design in files; see "Which
+  (17 cases, no database) of the work on a design in files; see "Which
   way this goes".
 - Four pcb tests that sat in test files of the se kind, handed over by the
   session that split precis-se: `tests/test_pcb_group_offset_rot.py` (1),
@@ -315,7 +320,12 @@ copy samples its own handlers), and three tests of
   `precis_geom.pcb`, and `checklists.py::sync`, see "Not wired up"). The
   four minters of `plan_templates.py` are four more cases, and they pass:
   the two tables of that module name them, which the gate counts as a
-  caller. Nothing reads the tables (see "Not wired up").
+  caller. Nothing reads the tables (see "Not wired up"). On `standalone`
+  twelve entries more (87 skipped cases of the gate): `read_json`,
+  `write_json`, `write_bytes` and `delete` of the document store and its
+  two implementations. They are part of the interface the packages share,
+  and no module here calls them, because `design_files` reads with `read`
+  and writes a design as one unit with `apply`.
 - `tests/test_mcp_slim_schema.py`, `tests/test_web_pcb_drc_badge.py`,
   `tests/test_pcb_rows.py`, `tests/test_pcb_review_job.py`: set-up only (a
   local fixture for the server profile, the template directory, a path, the
@@ -535,15 +545,27 @@ sent to the coordinating session, and its first steps are on the branch
    looks). `examples/designs/blinky` is a worked design and
    `examples/designs/make.py` makes it again, byte for byte.
 
-   The store is an interface over named documents: a relative name, JSON or
-   bytes by the name's ending, and a revision per document that a write can
-   name as the one it replaces. A directory on disk is one implementation
-   and a dict in memory the other. Records of a database (JSON in a json
-   column or bytes in a blob, with the record's version as the revision) fit
-   the interface and are not written. Nothing in the form needs a file
-   system: no directories, no modification times, no appending, and no
-   transaction over several documents, because each derived document names
-   the design revision it belongs to.
+   The store is an interface over named documents: a relative name in
+   lower case, JSON or bytes by the name's ending, a revision per document
+   that is read with the content in one call and that every write names as
+   the one it replaces, and several changes as one unit (`apply`), which a
+   store makes whole or not at all when it says it is atomic. A directory
+   on disk is one implementation (not atomic) and a dict in memory the
+   other. Records of a database (a JSON value or a blob per record, the
+   record's hash as the revision, a unit in one transaction) fit the
+   interface and are not written here. Nothing in the form needs a file
+   system: no directories, no modification times, no appending. It does
+   not need an atomic unit either, because each derived document names the
+   design revision it belongs to: a design written halfway reads as a
+   design with stale documents. The interface is one shape for the
+   packages that keep documents (precis-se has the same); the contract is
+   `tests/docstore_contract.py`, and the interface with its two plain
+   stores is meant to move to mcp-dispatch.
+
+   A design name with a capital is not a document name, and the database
+   has no such rule for the name of a pcb design. `precis pcb export-files`
+   reports such a design and does not write it; how it is to be named in
+   files is not settled here.
 
    Where the form differs from the proposal: `footprints.json` is one
    document and not a directory (it is the file a board script and the

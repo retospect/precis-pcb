@@ -32,7 +32,7 @@ from precis_pcb.design_files import (
     load_design,
     write_design,
 )
-from precis_pcb.docstore import DirectoryStore
+from precis_pcb.docstore import ANY, DirectoryStore
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE.parent / "boards" / "blinky_led" / "main.py"
@@ -53,7 +53,7 @@ def make(root: Path) -> str:
     design.log.append(
         {"op": "from-script", "at": AT, "before": None, "after": revision}
     )
-    write_design(store, design)
+    write_design(store, design, expect=ANY)
 
     # 2. Route what the files say, with every part where placement.json
     #    puts it. Routing does not change the revision: routes.json names it.

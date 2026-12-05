@@ -15,9 +15,21 @@
   `python -m precis_pcb.design_files from-script` and `show`. It imports
   nothing of precis.
 - `precis_pcb.docstore`: the store the form is written through, an interface
-  over named documents (a relative name, JSON or bytes, a revision, writes
-  that name the revision they replace). Two implementations: a directory on
-  disk and a dict in memory. Standard library only.
+  over named documents. A name is a relative path in lower case; a document
+  is JSON or bytes by its name; `read` gives the content with its revision;
+  every write and delete names what it expects to replace (`expect=`: a
+  revision, `None` or `ANY`, no default); `apply` makes several changes
+  (`Write`, `Delete`) as one unit that is checked whole before anything is
+  changed, and `atomic` says whether the unit survives a crash whole. Two
+  implementations: a directory on disk (not atomic) and a dict in memory.
+  Standard library only. `tests/docstore_contract.py` is the contract as
+  one function over a store factory, `check_store(make, api)`, written to
+  be copied to where another store is built.
+- `design_files.write_design` and `write_archive` take `expect=` without a
+  default and write a design as one unit. A design that was loaded is
+  written back only if none of its documents was changed, added or removed
+  since (`Design.stored`), also those the revision does not cover: two
+  check runs of one revision no longer overwrite each other.
 - `precis pcb export-files --root DIR [SLUG ...]`
   (`precis_pcb.export_files`): writes the designs of the database as design
   files, every live design or the named ones. It reads through a read-only
