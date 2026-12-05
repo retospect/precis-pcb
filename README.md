@@ -5,10 +5,12 @@ as a plugin package: an assistant authors a board as a netlist, places and
 routes it, checks it against a fabricator's rules and writes the fabrication
 files. The call surface is [mcp-dispatch](https://github.com/retospect/mcp-dispatch)'s.
 
-**Status: 0.1.0, the first release with code.** The code was moved out of
-precis-mcp on 5 Dec 2026 and runs as a plugin of it. It needs precis-mcp
-9.0.0 or later, the first release that has the plugin seams and no pcb kind
-of its own; beside an older precis-mcp the two write the same files.
+**Status: 0.2.0 in development (this branch, `standalone`); 0.1.0 is the
+release on the index, the first with code.** The code was moved out of
+precis-mcp on 5 Dec 2026 and runs as a plugin of it. This branch needs
+precis-mcp 9.0.1 or later. 0.1.0 needs 9.0.0 or later, the first release
+that has the plugin seams and no pcb kind of its own; beside an older
+precis-mcp the two write the same files.
 `SPLIT-NOTES.md` has the details of the move.
 
 ## What is in it
@@ -87,7 +89,8 @@ that need no database. It needs uv and node, no container and no checkout
 ## Versions
 
 Plain semantic versions. 0.1.0 is the first release with code; 0.0.1 was the
-empty placeholder that reserved the name.
+empty placeholder that reserved the name. A version that ends in `.dev0` is
+a branch before its release and is not on the index.
 
 ## Licence
 

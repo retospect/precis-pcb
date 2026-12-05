@@ -21,19 +21,6 @@ from precis_pcb.handler import PcbHandler
 from precis_pcb.ingest.pcb_workspace import import_pcb_run
 from tests.workspaces._script import load_script
 
-#: precis-mcp 9.0.0 leaves the import of a run out of the summary of its job.
-#: The harvest writes the message with the kind as the manifest spells it
-#: ("pcb run imported: ...", "pcb run import refused: ..."), and its
-#: ``summarize`` keeps the messages that begin "PCB run import". Nothing
-#: else shows the messages, so a job whose run was refused does not say so.
-#: The mark is strict: it fails when precis-mcp is corrected, and is then
-#: to be removed.
-_SUMMARY_DROPS_THE_IMPORT = pytest.mark.xfail(
-    strict=True,
-    reason="precis-mcp 9.0.0: summarize() keeps the messages that begin "
-    "'PCB run import'; the harvest writes 'pcb run import...'",
-)
-
 
 def _run(tmp_path: Path) -> Path:
     out = tmp_path / "out"
@@ -196,7 +183,6 @@ def test_sandbox_import_refusal_keeps_artifacts_and_is_in_the_messages(
     assert store.get_ref(kind="pcb", id="auto-trace") is None
 
 
-@_SUMMARY_DROPS_THE_IMPORT
 @pytest.mark.parametrize("refused", [False, True])
 def test_the_summary_of_the_job_says_what_became_of_the_run(
     store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refused: bool

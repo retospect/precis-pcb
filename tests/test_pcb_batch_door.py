@@ -211,12 +211,38 @@ def test_batch_ref_rides_alone_and_takes_batch_keys_only(
     sha = _stage(staging, ref_id, _bytes(_BATCH))
     with pytest.raises(BadInput, match="rides alone"):
         pcb.put(id="door-f", args={"batch_ref": sha, "nets": []})
-    planes = _stage(staging, ref_id, _bytes({**_BATCH, "planes": [{"net": "A"}]}))
-    with pytest.raises(BadInput, match="planes") as exc:
-        pcb.put(id="door-f", args={"batch_ref": planes})
-    assert "plane_net" in str(exc.value.next)
+    tagged = _stage(staging, ref_id, _bytes({**_BATCH, "tags": ["x"]}))
+    with pytest.raises(BadInput, match="does not take.*tags") as exc:
+        pcb.put(id="door-f", args={"batch_ref": tagged})
+    assert "ride their own call" in str(exc.value.next)
     with pytest.raises(BadInput, match="sha256 the batch upload answered"):
         pcb.put(id="door-f", args={"batch_ref": "not-a-sha"})
+
+
+def test_batch_ref_takes_the_planes_of_a_batch(pcb, link_key, staging) -> None:
+    """``planes`` is a key of a batch (precis-mcp 9.0.1; 9.0.0 refused it at
+    the door): a door put stores the assignments an inline put stores, and
+    a plane the design cannot carry refuses the put as it does inline."""
+    batch = {**_BATCH, "planes": [{"net": "A", "layer": "In1.Cu"}]}
+    pcb.put(id="door-p-inline", title="t", args=json.loads(_bytes(batch)))
+    pcb.put(id="door-p", title="t")
+    ref_id = _ref_id(pcb, "door-p")
+    sha = _stage(staging, ref_id, _bytes(batch))
+    pcb.put(id="door-p", args={"batch_ref": sha})
+    stored = pcb.store.pcb_planes_list(ref_id)
+    assert [(row["net"], row["layer"], row["source"]) for row in stored] == [
+        ("A", "In1.Cu", "authored")
+    ]
+    assert stored == pcb.store.pcb_planes_list(_ref_id(pcb, "door-p-inline"))
+    assert _normalised(pcb, "door-p") == _normalised(pcb, "door-p-inline")
+
+    pcb.put(id="door-q", title="t")
+    ref_q = _ref_id(pcb, "door-q")
+    absent = {**_BATCH, "planes": [{"net": "NOPE", "layer": "In1.Cu"}]}
+    with pytest.raises(BadInput, match="NOPE"):
+        pcb.put(id="door-q", args={"batch_ref": _stage(staging, ref_q, _bytes(absent))})
+    assert pcb.store.pcb_planes_list(ref_q) == []
+    assert pcb.store.pcb_graph(ref_q)["instances"] == []
 
 
 # -- precis door pcb (no network: the POST is stubbed) ---------------------

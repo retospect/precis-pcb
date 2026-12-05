@@ -4,8 +4,9 @@ build-backend = "hatchling.build"
 
 [project]
 name = "precis-pcb"
-# The first release with code.
-version = "0.1.0"
+# The development version of 0.2.0, on the branch `standalone`. 0.1.0 is
+# the release on the index, the first with code.
+version = "0.2.0.dev0"
 description = "Printed circuit board design for an assistant: netlist, placement, routing, checks and fabrication output. The pcb kind of precis, as a plugin package."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -28,8 +29,11 @@ dependencies = [
     # 9.0.0 is the first precis-mcp with the plugin seams and without the
     # pcb kind. An older precis-mcp ships the pcb kind itself and writes the
     # same files as this wheel, so the bound is not to be lowered.
+    # 9.0.1 is the first whose upload door takes the `planes` of a batch
+    # and whose job summary says what became of the run of a sandbox job;
+    # the tests hold it to both.
     # `scripts/ci wheel` fails when the bound is missing.
-    "precis-mcp>=9.0.0",
+    "precis-mcp>=9.0.1",
     # The call-form wrapper (`precis_pcb.mcpd`) is an mcp_dispatch.Plugin.
     # Same range as precis-mcp.
     "mcp-dispatch>=0.3.2,<0.4",

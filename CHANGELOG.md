@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.0.dev0 (not released)
 
+The branch `standalone`, on the way to 0.2.0.
+
+- Needs precis-mcp 9.0.1 or later (0.1.0: 9.0.0). With it the summary of a
+  sandbox job says that its run was imported as a design, or that the
+  import was refused and why, and the upload door takes the `planes` of a
+  batch.
 - Known: `put(kind='pcb')` of a batch that names another `supply` for a
   part that is there keeps the part's own and does not say so: `supply`
   is not among the keys a second put compares and names under "ignored on
@@ -155,7 +161,8 @@
   and never replaces an authored one. The run import (`put` with `run`,
   `precis pcb import-run`) no longer refuses a board with plane
   assignments. New store operation `pcb_apply_planes`. The upload door
-  (`batch_ref`) still refuses the section: its list of keys is precis-mcp's.
+  (`batch_ref`) takes the section too: its list of keys is precis-mcp's,
+  and `planes` is among them since 9.0.1.
 - `examples/designs/blinky`: one worked design, made by
   `examples/designs/make.py` from the board script
   `examples/boards/blinky_led/main.py`, routed and checked offline.

@@ -17,8 +17,11 @@ paths are in the table below.
 - Tests: see "Tests" below for the counts and for every test that was cut,
   deleted or is skipped.
 - The matching precis-mcp is 9.0.0, released on 5 Dec 2026: the first
-  release that has the seams and no pcb kind of its own. `pyproject.toml`
-  requires `precis-mcp>=9.0.0`. `scripts/ci wheel` fails when the bound is
+  release that has the seams and no pcb kind of its own. 0.1.0 requires
+  `precis-mcp>=9.0.0`. The branch `standalone` (0.2.0 in development)
+  requires `precis-mcp>=9.0.1`, which settled two points this package
+  waited for (see "What the package needs from precis-mcp").
+  `scripts/ci wheel` fails when the bound is
   missing or a line still carries the mark of something to settle before a
   release (`TODO` followed by `(release)`).
 
@@ -353,17 +356,16 @@ copy samples its own handlers), and three tests of
 
 ### Expected failures
 
-Three are new and strict (they fail the run when they start passing).
+One is new and strict (it fails the run when it starts passing).
 
 `tests/test_pcb_plan_templates.py::test_put_mode_plan_route_loop_passes_its_args`:
 the todo handler answers `unknown plan template 'route-loop'` until this
 package registers its plan templates (see "Not wired up").
 
 `tests/test_pcb_workspace_import.py::test_the_summary_of_the_job_says_what_became_of_the_run`,
-both cases: precis-mcp 9.0.0 leaves the import of a run out of the summary
-of its sandbox job (see "To settle with precis-mcp"). That the run is
-imported, or refused with its reason in the harvest's messages, is tested
-beside it and passes.
+both cases, was a strict expected failure in 0.1.0: precis-mcp 9.0.0 leaves
+the import of a run out of the summary of its sandbox job. 9.0.1 names it,
+and both cases are plain tests on `standalone`.
 
 Three came with the import, with their reasons in the files:
 `tests/test_pcb_examples_route.py::test_example_routes_fully_at_drc_zero`
@@ -389,7 +391,11 @@ A release, which exists since 5 Dec 2026:
 - **precis-mcp 9.0.0, with the plugin seams and without the pcb kind.**
   The release before it on PyPI (8.37.0) has the kind and ships its own
   `precis_geom/pcb.py`; installed beside this wheel the two write the same
-  files. The dependency is therefore `precis-mcp>=9.0.0`.
+  files. The dependency of 0.1.0 is therefore `precis-mcp>=9.0.0`.
+- **precis-mcp 9.0.1 on `standalone`.** Its job summary says what became
+  of the run of a sandbox job, and its upload door takes the `planes` of a
+  batch. The tests hold it to both, so the dependency there is
+  `precis-mcp>=9.0.1`.
 - **That release does not admit mcp 2.** precis-mcp at `6ef67956e` required
   `mcp[cli]>=1.0,<3`. An install without its lock file took mcp 2.3.0,
   which has no `mcp.server.fastmcp`, and `precis.server` did not import:
@@ -436,14 +442,19 @@ Seams precis-mcp does not have yet:
 
 To settle with precis-mcp:
 
-- The summary of a sandbox job says nothing of the import of its run.
-  The harvest of precis-mcp 9.0.0 writes the message with the kind as the
-  manifest spells it (`pcb run imported: ...`, `pcb run import refused:
-  ...`), and its `summarize` keeps the messages that begin `PCB run
-  import` (`precis/workers/executors/_sandbox_harvest.py`). The summary is
-  the only place the messages go, so a job whose run was refused looks
-  like one that was imported. The design is imported and the trace bound
-  either way. Two strict expected failures hold the place of the fix.
+- Settled in precis-mcp 9.0.1: with 9.0.0 the summary of a sandbox job
+  says nothing of the import of its run. The harvest of 9.0.0 writes the
+  message with the kind as the manifest spells it (`pcb run imported:
+  ...`, `pcb run import refused: ...`), and its `summarize` keeps the
+  messages that begin `PCB run import`
+  (`precis/workers/executors/_sandbox_harvest.py`). The summary is the
+  only place the messages go, so a job whose run was refused looks like
+  one that was imported. The design is imported and the trace bound either
+  way. 9.0.1 keeps the messages of the import apart and puts them in the
+  summary.
+- Settled in precis-mcp 9.0.1: the upload door (`precis.batch_door`)
+  refused a batch with `planes`, the section `put(kind='pcb')` takes since
+  the work on `standalone`. `planes` is among its keys now.
 - `examples/boards/` is copied here; precis-mcp still has it.
 - The record code `pb` (see "Not wired up").
 - `precis_pcb.web.design_turn` is a copy of the chat engine cut down to pcb.
