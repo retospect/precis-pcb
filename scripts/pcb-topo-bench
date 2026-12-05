@@ -24,7 +24,7 @@
 #
 # Runs through scripts/test (container, RAM test DB). The test writes
 # bench.md/bench.json under a worktree-relative staging dir (the
-# container mounts this worktree at /app); the script copies the pair
+# container mounts this repository at /plugin); the script copies the pair
 # into OUT_DIR afterwards.
 set -euo pipefail
 

@@ -1,7 +1,7 @@
 # PCB kernel contracts
 
 Extended inventories and rationale linked from the architecture summaries in
-`src/precis/pcb/__init__.py` and `src/precis/pcb/topoplace/__init__.py`.
+`src/precis_pcb/__init__.py` and `src/precis_pcb/topoplace/__init__.py`.
 Each section retains its source module's detailed contract; update it with the
 owning implementation. The module docstrings retain the API map and core why.
 
@@ -144,7 +144,7 @@ second land a foreign obstacle to its net, measured on GND).
 Slice 2 of me693232 then closed the other
 direction: every footprint pad NAME is also a declared pin —
 ``_pcb_apply`` completes a component's pins from the cached footprint's
-``pin_map`` (``store._pcb_ops._pcb_complete_footprint_pins``), so the
+``pin_map`` (``precis_pcb.store_ops._pcb_complete_footprint_pins``), so the
 netlist can name every land while pads still outnumber pins wherever two
 pads share one name. A declared pin with no net and no §1j marker is
 ``drc.check_unconnected_pins`` (warn while the board is worked, error at

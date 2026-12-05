@@ -5572,7 +5572,7 @@ def _gen_plane_promote(
     # layer. A net that already carries one (via a prior PLANE_PROMOTE
     # move here, or an authored `op='plane_net'` row) never gets a second
     # one offered automatically — multi-layer fill is reachable only
-    # through the authored path (`handlers/pcb.py::_op_plane_net`, called
+    # through the authored path (`handler.py::_op_plane_net`, called
     # once per desired layer), never invented by the search on its own.
     locked = engine.config.locked_plane_nets
     candidates = [

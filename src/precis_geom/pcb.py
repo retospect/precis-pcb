@@ -88,7 +88,7 @@ from precis_geom.pcb_shape import BoardShape, FitResult
 from precis_geom.trace import traced
 
 #: ``Net.domain`` vocabulary: the store routes electrical nets only
-#: (``handlers/pcb.py::_reject_non_electrical``); ``None`` = the schema
+#: (``handler.py::_reject_non_electrical``); ``None`` = the schema
 #: default, ``'electrical'`` the only explicit value. Fluidic/thermal are
 #: schema-reserved and refused here at build time, as the put refuses them.
 _ELECTRICAL_DOMAINS = frozenset({None, "electrical"})
@@ -4301,7 +4301,7 @@ class Board:
         """The part's footprint-local ``[x0, y0, x1, y1]`` from its
         registered :class:`Footprint` — the authored ``courtyard.bbox``
         first, else the pad bbox (the store's own normalization order,
-        ``_pcb_ops``). ``None`` for a catalog/named footprint the script
+        ``store_ops``). ``None`` for a catalog/named footprint the script
         never authored — an honest point column, not a guess."""
         fp = self._footprints.get(str(part.footprint or ""))
         if fp is None:

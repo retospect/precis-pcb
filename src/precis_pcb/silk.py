@@ -485,7 +485,7 @@ def refdes_label_slot_mm(
     widths, :func:`outline_offsets_mm`), the label's gap off the outline
     (:func:`_label_gap_mm`), the label's text height, and a silk clearance
     beyond it. A caller keeping
-    furniture off courtyards (``handlers/pcb.py::_board_furniture``) must
+    furniture off courtyards (``handler.py::_board_furniture``) must
     leave at least this much, else a part with nothing free on its other
     sides loses its label (``silk_missing``) — ewod-dogfood-6's bottom
     sink sat 1.385 mm from a furniture rect against a ~1.75 mm need.

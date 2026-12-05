@@ -6,9 +6,9 @@
 // reset are all exercised through their real event paths.
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
 
 const require = createRequire(import.meta.url);
-import {resolve} from 'node:path';
 
 // The precis web app's own scripts (viewport.js) are not in this repository:
 // PRECIS_WEB_STATIC names the static directory of the installed precis_web

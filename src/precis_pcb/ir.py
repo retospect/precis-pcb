@@ -1853,7 +1853,7 @@ def layer_is_pourable(layer: dict[str, Any]) -> bool:
 
     **This predicate gates only the automatic move generator — never a
     human instruction.** ``op='plane_net'`` reaches :meth:`PcbIR.
-    promote_plane` directly (``handlers/pcb.py::_op_plane_net`` ->
+    promote_plane` directly (``handler.py::_op_plane_net`` ->
     ``pcb_planes`` -> the ``pcb_route`` job's authored-row
     re-application, locked against the annealer via ``OptimizeConfig.
     locked_plane_nets``) and is honoured on ANY stackup layer regardless
@@ -1873,7 +1873,7 @@ def layer_is_pourable(layer: dict[str, Any]) -> bool:
 #: fallback hides — misspell ``routable`` as ``routeable`` and
 #: :func:`layer_is_routable` falls back to ``role``'s legacy answer, so
 #: the author's instruction is accepted, stored, and never honoured. Same
-#: class of silent miss ``handlers/pcb.py::_op_plane_net``'s
+#: class of silent miss ``handler.py::_op_plane_net``'s
 #: one-net-per-layer guard exists to stop.
 STACKUP_LAYER_KEYS = frozenset(
     {

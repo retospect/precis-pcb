@@ -9,7 +9,7 @@ keep-out, courtyard overlap, board-edge clearance, silk rendering/
 printability (:func:`check_silk_missing`/:func:`check_silk_printability`,
 off :mod:`precis_pcb.silk`'s own ``SilkPlacement`` census) — the *final*
 check, not the main event. Both emit
-``pcb_drc_findings`` rows and share ``view='drc'`` (``handlers/pcb.py``);
+``pcb_drc_findings`` rows and share ``view='drc'`` (``handler.py``);
 ``eyes.drc_lite`` is superseded and retired.
 
 Two NETLIST-level rules report on the same surface since Slice 2 of
@@ -94,7 +94,7 @@ finding across runs; :func:`delta_against` pairs one run's findings with
 the previous run's persisted rows by that key (rank for rank by margin
 when several share one) into new / still / gone. The handler's
 ``view='drc'`` renders that delta; the group-move judge in
-``handlers/pcb.py`` keys on the same :func:`finding_identity`, so the two
+``handler.py`` keys on the same :func:`finding_identity`, so the two
 agree on what "the same finding" means.
 
 **STRtree is used only for the clearance rule**: copper-to-copper
@@ -6467,7 +6467,7 @@ def run_placement_drc(
     This is the EARLY check the place and route jobs run so an
     already-unmanufacturable placement is flagged UP FRONT rather than
     silently routed and only noticed when a human later asks for the DRC
-    view — the exact seam ``handlers/pcb.py``'s own "a check you did not
+    view — the exact seam ``handler.py``'s own "a check you did not
     RUN is not a check that passed" comment names. The motivating case
     (gr451052): nine ``via_pad_keepout`` errors where authored escape vias
     sit 0.008–0.225mm from the HV507 driver IC's own solder lands against a

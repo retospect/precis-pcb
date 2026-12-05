@@ -3,7 +3,7 @@ its escape fabric as real copper (docs/backlog/pcb-pre-place-route-blocks.md
 Slice 2).
 
 A ``generators`` block on ``put(kind='pcb')`` (:meth:`precis.store.
-_pcb_ops.PcbMixin._pcb_apply`) names a generator call — ``{name, generator,
+store_ops.PcbMixin._pcb_apply`) names a generator call — ``{name, generator,
 params}`` — that gets *expanded*, deterministically and in pure Python, into
 the same shapes the manual authoring surface already accepts: components,
 nets, connections, local footprints, features, and (as of pcb-pre-place-
@@ -3161,7 +3161,7 @@ def _expand_ewod_pad_array(name: str, params: dict[str, Any]) -> GeneratorExpans
 # rules itself, as `pcb_measures` rows at the NEW strength `invariant`:
 # `hard` keeps steering; a violated `invariant` is never weighted — the
 # always-valid gate (`precis_pcb.session.invariant_measure_findings`,
-# folded into `handlers/pcb.py::_validity_findings` and the route/place
+# folded into `handler.py::_validity_findings` and the route/place
 # jobs' `placement_drc_findings`) turns it into a finding that refuses the
 # put/route, or rips the ROUTER copper it names. The evaluator sits here,
 # beside the code that emits the fabric, so the rule and its check cannot

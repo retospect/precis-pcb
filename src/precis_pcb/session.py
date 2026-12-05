@@ -1148,7 +1148,7 @@ def placement_drc_findings(
     build the pre-route check (this package's recurring defect is one rule,
     two call sites — ``pcb_route.py``'s own outline/footprint comments
     record three prior instances of exactly that). It assembles the same
-    three inputs ``handlers/pcb.py::_render_drc`` builds for the full
+    three inputs ``handler.py::_render_drc`` builds for the full
     ``view='drc'`` run, restricted to the geometry that exists before a
     router draws anything:
 
@@ -1648,7 +1648,7 @@ def placement_drc_report(
     placement subset is deliberately SILENT here rather than a reassuring
     "clean" line, because this is a SUBSET check — it has not looked at
     trace width, connectivity or anything a router draws, so "clean" would
-    overclaim exactly the way ``handlers/pcb.py``'s pads-only DRC note
+    overclaim exactly the way ``handler.py``'s pads-only DRC note
     guards against. When it DOES fire, it names every erroring rule, its
     location and the measured margin — the "writing a named finding, not
     just a bit flipped" contract the report asks for — so the first time a

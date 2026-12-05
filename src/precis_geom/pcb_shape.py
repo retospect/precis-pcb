@@ -56,7 +56,7 @@ _BBOX_MARGIN_MM = 2.0
 
 # --------------------------------------------------------------------------
 # Package-class maximum body heights (moved verbatim from
-# precis/pcb/package_heights.py so the container gets the same table).
+# precis_pcb/package_heights.py so the container gets the same table).
 # --------------------------------------------------------------------------
 
 #: ``(regex, height_mm, source)`` — ordered, first match wins. Specific

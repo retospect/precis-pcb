@@ -11,7 +11,7 @@ path uses the store's own rules byte-for-byte rather than a mirror.
 Contents, by seam:
 
 - **Authored-row validators**, moved verbatim out of
-  ``store/_pcb_ops.py``: :func:`normalize_supplies`,
+  ``store_ops.py``: :func:`normalize_supplies`,
   :func:`normalize_client_of`, :func:`validate_tuple_clients`,
   :func:`normalize_roles`, :func:`validate_pin_declarations`,
   :func:`normalize_pad`, :func:`normalize_footprint_holes`,
@@ -47,7 +47,7 @@ from precis.utils.units import parse_angle_deg
 from precis_pcb import MAX_FOOTPRINT_GRAPHICS, MAX_GRAPHIC_POINTS, PIN_ETYPES
 from precis_pcb import padplace as pcb_padplace
 
-# ── authored-row validators (moved from store/_pcb_ops.py) ──────────────
+# ── authored-row validators (moved from store_ops.py) ──────────────
 
 
 def normalize_supplies(

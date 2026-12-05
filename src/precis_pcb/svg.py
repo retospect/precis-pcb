@@ -45,7 +45,7 @@ belongs at the call site, not baked into every element here.
 
 **Pad and silkscreen geometry are out of scope for the handler-wired board
 render** — this module supports both generically (exercised by
-``tests/test_pcb_svg.py``), but ``handlers/pcb.py``'s ``view='svg'``
+``tests/test_pcb_svg.py``), but ``handler.py``'s ``view='svg'``
 ``level='board'`` path feeds it outline + realized copper only, because
 that is what `pcb_copper_list` supplies.
 
