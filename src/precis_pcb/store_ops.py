@@ -6011,14 +6011,148 @@ class PcbMixin:
                     ),
                 )
 
-    def _pcb_apply_plane_features(
+    def pcb_apply_planes(
+        self,
+        ref_id: int,
+        rows: list[dict[str, Any]],
+        *,
+        conn: Connection | None = None,
+    ) -> int:
+        """Write the ``planes`` section of a batch: the rows
+        :meth:`pcb_planes_list` gives and
+        :func:`precis_pcb.board_script.board_batch` emits, ``{net, layer}``
+        with optional ``priority``, ``region``, ``region_hint`` and
+        ``source``. Returns how many rows were given.
+
+        A row without ``source`` (or ``'authored'``) is an instruction:
+        it goes through the checks and the upsert of ``op='plane_net'``
+        (:meth:`_pcb_apply_plane_features`), all rows checked before any is
+        written. A row marked ``source='derived'`` is what a route run
+        assigned: it is inserted as derived and never replaces an authored
+        row of the same layer and net (the guard of
+        :meth:`pcb_planes_replace_derived`); the next route run replaces it.
+        ``BadInput`` for a layer the stackup lacks, a net the design does
+        not have, or another ``source``. Reuses ``conn`` inside an existing
+        transaction, so a refusal rolls the caller's put back."""
+        if conn is not None:
+            return self._pcb_apply_planes(conn, ref_id, rows)
+        with self._pcb_tx() as c:
+            return self._pcb_apply_planes(c, ref_id, rows)
+
+    def _pcb_apply_planes(
         self, conn: Connection, ref_id: int, rows: list[dict[str, Any]]
+    ) -> int:
+        authored: list[dict[str, Any]] = []
+        derived: list[dict[str, Any]] = []
+        for row in rows:
+            source = str(row.get("source") or "authored")
+            if source not in ("authored", "derived"):
+                raise BadInput(
+                    f"planes: {row.get('layer')}/{row.get('net')}: source "
+                    f"{source!r} is neither 'authored' nor 'derived'; nothing "
+                    "was stored",
+                    next="drop 'source' for an instruction of yours",
+                    options=["authored", "derived"],
+                )
+            plain = {
+                "layer": str(row["layer"]),
+                "net": str(row["net"]),
+                "priority": row.get("priority"),
+                "region": row.get("region"),
+                "region_hint": row.get("region_hint"),
+            }
+            (derived if source == "derived" else authored).append(plain)
+        self._pcb_apply_plane_features(conn, ref_id, authored, section="planes")
+        board_id = self._pcb_ensure_board(conn, ref_id)
+        if derived:
+            srow = conn.execute(
+                "SELECT stackup FROM pcb_boards WHERE board_id = %s", (board_id,)
+            ).fetchone()
+            layer_names = [
+                str(e.get("name"))
+                for e in (srow[0] if srow else None) or DEFAULT_STACKUP
+            ]
+            net_ids = {
+                str(r[0]): int(r[1])
+                for r in conn.execute(
+                    "SELECT name, net_id FROM pcb_nets "
+                    "WHERE ref_id = %s AND retired_at IS NULL",
+                    (ref_id,),
+                ).fetchall()
+            }
+            for row in derived:
+                if row["layer"] not in layer_names:
+                    raise BadInput(
+                        f"planes: layer {row['layer']!r} is not in this board's "
+                        "stackup; nothing was stored",
+                        options=layer_names,
+                    )
+                if row["net"] not in net_ids:
+                    raise BadInput(
+                        f"planes: {row['layer']}: no net {row['net']!r}; nothing "
+                        "was stored",
+                        next="author the net in this batch (nets=[{'name': ...}])",
+                    )
+            for row in derived:
+                conn.execute(
+                    """
+                    INSERT INTO pcb_planes
+                        (board_id, layer, net_id, meta, region, region_hint, priority)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (board_id, layer, net_id) WHERE retired_at IS NULL
+                    DO NOTHING
+                    """,
+                    (
+                        board_id,
+                        row["layer"],
+                        net_ids[row["net"]],
+                        Jsonb({"source": "derived"}),
+                        Jsonb(row["region"]) if row["region"] is not None else None,
+                        Jsonb(row["region_hint"])
+                        if row["region_hint"] is not None
+                        else None,
+                        int(row["priority"] or 0),
+                    ),
+                )
+        # An authored row keeps the region it was promoted with: the upsert
+        # of ``op='plane_net'`` writes layer, net and priority only.
+        for row in authored:
+            if row["region"] is None and row["region_hint"] is None:
+                continue
+            conn.execute(
+                "UPDATE pcb_planes pl SET region = %s, region_hint = %s "
+                "FROM pcb_nets n "
+                "WHERE pl.board_id = %s AND pl.layer = %s AND pl.net_id = n.net_id "
+                "  AND n.ref_id = %s AND n.name = %s AND n.retired_at IS NULL "
+                "  AND pl.retired_at IS NULL",
+                (
+                    Jsonb(row["region"]) if row["region"] is not None else None,
+                    Jsonb(row["region_hint"])
+                    if row["region_hint"] is not None
+                    else None,
+                    board_id,
+                    row["layer"],
+                    ref_id,
+                    row["net"],
+                ),
+            )
+        return len(rows)
+
+    def _pcb_apply_plane_features(
+        self,
+        conn: Connection,
+        ref_id: int,
+        rows: list[dict[str, Any]],
+        *,
+        section: str = "features: plane_net",
     ) -> int:
         """Write a batch's ``plane_net`` FEATURE declarations
         (:func:`precis_pcb.planes.plane_rows_from_features`) to
         ``pcb_planes`` through the same :meth:`_pcb_assign_plane` upsert
         ``op='plane_net'`` uses; returns how many landed. Runs after the
         batch's nets upsert so a net authored in the same put resolves.
+        ``section`` names the part of the batch in a refusal: the ``planes``
+        section comes through here too (:meth:`pcb_apply_planes`).
 
         Checked before any is written, as :meth:`_pcb_check_stackup_planes`
         does: every declaration naming no live net is refused in one
@@ -6039,7 +6173,7 @@ class PcbMixin:
         for row in rows:
             if row["layer"] not in layer_names:
                 raise BadInput(
-                    f"features: plane_net layer {row['layer']!r} is not in this "
+                    f"{section} layer {row['layer']!r} is not in this "
                     "board's stackup — a plane on it would be stored and never "
                     "poured; nothing was stored",
                     next="name a copper layer of the stackup, or set "
@@ -6057,7 +6191,7 @@ class PcbMixin:
         if missing:
             first = missing[0]
             raise BadInput(
-                "features: plane_net "
+                f"{section} "
                 + "; ".join(f"{m['layer']}: no net {m['net']!r}" for m in missing)
                 + " — author the net in this batch (nets=[{'name': ...}]) "
                 "before declaring a plane for it, or drop the declaration; "
@@ -6089,7 +6223,7 @@ class PcbMixin:
             )
             if clash is not None and row.get("region") is None:
                 raise BadInput(
-                    f"features: plane_net layer {row['layer']!r} would carry "
+                    f"{section} layer {row['layer']!r} would carry "
                     f"{row['net']!r} and {clash['net']!r} — a layer is one "
                     "sheet of copper; nothing was stored",
                     next="declare one whole-board net per layer, or move one "
@@ -6105,7 +6239,7 @@ class PcbMixin:
                 conn, ref_id, row["layer"], row["net"], row["priority"]
             ):
                 raise BadInput(
-                    f"features: plane_net {row['layer']}: net {row['net']!r} "
+                    f"{section} {row['layer']}: net {row['net']!r} "
                     "could not be applied — it stopped existing during this "
                     "call (a concurrent edit retired it); nothing was stored",
                     next=(

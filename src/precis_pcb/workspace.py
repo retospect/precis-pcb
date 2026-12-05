@@ -8,8 +8,9 @@ producing job is bound when present (local runs use the board's chunks).
 Offline building remains preview-only: an import is an explicit database
 operation. Identical construction does not append features again; a
 changed existing board refuses rather than pretending the batch extend
-path implements workspace replacement/retirement. Service requests and
-plane assignments still need the full workspace importer.
+path implements workspace replacement/retirement. Service requests still
+need the full workspace importer; plane assignments go in with the board
+(the ``planes`` section of the batch put).
 """
 
 from __future__ import annotations
@@ -87,10 +88,10 @@ def run_batch(raw: Any) -> dict[str, Any]:
             f"PCB run board has unsupported keys: {sorted(set(batch) - allowed)}",
             next=RUN_NEXT,
         )
-    # Plane assignments are not batch-put fields. Refuse rather than lose them.
-    if batch.pop("planes", None):
-        raise BadInput(
-            "PCB run plane assignments need workspace service import", next=RUN_NEXT
-        )
+    # An empty section leaves the batch as it always did: the import keys a
+    # board by the digest of its batch, and a run imported before plane
+    # assignments went in must still be recognised as the same run.
+    if not batch.get("planes"):
+        batch.pop("planes", None)
     doc, _root = vet_trace(raw["trace.json"])
     return {**batch, "trace": doc}

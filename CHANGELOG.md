@@ -28,6 +28,17 @@
   written, and the status of the command is then not zero.
 - The store operation `pcb_drc_runs_list(board_id)`: every recorded check
   run of a board, oldest first.
+- Changed: `put(kind='pcb')` takes the `planes` section of a batch, the
+  plane assignments as `board_script.board_batch` and `Board.to_batch()`
+  give them. 0.1.0 read such a batch without the section and said nothing,
+  so a design read back and put again lost its plane assignments. Each row
+  goes through the checks of `op='plane_net'` inside the transaction of
+  the put, and a plane the board cannot carry refuses the whole put. A row
+  marked `source: derived` (what a route run assigned) is stored as derived
+  and never replaces an authored one. The run import (`put` with `run`,
+  `precis pcb import-run`) no longer refuses a board with plane
+  assignments. New store operation `pcb_apply_planes`. The upload door
+  (`batch_ref`) still refuses the section: its list of keys is precis-mcp's.
 - `examples/designs/blinky`: one worked design, made by
   `examples/designs/make.py` from the board script
   `examples/boards/blinky_led/main.py`, routed and checked offline.

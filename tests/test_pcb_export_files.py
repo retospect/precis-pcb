@@ -409,12 +409,8 @@ def test_the_exported_batch_put_back_gives_the_same_design(
     export_design(store, documents, SLUG)
     original = load_design(documents, SLUG)
 
-    # `put` takes every section of the batch but `planes`: a plane
-    # assignment goes in through the operation behind op='plane_net'.
+    assert original.board["planes"], "the batch carries a plane assignment"
     pcb.put(id="exp-copy", args=original.batch())
-    copied = store.get_ref(kind="pcb", id="exp-copy")
-    for plane in original.board["planes"]:
-        assert store.pcb_assign_plane(copied.id, plane["layer"], plane["net"])
     export_design(store, documents, "exp-copy")
     copy = load_design(documents, "exp-copy")
 

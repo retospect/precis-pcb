@@ -85,9 +85,8 @@ and which are allowed. In short:
   `planes`, `footprints`, `net_classes`, `roles`, `generators`, `measures`,
   `meta`, `profile`. No other key is allowed. What is inside a component, a
   net or a feature is the contract of `put(kind='pcb')` and is not repeated
-  in the schema. `planes` is the one section `put` does not take: the batch
-  of `Board.to_batch()` and of `board_script.board_batch` has it, and a
-  plane assignment goes into the database through `op='plane_net'`.
+  in the schema. `put` takes every one of these sections; `planes` since
+  the release after 0.1.0, which read the batch without it.
 - **`placement.json`**: `form`, `poses` (`{refdes: {x, y, rot, layer,
   fixed}}`, millimetres and degrees; `fixed` is the lock, for example
   `both`), `fixed_copper` (a list of copper rows), and optionally
@@ -202,9 +201,8 @@ the other.
 
 ## Not in form 1
 
-- Reading the form back into the database. A reader has to give the batch
-  to `put` and each entry of `planes` to `op='plane_net'`; the test of the
-  export does so by hand.
+- Reading the form back into the database as a command. The batch of the
+  documents goes to `put` as it is; the test of the export does so.
 - What the board row holds beside the batch and the phase, for example the
   record of an order placed with a fabricator (`jlc_order`), or fold lines.
   The export names each such key in its output (`not in the files: ...`).

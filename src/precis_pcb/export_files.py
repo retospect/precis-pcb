@@ -12,8 +12,7 @@ What goes where is the table "In the database / In the files" of
 ``docs/design-files.md``. Three decisions are made here and nowhere else:
 
 - ``board.json`` is the batch :func:`precis_pcb.board_script.board_batch`
-  gives (what ``put(kind='pcb')`` takes, and ``planes``, which go in
-  through ``op='plane_net'``), without what a run derived:
+  gives, the batch ``put(kind='pcb')`` takes, without what a run derived:
   the poses go to ``placement.json``, the planes the optimizer assigned
   (marked ``source``) and the summary of the last route run
   (``meta.last_route``) to ``routes.json``, the summary of the last

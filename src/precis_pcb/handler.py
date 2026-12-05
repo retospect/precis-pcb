@@ -1187,6 +1187,8 @@ class PcbHandler(PcbKindHooks, Handler):
                 "features",
                 "footprints",
                 "generators",
+                # Plane assignments of a batch, as board_batch gives them.
+                "planes",
                 "autoplace",
                 "meta",
                 "net_classes",
@@ -1628,6 +1630,7 @@ class PcbHandler(PcbKindHooks, Handler):
         features = list(args.get("features") or [])
         footprints = list(args.get("footprints") or [])
         generators = list(args.get("generators") or [])
+        planes = self._parse_planes(args.get("planes"))
         autoplace = args.get("autoplace")
         meta = args.get("meta") if isinstance(args.get("meta"), dict) else None
         net_classes = args.get("net_classes")
@@ -1757,6 +1760,13 @@ class PcbHandler(PcbKindHooks, Handler):
                     )
                 if roles:
                     self.store.pcb_upsert_roles(ref.id, roles, conn=conn)
+                if planes:
+                    # After the nets and the stackup of this same batch, in
+                    # its transaction: a plane the board cannot carry rolls
+                    # the whole put back.
+                    counts["planes"] = counts.get("planes", 0) + (
+                        self.store.pcb_apply_planes(ref.id, planes, conn=conn)
+                    )
                 if seeded:
                     reposed, unplaced = self._legalize_generator_seeds(
                         ref.id, seeded, conn=conn
@@ -3582,6 +3592,48 @@ class PcbHandler(PcbKindHooks, Handler):
             "Stored — takes effect on the next topo route (op='place', "
             "placer='topo', route=True)."
         )
+
+    @staticmethod
+    def _parse_planes(raw: Any) -> list[dict[str, Any]]:
+        """The ``planes`` section of a batch put: plane assignments as
+        ``board_script.board_batch`` and ``Board.to_batch()`` give them,
+        ``[{net, layer}]`` with optional ``priority``, ``region``,
+        ``region_hint`` and ``source``. Checked for shape here; the store
+        checks each against the board (``pcb_apply_planes``)."""
+        if raw is None:
+            return []
+        hint = '"planes": [{"net": "GND", "layer": "In1.Cu"}]'
+        if not isinstance(raw, list):
+            raise BadInput("pcb: planes must be a list of objects", next=hint)
+        allowed = {"net", "layer", "priority", "region", "region_hint", "source"}
+        out: list[dict[str, Any]] = []
+        for i, row in enumerate(raw):
+            if not isinstance(row, dict):
+                raise BadInput(f"pcb: planes[{i}] must be an object", next=hint)
+            net, layer = row.get("net"), row.get("layer")
+            if not (isinstance(net, str) and net.strip()) or not (
+                isinstance(layer, str) and layer.strip()
+            ):
+                raise BadInput(
+                    f"pcb: planes[{i}] needs a net name and a layer name", next=hint
+                )
+            unknown = sorted(set(row) - allowed)
+            if unknown:
+                raise BadInput(
+                    f"pcb: planes[{i}] has keys a plane assignment does not "
+                    f"take: {unknown}",
+                    options=sorted(allowed),
+                )
+            priority = row.get("priority")
+            if priority is not None and (
+                isinstance(priority, bool) or not isinstance(priority, int)
+            ):
+                raise BadInput(
+                    f"pcb: planes[{i}].priority must be an integer (got {priority!r})",
+                    next='"planes": [{"net": "GND", "layer": "In1.Cu", "priority": 10}]',
+                )
+            out.append({**row, "net": net.strip(), "layer": layer.strip()})
+        return out
 
     def _op_plane_net(self, ref: Any, args: dict[str, Any]) -> Response:
         layer = str(args.get("layer") or "").strip()

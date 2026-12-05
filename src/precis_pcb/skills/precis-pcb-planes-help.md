@@ -43,7 +43,10 @@ signal layer is usually the difference between routing and not.
 
 For offline batch-to-script conversion, `scripts/pcb-batch-to-script`
 retains top-level `planes` through `b.plane_assignment(net, 'F.Cu')`.
-These rows assign nets to routing layers; they create no copper. The
+These rows assign nets to routing layers; they create no copper. An
+inline batch `put` stores them (`"planes": [{"net": "GND", "layer":
+"In1.Cu"}]`) under the checks of `op='plane_net'`; a batch through the
+upload door (`batch_ref`) may not carry the key. The
 existing `b.plane(layer_index, net=net)` call authors a whole-layer pour
 feature and is separate from this assignment API.
 

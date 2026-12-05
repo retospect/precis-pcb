@@ -316,6 +316,7 @@ class Pcb(Plugin):
         pin: str | None = None,
         pins: list[dict[str, object]] | None = None,
         placer: str | None = None,
+        planes: list[dict[str, object]] | None = None,
         poly: list[list[float]] | None = None,
         postcode: str | None = None,
         preset: str | None = None,
@@ -440,6 +441,7 @@ class Pcb(Plugin):
             pins: With op "pins", pin semantics rows for one component, e.g. [{"name": "VDD", "etype":
                     "power_in"}].
             placer: With op "place", the placer implementation; only "topo" is accepted, e.g. "topo".
+            planes: Batch plane assignments, each a net on a stackup layer, e.g. [{"net":"GND","layer":"In1.Cu"}].
             poly: With op "pad" add, polygon pad vertices in footprint-local mm, e.g. [[0, 0], [1, 0], [0, 1]].
             postcode: With op "order", destination postal code used for the quote, e.g. "10115".
             preset: With op "stackup", a named stackup preset; with op "place" plus topo, a placement preset, e.g. "4l-two-sided".

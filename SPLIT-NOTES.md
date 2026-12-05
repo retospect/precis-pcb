@@ -573,9 +573,10 @@ sent to the coordinating session, and its first steps are on the branch
    what runs derived (planes marked `source`, `meta.last_route`,
    `meta.last_place`), and the export takes that out of `board.json`;
    check runs had no reader that lists them (`pcb_drc_runs_list` is new);
-   `put` drops the `planes` section of a batch without a word, so a batch
-   read with `board_batch` and put back loses its plane assignments unless
-   each goes through `op='plane_net'`; this package writes an event only
+   `put` dropped the `planes` section of a batch without a word, so a batch
+   read with `board_batch` and put back lost its plane assignments unless
+   each went through `op='plane_net'` (it takes the section since step 3,
+   see below); this package writes an event only
    when a design is deleted, so `log.jsonl` holds what the core recorded
    for the design and is often absent;
    and five things have no reader or no place and are not exported: the
