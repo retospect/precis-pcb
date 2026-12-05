@@ -4,8 +4,9 @@ build-backend = "hatchling.build"
 
 [project]
 name = "precis-pcb"
-version = "0.0.1"
-description = "Printed circuit board design for an assistant: netlist, placement, routing, checks and fabrication output. A module of precis on mcp-dispatch; the code moves here from precis-mcp."
+# A development version of 0.1.0, the first release with code.
+version = "0.1.0.dev0"
+description = "Printed circuit board design for an assistant: netlist, placement, routing, checks and fabrication output. The pcb kind of precis, as a plugin package."
 readme = "README.md"
 requires-python = ">=3.12"
 # the code comes from precis-mcp, which is GPL-3.0-or-later
@@ -14,18 +15,178 @@ license-files = ["LICENSE"]
 authors = [{ name = "Reto Stamm", email = "reto@retostamm.com" }]
 keywords = ["mcp", "mcp-dispatch", "precis", "pcb", "electronics"]
 classifiers = [
-    "Development Status :: 1 - Planning",
+    "Development Status :: 2 - Pre-Alpha",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
 ]
+dependencies = [
+    # The host. This package is an in-process plugin of precis: the handler,
+    # the store operations, the job types, the commands and the web routes
+    # all import `precis`. No lower bound yet: no precis-mcp release without
+    # the pcb kind exists (the split is on an unreleased branch). Set the
+    # bound to that release when it is cut.
+    "precis-mcp",
+    # The call-form wrapper (`precis_pcb.mcpd`) is an mcp_dispatch.Plugin.
+    # Same range as precis-mcp.
+    "mcp-dispatch>=0.3.2,<0.4",
+    # The geometric kernel: copper, clearance, DRC, planes, the router.
+    "shapely>=2.0",
+    "numpy>=1.24",
+    "scipy>=1.14",
+    # Footprint fetch (EasyEDA), the JLCPCB order client, the upload door.
+    "httpx>=0.27",
+    # The store operations and the snapshot/fork SQL.
+    "psycopg>=3.3.6",
+]
+
+[project.optional-dependencies]
+# The pages under /pcb. `precis_pcb.web:register` is only called by the
+# precis web app, which itself needs precis-mcp's `web` extra.
+web = ["precis-mcp[web]"]
 
 [project.urls]
 Repository = "https://github.com/retospect/precis-pcb"
 Changelog = "https://github.com/retospect/precis-pcb/blob/main/CHANGELOG.md"
 
-# 0.0.1 holds no code: the wheel is its metadata, so that nothing in it can
-# shadow a package that precis-mcp still ships. The first module that moves
-# here replaces this with its package.
+# --- how precis finds this package --------------------------------------
+# precis-mcp imports nothing from here by name; every seam is an entry point.
+
+[project.entry-points."precis.handlers"]
+pcb = "precis_pcb.handler:PcbHandler"
+
+# The call-form wrapper of the kind (an mcp_dispatch.Plugin).
+[project.entry-points."precis.mcpd_kinds"]
+pcb = "precis_pcb.mcpd:Pcb"
+
+[project.entry-points."precis.job_types"]
+pcb_place = "precis_pcb.job_types.pcb_place:SPEC"
+pcb_argue = "precis_pcb.job_types.pcb_argue:SPEC"
+pcb_review = "precis_pcb.job_types.pcb_review:SPEC"
+
+# Ledger namespace `precis_pcb`. Empty today: the 15 sealed pcb migrations
+# stay in precis-mcp. New ones go in `precis_pcb/migrations/NNNN_name.sql`.
+[project.entry-points."precis.migrations"]
+precis_pcb = "precis_pcb.migrations"
+
+[project.entry-points."precis.skills"]
+precis_pcb = "precis_pcb.skills"
+
+[project.entry-points."precis.cli"]
+pcb = "precis_pcb.cli:COMMANDS"
+
+[project.entry-points."precis.web"]
+pcb = "precis_pcb.web:register"
+
+# No `precis.handle_codes` entry: precis-mcp keeps the record code `pb` for
+# the kind in its own table, so a stored handle resolves with or without
+# this package.
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-xdist>=3.6",
+    "pytest-timeout>=2.4.0",
+]
+
+# `precis_pcb` is the package. The four `precis_geom/pcb*.py` modules keep
+# their import name (`precis_geom.pcb`, which sandbox scripts import): they
+# install into the `precis_geom` package that precis-mcp (or the precis-geom
+# wheel) owns, which extends its package path for exactly this. There is no
+# `precis_geom/__init__.py` here on purpose.
 [tool.hatch.build.targets.wheel]
-bypass-selection = true
+packages = ["src/precis_pcb", "src/precis_geom"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src",
+    "tests",
+    # board scripts the tests build
+    "examples",
+    "scripts",
+    "docs",
+    "README.md",
+    "CHANGELOG.md",
+    "SPLIT-NOTES.md",
+    "LICENSE",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# As precis-mcp: the suite is CPU-bound, each xdist worker gets its own
+# clone of the test database (precis.testing). `-n0` for a debugger.
+addopts = "-n auto --max-worker-restart=0"
+faulthandler_timeout = 600
+timeout = 300
+timeout_method = "thread"
+
+# Lint and format: the rules of precis-mcp, where this code was written
+# (ruff 0.17.3 there).
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+force-exclude = true
+# The extensionless files in scripts/ that are bash, and the node scripts.
+extend-exclude = [
+    "scripts/**/*.mjs",
+    "scripts/pcb-loop",
+    "scripts/test",
+]
+
+[tool.ruff.format]
+exclude = ["*.md"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "PLW1514", "S113", "D417"]
+preview = true
+explicit-preview-rules = true
+ignore = [
+    "B008",
+    "E501",
+    "E741",
+    "RUF001",
+    "RUF002",
+    "RUF003",
+    "RUF012",
+    "SIM102",
+    "SIM103",
+    "SIM105",
+    "SIM108",
+    "SIM110",
+    "SIM117",
+    "B007",
+    "B905",
+    "B010",
+    "RUF005",
+    "RUF006",
+    "RUF013",
+    "RUF043",
+    "UP036",
+]
+# precis-mcp checks blind excepts with its own test; naming the code keeps
+# RUF100 from stripping the `# noqa: BLE001` notes the code carries.
+external = ["BLE001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B007", "E402", "E731", "E741", "F841", "RUF012", "RUF015", "RUF059", "S113", "UP036"]
+"src/**" = ["E402", "RUF059"]
+# D417 (missing docstring Args entry) is for precis_geom/pcb.py only: its
+# bad-keyword message quotes a parameter's Google-style doc line.
+"!**/precis_geom/pcb.py" = ["D417"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+# The packages of the host sort with this package's own, as they did when
+# the code was part of precis-mcp.
+[tool.ruff.lint.isort]
+known-first-party = [
+    "precis",
+    "precis_web",
+    "precis_geom",
+    "precis_pcb",
+    "precis_ws",
+    "precis_diag",
+    "hexfold",
+    "tests",
+]

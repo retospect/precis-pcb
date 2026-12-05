@@ -15,3 +15,10 @@ htmlcov/
 .env.*
 *.pem
 *.key
+
+# test runs (scripts/test, precis.testing)
+.precis-test-schema-*.sql
+.precis-preflight
+.testmondata*
+tests-hang-stacks/
+.scratch/
