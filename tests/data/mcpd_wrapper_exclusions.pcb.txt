@@ -1,0 +1,13 @@
+# The wrapper EXCLUDED lines of kind `pcb` that were in precis-mcp's
+# tests/data/mcpd_wrapper_exclusions.txt (a line is `kind verb argument reason`).
+# precis-mcp's parity test no longer sees this kind; this repository's does.
+pcb put cleanup legacy router option the topological placer never reads; the handler accepts and drops it
+pcb put corridor legacy router option the topological placer never reads; the handler accepts and drops it
+pcb put escape legacy router option the topological placer never reads; the handler accepts and drops it
+pcb put layer_cost legacy router option the topological placer never reads; the handler accepts and drops it
+pcb put loop legacy router option the topological placer never reads; the handler accepts and drops it
+pcb put negotiate legacy router option the topological placer never reads; the handler accepts and drops it
+pcb put off_axis legacy router option the topological placer never reads; the handler accepts and drops it
+pcb put place legacy router option the topological placer never reads; the handler accepts and drops it
+pcb put router legacy router option the topological placer never reads; the handler accepts and drops it
+pcb put warm_start legacy router option the topological placer never reads; the handler accepts and drops it
