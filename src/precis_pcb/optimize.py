@@ -5966,3 +5966,66 @@ __all__ = [
     "recentre_in_outline",
     "seed_placement",
 ]
+
+
+#: A pose conflict the move deepens by more than this is a new fault (mm²;
+#: the via-keepout shortfall is a length, same threshold).
+POSE_DEPTH_EPS = 1e-6
+
+
+def pose_delta(
+    before: Sequence[tuple[tuple[Any, int, str], tuple[float, float, float]]],
+    after: Sequence[tuple[tuple[Any, int, str], tuple[float, float, float]]],
+    *,
+    skip: dict[str, set[str]],
+) -> tuple[list[tuple[str, str, str, str]], list[tuple[str, str, str, str]]]:
+    """The pose half of a move as a DELTA, like the carried-copper half:
+    conflicts keyed by identity (never coordinates), a standing one may
+    stay or shrink, a new or deeper one is refused.
+
+    ``before`` / ``after`` hold one ``((engine, instance index, refdes),
+    (x, y, rot))`` per moved part: the engine built over that side's
+    board and the pose to judge the part at. Returns ``(problems, standing)`` as ``(rule, refdes, other, suffix)``.
+
+    Keys: ``courtyard_overlap`` is the unordered refdes pair (seen once
+    from either end when both are moved); ``courtyard_hole``,
+    ``via_pad_keepout``, ``outline`` and ``edge_mating`` are per part (hole
+    id / ``via`` / ``board outline`` / ``board edge``). ``skip[refdes]`` is the part's own rigid
+    group, whose members never conflict with each other."""
+
+    def collect(
+        side: Sequence[tuple[tuple[Any, int, str], tuple[float, float, float]]],
+    ) -> dict[tuple[Any, ...], tuple[float, str, str, str]]:
+        found: dict[tuple[Any, ...], tuple[float, str, str, str]] = {}
+        for (engine, inst, rd), (x, y, r) in side:
+            for rule, other, depth in engine.pose_conflict_depths(inst, x, y, r):
+                if other in skip.get(rd, ()):
+                    continue
+                if rule == "courtyard_overlap":
+                    key: tuple[Any, ...] = (rule, frozenset((rd, other)))
+                else:
+                    key = (rule, rd, "via" if rule == "via_pad_keepout" else other)
+                found.setdefault(key, (depth, rule, rd, other))
+        return found
+
+    old = collect(before)
+    problems: list[tuple[str, str, str, str]] = []
+    standing: list[tuple[str, str, str, str]] = []
+    for key, (depth, rule, rd, other) in collect(after).items():
+        prev = old.get(key)
+        unit = "mm" if rule in ("via_pad_keepout", "edge_mating") else "mm\u00b2"
+        if prev is None:
+            problems.append((rule, rd, other, ""))
+        elif depth > prev[0] + POSE_DEPTH_EPS:
+            problems.append(
+                (
+                    rule,
+                    rd,
+                    other,
+                    f" (worse: {depth:.4f} {unit} vs {prev[0]:.4f} {unit} "
+                    "before the move)",
+                )
+            )
+        else:
+            standing.append((rule, rd, other, ""))
+    return problems, standing

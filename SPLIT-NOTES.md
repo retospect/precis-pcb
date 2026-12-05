@@ -293,12 +293,14 @@ copy samples its own handlers), and three tests of
   route-fix slicer names files that exist here, this repository's runner and
   its two lint commands, and no check this repository does not have.
 - On the branch `standalone`: `tests/test_pcb_docstore.py` (59 cases) holds
-  both stores to one contract, and `tests/test_pcb_design_files.py` (41
+  both stores to one contract, and `tests/test_pcb_design_files.py` (45
   cases) covers the form: the batch and its two halves, every document
   through both stores, the revision and staleness rules, two writers, the
   messages of the schema check, the two commands, and the worked design
-  against its generator. `tests/test_pcb_export_files.py` (13 cases,
-  database) is the proof of the export; see "Which way this goes".
+  against its generator. `tests/test_pcb_export_files.py` (21 cases,
+  database) is the proof of the export, and `tests/test_pcb_design_ops.py`
+  (16 cases, no database) of the work on a design in files; see "Which
+  way this goes".
 - Four pcb tests that sat in test files of the se kind, handed over by the
   session that split precis-se: `tests/test_pcb_group_offset_rot.py` (1),
   `tests/workspaces/test_pcb_steps.py` (2),
@@ -323,6 +325,11 @@ copy samples its own handlers), and three tests of
   pytest 9.2 refuses a nested sequence there (`TypeError`); each pair has
   its own `approx` now. Found by `scripts/ci`, which resolves the newest
   pytest; the dev container has 9.1.
+- `tests/test_pcb_geometry_round11.py`: the stand-in design of
+  `test_offline_model_exports_the_placed_slot_to_excellon` has
+  `fixed_copper=[]`. The kernel's model reads the fixed copper of the
+  design since the work on files (`standalone`), and the stand-in did not
+  have the field the real one always has.
 - Everywhere: the import paths.
 
 ### Expected failures
@@ -624,7 +631,25 @@ sent to the coordinating session, and its first steps are on the branch
    `log.jsonl`), the other `design_` tables of the core, and the part
    catalogue.
 
+   Reading back. `precis_pcb.design_ops` works on a design in a
+   `DocumentStore` with no row in a `pcb_` table: `move`, `plane_net`,
+   `class_rules`, `profile`, `phase`, `place`, `route`, `rip` and `check`,
+   each loaded, done and written with `expect=` the revision read
+   (`tests/test_pcb_design_ops.py`, no database). For a design from files
+   to be the board its database twin is, the kernel had to learn four
+   things: the `planes` section of a batch, its top-level `profile`, the
+   fixed copper in the model it checks, and a generator whose expansion
+   the batch already holds (it was expanded a second time). Still the
+   database's: the whole check (`check_run.run`: electrical rules,
+   measures, furniture, the comparison with the run before), the batch put
+   with its rules for extending a design, the pin and pad operations,
+   `stackup`, `footprint`, `part`, `corner_nuts`, `order`, `review`,
+   `fork`, the imports, the topo placer, queued jobs, and every `get`
+   view. The next step that would move most of these at once is a reader
+   over a `Design` with the store's reading methods, so that
+   `check_run.run` and the views run unchanged.
+
 The package still depends on precis-mcp and the plugin still keeps its
-designs in the database. Not started: reading the form back into the
-database, the kernel's operations as commands on a design directory, and
-the server on mcp-dispatch.
+designs in the database. Not started: a command that reads the form back
+into the database, the whole check on files, and the server on
+mcp-dispatch.

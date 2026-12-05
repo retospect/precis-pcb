@@ -57,6 +57,7 @@ def test_offline_model_exports_the_placed_slot_to_excellon(monkeypatch):
         features=[],
         stackup=[],
         fab_caps={},
+        fixed_copper=[],
     )
     placement: Any = SimpleNamespace(design=design, ir=None, footprints={}, poses={})
     model = local._model(placement)

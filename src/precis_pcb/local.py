@@ -357,7 +357,7 @@ def batch_to_graph(
     return {
         "board": {
             "stackup": _stackup(batch),
-            "meta": dict(batch.get("meta") or {}),
+            "meta": _board_meta(batch),
         },
         "instances": instances,
         "nets": nets,
@@ -365,6 +365,47 @@ def batch_to_graph(
         "roles": roles,
         "unconnected": unconnected,
     }
+
+
+def _board_meta(batch: dict[str, Any]) -> dict[str, Any]:
+    """The board's meta as the store holds it after a put of the batch: the
+    batch's ``meta`` and the fab profile. A batch names the profile at its
+    top (``Board.to_batch()``, ``board_script.board_batch``); the store
+    keeps it in the board's meta, where ``profiles.board_profile`` reads
+    it. Read from ``meta`` alone, a ``prototype`` board was judged and
+    routed offline by the rules of ``prod``."""
+    meta = dict(batch.get("meta") or {})
+    profile = batch.get("profile")
+    if isinstance(profile, str) and profile.strip() and "profile" not in meta:
+        meta["profile"] = profile.strip().lower()
+    return meta
+
+
+def _plane_rows(
+    batch: dict[str, Any], features: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The plane assignments of a batch as ``pcb_planes`` rows: from its
+    ``plane_net`` features (the converter the batch put uses) and from its
+    ``planes`` section, which is how ``board_script.board_batch`` and
+    ``Board.to_batch()`` give the assignments of a board. A row of the
+    section stands for a feature of the same layer and net."""
+    rows: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in pcb_planes.plane_rows_from_features(features):
+        rows[(str(r["layer"]), str(r["net"]))] = {**r, "priority": r["priority"] or 0}
+    for p in batch.get("planes") or []:
+        layer = str(p.get("layer") or "").strip()
+        net = str(p.get("net") or "").strip()
+        if not (layer and net):
+            raise LocalError(f"planes: a row needs a layer and a net (got {p!r})")
+        rows[(layer, net)] = {
+            "layer": layer,
+            "net": net,
+            "region_hint": p.get("region_hint"),
+            "source": str(p.get("source") or "authored"),
+            "region": p.get("region"),
+            "priority": int(p.get("priority") or 0),
+        }
+    return list(rows.values())
 
 
 def _expand_generators(batch: dict[str, Any]) -> dict[str, Any]:
@@ -671,11 +712,9 @@ def _design(board: Any, catalog: dict[str, dict[str, Any]] | None) -> _Design:
         outline=outline,
         mounting_holes=pcb_session.mounting_holes_from_features(features),
         # The same rows the batch put writes to pcb_planes (one converter,
-        # so bench and job pour the same board).
-        planes=[
-            {**r, "priority": r["priority"] or 0}
-            for r in pcb_planes.plane_rows_from_features(features)
-        ],
+        # so bench and job pour the same board), and those of the batch's
+        # own ``planes`` section.
+        planes=_plane_rows(expanded, features),
         # The stored shape, as ``_pcb_insert_measure`` writes it: a
         # builder ``near()`` row resolves to no spec until converted.
         measures=[
@@ -826,6 +865,51 @@ def place(
         locked_plane_nets=applied.locked,
         measures=measures,
     )
+
+
+def authored(
+    board: Any,
+    *,
+    catalog: dict[str, dict[str, Any]] | None = None,
+    ready: bool = True,
+) -> LocalPlacement:
+    """The board as its batch places it, nothing moved: what :func:`place`
+    returns without the anneal. Hand it to :func:`route` as ``placement=``
+    to route the authored poses with the plane assignments applied (a net
+    given to a plane is then poured and its pins drop to it, where
+    ``route(place=False)`` routes it as a tree), and to :func:`drc` to
+    check them. ``ready=False`` skips the gate a placer or router needs
+    (net currents declared, an outline): a check judges such a board too."""
+    design = _design(board, catalog)
+    if ready:
+        pcb_session.require_layout_ready(design.graph, design.features)
+    ir, footprints, (applied, measures) = _prepare(design)
+    from precis_pcb.ir import same_layer_crossing_count
+
+    crossings = sum(
+        same_layer_crossing_count(ir, layer) for layer in pcb_session.signal_layers(ir)
+    )
+    return LocalPlacement(
+        slug=str(design.batch.get("meta", {}).get("slug") or ""),
+        poses=pcb_session.positions(ir),
+        crossings=int(crossings),
+        iters=0,
+        cost_before=0.0,
+        cost_after=0.0,
+        notes=design.notes,
+        design=design,
+        ir=ir,
+        footprints=footprints,
+        locked_plane_nets=applied.locked,
+        measures=measures,
+    )
+
+
+def pose_ir(board: Any, *, catalog: dict[str, dict[str, Any]] | None = None) -> PcbIR:
+    """The IR of the board as its batch places it, with its outline, its
+    mounting holes and its fixed copper: what a moved pose is judged on
+    (:func:`precis_pcb.optimize.pose_delta`)."""
+    return _build_ir(_design(board, catalog))
 
 
 # ── route ─────────────────────────────────────────────────────────────
@@ -1653,13 +1737,19 @@ def topo_place(
 # ── model, DRC, exports ────────────────────────────────────────────────
 
 
-def _model(placement: LocalPlacement | LocalRoute) -> dict[str, Any]:
+def _model(
+    placement: LocalPlacement | LocalRoute,
+    copper: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """The gerber/svg-shaped board model — ``to_gerber_model`` plus the
     extras ``export_fab``/``run_geometric_drc`` read (drills, silk,
     mask opens, instances, net names, plane fills). A
     :class:`LocalPlacement` emits the empty ``RealizeResult`` — pads and
     authored fixed copper; a :class:`LocalRoute` emits its routed copper
-    on top."""
+    on top. ``copper`` are routed copper rows of an earlier run, taken in
+    place of the result's. The authored fixed copper is in the model in
+    every case, after the routed rows, as ``Store.pcb_copper_list`` gives
+    the database's check both as one list."""
     design = placement.design
     ir = placement.ir
     layers = design.layer_names
@@ -1672,6 +1762,8 @@ def _model(placement: LocalPlacement | LocalRoute) -> dict[str, Any]:
         layers=layers,
         outline=design.outline or [],
         footprints=placement.footprints,
+        copper_rows=copper,
+        fixed_copper=design.fixed_copper,
     )
     pads = model.get("pads") or []
     drills = pcb_padplace.drills_for_pads(pads)
@@ -1745,13 +1837,34 @@ def _model(placement: LocalPlacement | LocalRoute) -> dict[str, Any]:
 
 
 @pcb_diag.op("drc")
-def drc(placement: LocalPlacement | LocalRoute) -> list[Any]:
+def drc(
+    placement: LocalPlacement | LocalRoute,
+    *,
+    copper: list[dict[str, Any]] | None = None,
+    unrouted: list[str] | None = None,
+    phase: str = "placed",
+) -> list[Any]:
     """``run_geometric_drc`` over the placed-or-routed model at the
     board's profile capability row — the geometric rule set ``view='drc'``
-    runs, on the laptop's model rather than the store's."""
+    runs, on the laptop's model rather than the store's.
+
+    ``copper``: the routed copper rows of an earlier run, to check a board
+    whose routes were read back and not just made. ``unrouted``: the names
+    of the nets no route realized; each that the copper does not join
+    either (``drc.nets_routed_by_copper``, the rule of the database's
+    check) is reported as unrouted. ``phase``: the phase the findings are
+    graded for."""
     design = placement.design
-    model = _model(placement)
+    model = _model(placement, copper)
     census = model.pop("_silk_census", None)
+    pending = None
+    if unrouted is not None:
+        settled = pcb_drc.nets_routed_by_copper(model)
+        pending = [
+            {"net": str(name), "note": None}
+            for name in unrouted
+            if str(name) not in settled
+        ]
     return pcb_drc.run_geometric_drc(
         model,
         capability=design.fab_caps,
@@ -1764,7 +1877,8 @@ def drc(placement: LocalPlacement | LocalRoute) -> list[Any]:
         # silk_missing/silk_printability need it to fire locally as
         # they do on prod's check_run (review-1 finding 3).
         census=census,
-        phase="placed",
+        unrouted=pending,
+        phase=phase,
         profile_rules=pcb_profiles.profile_rules(design.profile),
     )
 

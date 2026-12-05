@@ -10,7 +10,9 @@ document against that schema. `examples/designs/blinky` is a worked design;
 This is form 1. It is read and written by `precis_pcb.design_files` and
 `precis_pcb.docstore`, which import nothing of precis. The plugin still
 keeps its designs in the database: `precis pcb export-files` writes a stored
-design in this form, and nothing reads the form back into the database.
+design in this form, and `precis_pcb.design_ops` works on a design in this
+form without a database (see "Working on a design in files"). No command
+reads the form back into the database.
 
 ## The documents
 
@@ -265,13 +267,71 @@ of the files is not the revision the database keeps for a design
 (`pcb_design_revision`, a hash over its rows): neither can be computed from
 the other.
 
+## Working on a design in files
+
+`precis_pcb.design_ops` does one operation on a design in a store: it loads
+the design, changes it, and writes it back naming the revision it read, so
+a design that was changed meanwhile is not overwritten
+(`docstore.RevisionConflict`). It reads and writes no database. Each
+operation appends one line to `log.jsonl`.
+
+```
+python -m precis_pcb.design_ops --root DIR SLUG OP [KEY=VALUE ...]
+```
+
+`design_ops.run(store, slug, args)` is the same from Python, on any
+`DocumentStore`; `args` is what `put(kind='pcb')` takes for the operation,
+with `op` in it.
+
+| Operation | Arguments | Changes |
+|---|---|---|
+| `move` | `refdes` and any of `x`, `y`, `rot`, `side`, `fixed`; or `moves`, a list of `{refdes, x, y, rot}` | `placement.json` |
+| `plane_net` | `layer`, `net`, optionally `priority` | `board.json` (`batch.planes`) |
+| `class_rules` | `name`, `rules` | `board.json` (`batch.net_classes`) |
+| `profile` | `profile` | `board.json` (`batch.profile`) |
+| `phase` | `phase`, or null to withdraw the claim | `board.json` (`phase`) |
+| `place` | optionally `seed`, `iters`, `groups` | `placement.json` (the poses, `last_place`) |
+| `route` | optionally `hv_weight` | `routes.json` |
+| `rip` | `net` | `routes.json` |
+| `check` | optionally `phase` | a new document under `checks/` |
+
+The first six change the revision. By the rule of the form `routes.json`
+and the checks of the revision before are then stale; nothing is ripped,
+because nothing has to be: `route` and `check` read `routes.json` only when
+it is of the current revision. `route`, `rip` and `check` leave the
+revision as it is, unless the router had to push a part to make room: then
+the poses it reports are written and the routes are of that revision.
+
+A `move` is judged as the database judges it (`optimize.pose_delta`): a
+conflict the move adds or deepens refuses it, one that stood before does
+not. A part that a generator made is not moved alone; its fixed copper
+would have to move with it, and that needs the database.
+
+`place` runs the anneal of the offline kernel and `route` its router, on
+the board as `placement.json` places it, with the plane assignments
+applied. `check` runs the geometric rules of the kernel over the poses, the
+fixed copper and, when `routes.json` is current, the routed copper. Its
+document has `scope: geometric`; a run of the database has `netlist`,
+`placed` or `full`. The electrical rules, the measures, the board furniture
+and the comparison with the run before are the database's check
+(`check_run.run`) and are not run on files.
+
+The kernel builds the board from the batch of `board.json` with the poses
+and the fixed copper of `placement.json`; the keys of `board_meta` are laid
+over the batch's `meta`, where the kernel reads what the database reads off
+the board row.
+
 ## Not in form 1
 
 - Reading the form back into the database as a command. The batch of the
   documents goes to `put` as it is; the test of the export does so.
 - A meaning for what is under `archive/`: nothing reads it.
-- The kernel's operations on files (place, route and check as commands that
-  read and write a design directory). `examples/designs/make.py` shows the
-  shape with the offline functions of `precis_pcb.local`.
+- The whole check on files. `check` of `precis_pcb.design_ops` runs the
+  geometric rules; the rest of `view='check'` needs the database.
+- The other operations of `put(kind='pcb')` on files: the batch put with
+  its rules for extending a design, the pin and pad operations, `stackup`,
+  `footprint`, `part`, `corner_nuts`, `order`, `review`, `fork`, the
+  imports, the topo placer and every queued job, and the move of a part a
+  generator made.
 - A lock held by an editor or by `git`. A writer that must not lose such a
   change passes the revision it read.

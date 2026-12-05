@@ -41,6 +41,26 @@
   the columns the database has. In the output, `not in the files:` now
   names only a `pcb_` table the export does not know. New
   store readers: `pcb_archive_rows(ref_id)` and `pcb_table_columns()`.
+- `precis_pcb.design_ops`: work on a design that lives as files, with no
+  database. `run(store, slug, args)` loads the design from a
+  `DocumentStore`, does one operation and writes it back naming the
+  revision it read; `python -m precis_pcb.design_ops --root DIR SLUG OP
+  [KEY=VALUE ...]` is the command. The operations have the names and the
+  argument keys of `put(kind='pcb')`: `move`, `plane_net`, `class_rules`,
+  `profile`, `phase`, `place` (the anneal), `route`, `rip` and `check` (the
+  geometric rules; `scope: geometric`). See `docs/design-files.md`.
+- Changed: the offline kernel (`precis_pcb.local`) reads the `planes`
+  section and the top-level `profile` of a batch, as `Board.to_batch()`
+  and `board_script.board_batch` give them. Before, a plane given with
+  `plane_assignment` was not poured offline and a `prototype` board was
+  routed and checked by the rules of `prod`. The model the kernel checks
+  and renders has the board's fixed copper, as the database's has. New:
+  `local.authored(board)`, the board as placed by its batch with the plane
+  assignments applied, for `route(placement=)` and `drc`; `local.pose_ir`;
+  `local.drc(placement, copper=, unrouted=, phase=)` to check routes read
+  back from where they were kept; `realize.to_gerber_model(copper_rows=,
+  fixed_copper=)`. `optimize.pose_delta` is the judge of a moved pose that
+  `op='move'` uses, moved out of the handler.
 - Fixed: the batch of a stored design (`board_script.board_batch`, and so
   `view='script'` and `board.json`) names what a generator emitted once.
   It held the recipe and also the generator's features and measures; these

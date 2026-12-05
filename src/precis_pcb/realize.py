@@ -1122,6 +1122,8 @@ def to_gerber_model(
     outline: list[list[float]],
     track_width_mm: float | None = None,
     footprints: dict[str, dict[str, Any]] | None = None,
+    copper_rows: list[dict[str, Any]] | None = None,
+    fixed_copper: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Assemble a :mod:`precis_pcb.gerber`-shaped model dict from a
     :class:`RealizeResult` — ``layers`` is the board's layer-name list
@@ -1140,8 +1142,18 @@ def to_gerber_model(
     :mod:`precis_pcb.gerber`'s ``_via_layers``/:mod:`precis_pcb.drc`'s
     ``_via_layer_names`` both already read — never a ``"layer"`` key
     (:class:`RealizedVia`'s own docstring: that scalar shape is the exact
-    prior regression this function must not reintroduce)."""
-    copper = result_copper_rows(result, ir, layers, track_width_mm=track_width_mm)
+    prior regression this function must not reintroduce).
+
+    ``copper_rows`` are copper rows to take in place of the result's: the
+    routed copper of an earlier run, read back from where it was kept.
+    ``fixed_copper`` are the board's authored copper rows, added after
+    them, as ``Store.pcb_copper_list`` gives the two as one list."""
+    copper = (
+        result_copper_rows(result, ir, layers, track_width_mm=track_width_mm)
+        if copper_rows is None
+        else [dict(row) for row in copper_rows]
+    )
+    copper += [{**row, "net": row.get("net") or ""} for row in fixed_copper or []]
     return _quantized(
         {
             "layers": layers,
