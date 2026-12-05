@@ -4475,6 +4475,42 @@ class PcbMixin:
         with self._pcb_conn() as conn:
             return self._pcb_drc_run_rows(conn, board_id, run_id)
 
+    def pcb_drc_runs_list(self, board_id: int) -> list[dict[str, Any]]:
+        """Every recorded DRC run of a board, oldest first: ``{run_id,
+        pads_only, n_error, n_warn, created_at}``. A run recorded before
+        ``pcb_drc_runs`` existed (0191) has finding rows and no run row; it
+        is listed with the time of its first finding, the counts of its
+        rows and ``pads_only`` None (not recorded). Findings are never
+        deleted, so this is the whole history, not only the runs
+        ``meta['drc_runs_by_phase']`` still names."""
+        with self._pcb_conn() as conn:
+            rows = conn.execute(
+                "SELECT run_id, pads_only, n_error, n_warn, created_at "
+                "FROM pcb_drc_runs WHERE board_id = %(board)s "
+                "UNION ALL "
+                "SELECT f.run_id, NULL, "
+                "       count(*) FILTER (WHERE f.severity = 'error'), "
+                "       count(*) FILTER (WHERE f.severity <> 'error'), "
+                "       min(f.created_at) "
+                "FROM pcb_drc_findings f "
+                "WHERE f.board_id = %(board)s AND NOT EXISTS ("
+                "  SELECT 1 FROM pcb_drc_runs r "
+                "  WHERE r.board_id = f.board_id AND r.run_id = f.run_id) "
+                "GROUP BY f.run_id "
+                "ORDER BY created_at, run_id",
+                {"board": board_id},
+            ).fetchall()
+        return [
+            {
+                "run_id": str(r[0]),
+                "pads_only": r[1],
+                "n_error": int(r[2]),
+                "n_warn": int(r[3]),
+                "created_at": r[4],
+            }
+            for r in rows
+        ]
+
     def _pcb_drc_run_rows(
         self, conn: Connection, board_id: int, run_id: str
     ) -> list[dict[str, Any]]:

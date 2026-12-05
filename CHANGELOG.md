@@ -4,8 +4,8 @@
 
 - A pcb design as files, form 1 (`docs/design-files.md`, schema in
   `src/precis_pcb/data/design-files.schema.json`): `board.json` (the authored
-  design, the batch `put(kind='pcb')` takes without the poses),
-  `placement.json`, and optionally `main.py`, `footprints.json`,
+  design: the batch of a board script, `Board.to_batch()`, without the
+  poses, and the claimed phase), `placement.json`, and optionally `main.py`, `footprints.json`,
   `routes.json`, `checks/<n>.json`, `snapshots/<n>.json`, `notes.jsonl` and
   `log.jsonl`. The revision of a design is a hash of `board.json` and
   `placement.json`; the routes and each check name the revision they belong
@@ -18,6 +18,16 @@
   over named documents (a relative name, JSON or bytes, a revision, writes
   that name the revision they replace). Two implementations: a directory on
   disk and a dict in memory. Standard library only.
+- `precis pcb export-files --root DIR [SLUG ...]`
+  (`precis_pcb.export_files`): writes the designs of the database as design
+  files, every live design or the named ones. It reads through a read-only
+  session and writes a design only when its documents give back the batch
+  the database gives and the design did not change while it was read. What
+  the board row holds that the form has no place for is named in the
+  output. A design that cannot be written is reported, the others are
+  written, and the status of the command is then not zero.
+- The store operation `pcb_drc_runs_list(board_id)`: every recorded check
+  run of a board, oldest first.
 - `examples/designs/blinky`: one worked design, made by
   `examples/designs/make.py` from the board script
   `examples/boards/blinky_led/main.py`, routed and checked offline.

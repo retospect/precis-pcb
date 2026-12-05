@@ -147,6 +147,8 @@ def test_every_document_round_trips(store: DocumentStore) -> None:
     design = _blinky()
     design.script = "import precis_geom.pcb as pcb\n"
     design.fixed_copper = [{"ctype": "track", "layer": "F.Cu", "net": "VIN"}]
+    design.phase = "routed"
+    design.last_place = {"score": 1.5}
     _routed(design)
     design.snapshots = [{"content_hash": "abc", "pins": [["R1.1", "VIN"]], "at": None}]
     design.notes = [{"name": "n1", "kind": "question", "body": "é?\nsecond line"}]
@@ -168,6 +170,8 @@ def test_every_document_round_trips(store: DocumentStore) -> None:
     # One note per line, however many lines its body has.
     assert store.read_bytes("blinky/notes.jsonl").count(b"\n") == 1
     assert store.read_json("blinky/board.json")["form"] == FORM
+    assert store.read_json("blinky/board.json")["phase"] == "routed"
+    assert store.read_json("blinky/placement.json")["last_place"] == {"score": 1.5}
 
 
 def test_round_trip_proves_a_design_in_memory() -> None:
@@ -256,12 +260,15 @@ def test_the_revision_is_of_board_and_placement(store: DocumentStore) -> None:
     design.log = [{"op": "route"}]
     assert write_design(store, design, expect=revision) == revision
 
-    # A pose, a fixed copper row, the title and the batch each do.
+    # A pose, a fixed copper row, the placer's summary, the title, the
+    # claimed phase and the batch each do.
     seen = {revision}
     for change in (
         lambda d: d.poses["R1"].update(x=6.5),
         lambda d: d.fixed_copper.append({"ctype": "track"}),
+        lambda d: setattr(d, "last_place", {"score": 2.0}),
         lambda d: setattr(d, "title", "Blinky 2"),
+        lambda d: setattr(d, "phase", "placed"),
         lambda d: d.board["nets"][0].update(current=0.02),
     ):
         changed = load_design(store, "blinky")

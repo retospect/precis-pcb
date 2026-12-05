@@ -1,0 +1,375 @@
+"""Stored designs as design files: what ``precis pcb export-files`` runs.
+
+Reads a design from the database through the plugin's store operations and
+gives it in the file form (``docs/design-files.md``). It reads only: no
+operation here writes to the database.
+
+This is the adapter half. It needs a precis store; the form
+(:mod:`precis_pcb.design_files`) and the document store
+(:mod:`precis_pcb.docstore`) it writes through need nothing of precis.
+
+What goes where is the table "In the database / In the files" of
+``docs/design-files.md``. Three decisions are made here and nowhere else:
+
+- ``board.json`` is the batch :func:`precis_pcb.board_script.board_batch`
+  gives (what ``put(kind='pcb')`` takes, and ``planes``, which go in
+  through ``op='plane_net'``), without what a run derived:
+  the poses go to ``placement.json``, the planes the optimizer assigned
+  (marked ``source``) and the summary of the last route run
+  (``meta.last_route``) to ``routes.json``, the summary of the last
+  placer run (``meta.last_place``) to ``placement.json``.
+  :func:`stored_batch` puts them back, and :func:`export_design` writes
+  nothing unless that gives the batch the database gave.
+- The database has one state of a design and its routes are the routes of
+  that state: ``routes.json`` is stamped with the revision of what is
+  exported. A check run is stamped only when the database says it still
+  describes the board (``pcb_drc_run_freshness``).
+- Rows the database gives in no order (copper, fixed copper, planes) are
+  sorted, so that a design that has not changed exports to the same
+  documents and the same revision.
+"""
+
+from __future__ import annotations
+
+import datetime
+import decimal
+from dataclasses import dataclass
+from typing import Any
+
+from precis_pcb import board_script
+from precis_pcb.design_files import (
+    Design,
+    DesignError,
+    content_hash,
+    design_from_batch,
+    round_trip,
+    write_design,
+)
+from precis_pcb.docstore import DocumentStore, canonical_json
+from precis_pcb.rows import export_footprint_row
+
+__all__ = ["Exported", "export_design", "stored_batch", "stored_slugs"]
+
+#: More events than a design has: the reader wants a limit.
+_ALL_EVENTS = 1_000_000
+
+#: Keys of the ref's ``meta`` that a run wrote, with the document each goes to.
+_ROUTE_SUMMARY = "last_route"
+_PLACE_SUMMARY = "last_place"
+
+#: Keys of the board row's ``meta`` that are exported as something else: the
+#: authored phase (``board.json``), the profile (in the batch), and the
+#: bookkeeping of check runs (``checks/``).
+_BOARD_META_CARRIED = frozenset(
+    {"phase", "profile", "drc_runs_by_phase", "drc_revisions", "drc_scopes"}
+)
+
+_NO_ROUTE = {
+    "tree": [],
+    "topology": [],
+    "layer_assign": [],
+    "status": "unrouted",
+    "fail": None,
+    "meta": {},
+}
+
+
+@dataclass(frozen=True)
+class Exported:
+    """What the export of one design wrote. ``stale``: the derived
+    documents that do not describe the design as exported. ``left_out``:
+    what the database holds of the design that form 1 has no place for."""
+
+    slug: str
+    revision: str
+    stale: tuple[str, ...]
+    left_out: tuple[str, ...]
+
+
+def _plain(value: Any) -> Any:
+    """A value of a store reader as JSON carries it: a time as ISO 8601, a
+    decimal as a float, a tuple as a list."""
+    if isinstance(value, datetime.datetime):
+        return value.isoformat()
+    if isinstance(value, decimal.Decimal):
+        return float(value)
+    if isinstance(value, dict):
+        return {str(key): _plain(member) for key, member in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(member) for member in value]
+    return value
+
+
+def _sorted(rows: list[Any]) -> list[Any]:
+    return sorted(rows, key=canonical_json)
+
+
+def stored_slugs(store: Any) -> list[str]:
+    """The slug of every live pcb design, sorted."""
+    return sorted(str(ref.slug) for ref in store.list_refs(kind="pcb", limit=None))
+
+
+def _authored(batch: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The stored batch without what a run derived, and what was taken out:
+    ``planes`` (those marked ``source``), ``last_route``, ``last_place``."""
+    batch = dict(batch)
+    planes = batch.pop("planes", None) or []
+    taken: dict[str, Any] = {"planes": _sorted([p for p in planes if "source" in p])}
+    kept = _sorted([p for p in planes if "source" not in p])
+    if kept:
+        batch["planes"] = kept
+    meta = dict(batch.pop("meta", None) or {})
+    for key in (_ROUTE_SUMMARY, _PLACE_SUMMARY):
+        if key in meta:
+            taken[key] = meta.pop(key)
+    if meta:
+        batch["meta"] = meta
+    return batch, taken
+
+
+def stored_batch(design: Design) -> dict[str, Any]:
+    """The batch :func:`~precis_pcb.board_script.board_batch` gives for the
+    design these documents were exported from: the poses joined in, and what
+    a run derived back where the database keeps it. The planes are in the
+    order of their canonical JSON; the database gives them in none."""
+    batch = design.batch()
+    routes = design.routes or {}
+    planes = _sorted([*(batch.get("planes") or []), *(routes.get("planes") or [])])
+    if planes:
+        batch["planes"] = planes
+    meta = dict(batch.get("meta") or {})
+    if routes.get(_ROUTE_SUMMARY) is not None:
+        meta[_ROUTE_SUMMARY] = routes[_ROUTE_SUMMARY]
+    if design.last_place is not None:
+        meta[_PLACE_SUMMARY] = design.last_place
+    if meta:
+        batch["meta"] = meta
+    return batch
+
+
+def _same_batch(one: dict[str, Any], other: dict[str, Any]) -> bool:
+    def ordered(batch: dict[str, Any]) -> str:
+        return canonical_json({**batch, "planes": _sorted(batch.get("planes") or [])})
+
+    return ordered(one) == ordered(other)
+
+
+def _footprints(store: Any, slug: str, instances: list[dict[str, Any]]) -> Any:
+    """The document ``get(kind='pcb', view='footprints', format='json')``
+    gives: the cached footprint of every catalogue part the design uses."""
+    wanted = sorted(
+        {str(i["part_lcsc"]).strip().upper() for i in instances if i.get("part_lcsc")}
+    )
+    if not wanted:
+        return None
+    found: dict[str, Any] = {}
+    missing: list[str] = []
+    for lcsc in wanted:
+        row = store.part_footprint_get(lcsc)
+        if row is None:
+            missing.append(lcsc)
+            continue
+        try:
+            found[lcsc] = export_footprint_row(lcsc, row)
+        except ValueError as exc:
+            raise DesignError(
+                f"{slug}: the cached footprint of {lcsc} cannot be exported: {exc}"
+            ) from exc
+    document: dict[str, Any] = {"board": slug, "footprints": found}
+    if missing:
+        document["missing"] = missing
+    return _plain(document)
+
+
+def _routes(
+    store: Any,
+    ref_id: int,
+    board_id: int | None,
+    revision: str,
+    taken: dict[str, Any],
+) -> dict[str, Any] | None:
+    """``routes.json``: the nets the router has touched (a net that is not
+    listed is unrouted and has no sketch), the copper it produced, the
+    planes it assigned and the summary of its last run. None when the
+    design has none of them."""
+    routes: dict[str, Any] = {}
+    copper: list[Any] = []
+    if board_id is not None:
+        routes = {
+            net: row
+            for net, row in _plain(store.pcb_routes_get(ref_id)).items()
+            if row != _NO_ROUTE
+        }
+        copper = _sorted(
+            [
+                _plain(row)
+                for row in store.pcb_copper_list(board_id)
+                if not row.get("fixed")
+            ]
+        )
+    planes = taken["planes"]
+    summary = taken.get(_ROUTE_SUMMARY)
+    if not (routes or copper or planes or summary is not None):
+        return None
+    document = {"for": revision, "routes": routes, "copper": copper, "planes": planes}
+    if summary is not None:
+        document[_ROUTE_SUMMARY] = summary
+    return document
+
+
+def _checks(
+    store: Any, ref_id: int, board: dict[str, Any], design: Design
+) -> list[dict[str, Any]]:
+    """One check per recorded run, oldest first. A run the database calls
+    stale (the design changed since, or the run has no revision stamp) gets
+    ``for: null``; a current run that looked at copper names the routes."""
+    board_id = int(board["board_id"])
+    by_phase = (board.get("meta") or {}).get("drc_runs_by_phase") or {}
+    phase_of = {str(run): str(phase) for phase, run in sorted(by_phase.items())}
+    revision = design.revision()
+    routes = design.routes_document()
+    checks = []
+    for run in store.pcb_drc_runs_list(board_id):
+        run_id = str(run["run_id"])
+        fresh = store.pcb_drc_run_freshness(ref_id, run_id) or {"stale": True}
+        current = not fresh["stale"]
+        pads_only = run["pads_only"]
+        judged_routes = (
+            current
+            and routes is not None
+            and pads_only is False
+            and fresh.get("scope") == "full"
+        )
+        checks.append(
+            {
+                "for": revision if current else None,
+                "routes": content_hash(routes) if judged_routes else None,
+                "run": run_id,
+                "phase": phase_of.get(run_id),
+                "scope": fresh.get("scope"),
+                "pads_only": pads_only,
+                "at": _plain(run["created_at"]),
+                "findings": _plain(store.pcb_drc_findings_for_run(board_id, run_id)),
+            }
+        )
+    return checks
+
+
+def _left_out(board: dict[str, Any], batch: dict[str, Any]) -> list[str]:
+    """What the board row holds that no document carries: every key of its
+    ``meta`` that is not exported as something else and is not a copy of
+    the same key of the batch's ``meta``; and its fold lines."""
+    mirrored = batch.get("meta") or {}
+    out = [
+        f"board meta {key}"
+        for key, value in sorted((board.get("meta") or {}).items())
+        if key not in _BOARD_META_CARRIED
+        and not (
+            key in mirrored and canonical_json(mirrored[key]) == canonical_json(value)
+        )
+    ]
+    if board.get("fold_lines"):
+        out.append("fold lines")
+    return out
+
+
+def _read(store: Any, slug: str) -> tuple[Design, dict[str, Any], list[str]]:
+    """The stored design in the file form, the batch the database gave for
+    it, and what was left out. Reads only.
+
+    The design is read with many statements, not in one transaction. The
+    database's own revision of the design is taken before and after; when
+    it has moved, what was read may be of two states and
+    :class:`~precis_pcb.design_files.DesignError` is raised."""
+    ref = store.get_ref(kind="pcb", id=slug)
+    if ref is None:
+        raise DesignError(f"no pcb {slug!r} in the database")
+    ref_id = int(ref.id)
+    before = store.pcb_design_revision(ref_id)
+    batch = _plain(board_script.board_batch(store, slug)[0])
+    authored, taken = _authored(batch)
+    design = design_from_batch(slug, str(ref.title or slug), authored)
+    design.last_place = taken.get(_PLACE_SUMMARY)
+    load = store.pcb_load(ref_id)
+    design.footprints = _footprints(store, slug, load.get("instances") or [])
+    left_out: list[str] = []
+
+    board = _plain(load.get("board"))
+    board_id = None if board is None else int(board["board_id"])
+    if board is not None and board_id is not None:
+        design.phase = (board.get("meta") or {}).get("phase")
+        design.fixed_copper = _sorted(
+            [_plain(row) for row in store.pcb_fixed_copper_list(board_id)]
+        )
+        left_out = _left_out(board, batch)
+    # The revision is of board.json and placement.json: both are final here.
+    design.routes = _routes(store, ref_id, board_id, design.revision(), taken)
+    if board is not None:
+        design.checks = _checks(store, ref_id, board, design)
+
+    snapshot = store.pcb_netlist_snapshot_latest(ref_id)
+    if snapshot is not None:
+        design.snapshots = [
+            {
+                "content_hash": snapshot["content_hash"],
+                "pins": _plain(snapshot["pins"]),
+                "prior": _plain(snapshot["prior"]),
+                "meta": _plain(snapshot["meta"]),
+                "at": _plain(snapshot["created_at"]),
+            }
+        ]
+    design.notes = [
+        {
+            "name": note["name"],
+            "kind": note["kind"],
+            "body": note["body"],
+            "re": note["re"],
+            "about": list(note["about"] or []),
+            "origin": note["origin"],
+            "at": _plain(note["created_at"]),
+        }
+        for note in store.pcb_notes_list(ref_id)
+    ]
+    # Newest first from the reader; the log is oldest first.
+    for event in reversed(store.events_for(ref_id, limit=_ALL_EVENTS)):
+        line: dict[str, Any] = {
+            "op": str(event.event),
+            "source": event.source,
+            "at": _plain(event.ts),
+        }
+        if event.payload:
+            line["payload"] = _plain(event.payload)
+        if event.duration_ms is not None:
+            line["duration_ms"] = event.duration_ms
+        if event.cost_usd is not None:
+            line["cost_usd"] = _plain(event.cost_usd)
+        design.log.append(line)
+    if store.pcb_design_revision(ref_id) != before:
+        raise DesignError(f"{slug}: the design changed while it was read")
+    return design, batch, left_out
+
+
+def export_design(store: Any, documents: DocumentStore, slug: str) -> Exported:
+    """Write the stored design ``slug`` to ``documents``, replacing an
+    earlier export of it. The database is read and not written.
+
+    Nothing is written when the design changed while it was read, or
+    unless the design survives the form: it goes through
+    a store in memory and back (:func:`~precis_pcb.design_files.round_trip`:
+    every document passes the schema, every part comes back as it went in),
+    and what comes back must give, through :func:`stored_batch`, the batch
+    the database gave. :class:`~precis_pcb.design_files.DesignError`
+    otherwise."""
+    design, batch, left_out = _read(store, slug)
+    back = round_trip(design)
+    if not _same_batch(stored_batch(back), batch):
+        raise DesignError(
+            f"{slug}: the documents do not give back the batch of the database"
+        )
+    revision = write_design(documents, design)
+    return Exported(
+        slug=slug,
+        revision=revision,
+        stale=tuple(back.stale()),
+        left_out=tuple(left_out),
+    )

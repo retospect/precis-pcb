@@ -136,9 +136,6 @@ coderef = load_script("coderef", _coderef_copy)
 #: of the contract: an entry that gains a real caller must be REMOVED,
 #: not left masking a future regression check forever.
 _KNOWN_UNWIRED: dict[str, str] = {
-    "src/precis_pcb/board_script.py::board_batch": (
-        "CLI scripts/pcb-batch-to-board; MCP wiring follows slice 5 (gr514048)"
-    ),
     "src/precis_pcb/board_script.py::classified_batch": (
         "the expected-side constructor for script round-trip comparisons: "
         "emit synthesizes fallback pin classes (gr520810 first-use), so a "

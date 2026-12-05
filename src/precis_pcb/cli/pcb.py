@@ -25,6 +25,11 @@ Subcommands:
   on first use (``precis.handlers.part`` docstring). ``pcb_apply`` keeps
   them current from then on. ``--dry-run`` counts, writes nothing;
   idempotent.
+* ``export-files`` — write stored designs as design files
+  (``docs/design-files.md``): one directory per design under ``--root``,
+  every live design or the named ones. The session it reads through is
+  read-only, so the database cannot be changed by it. A design that does
+  not survive the form is reported and not written; the others are.
 
 Two sources, not equivalent:
 
@@ -73,7 +78,7 @@ EXIT_REFUSED = 3
 
 def add_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:
     """Register the ``pcb`` subcommand (``import-epro``, ``copper-report``,
-    ``refresh-parts``, ``link-parts``)."""
+    ``refresh-parts``, ``link-parts``, ``export-files``)."""
     p = sub.add_parser(
         "pcb",
         help="PCB board import and catalog maintenance.",
@@ -240,6 +245,30 @@ def add_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:
         "--database-url", default=None, help="Override PRECIS_DATABASE_URL."
     )
     lp.set_defaults(func=run)
+
+    ef = psub.add_parser(
+        "export-files",
+        help="Write stored designs as design files (docs/design-files.md).",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ef.add_argument(
+        "slugs",
+        nargs="*",
+        metavar="SLUG",
+        help="The designs to write (default: every live pcb design).",
+    )
+    ef.add_argument(
+        "--root",
+        required=True,
+        metavar="DIR",
+        help="The directory the designs go under, one directory per design. "
+        "An earlier export of a design is replaced; other files are kept.",
+    )
+    ef.add_argument(
+        "--database-url", default=None, help="Override PRECIS_DATABASE_URL."
+    )
+    ef.set_defaults(func=run)
     return p
 
 
@@ -255,6 +284,64 @@ def run(args: argparse.Namespace) -> None:
         _refresh_parts(args)
     elif args.pcb_cmd == "link-parts":
         _link_parts(args)
+    elif args.pcb_cmd == "export-files":
+        _export_files(args)
+
+
+def read_only_dsn(dsn: str) -> str:
+    """``dsn`` with every transaction of the session read-only: PostgreSQL
+    then refuses a write, whatever the code that runs on it does."""
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+    options = str(conninfo_to_dict(dsn).get("options") or "")
+    read_only = "-c default_transaction_read_only=on"
+    return make_conninfo(dsn, options=f"{options} {read_only}".strip())
+
+
+def _export_files(args: argparse.Namespace) -> None:
+    from precis.store import Store
+    from precis_pcb.board_script import BoardScriptError
+    from precis_pcb.design_files import DesignError
+    from precis_pcb.docstore import BadDocument, DirectoryStore
+    from precis_pcb.export_files import export_design, stored_slugs
+
+    dsn = read_only_dsn(resolve_dsn(getattr(args, "database_url", None)))
+    documents = DirectoryStore(args.root, create=True)
+    store = Store.connect(dsn)
+    failed = 0
+    try:
+        slugs = list(args.slugs) or stored_slugs(store)
+        for slug in slugs:
+            try:
+                done = export_design(store, documents, slug)
+            except (DesignError, BadDocument, BoardScriptError) as exc:
+                failed += 1
+                print(f"pcb export-files: {slug}: not written: {exc}", file=sys.stderr)
+                continue
+            except Exception as exc:
+                # One design that the readers cannot take must not end the
+                # export of the others. It is reported with its type and
+                # counted; the status of the command says that one failed.
+                failed += 1
+                print(
+                    f"pcb export-files: {slug}: not written: "
+                    f"{type(exc).__name__}: {exc}",
+                    file=sys.stderr,
+                )
+                continue
+            print(f"{slug}  {done.revision}")
+            if done.stale:
+                print(f"  stale: {', '.join(done.stale)}")
+            if done.left_out:
+                print(f"  not in the files: {', '.join(done.left_out)}")
+    finally:
+        store.close()
+    print(
+        f"pcb export-files: {len(slugs) - failed} design(s) written under "
+        f"{args.root}, {failed} not written"
+    )
+    if failed:
+        raise SystemExit(EXIT_REFUSED)
 
 
 def _link_parts(args: argparse.Namespace) -> None:

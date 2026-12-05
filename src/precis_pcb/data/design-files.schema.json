@@ -55,25 +55,27 @@
       }
     },
     "board": {
-      "description": "board.json: the authored design. The source of truth.",
+      "description": "board.json: the authored design. The source of truth. phase: the phase the author claims (netlist, placed, routed, fab); absent when none is claimed.",
       "type": "object",
       "required": ["form", "title", "batch"],
       "additionalProperties": false,
       "properties": {
         "form": {"const": 1},
         "title": {"type": "string"},
-        "batch": {"$ref": "#/$defs/batch"}
+        "batch": {"$ref": "#/$defs/batch"},
+        "phase": {"type": "string", "minLength": 1}
       }
     },
     "placement": {
-      "description": "placement.json: the pose of each placed part by refdes, and the fixed copper.",
+      "description": "placement.json: the pose of each placed part by refdes, and the fixed copper. last_place: the summary of the last placer run.",
       "type": "object",
       "required": ["form", "poses", "fixed_copper"],
       "additionalProperties": false,
       "properties": {
         "form": {"const": 1},
         "poses": {"type": "object", "additionalProperties": {"$ref": "#/$defs/pose"}},
-        "fixed_copper": {"type": "array", "items": {"type": "object"}}
+        "fixed_copper": {"type": "array", "items": {"type": "object"}},
+        "last_place": {"type": "object"}
       }
     },
     "routes": {

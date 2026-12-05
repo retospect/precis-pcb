@@ -297,7 +297,8 @@ copy samples its own handlers), and three tests of
   cases) covers the form: the batch and its two halves, every document
   through both stores, the revision and staleness rules, two writers, the
   messages of the schema check, the two commands, and the worked design
-  against its generator.
+  against its generator. `tests/test_pcb_export_files.py` (13 cases,
+  database) is the proof of the export; see "Which way this goes".
 - Four pcb tests that sat in test files of the se kind, handed over by the
   session that split precis-se: `tests/test_pcb_group_offset_rot.py` (1),
   `tests/workspaces/test_pcb_steps.py` (2),
@@ -547,5 +548,46 @@ sent to the coordinating session, and its first steps are on the branch
    two seconds), and the tests take the larger `nano` board through both
    stores.
 
+2. **The export, on the plugin as it is.** `precis pcb export-files --root
+   DIR [SLUG ...]` (`precis_pcb.export_files`) reads designs through the
+   store operations and writes each in the file form. Its session is
+   read-only, so PostgreSQL refuses a write whatever the code does. Before
+   a design is written it goes through a store in memory and back, and the
+   documents that come back must give the batch `board_batch` gives for it;
+   a design that does not is reported and skipped.
+
+   Proven on the test database (`tests/test_pcb_export_files.py`, 13
+   cases) with a design that has fixed copper, an authored and a derived
+   plane, router copper, both run summaries, a claimed phase, two check
+   runs, a snapshot and notes: the documents give back the stored batch and
+   each other document equals what its store reader returns; the database
+   is the same before and after; an unchanged design exports to the same
+   documents; and the exported batch, put back under another name and
+   exported again, gives the same `board.json` batch and the same poses,
+   and the two designs get the same findings from the checker. It has not
+   been run on the production database.
+
+   What the export showed about the form: the authored phase and the
+   summary of the last placer run needed a place (`board.json` `phase`,
+   `placement.json` `last_place`); the batch the database gives carries
+   what runs derived (planes marked `source`, `meta.last_route`,
+   `meta.last_place`), and the export takes that out of `board.json`;
+   check runs had no reader that lists them (`pcb_drc_runs_list` is new);
+   `put` drops the `planes` section of a batch without a word, so a batch
+   read with `board_batch` and put back loses its plane assignments unless
+   each goes through `op='plane_net'`; this package writes an event only
+   when a design is deleted, so `log.jsonl` holds what the core recorded
+   for the design and is often absent;
+   and five things have no reader or no place and are not exported: the
+   order record of the board row (`jlc_order`), fold lines, netlist
+   snapshots before the latest, the note beside a net's route status, and
+   of a fixed copper row the kind and version of what made it and the
+   row's own `meta` (`pcb_fixed_copper_put` wants the first two, so fixed
+   copper from an import cannot be written back from the files as they
+   are). The export names the first two in its output when a design has
+   them.
+
 The package still depends on precis-mcp and the plugin still keeps its
-designs in the database.
+designs in the database. Not started: reading the form back into the
+database, the kernel's operations as commands on a design directory, and
+the server on mcp-dispatch.

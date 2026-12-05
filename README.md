@@ -21,7 +21,7 @@ of its own; beside an older precis-mcp the two write the same files.
 | `src/precis_pcb/data/` | Fabricator capabilities and profiles, the two review checklists, skill-eval cases, the schema of the design files. |
 | `src/precis_pcb/web/` | The pages under `/pcb`, their templates and scripts (served at `/ext/pcb/`). |
 | `examples/boards/` | Board scripts the tests build. |
-| `docs/design-files.md` | A pcb design as files: the documents, the revision rule, the store they are written through. `precis_pcb.design_files` and `precis_pcb.docstore` read and write the form and import nothing of precis. |
+| `docs/design-files.md` | A pcb design as files: the documents, the revision rule, the store they are written through. `precis_pcb.design_files` and `precis_pcb.docstore` read and write the form and import nothing of precis; `precis pcb export-files` writes the designs of the database in it. |
 | `examples/designs/` | One worked design in that form (`blinky`) and the script that made it. |
 | `scripts/pcb-*` | Developer tools (batch to board script, snapshots, topology renders). |
 

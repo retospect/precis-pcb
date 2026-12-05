@@ -9,14 +9,15 @@ document against that schema. `examples/designs/blinky` is a worked design;
 
 This is form 1. It is read and written by `precis_pcb.design_files` and
 `precis_pcb.docstore`, which import nothing of precis. The plugin still
-keeps its designs in the database, and nothing reads the form back into it.
+keeps its designs in the database: `precis pcb export-files` writes a stored
+design in this form, and nothing reads the form back into the database.
 
 ## The documents
 
 | Document | What it is | Who writes it |
 |---|---|---|
-| `<slug>/board.json` | The authored design: a title and the batch that `put(kind='pcb')` takes and `Board.to_batch()` gives, without the poses. The source of truth. | the author |
-| `<slug>/placement.json` | The pose of each placed part, by refdes, and the fixed copper. | the author, the placer |
+| `<slug>/board.json` | The authored design: a title, the batch that `put(kind='pcb')` takes and `Board.to_batch()` gives, without the poses, and the phase when the author claims one. The source of truth. | the author |
+| `<slug>/placement.json` | The pose of each placed part, by refdes, the fixed copper, and the summary of the last placer run. | the author, the placer |
 | `<slug>/main.py` | Optional. The board script, when the design is authored as one; `board.json` is then what `build().to_batch()` gave. | the author |
 | `<slug>/footprints.json` | Optional. The catalogue footprints the design uses, so that it builds without a catalogue. | the export, the author |
 | `<slug>/routes.json` | Optional, derived. The router's output and the revision it was computed for. | the router |
@@ -61,7 +62,8 @@ Derived documents name what they belong to:
 
 A derived document is stale when what it names is not what is there now. A
 `for` of null is stale: unknown is not current. `Design.stale()` lists the
-stale documents. This is the whole of the rule that holds the documents
+stale documents (`routes.json`, and `checks/<run>` by the name of the
+run). This is the whole of the rule that holds the documents
 together, so no store needs a transaction over several documents: a writer
 changes the design in memory, and writes the derived documents before
 `placement.json` and `board.json`.
@@ -76,20 +78,25 @@ expected the same revision, one is refused.
 The schema file has one entry per document and says which keys are required
 and which are allowed. In short:
 
-- **`board.json`**: `form`, `title`, `batch`. The batch has `components`,
+- **`board.json`**: `form`, `title`, `batch`, and optionally `phase` (the
+  phase the author claims: `netlist`, `placed`, `routed` or `fab`; absent
+  when the phase is derived). The batch has `components`,
   `nets`, `connections` and, when the design has them, `features`,
   `planes`, `footprints`, `net_classes`, `roles`, `generators`, `measures`,
   `meta`, `profile`. No other key is allowed. What is inside a component, a
   net or a feature is the contract of `put(kind='pcb')` and is not repeated
-  in the schema.
+  in the schema. `planes` is the one section `put` does not take: the batch
+  of `Board.to_batch()` and of `board_script.board_batch` has it, and a
+  plane assignment goes into the database through `op='plane_net'`.
 - **`placement.json`**: `form`, `poses` (`{refdes: {x, y, rot, layer,
   fixed}}`, millimetres and degrees; `fixed` is the lock, for example
-  `both`), `fixed_copper` (a list of copper rows). A pose for a refdes that
-  `board.json` does not have is an error.
+  `both`), `fixed_copper` (a list of copper rows), and optionally
+  `last_place` (the summary of the last placer run). A pose for a refdes
+  that `board.json` does not have is an error.
 - **`routes.json`**: `form`, `for`, `routes` (per net: its status and what
-  the router recorded), `copper` (the copper rows the router produced),
-  `planes` (the planes it derived), and optionally `last_route` (the
-  summary of the run).
+  the router recorded; a net that is not listed is unrouted), `copper` (the
+  copper rows the router produced), `planes` (the planes it assigned), and
+  optionally `last_route` (the summary of the run).
 - **`checks/<n>.json`**: `form`, `for`, `routes`, `run` (the run's name),
   `phase`, `scope`, `pads_only`, `at`, `findings` (a list of objects).
 - **`snapshots/<n>.json`**: `form`, `content_hash`, `pins`, `prior`, `meta`,
@@ -139,6 +146,7 @@ dot are not documents.
 ```
 python -m precis_pcb.design_files from-script SCRIPT --root DIR [--slug NAME] [--title TEXT]
 python -m precis_pcb.design_files show [SLUG] --root DIR
+precis pcb export-files --root DIR [SLUG ...]
 ```
 
 `from-script` runs a board script and writes its design: `board.json`,
@@ -147,9 +155,65 @@ beside it. The design goes through a store in memory first (`round_trip`). `show
 and says what the design holds and what is stale; without a slug it lists
 the designs. Neither needs precis.
 
+`export-files` is the plugin's (`precis_pcb.export_files`): it reads designs
+from the database and writes each in this form, every live design or the
+named ones. The session it reads through is read-only
+(`default_transaction_read_only`), so it cannot change the database. An
+earlier export of a design under the same root is replaced; files that are
+not of the form stay.
+
+| In the database | In the files |
+|---|---|
+| the design as `put` took it (`board_script.board_batch`), without what a run derived | `board.json`, and the poses in `placement.json` |
+| the authored phase (`op='phase'`) | `board.json`, `phase` |
+| the fixed copper | `placement.json`, `fixed_copper` |
+| the summary of the last placer run (`meta.last_place`) | `placement.json`, `last_place` |
+| the catalogue footprints of the parts used | `footprints.json` |
+| the route sketch of each net the router touched, the router's copper, the planes it assigned (marked `source`), the summary of its last run (`meta.last_route`) | `routes.json` |
+| each recorded check run with its findings | `checks/<n>.json`, oldest first |
+| the latest netlist snapshot | `snapshots/0001.json` |
+| the live design notes | `notes.jsonl` |
+| the design's events | `log.jsonl`: `op`, `source`, `at` and the payload; `before` and `after` are not known |
+
+The export reads a design with many statements, not in one transaction. It
+takes the database's revision of the design before and after, and a design
+that changed in between is reported and not written.
+
+Before anything is written the design goes through a store in memory and
+back, and the documents that come back must give the batch the database
+gave (`export_files.stored_batch` joins the poses in and puts the derived
+planes and the two run summaries back). A design that does not is reported
+and not written; the command goes on with the next and ends with a non-zero
+status.
+
+The database has one state of a design, and its routes are the routes of
+that state, so the export stamps `routes.json` with the revision of what it
+exported. A check run is stamped only when the database says it is fresh
+(`pcb_drc_run_freshness`); a run the design has moved on from gets `for:
+null` and reads as stale. A fresh run that looked at copper (a full run, not
+pads only) also names the routes.
+
+Rows that the database gives in no order (copper, fixed copper, planes) are
+written in the order of their canonical JSON, so a design that has not
+changed exports to the same documents and the same revision. The revision
+of the files is not the revision the database keeps for a design
+(`pcb_design_revision`, a hash over its rows): neither can be computed from
+the other.
+
 ## Not in form 1
 
-- Reading the form back into the database.
+- Reading the form back into the database. A reader has to give the batch
+  to `put` and each entry of `planes` to `op='plane_net'`; the test of the
+  export does so by hand.
+- What the board row holds beside the batch and the phase, for example the
+  record of an order placed with a fabricator (`jlc_order`), or fold lines.
+  The export names each such key in its output (`not in the files: ...`).
+- Netlist snapshots before the latest, and the note the router keeps beside
+  a net's status: no store operation reads them.
+- Of a fixed copper row: the kind and the version of what made it and the
+  row's own `meta`. Its reader (`pcb_fixed_copper_list`) does not give
+  them, and the operation that writes such a row (`pcb_fixed_copper_put`)
+  wants the first two.
 - The kernel's operations on files (place, route and check as commands that
   read and write a design directory). `examples/designs/make.py` shows the
   shape with the offline functions of `precis_pcb.local`.

@@ -9,9 +9,11 @@ board-script API ``precis_geom.pcb``.
 The documents of the design ``<slug>``, all under the prefix ``<slug>/``:
 
 ==================  ====================================================
-``board.json``      the authored design: title and the ``put`` batch
-                    without poses. The source of truth.
-``placement.json``  the pose of each placed part, and the fixed copper.
+``board.json``      the authored design: title, the ``put`` batch
+                    without poses and, when one is claimed, the phase.
+                    The source of truth.
+``placement.json``  the pose of each placed part, the fixed copper and,
+                    when a placer ran, the summary of its last run.
 ``main.py``         optional: the board script ``board.json`` was built by.
 ``footprints.json`` optional: the catalogue footprints the design uses.
 ``routes.json``     optional, derived: the router's output and the
@@ -290,16 +292,31 @@ class Design:
     snapshots: list[dict[str, Any]] = field(default_factory=list)
     notes: list[dict[str, Any]] = field(default_factory=list)
     log: list[dict[str, Any]] = field(default_factory=list)
+    #: The phase the author claims for the design (``netlist``, ``placed``,
+    #: ``routed``, ``fab``). None: no claim, the phase is derived.
+    phase: str | None = None
+    #: The summary of the last placer run, when a placer wrote the poses.
+    last_place: dict[str, Any] | None = None
 
     def batch(self) -> dict[str, Any]:
         """The batch with poses, as ``put(kind='pcb')`` takes it."""
         return join_batch(self.board, self.poses)
 
     def board_document(self) -> dict[str, Any]:
-        return {"form": FORM, "title": self.title, "batch": self.board}
+        document = {"form": FORM, "title": self.title, "batch": self.board}
+        if self.phase is not None:
+            document["phase"] = self.phase
+        return document
 
     def placement_document(self) -> dict[str, Any]:
-        return {"form": FORM, "poses": self.poses, "fixed_copper": self.fixed_copper}
+        document = {
+            "form": FORM,
+            "poses": self.poses,
+            "fixed_copper": self.fixed_copper,
+        }
+        if self.last_place is not None:
+            document["last_place"] = self.last_place
+        return document
 
     def routes_document(self) -> dict[str, Any] | None:
         return None if self.routes is None else {"form": FORM, **self.routes}
@@ -440,6 +457,8 @@ def load_design(store: DocumentStore, slug: str) -> Design:
         routes=content(optional(ROUTES, "routes")),
         notes=_lines(notes, "note", prefix + NOTES) if notes else [],
         log=_lines(log, "change", prefix + LOG) if log else [],
+        phase=board.get("phase"),
+        last_place=placement.get("last_place"),
     )
     for family, kind, into in (
         (CHECKS, "check", design.checks),
@@ -577,6 +596,7 @@ def _show(design: Design) -> str:
     lines = [
         f"{design.slug}: {design.title}",
         f"revision    {design.revision()}",
+        f"phase       {design.phase or 'not claimed'}",
         f"components  {len(batch.get('components') or [])}"
         f" ({len(design.poses)} with a pose)",
         f"nets        {len(batch.get('nets') or [])}",
