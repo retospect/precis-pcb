@@ -814,6 +814,86 @@ def _is_production_caller_scan(
     return False
 
 
+def _reader_check_callers(leaf: str, bridge: str, consumer: str) -> set[str]:
+    """Follow the actual store adapter passed by design_ops to check_run.
+
+    The checker intentionally imports Store rather than its file-backed
+    implementation. Require a constructed DesignReader passed as run's
+    first argument, then follow calls that pass the store through the
+    checker's local helpers. Neither an unused reader nor an unused helper
+    is evidence of a production caller.
+    """
+    bridge_tree = ast.parse(bridge)
+    imports = _all_imports(bridge_tree)
+
+    def dotted(node: ast.expr) -> str | None:
+        if isinstance(node, ast.Name):
+            return imports.get(node.id)
+        if isinstance(node, ast.Attribute):
+            root = dotted(node.value)
+            return f"{root}.{node.attr}" if root else None
+        return None
+
+    wired = False
+    for function in ast.walk(bridge_tree):
+        if not isinstance(function, ast.FunctionDef):
+            continue
+        readers = {
+            target.id
+            for node in ast.walk(function)
+            if isinstance(node, ast.Assign)
+            and isinstance(node.value, ast.Call)
+            and dotted(node.value.func) == "precis_pcb.design_reader.DesignReader"
+            for target in node.targets
+            if isinstance(target, ast.Name)
+        }
+        if any(
+            isinstance(node, ast.Call)
+            and dotted(node.func) == "precis_pcb.check_run.run"
+            and node.args
+            and isinstance(node.args[0], ast.Name)
+            and node.args[0].id in readers
+            for node in ast.walk(function)
+        ):
+            wired = True
+    if not wired:
+        return set()
+    functions = {
+        node.name: node
+        for node in ast.parse(consumer).body
+        if isinstance(node, ast.FunctionDef)
+    }
+    pending, visited = ["run"], set()
+    while pending:
+        name = pending.pop()
+        if name in visited or name not in functions:
+            continue
+        visited.add(name)
+        function = functions[name]
+        if not function.args.args:
+            continue
+        parameter = function.args.args[0].arg
+        for node in ast.walk(function):
+            if not isinstance(node, ast.Call):
+                continue
+            if (
+                isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == parameter
+                and node.func.attr == leaf
+            ):
+                return {"src/precis_pcb/check_run.py"}
+            if (
+                isinstance(node.func, ast.Name)
+                and node.func.id in functions
+                and node.args
+                and isinstance(node.args[0], ast.Name)
+                and node.args[0].id == parameter
+            ):
+                pending.append(node.func.id)
+    return set()
+
+
 def _production_callers(anchor: str) -> set[str]:
     """Every non-``tests/`` file with a real (AST, not textual) reference
     to ``anchor``'s leaf name, confirmed by an import that resolves to its
@@ -853,6 +933,12 @@ def _production_callers(anchor: str) -> set[str]:
     # Windows, where str(Path) yields backslashes.
     def_path_str = str(def_path)
     callers: set[str] = set()
+    if relpath == "src/precis_pcb/design_reader.py" and owner_qual == "DesignReader":
+        callers |= _reader_check_callers(
+            leaf,
+            (_PCB_DIR / "design_ops.py").read_text(encoding="utf-8"),
+            (_PCB_DIR / "check_run.py").read_text(encoding="utf-8"),
+        )
     for path_str, resolved_str, rel_posix in _non_test_scan_files():
         indexed = _file_index(path_str)
         if indexed is None:
@@ -1529,4 +1615,45 @@ def test_known_unwired_reasons_are_non_trivial() -> None:
     assert not trivial, (
         f"placeholder/empty _KNOWN_UNWIRED reasons -- write a real, "
         f"checkable one: {trivial}"
+    )
+
+
+def test_reader_methods_need_a_live_bridge_to_the_checker() -> None:
+    bridge = """
+from precis_pcb import check_run
+from precis_pcb.design_reader import DesignReader
+
+def check(design):
+    reader = DesignReader(design)
+    return check_run.run(reader, 1, {})
+"""
+    consumer = """
+def run(store, identity, design):
+    return helper(store, identity)
+
+def helper(store, identity):
+    return store.pcb_features_list(identity)
+
+def unused(store):
+    return store.pcb_unused(1)
+"""
+    assert _reader_check_callers("pcb_features_list", bridge, consumer)
+    assert not _reader_check_callers("pcb_unused", bridge, consumer)
+    assert not _reader_check_callers(
+        "pcb_features_list", bridge.replace("run(reader,", "run(other,"), consumer
+    )
+    assert not _reader_check_callers(
+        "pcb_features_list",
+        bridge.replace("reader = DesignReader(design)", "reader = other(design)"),
+        consumer,
+    )
+    assert not _reader_check_callers(
+        "pcb_features_list",
+        bridge,
+        consumer.replace("helper(store, identity)", "helper(other, identity)"),
+    )
+    assert not _reader_check_callers(
+        "pcb_features_list",
+        bridge,
+        consumer.replace("store.pcb_features_list", "other.pcb_features_list"),
     )

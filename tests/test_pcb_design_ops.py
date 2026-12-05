@@ -229,13 +229,13 @@ def test_a_plane_is_poured_by_the_next_route_and_the_check_judges_it(
 
     design = load_design(store, SLUG)
     (check,) = design.checks
-    assert check["run"] == "0001" and check["scope"] == "geometric"
+    assert check["run"] and check["scope"] == "full"
     assert check["for"] == design.revision() and check["at"] == AT
     assert check["routes"] == content_hash(design.routes_document())
     assert check["phase"] == "routed"
     assert [f for f in check["findings"] if f["severity"] == "error"] == []
     assert design.stale() == []
-    assert done.text.startswith("# ops: check 0001, phase routed")
+    assert done.text.startswith(f"# ops: check {check['run']}, phase routed")
 
 
 def test_a_ripped_net_is_unrouted_to_the_check(store: DocumentStore) -> None:
@@ -253,7 +253,7 @@ def test_a_ripped_net_is_unrouted_to_the_check(store: DocumentStore) -> None:
     assert [c for c in design.routes["copper"] if c["net"] == "GND"]
     assert design.routes["last_route"]["ripped"] == 1
     # The first check judged other routes.
-    assert design.stale() == ["checks/0001"]
+    assert design.stale() == [f"checks/{design.checks[0]['run']}"]
     with pytest.raises(BadInput, match="no route to rip"):
         _run(store, op="rip", net="VIN")
 
@@ -261,15 +261,15 @@ def test_a_ripped_net_is_unrouted_to_the_check(store: DocumentStore) -> None:
 
     first, second = load_design(store, SLUG).checks
     assert "unrouted" not in _rules(first)
-    assert "unrouted" in _rules(second) and second["phase"] == "placed"
-    assert second["run"] == "0002"
-    assert load_design(store, SLUG).stale() == ["checks/0001"]
+    assert "unrouted" in _rules(second) and second["phase"] == "routed"
+    assert second["run"] != first["run"]
+    assert load_design(store, SLUG).stale() == [f"checks/{first['run']}"]
 
 
 def test_a_check_without_routes_says_so(store: DocumentStore) -> None:
     done = _run(store, op="check")
     (check,) = load_design(store, SLUG).checks
-    assert "routes" not in check and check["phase"] == "placed"
+    assert check["routes"] is None and check["phase"] == "placed"
     assert "no routes of this revision" in done.text
     assert "unrouted" in _rules(check)
 
@@ -278,11 +278,13 @@ def test_place_gives_every_part_a_pose() -> None:
     documents = MemoryStore()
     write_design(documents, _design(placed=False), expect=None)
     assert load_design(documents, SLUG).poses == {}
-    for op in ("route", "check"):
-        with pytest.raises(BadInput, match="needs every part placed"):
-            design_ops.run(documents, SLUG, {"op": op}, at=AT)
+    with pytest.raises(BadInput, match="needs every part placed"):
+        design_ops.run(documents, SLUG, {"op": "route"}, at=AT)
     with pytest.raises(BadInput, match="runs the anneal"):
         design_ops.run(documents, SLUG, {"op": "place", "placer": "topo"}, at=AT)
+
+    _run(documents, op="check", phase="netlist")
+    assert load_design(documents, SLUG).checks[0]["phase"] == "netlist"
 
     done = design_ops.run(
         documents, SLUG, {"op": "place", "seed": 3, "iters": 400}, at=AT
@@ -295,7 +297,8 @@ def test_place_gives_every_part_a_pose() -> None:
     assert design.last_place is not None
     assert design.last_place["placer"] == "anneal" and design.last_place["seed"] == 3
     design_ops.run(documents, SLUG, {"op": "route"}, at=AT)
-    assert load_design(documents, SLUG).stale() == []
+    design = load_design(documents, SLUG)
+    assert design.stale() == [f"checks/{design.checks[0]['run']}"]
 
 
 # --- what the board is --------------------------------------------------------------

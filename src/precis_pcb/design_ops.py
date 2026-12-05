@@ -55,7 +55,6 @@ from precis_pcb import realize as pcb_realize
 from precis_pcb.design_files import (
     Design,
     DesignError,
-    content_hash,
     load_design,
     write_design,
 )
@@ -126,6 +125,15 @@ def _kernel_batch(design: Design, *, derived: bool = False) -> dict[str, Any]:
         **copy.deepcopy(design.board_meta or {}),
         "slug": design.slug,
     }
+    if design.generated is not None:
+        for output in design.generated.values():
+            for key in ("features", "measures"):
+                batch[key] = list(batch.get(key) or []) + copy.deepcopy(output[key])
+        batch["generators"] = [
+            g
+            for g in batch.get("generators") or []
+            if g["name"] not in design.generated
+        ]
     if design.fixed_copper:
         batch["fixed_copper"] = copy.deepcopy(design.fixed_copper)
     routes = _current_routes(design) if derived else None
@@ -612,62 +620,43 @@ def _op_rip(design: Design, args: dict[str, Any]) -> str:
 
 
 def _op_check(design: Design, args: dict[str, Any], at: str | None) -> str:
-    """The geometric rules of the kernel over the board as the files have
-    it: the poses, the fixed copper, and the routed copper when
-    ``routes.json`` is of this revision. The finding is a document under
-    ``checks/``, with the revision and the routes it judged."""
-    _refuse_unplaced(design, "check")
+    """Run the same DRC and ERC check as the database, recording in memory."""
+    from precis_pcb import check_run
+    from precis_pcb.design_reader import DesignReader
+
     claimed = args.get("phase")
     if claimed is not None and str(claimed).strip().lower() not in pcb_drc.PHASES:
         raise BadInput(
             f"op='check' phase={claimed!r} not recognized", options=list(pcb_drc.PHASES)
         )
-    placement = local.authored(
-        _kernel_batch(design, derived=True), catalog=_catalog(design), ready=False
-    )
-    routes = _current_routes(design)
-    realized = {
-        str(name)
-        for name, row in ((routes or {}).get("routes") or {}).items()
-        if row.get("status") == "realized"
-    }
-    unrouted = [
-        str(n["name"])
-        for n in placement.design.graph.get("nets") or []
-        if str(n["name"]) not in realized and len(n.get("members") or []) >= 2
-    ]
+    reader = DesignReader(design, at=at)
+    graph = reader.pcb_graph(1)
     phase = (
         str(claimed).strip().lower()
         if claimed is not None
-        else design.phase
-        or pcb_drc.derive_phase(placed=True, routed=routes is not None and not unrouted)
+        else check_run.design_phase(graph)
     )
-    findings = local.drc(
-        placement,
-        copper=list(routes["copper"]) if routes is not None else [],
-        unrouted=unrouted,
-        phase=phase,
+    ran = check_run.run(
+        reader,
+        1,
+        graph,
+        eval_phase=phase,
+        eval_phase_claimed=claimed is not None,
+        erc=True,
+        record=True,
     )
-    run = f"{max([int(c['run']) for c in design.checks if str(c['run']).isdigit()], default=0) + 1:04d}"
-    check: dict[str, Any] = {
-        "for": design.revision(),
-        "run": run,
-        "phase": phase,
-        "scope": "geometric",
-        "at": at,
-        "findings": _plain([dataclasses.asdict(f) for f in findings]),
-    }
-    routes_document = design.routes_document()
-    if routes is not None and routes_document is not None:
-        check["routes"] = content_hash(routes_document)
-    design.checks.append(check)
-    errors = sum(1 for f in findings if f.severity == "error")
+    assert ran is not None  # an explicit evaluation always returns a verdict
+    errors = sum(1 for f in ran.findings if f.severity == "error")
     header = (
-        f"# {design.slug}: check {run}, phase {phase}, "
-        f"{len(findings)} finding(s), {errors} error(s)"
-        + ("" if routes is not None else "; no routes of this revision")
+        f"# {design.slug}: check {ran.run_id}, phase {phase}, "
+        f"{len(ran.findings)} finding(s), {errors} error(s)"
+        + (
+            ""
+            if _current_routes(design) is not None
+            else "; no routes of this revision"
+        )
     )
-    return local.findings_text(findings, header=header)
+    return local.findings_text(ran.findings, header=header)
 
 
 OPS: dict[str, Callable[[Design, dict[str, Any]], str]] = {
