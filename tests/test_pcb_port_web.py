@@ -504,9 +504,12 @@ def _compare(case, folder, meta, host, records, client):
         if "record_age" in WEB_DIFFERS.get(case.name, ()):
             # The host's text of the quest gives the age of the quest and of
             # the board serving it, each from the clock of its own request.
+            # Its chip `[created … · edited … · read …]` shows `edited` only
+            # when that age differs from the creation's, which depends on
+            # the second an update lands in; the chip is the host's own.
             age = r"-?\d+(?:mo|[smhdwy])"
             for pattern in (
-                rf"(?<=\[created ){age}(?=\])",
+                r"\[created [^\]\n]*\]",
                 rf"(?<={re.escape(slug)} \u00b7 ){age}",
             ):
                 ages = iter(re.findall(pattern, got["body"]))
