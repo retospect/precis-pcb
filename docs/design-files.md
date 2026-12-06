@@ -33,7 +33,8 @@ routes present when it ran, including null when there were none.
 | `<slug>/checks/<n>.json` | One check run each: its findings, the revision they judge and which routes were present when they ran. | the checker |
 | `<slug>/snapshots/<n>.json` | Resolved netlists. | the netlist resolver |
 | `<slug>/notes.jsonl` | Design notes, one JSON object per line. | people and agents |
-| `<slug>/log.jsonl` | One line per accepted change: the operation, the time, the revision before and after. | every writer |
+| `<slug>/log.jsonl` | Exported events and, on a store without history, one line per accepted operation. | the export, design operations |
+| `<slug>/head.json` | Optional. The numbered change, the state it left and a link to the previous head. | the design writer, undo |
 | `<slug>/order.json` | Optional. The record of an order placed with a fabricator. | the order operation |
 | `<slug>/archive/...` | Optional. What the design had where it lived before and the form gives no meaning. Kept, not read. | the export |
 
@@ -79,7 +80,7 @@ run). This is the whole of the rule that holds the documents
 together, so each state on the way of a design that is written document by
 document can be read. A writer changes the design in memory and gives all
 its documents to the store as one unit: `board.json` and `placement.json`
-first, then the derived documents, `log.jsonl` last. On a directory, where
+first, then the other content, followed by `log.jsonl` and finally `head.json`. On a directory, where
 a unit is not atomic, a process that dies in between leaves the design at
 its new revision with derived documents that read as stale, and a log that
 tells of no change that is not there. Between the first two it can leave a
@@ -152,13 +153,46 @@ and which are allowed. In short:
   `at`.
 - **`notes.jsonl`**, each line: `name`, `kind`, `body`, and optionally `re`
   (the note it answers), `about` (handles), `origin`, `at`.
-- **`log.jsonl`**, each line: `op`, and optionally `at`, `before`, `after`
-  and what the operation wants to record.
+- **`log.jsonl`**, one JSON object per line with `op` and optionally `at`,
+  `before`, `after` and other facts about the operation. Existing lines
+  survive a change. A store that keeps earlier states records new
+  operations in the versions of `head.json`.
 - **`order.json`**: `form`, `jlc_order` (an object: what `op='order'`
   recorded when the board was ordered).
 - **`archive/...`**: each a JSON object with `form`; see "The archive".
 
 Times are ISO 8601 with a zone offset.
+
+## `head.json`
+
+Each write finishes with a form 1 head in the same store unit. Its change
+number (`n`) starts at 1. Its `op` names the operation, defaulting to
+`put` for a direct write. Its `previous` is the store revision of the
+preceding head, or null for change 1. The design revision is in `revision`.
+
+The `documents` map gives store revisions by filename for the board,
+placement, script, footprints, parts, routes, notes and order, wherever
+present. The `checks` and `snapshots` counts give the number of files in
+each numbered family. Readers can still load a design without a head.
+On its first change, `base` records the revisions of the design documents
+as imported. This is state 0.
+
+The six documents that undo restores are `board.json`, `placement.json`,
+`main.py`, `footprints.json`, `parts.json` and `routes.json`. A change to
+any of them sets `state` to the new change number. A check, note or order
+carries the preceding state forward. For example, routing can create a
+new state while the design revision stays the same.
+
+`history` follows the links, newest first. It shows the time and author
+where the store recorded them and marks the change whose state is current.
+`undo` follows the current state back to the preceding different state.
+`undo to=3` restores the design documents as they were after change 3,
+including optional files that have since been removed. Use `to=0` for
+the imported base. Each undo records a new head naming the restored state.
+Checks, snapshots, notes, orders and log entries stay in place.
+
+A directory keeps just the current head. Its operation log is
+`log.jsonl`, and undo requires a store that keeps earlier states.
 
 ## The archive
 
@@ -445,7 +479,8 @@ the other.
 the design, changes it, and writes it back naming the revision it read, so
 a design that was changed meanwhile is not overwritten
 (`docstore.RevisionConflict`). It reads and writes no database. Each
-operation appends one line to `log.jsonl`.
+accepted change writes a head. On a directory, operations also append a
+line to `log.jsonl`.
 
 ```
 python -m precis_pcb.design_ops --root DIR SLUG OP [KEY=VALUE ...]
@@ -453,7 +488,8 @@ python -m precis_pcb.design_ops --root DIR SLUG OP [KEY=VALUE ...]
 
 `design_ops.run(store, slug, args)` is the same from Python, on any
 `DocumentStore`; `args` is what `put(kind='pcb')` takes for the operation,
-with `op` in it.
+with `op` in it. A change returns a `Done` with its report and the design
+revisions before and after. `history` returns the report as text.
 
 | Operation | Arguments | Changes |
 |---|---|---|
@@ -466,6 +502,8 @@ with `op` in it.
 | `route` | optionally `hv_weight` | `routes.json` |
 | `rip` | `net` | `routes.json` |
 | `check` | optionally `phase` | a new document under `checks/` |
+| `history` | optionally `limit` (default 20) | shows the latest changes |
+| `undo` | optionally `to` (a change number) | restores the design documents and records a head |
 
 The first six change the revision. By the rule of the form `routes.json`
 and the checks of the revision before are then stale; nothing is ripped,

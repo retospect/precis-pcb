@@ -208,6 +208,7 @@ def test_the_documents_give_back_what_the_database_holds(
         f"{SLUG}/board.json",
         f"{SLUG}/checks/0001.json",
         f"{SLUG}/checks/0002.json",
+        f"{SLUG}/head.json",
         f"{SLUG}/log.jsonl",
         f"{SLUG}/notes.jsonl",
         f"{SLUG}/order.json",
@@ -355,6 +356,7 @@ def test_a_design_with_only_its_authored_rows(pcb: PcbHandler, store: Any) -> No
     done = export_design(store, documents, "exp-bare")
     assert _living(documents.names()) == [
         "exp-bare/board.json",
+        "exp-bare/head.json",
         "exp-bare/placement.json",
     ]
     assert done.stale == () and done.left_out == ()

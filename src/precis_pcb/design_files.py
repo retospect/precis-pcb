@@ -22,7 +22,8 @@ The documents of the design ``<slug>``, all under the prefix ``<slug>/``:
 ``checks/<n>.json`` one check run each, with the revision it judges.
 ``snapshots/<n>.json``  resolved netlists.
 ``notes.jsonl``     design notes, one JSON object per line.
-``log.jsonl``       one line per accepted change.
+``log.jsonl``       operation log on a store without history.
+``head.json``       the change number and the revisions it left.
 ``order.json``      optional: the record of an order placed with a
                     fabricator.
 ``archive/...``     optional: what a design had where it lived before,
@@ -112,6 +113,8 @@ PARTS = "parts.json"
 ROUTES = "routes.json"
 NOTES = "notes.jsonl"
 LOG = "log.jsonl"
+HEAD = "head.json"
+DESIGN_DOCUMENTS = (BOARD, PLACEMENT, SCRIPT, FOOTPRINTS, PARTS, ROUTES)
 ORDER = "order.json"
 CHECKS = "checks/"
 SNAPSHOTS = "snapshots/"
@@ -233,9 +236,22 @@ def _kind(value: Any) -> str:
 def validate(document: Any, kind: str, name: str = "") -> None:
     """Check one document against the entry ``kind`` of the schema
     (``board``, ``placement``, ``routes``, ``check``, ``snapshot``,
-    ``footprints``, ``parts``, ``note``, ``change``, ``order``, ``archive``).
+    ``footprints``, ``parts``, ``note``, ``change``, ``head``, ``order``, ``archive``).
     :class:`DesignError` names up to five of the problems."""
     problems = _problems(document, {"$ref": f"#/$defs/{kind}"}, name or kind)
+    if kind == "head" and not problems:
+        n = document["n"]
+        label = name or kind
+        if n < 1 or not 0 <= document["state"] <= n:
+            problems.append(f"{label}: n starts at 1 and state must be between 0 and n")
+        if min(document["checks"], document["snapshots"]) < 0:
+            problems.append(f"{label}: checks and snapshots must be non-negative")
+        if (document["previous"] is None) != (n == 1):
+            problems.append(
+                f"{label}: only the first head has a null previous revision"
+            )
+        if n != 1 and "base" in document:
+            problems.append(f"{label}: only the first head can have a base")
     if problems:
         more = f" (and {len(problems) - 5} more)" if len(problems) > 5 else ""
         raise DesignError("; ".join(problems[:5]) + more)
@@ -338,6 +354,9 @@ class Design:
     #: :func:`write_design` wrote them last. None: neither happened.
     #: :func:`write_design` expects to find these states again.
     stored: dict[str, str] | None = field(default=None, compare=False, repr=False)
+
+    #: The head as loaded or last written. Like stored, it is bookkeeping.
+    head: dict[str, Any] | None = field(default=None, compare=False, repr=False)
 
     def batch(self) -> dict[str, Any]:
         """The batch with poses, as ``put(kind='pcb')`` takes it."""
@@ -503,6 +522,7 @@ def load_design(store: DocumentStore, slug: str) -> Design:
         document = read(name)
         return None if document is None else document.data
 
+    head = optional(HEAD, "head")
     try:
         board = optional(BOARD, "board")
     except BadDocument as exc:
@@ -514,6 +534,7 @@ def load_design(store: DocumentStore, slug: str) -> Design:
     design = Design(
         slug=slug,
         title=board["title"],
+        head=head,
         board=board["batch"],
         poses=placement["poses"],
         fixed_copper=placement["fixed_copper"],
@@ -546,7 +567,7 @@ def load_design(store: DocumentStore, slug: str) -> Design:
 def _own(store: DocumentStore, prefix: str) -> list[str]:
     """The documents of the form the store has under ``prefix``, by their
     name below it: not the archive, not a document of another kind."""
-    ours = {SCRIPT, FOOTPRINTS, PARTS, ROUTES, NOTES, LOG, ORDER, PLACEMENT, BOARD}
+    ours = {*DESIGN_DOCUMENTS, NOTES, LOG, ORDER, HEAD}
     there = []
     for name in store.names(prefix):
         local = name[len(prefix) :]
@@ -560,29 +581,74 @@ def _own(store: DocumentStore, prefix: str) -> list[str]:
 
 
 def _expected_states(
-    store: DocumentStore, design: Design, expect: Any, there: list[str]
-) -> Callable[[str], Any]:
-    """What :func:`write_design` expects of each document, by its name
-    below the prefix. ``there``: the documents of the design the store has
-    now."""
+    store: DocumentStore,
+    design: Design,
+    expect: Any,
+    there: list[str],
+    parent: Document | None,
+) -> tuple[Callable[[str], Any], dict[str, Any] | None, str | None]:
+    """The expected document revisions and the head this write extends."""
+    prefix = design.slug + "/"
+    previous = None if parent is None else parent.revision
+    head = None if parent is None else parent.json
     if expect is ANY:
-        return lambda local: ANY
+        return lambda local: ANY, head, previous
     if expect is not None and not isinstance(expect, str):
         raise TypeError("expect= is a design revision, None (must not exist) or ANY")
-    prefix = design.slug + "/"
     at, found = _stored_pair(store, prefix)
     if at != expect:
         raise RevisionConflict(prefix + BOARD, expect, at)
     known = design.stored
     if known is not None and all(known.get(n) == found[n] for n in found):
-        return known.get
+        loaded = known.get(HEAD)
+        return known.get, head if previous == loaded else design.head, loaded
+    found[HEAD] = previous
     for local in there:
         if local not in found:
             found[local] = store.revision(prefix + local)
-    return found.get
+    return found.get, head, previous
 
 
-def write_design(store: DocumentStore, design: Design, *, expect: Any) -> str:
+def design_documents(documents: dict[str, str]) -> dict[str, str]:
+    """The document revisions that undo puts back."""
+    return {name: documents[name] for name in DESIGN_DOCUMENTS if name in documents}
+
+
+def _log_bytes(store: DocumentStore, design: Design, name: str) -> bytes | None:
+    """Keep the original bytes of existing lines, including an empty log."""
+    if design.stored is not None and LOG in design.stored:
+        try:
+            original = store.read(name)
+        except DocumentMissing:
+            pass
+        else:
+            if original.revision == design.stored[LOG]:
+                raw = original.data or b""
+                rows = _lines(raw, "change", name)
+                if canonical_json(design.log[: len(rows)]) == canonical_json(rows):
+                    added = _jsonl(design.log[len(rows) :], "change", name)
+                    if added and raw and not raw.endswith((b"\n", b"\r")):
+                        raw += b"\n"
+                    return raw + added
+    return _jsonl(design.log, "change", name) if design.log else None
+
+
+def _apply_with_head(
+    store: DocumentStore, changes: list[Any], head: Write
+) -> dict[str, str | None]:
+    """Commit the head last. A competing delete can fail before its head is checked."""
+    try:
+        return store.apply([*changes, head])
+    except DocumentMissing:
+        found = store.revision(head.name)
+        if found != head.expect:
+            raise RevisionConflict(head.name, head.expect, found) from None
+        raise
+
+
+def write_design(
+    store: DocumentStore, design: Design, *, expect: Any, op: str = "put"
+) -> str:
     """Write every document of the design and remove those of its documents
     the design no longer has (a deleted ``routes.json``, a check run that is
     gone), as one unit of the store. Returns the revision.
@@ -603,9 +669,9 @@ def write_design(store: DocumentStore, design: Design, *, expect: Any) -> str:
 
     The order of the unit matters on a store that is not atomic:
     ``board.json`` and ``placement.json``, the other documents, the
-    removals, ``log.jsonl`` last. A process that dies in between leaves the
-    design at its new revision with derived documents of the old one, which
-    read as stale, and a log that tells of no change that is not there.
+    removals, then ``log.jsonl`` and finally ``head.json``. An interrupted
+    write can leave the design at its new revision with stale derived
+    documents and the head still describing the preceding change.
     Between the first two it can leave a pose for a part the board no
     longer has; the loader refuses that design and names both documents."""
     prefix = _slug(design.slug) + "/"
@@ -643,10 +709,51 @@ def write_design(store: DocumentStore, design: Design, *, expect: Any) -> str:
     if order is not None:
         validate(order, "order", prefix + ORDER)
         wanted[ORDER] = order
-    log = _jsonl(design.log, "change", prefix + LOG) if design.log else None
+    log = _log_bytes(store, design, prefix + LOG)
 
+    try:
+        parent = store.read(prefix + HEAD)
+    except DocumentMissing:
+        parent = None
+    if parent is not None:
+        validate(parent.json, "head", parent.name)
     there = _own(store, prefix)
-    expected = _expected_states(store, design, expect, there)
+    expected, old_head, previous = _expected_states(
+        store, design, expect, there, parent
+    )
+    documents = {
+        local: hashlib.sha256(content).hexdigest()
+        if isinstance(content, bytes)
+        else content_hash(content)
+        for local, content in wanted.items()
+        if "/" not in local
+    }
+    revision = design_revision(board, placement)
+    n = old_head["n"] + 1 if old_head else 1
+    head = {
+        "form": FORM,
+        "n": n,
+        "op": op,
+        "state": n,
+        "revision": revision,
+        "documents": documents,
+        "checks": len(design.checks),
+        "snapshots": len(design.snapshots),
+        "previous": previous,
+    }
+    if old_head:
+        if design_documents(documents) == design_documents(old_head["documents"]):
+            head["state"] = old_head["state"]
+    elif BOARD in there:
+        base = {}
+        for local in DESIGN_DOCUMENTS:
+            prior = store.revision(prefix + local) if expect is ANY else expected(local)
+            if prior is not None:
+                base[local] = prior
+        head["base"] = base
+        if design_documents(documents) == base:
+            head["state"] = 0
+    validate(head, "head", prefix + HEAD)
 
     changes: list[Write | Delete] = [
         Write(prefix + local, content, expect=expected(local))
@@ -655,19 +762,20 @@ def write_design(store: DocumentStore, design: Design, *, expect: Any) -> str:
     changes += [
         Delete(prefix + local, expect=expected(local))
         for local in there
-        if local not in wanted and local != LOG
+        if local not in wanted and local not in (LOG, HEAD)
     ]
     if log is not None:
         changes.append(Write(prefix + LOG, log, expect=expected(LOG)))
     elif LOG in there:
         changes.append(Delete(prefix + LOG, expect=expected(LOG)))
-    made = store.apply(changes)
+    made = _apply_with_head(store, changes, Write(prefix + HEAD, head, expect=previous))
+    design.head = head
     design.stored = {
         name[len(prefix) :]: revision
         for name, revision in made.items()
         if revision is not None
     }
-    return design.revision()
+    return revision
 
 
 def remove_design(store: DocumentStore, slug: str, *, expect: Any) -> list[str]:
@@ -759,9 +867,10 @@ def round_trip(design: Design) -> Design:
     (:class:`DesignError` otherwise, naming the part)."""
     trial = MemoryStore()
     # a copy: what the trial store wrote is not what `design` is stored as
-    write_design(trial, replace(design, stored=None), expect=None)
+    write_design(trial, replace(design, stored=None, head=None), expect=None)
     back = load_design(trial, design.slug)
     back.stored = None
+    back.head = None
     for part in fields(Design):
         if not part.compare:
             continue

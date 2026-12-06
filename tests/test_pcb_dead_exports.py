@@ -613,10 +613,15 @@ _KNOWN_UNWIRED: dict[str, str] = {
             "write_json",
             "write_bytes",
             "delete",
-            "versions",
             "restore",
         )
     },
+    # `design_ops.history` calls `versions` on the store it is given, which
+    # this scan counts for the Protocol and the directory store.
+    "src/precis_pcb/docstore.py::MemoryStore.versions": (
+        "called through the DocumentStore interface by design_ops.history; "
+        "the scan does not see the memory store behind the interface"
+    ),
 }
 
 

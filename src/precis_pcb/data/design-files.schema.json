@@ -257,6 +257,34 @@
         "after": {"$ref": "#/$defs/revision"}
       }
     },
+    "head": {
+      "description": "head.json records the numbered change and the document revisions it left.",
+      "type": "object",
+      "required": ["form", "n", "op", "state", "revision", "documents", "checks", "snapshots", "previous"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {"type": "integer", "const": 1},
+        "n": {"type": "integer"},
+        "op": {"type": "string", "minLength": 1},
+        "state": {"type": "integer"},
+        "revision": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "documents": {
+          "type": "object",
+          "required": ["board.json"],
+          "propertyNames": {"enum": ["board.json", "placement.json", "main.py", "footprints.json", "parts.json", "routes.json", "notes.jsonl", "order.json"]},
+          "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        },
+        "checks": {"type": "integer"},
+        "snapshots": {"type": "integer"},
+        "previous": {"type": ["string", "null"], "minLength": 1},
+        "base": {
+          "type": "object",
+          "required": ["board.json"],
+          "propertyNames": {"enum": ["board.json", "placement.json", "main.py", "footprints.json", "parts.json", "routes.json"]},
+          "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    },
     "order": {
       "description": "order.json: the record of an order placed with a fabricator. jlc_order: what the order operation recorded for JLCPCB. The revision does not cover this document.",
       "type": "object",

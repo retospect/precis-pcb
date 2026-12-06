@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Each design write records a form 1 `head.json` with its change number,
+  operation and document revisions. A design copied in from files gains a
+  head on its next change.
+- `history` lists recent changes and marks the current design state.
+  On a store with earlier states, `undo` restores the preceding design
+  state or a numbered change and keeps checks, notes and orders.
+  Head versions carry the operation log there. Directory stores append
+  operations to `log.jsonl`.
+
 - `precis_pcb.host` says what the kind asks of its host once a design is
   documents, as Protocols: `Namespace` and `Things` for the host's own
   record of a design, `Catalog`, `Jobs`, `Models`, and `Host` that holds

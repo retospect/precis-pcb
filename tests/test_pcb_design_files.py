@@ -133,6 +133,7 @@ def test_the_nano_board_round_trips(store: DocumentStore) -> None:
     assert store.names() == [
         "nano-usb-pd-test/board.json",
         "nano-usb-pd-test/footprints.json",
+        "nano-usb-pd-test/head.json",
         "nano-usb-pd-test/main.py",
         "nano-usb-pd-test/placement.json",
     ]
@@ -164,6 +165,7 @@ def test_every_document_round_trips(store: DocumentStore) -> None:
     assert store.names("blinky/") == [
         "blinky/board.json",
         "blinky/checks/0001.json",
+        "blinky/head.json",
         "blinky/log.jsonl",
         "blinky/main.py",
         "blinky/notes.jsonl",
@@ -266,7 +268,11 @@ def test_the_archive_is_kept_and_not_read(store: DocumentStore) -> None:
     ]
     assert store.names("blinky/archive/") == ["blinky/archive/ref.json"]
     assert write_archive(store, "blinky", {}, expect=ANY) == []
-    assert store.names("blinky/") == ["blinky/board.json", "blinky/placement.json"]
+    assert store.names("blinky/") == [
+        "blinky/board.json",
+        "blinky/head.json",
+        "blinky/placement.json",
+    ]
 
 
 def test_round_trip_proves_a_design_in_memory() -> None:
@@ -325,6 +331,7 @@ def test_write_removes_its_own_documents_and_no_others(store: DocumentStore) -> 
             "blinky/board.json",
             "blinky/checks/0001.json",
             "blinky/checks/scratch.json",
+            "blinky/head.json",
             "blinky/out/gerbers.zip",
             "blinky/placement.json",
             "blinky/readme.txt",
@@ -358,6 +365,7 @@ def test_a_design_is_removed_and_its_archive_stays(store: DocumentStore) -> None
     assert sorted(removed) == [
         "blinky/board.json",
         "blinky/checks/0001.json",
+        "blinky/head.json",
         "blinky/log.jsonl",
         "blinky/notes.jsonl",
         "blinky/placement.json",
@@ -475,7 +483,7 @@ class _Recording(MemoryStore):
 
 
 def test_a_design_is_written_as_one_unit_in_an_order_that_can_be_read() -> None:
-    """The two documents of the revision first, the log last: on a store
+    """The two documents of the revision first, the log and head last: on a store
     that is not atomic a process that dies in between leaves a design at
     its new revision whose derived documents read as stale, and no log
     line of a change that is not there."""
@@ -496,6 +504,7 @@ def test_a_design_is_written_as_one_unit_in_an_order_that_can_be_read() -> None:
         (Write, "blinky/notes.jsonl", None),
         (Write, "blinky/order.json", None),
         (Write, "blinky/log.jsonl", None),
+        (Write, "blinky/head.json", None),
     ]
 
     # What the design no longer has is removed in the same unit, after
@@ -515,14 +524,17 @@ def test_a_design_is_written_as_one_unit_in_an_order_that_can_be_read() -> None:
         (Delete, "blinky/order.json", was["order.json"]),
         (Delete, "blinky/routes.json", was["routes.json"]),
         (Write, "blinky/log.jsonl", was["log.jsonl"]),
+        (Write, "blinky/head.json", was["head.json"]),
     ]
-    # ANY for the design is ANY for each of its documents.
+    # ANY overwrites content and still extends the head it found.
+    previous = store.revision("blinky/head.json")
     design.log = []
     write_design(store, design, expect=ANY)
-    assert {c.expect for c in store.units[2]} == {ANY}
+    assert {c.expect for c in store.units[2][:-1]} == {ANY}
+    assert store.units[2][-1] == Write("blinky/head.json", design.head, expect=previous)
     assert (Delete, "blinky/log.jsonl") == (
-        type(store.units[2][-1]),
-        store.units[2][-1].name,
+        type(store.units[2][-2]),
+        store.units[2][-2].name,
     )
 
 
@@ -534,6 +546,7 @@ def test_a_design_remembers_what_it_is_stored_as(store: DocumentStore) -> None:
     assert names == [
         "blinky/board.json",
         "blinky/checks/0001.json",
+        "blinky/head.json",
         "blinky/placement.json",
         "blinky/routes.json",
     ]
@@ -735,7 +748,11 @@ def test_validate_passes_the_real_thing_and_names_at_most_five() -> None:
 
 def test_the_loader_names_the_document(store: DocumentStore) -> None:
     write_design(store, _routed(_blinky()), expect=ANY)
-    good = {name: store.revision(name) for name in store.names()}
+    good = {
+        name: store.revision(name)
+        for name in store.names()
+        if name != "blinky/head.json"
+    }
 
     def broken(name: str, change: Any, says: str) -> None:
         if name.endswith(".json"):
@@ -747,7 +764,9 @@ def test_the_loader_names_the_document(store: DocumentStore) -> None:
         with pytest.raises(DesignError, match=says):
             load_design(store, "blinky")
         write_design(store, _routed(_blinky()), expect=ANY)
-        assert {n: store.revision(n) for n in store.names()} == good
+        assert {
+            n: store.revision(n) for n in store.names() if n != "blinky/head.json"
+        } == good
 
     broken(
         "blinky/board.json",
@@ -790,7 +809,7 @@ def test_the_schema_uses_only_what_the_validator_knows() -> None:
     be a rule that is written down and not enforced."""
     schema = design_files._schema()
     assert sorted(schema["$defs"]) == [
-        "archive", "batch", "board", "change", "check", "component", "footprints",
+        "archive", "batch", "board", "change", "check", "component", "footprints", "head",
         "note", "order", "parts", "placement", "pose", "revision", "routes", "snapshot", "time",
     ]  # fmt: skip
 
@@ -861,7 +880,7 @@ def test_from_script_and_show(
     assert "blinky: blinky\n" in made
     assert "components  2 (2 with a pose)" in made
     assert sorted(p.name for p in (root / "blinky").iterdir()) == [
-        "board.json", "main.py", "placement.json",
+        "board.json", "head.json", "main.py", "placement.json",
     ]  # fmt: skip
     assert (root / "blinky/main.py").read_bytes() == BLINKY.read_bytes()
 
@@ -909,7 +928,7 @@ def test_the_worked_design_is_in_the_form() -> None:
     copy_root = DESIGNS.parent / "designs"
     before = _files(copy_root / "blinky")
     assert sorted(before) == [
-        "board.json", "checks/0001.json", "log.jsonl", "main.py", "notes.jsonl",
+        "board.json", "checks/0001.json", "head.json", "log.jsonl", "main.py", "notes.jsonl",
         "placement.json", "routes.json",
     ]  # fmt: skip
     for name, data in before.items():

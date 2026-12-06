@@ -37,9 +37,10 @@ import dataclasses
 import json
 import math
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import islice
 from typing import Any
 
 from precis.errors import BadInput
@@ -53,17 +54,31 @@ from precis_pcb import planes as pcb_planes
 from precis_pcb import profiles as pcb_profiles
 from precis_pcb import realize as pcb_realize
 from precis_pcb.design_files import (
+    BOARD,
+    DESIGN_DOCUMENTS,
+    FORM,
+    HEAD,
+    PLACEMENT,
     Design,
     DesignError,
+    _apply_with_head,
+    _slug,
+    design_documents,
+    design_revision,
     load_design,
+    validate,
     write_design,
 )
 from precis_pcb.docstore import (
     BadDocument,
+    Delete,
     DirectoryStore,
+    Document,
     DocumentMissing,
     DocumentStore,
+    Restore,
     RevisionConflict,
+    Write,
     canonical_json,
 )
 from precis_pcb.rules import clearance_rule_problems
@@ -671,7 +686,7 @@ OPS: dict[str, Callable[[Design, dict[str, Any]], str]] = {
 }
 
 #: The operations by name, ``check`` among them.
-OP_NAMES = (*OPS, "check")
+OP_NAMES = (*OPS, "check", "history", "undo")
 
 
 def apply(design: Design, args: dict[str, Any], *, at: str | None = None) -> str:
@@ -680,7 +695,12 @@ def apply(design: Design, args: dict[str, Any], *, at: str | None = None) -> str
     :class:`precis_pcb.local.LocalError` when it is refused; the design is
     then as it was."""
     op = str(args.get("op") or "").strip()
-    if op not in OP_NAMES:
+    if op in ("history", "undo"):
+        raise BadInput(
+            f"op={op!r} reads the earlier states of the design in its store: "
+            "run() does it, not apply() on a loaded design",
+        )
+    if op != "check" and op not in OPS:
         raise BadInput(
             f"op={op!r} is not an operation on design files; the others of "
             "put(kind='pcb') need the database",
@@ -693,22 +713,171 @@ def apply(design: Design, args: dict[str, Any], *, at: str | None = None) -> str
     return text
 
 
+def _current_head(store: DocumentStore, slug: str) -> Document | None:
+    prefix = _slug(slug) + "/"
+    if store.revision(prefix + BOARD) is None:
+        raise DesignError(f"no design {slug!r}: there is no {prefix}{BOARD}")
+    try:
+        current = store.read(prefix + HEAD)
+    except DocumentMissing:
+        return None
+    validate(current.json, "head", current.name)
+    return current
+
+
+def _heads(store: DocumentStore, current: Document) -> Iterator[Document]:
+    """Follow just the chain belonging to this design, including its current head."""
+    while True:
+        yield current
+        previous = current.json["previous"]
+        if previous is None or not store.history:
+            return
+        n = current.json["n"]
+        current = store.read(current.name, previous)
+        validate(current.json, "head", current.name)
+        if current.json["n"] != n - 1:
+            raise DesignError(
+                f"{current.name}: change {n} has no preceding change {n - 1}"
+            )
+
+
+def history(store: DocumentStore, slug: str, *, limit: int = 20) -> str:
+    """Describe the newest changes and mark the origin of the current state."""
+    if type(limit) is not int or limit < 0:
+        raise BadInput("history limit must be a non-negative integer")
+    current = _current_head(store, slug)
+    if current is None:
+        return f"No change is recorded yet for {slug}."
+    versions = {v.revision: v for v in reversed(store.versions(current.name))}
+    state = current.json["state"]
+    lines = []
+    for doc in islice(_heads(store, current), limit):
+        head = doc.json
+        parts = [str(head["n"]), head["op"]]
+        version = versions.get(doc.revision)
+        if version and version.at is not None:
+            parts.append(version.at.isoformat())
+        if version and version.by is not None:
+            parts.append(version.by)
+        parts.append(head["revision"][:12])
+        if head["state"] != head["n"] and head["op"] != "undo":
+            parts.append("(no design document changed)")
+        if head["n"] == state:
+            parts.append("* current state")
+        lines.append(" ".join(parts))
+    if state == 0:
+        lines.append("* The design is as it was before change 1.")
+    if not store.history:
+        lines.append("This store keeps no earlier states.")
+    return "\n".join(lines)
+
+
+def _undo_target(
+    store: DocumentStore, current: Document, to: int | None
+) -> tuple[int, int, dict[str, str], str]:
+    """Find the target number, its state, its design documents and its design revision."""
+    state = current.json["state"]
+    present = design_documents(current.json["documents"])
+    for doc in _heads(store, current):
+        head = doc.json
+        n = head["n"]
+        documents = design_documents(head["documents"])
+        if n == to or (to is None and n < state and documents != present):
+            return n, head["state"], documents, head["revision"]
+
+    base = head.get("base")
+    if base is not None and (to == 0 or (to is None and base != present)):
+        prefix = current.name.removesuffix(HEAD)
+        board = store.read(prefix + BOARD, base[BOARD]).json
+        placement = (
+            store.read(prefix + PLACEMENT, base[PLACEMENT]).json
+            if PLACEMENT in base
+            else {"form": FORM, "poses": {}, "fixed_copper": []}
+        )
+        return 0, 0, base, design_revision(board, placement)
+    if to is None:
+        raise BadInput("Nothing to undo.")
+    raise BadInput(
+        f"No change {to}. Available changes are {0 if base is not None else 1} through {current.json['n']}."
+    )
+
+
+def undo(store: DocumentStore, slug: str, *, to: int | None = None) -> Done:
+    """Restore the design documents as one unit and record the state reached."""
+    if not store.history:
+        raise BadInput("This store keeps no earlier states.")
+    if to is not None and type(to) is not int:
+        raise BadInput("undo to must be a change number")
+    current = _current_head(store, slug)
+    if current is None:
+        raise BadInput("Nothing to undo. No change numbers are recorded.")
+    head = current.json
+    n, state, target, after = _undo_target(store, current, to)
+    present = design_documents(head["documents"])
+    if present == target:
+        raise BadInput(f"The design is already as after change {n}.")
+    documents = dict(head["documents"])
+    changes: list[Restore | Delete | Write] = []
+    for filename in DESIGN_DOCUMENTS:
+        if present.get(filename) == target.get(filename):
+            continue
+        name = f"{slug}/{filename}"
+        if filename in target:
+            changes.append(
+                Restore(name, target[filename], expect=present.get(filename))
+            )
+            documents[filename] = target[filename]
+        else:
+            changes.append(Delete(name, expect=present[filename]))
+            del documents[filename]
+    next_head = {
+        "form": FORM,
+        "n": head["n"] + 1,
+        "op": "undo",
+        "state": state,
+        "revision": after,
+        "documents": documents,
+        "checks": head["checks"],
+        "snapshots": head["snapshots"],
+        "previous": current.revision,
+    }
+    _apply_with_head(
+        store, changes, Write(current.name, next_head, expect=current.revision)
+    )
+    where = f"after change {n}" if n else "before change 1"
+    did = f"Undid change {head['state']}." if to is None else f"Went to change {n}."
+    text = f"{did} The design is now as it was {where}."
+    return Done(slug, "undo", text, head["revision"], after)
+
+
 def run(
     store: DocumentStore, slug: str, args: dict[str, Any], *, at: str | None = None
 ) -> Done:
     """Load the design ``slug``, do one operation and write it back. The
     write names the revision the design was read at, so a design changed
     meanwhile is not overwritten
-    (:class:`~precis_pcb.docstore.RevisionConflict`). One line goes to
-    ``log.jsonl``. ``at``: the time to record, now when None."""
+    (:class:`~precis_pcb.docstore.RevisionConflict`). A store without history
+    records the operation in ``log.jsonl``. ``at`` gives its time (now by default)."""
+    op = str(args.get("op") or "").strip()
+    if op == "history":
+        text = history(store, slug, limit=args.get("limit", 20))
+        current = _current_head(store, slug)
+        at_revision = (
+            current.json["revision"]
+            if current is not None
+            else load_design(store, slug).revision()
+        )
+        return Done(slug, "history", text, at_revision, at_revision)
+    if op == "undo":
+        return undo(store, slug, to=args.get("to"))
     when = at if at is not None else datetime.now(UTC).isoformat(timespec="seconds")
     design = load_design(store, slug)
     before = design.revision()
     text = apply(design, args, at=when)
     after = design.revision()
-    op = str(args["op"]).strip()
-    design.log.append({"op": op, "at": when, "before": before, "after": after})
-    write_design(store, design, expect=before)
+    if not store.history:
+        design.log.append({"op": op, "at": when, "before": before, "after": after})
+    write_design(store, design, expect=before, op=op)
     return Done(slug=slug, op=op, text=text, before=before, after=after)
 
 
