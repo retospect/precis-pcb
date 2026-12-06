@@ -245,8 +245,9 @@ def _applied_turns(
     store: Any, kind: DesignKind, slug: str, *, conn: Any = None
 ) -> dict[str, int]:
     """``{turn handle: rev}`` over the design's revision rows."""
-    if isinstance(store, PageEdit):
-        return {}
+    page = store if isinstance(store, PageEdit) else None
+    if page is not None:
+        return page.applied_turns()
     ref = (
         store.get_ref(kind=kind, id=slug, conn=conn)
         if conn is not None

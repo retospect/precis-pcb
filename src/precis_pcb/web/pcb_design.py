@@ -149,7 +149,7 @@ def bound_handler(store):
 def capture_view(store: Any, ref: Any, *, conn: Connection) -> PcbView:
     if isinstance(page := store, PageEdit):
         current = ref
-        rev = None
+        rev = len(page.applied_turns()) or None
         raw = {
             "design": {"ref_id": ref.id, "slug": ref.slug},
             "tables": page.view_rows(),
@@ -490,9 +490,15 @@ def apply_proposal(hub: Hub, slug: str, turn: str | None, shown: str | None) -> 
             meta = latest.meta or {}
             if meta.get("design_kind") != "pcb" or meta.get("design") != slug:
                 raise ValueError("proposal belongs to another design")
-            if not page and any(
-                r.turn == turn for r in history.list_revisions(store, ref.id, conn=conn)
-            ):
+            applied = (
+                turn in page.applied_turns()
+                if page
+                else any(
+                    r.turn == turn
+                    for r in history.list_revisions(store, ref.id, conn=conn)
+                )
+            )
+            if applied:
                 raise ValueError("proposal already applied")
             view = capture_view(store, ref, conn=conn)
             context = resolve_selection(view, meta.get("context"), store)
@@ -505,12 +511,12 @@ def apply_proposal(hub: Hub, slug: str, turn: str | None, shown: str | None) -> 
             rev = (view.revision or 0) + 1
             if page:
                 store.documents = store.host.documents(tx=conn)
-                page.commit(page.before, "move")
+                page.commit(page.before, "move", turn=turn)
                 return result(
                     applied=True,
                     ops=ops,
                     valid=True,
-                    revision=store.design.head["n"],
+                    revision=rev,
                     turn=turn,
                 )
             if view.revision is None:

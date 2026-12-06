@@ -947,7 +947,14 @@ class EditReader(ViewReader):
             self.design.routes = None
         return True
 
-    def commit(self, before: str, op: str, *, footprint_replaced: bool = False) -> None:
+    def commit(
+        self,
+        before: str,
+        op: str,
+        *,
+        footprint_replaced: bool = False,
+        turn: str | None = None,
+    ) -> None:
         design = self.design
         revision = design.revision()
         if design.routes is not None and design.routes["for"] == before:
@@ -985,8 +992,10 @@ class EditReader(ViewReader):
             }
             if lost:
                 change["check_stamps"] = lost
+            if turn is not None and not self.documents.history:
+                change["turn"] = turn
             design.log.append(change)
-        write_design(self.documents, design, expect=before, op=op)
+        write_design(self.documents, design, expect=before, op=op, turn=turn)
 
 
 def _time(value: str | datetime | None) -> datetime | None:

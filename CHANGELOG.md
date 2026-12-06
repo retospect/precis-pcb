@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Chat Apply records the proposal's `turn` on the `move` head and, on a
+  store without history, in `log.jsonl`. The chat panel stops offering
+  the proposal, and a second Apply reports "proposal already applied".
+
 - PCB pages registered with `register(app, host=host)` read the design
   documents and use the host model for notes and chat. Notes, placement
   locks, imports and applied moves write against the loaded design.

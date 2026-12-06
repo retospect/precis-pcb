@@ -545,7 +545,7 @@ def pending_proposal(
 ) -> TranscriptTurn | None:
     """The proposal awaiting a human Apply: the LAST turn that touched the
     design (rejected and no-op turns change nothing and are skipped), when
-    it proposed ops and no ``design_revisions`` row on the design carries
+    it proposed ops and no change in the design's history carries
     its handle (Apply stamps the proposing ``turn`` onto the revision it
     writes). A later applied or proposing turn supersedes an unapplied
     one: only the newest is offered."""
@@ -562,8 +562,9 @@ def pending_proposal(
     )
     if ref is None:
         return None
-    if isinstance(store, PageEdit):
-        return last
+    page = store if isinstance(store, PageEdit) else None
+    if page is not None:
+        return None if last.handle in page.applied_turns() else last
     applied = {
         r.turn
         for r in design_history.list_revisions(store, ref.id, conn=conn)

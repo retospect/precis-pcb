@@ -4,13 +4,15 @@ from contextlib import contextmanager, nullcontext
 from copy import copy, deepcopy
 from datetime import UTC, datetime
 
-from precis_pcb.design_files import Design
+from precis_pcb.design_files import HEAD, LOG, Design
 from precis_pcb.design_jobs import ArgumentEdit, selectable_rows
 from precis_pcb.design_reader import EditReader
 from precis_pcb.docstore import BadName, check_name
 
 
 class PageEdit(ArgumentEdit):
+    _chat_history: tuple[str | None, dict[str, int]] | None = None
+
     @classmethod
     def open(cls, host, records, slug):
         try:
@@ -31,6 +33,35 @@ class PageEdit(ArgumentEdit):
     @property
     def chunks(self):
         return self.records.chunks
+
+    def applied_turns(self) -> dict[str, int]:
+        """Number applied proposals in order, through the change this page loaded."""
+        source = HEAD if self.documents.history else LOG
+        loaded = (self.design.stored or {}).get(source)
+        if self._chat_history is not None and self._chat_history[0] == loaded:
+            return self._chat_history[1]
+        turns = []
+        if self.documents.history and loaded is not None:
+            name = f"{self.design.slug}/{HEAD}"
+            revision = loaded
+            for version in self.documents.versions(name):
+                if version.revision == revision:
+                    head = self.documents.read(name, revision).json
+                    if "turn" in head:
+                        turns.append(head["turn"])
+                    revision = head["previous"]
+                    if revision is None:
+                        break
+            turns.reverse()
+        elif not self.documents.history:
+            turns = [
+                turn
+                for line in self.design.log
+                if isinstance(turn := line.get("turn"), str)
+            ]
+        applied = {turn: number for number, turn in enumerate(turns, 1)}
+        self._chat_history = loaded, applied
+        return applied
 
     def require_current(
         self, message="shown PCB snapshot changed; reload and select again"

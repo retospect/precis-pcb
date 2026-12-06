@@ -326,7 +326,7 @@ class OperationEdit(BatchEdit):
         self.pending_footprints = {}
         self.committed = False
 
-    def commit(self, before, op):
+    def commit(self, before, op, *, turn=None):
         # A queued operation publishes after validation and before its first
         # job. The common dispatch exit also handles no-job and replay paths.
         if not self.committed:
@@ -334,7 +334,7 @@ class OperationEdit(BatchEdit):
                 self.pending_footprints
                 and not self.pending_footprints.keys().isdisjoint(self._numbers())
             )
-            super().commit(before, op, footprint_replaced=bool(replaced))
+            super().commit(before, op, footprint_replaced=bool(replaced), turn=turn)
             self.committed = True
 
     def part_footprint_get(self, number):

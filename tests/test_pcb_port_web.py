@@ -48,7 +48,7 @@ def test_web_case_names_and_inputs():
             isinstance(verb, str) and isinstance(kw, dict) for verb, kw in case.setup
         )
     names = {case.name for case in WEB}
-    assert len(names) == 38 and sum(len(case.requests) for case in WEB) == 49
+    assert len(names) == 39 and sum(len(case.requests) for case in WEB) == 53
     assert all(
         set(table) <= names and all(table.values())
         for table in (WEB_OPEN, WEB_DIFFERS, WEB_LIVE_ONLY)
@@ -557,7 +557,9 @@ def _export_head(contents):
     )
 
 
-def _compare_history(docs, slug, root, contents, after, prior_checks, units):
+def _compare_history(
+    docs, slug, root, contents, after, prior_checks, units, turn, expected_log
+):
     from precis_pcb.design_files import design_documents
 
     head_name = slug + "/head.json"
@@ -582,6 +584,7 @@ def _compare_history(docs, slug, root, contents, after, prior_checks, units):
         n=n,
         state=state,
         op=units[-1] if units else head["op"],
+        **({"turn": turn} if turn is not None else {}),
     )
 
     log_file = root / "log.jsonl"
@@ -596,7 +599,7 @@ def _compare_history(docs, slug, root, contents, after, prior_checks, units):
         if check["for"] is not None and after[key]["for"] is None
     }
     if lost:
-        assert extra == [
+        expected_log.append(
             dict(
                 at="2000-01-01T00:00:00+00:00",
                 op=units[-1],
@@ -604,9 +607,8 @@ def _compare_history(docs, slug, root, contents, after, prior_checks, units):
                 after=head["revision"],
                 check_stamps=lost,
             )
-        ]
-    else:
-        assert not extra
+        )
+    assert extra == expected_log
 
 
 def _compare(case, folder, meta, host, records, client):
@@ -616,6 +618,8 @@ def _compare(case, folder, meta, host, records, client):
         assert docs.thing(slug) == meta["ref_id"]
     assert len(meta["requests"]) == len(case.requests)
     open_differences = []
+    turn = None
+    expected_log = []
     host.jobs.assigned_numbers = [
         job["ref_id"] for group in meta["jobs"] for job in group
     ]
@@ -712,10 +716,13 @@ def _compare(case, folder, meta, host, records, client):
             ("009-note-open", 1): ["note", "note"],
             ("022-pin-schematic", 1): ["pin"],
             ("026-apply-move-picture", 3): ["move"],
+            ("039-apply-twice", 2): ["move"],
             ("034-op-place-picture", 1): ["place"],
             ("035-op-review", 1): ["review"],
         }
         assert units == expected_units.get((case.name, index), [])
+        if units:
+            turn = sent[2]["data"]["turn"] if units[-1] == "move" else None
         if sent[0] != "GET":
             _compare_history(
                 docs,
@@ -725,6 +732,8 @@ def _compare(case, folder, meta, host, records, client):
                 after,
                 prior_checks,
                 units,
+                turn,
+                expected_log,
             )
     if isinstance(records, _Records):
         assert not records.forbidden
@@ -796,6 +805,96 @@ def test_note_loses_race_before_publication(tmp_path, monkeypatch):
     assert winner == _revisions(docs)
     assert docs.read("board/head.json").json["op"] == "pin"
     assert not host.models.requests
+    assert not records.forbidden
+
+
+@pytest.mark.parametrize("history", [True, False], ids=["head-versions", "log"])
+def test_chat_apply_from_the_same_loaded_head(history, monkeypatch):
+    from precis.dispatch import Hub
+    from precis_pcb import design_ops
+    from precis_pcb.design_files import design_from_batch, write_design
+    from precis_pcb.web import design_turn
+    from tests.host_memory import MemoryHost
+
+    host = MemoryHost()
+    docs = host.documents()
+    if not history:
+        monkeypatch.setattr(docs, "history", False)
+        monkeypatch.setattr(docs, "versions", lambda name: pytest.fail(name))
+    records = _ConversationRecords({"id": 2}, {"created_at": "2000-01-01T00:00:00Z"})
+    monkeypatch.setattr(
+        "precis.handlers.conversation.ConversationHandler.append_turn",
+        lambda self, **kw: records.append(**kw),
+    )
+    design = design_from_batch(
+        "board",
+        "Board",
+        {
+            "components": [{"refdes": "R1", "fixed": "rot"}],
+            "nets": [],
+            "connections": [],
+        },
+    )
+    before = write_design(docs, design, expect=None)
+    page = PageEdit.open(host, records, "board")
+    assert "turn" not in page.design.head
+    view = _page_view(host, records, "board")
+    ops = [{"op": "move", "refdes": "R1", "fixed": "xy"}]
+    proposal = design_turn.run_turn(
+        Hub(store=page),
+        slug="board",
+        context={**view.context, "selected": [view.instances[0]]},
+        message="Lock R1",
+        model_call=lambda _: json.dumps({"ops": ops, "rationale": "Hold position"}),
+    )
+    assert proposal.valid, proposal.error
+    turn = design_turn.pending_proposal(page, slug="board").handle
+    assert turn == proposal.turn
+
+    def apply(loaded, token):
+        return design_turn.apply_proposal(
+            Hub(store=loaded), slug="board", turn=turn, shown=token
+        )
+
+    other = PageEdit.open(host, records, "board")
+    winner = apply(page, view.token)
+    assert winner.applied, winner.error
+    saved = docs.read("board/head.json")
+    assert saved.json["turn"] == turn and saved.json["op"] == "move"
+    if history:
+        assert docs.revision("board/log.jsonl") is None
+    else:
+        (line,) = docs.read_bytes("board/log.jsonl").splitlines()
+        change = json.loads(line)
+        assert datetime.fromisoformat(change.pop("at")).tzinfo is not None
+        assert change == dict(
+            op="move", before=before, after=saved.json["revision"], turn=turn
+        )
+    loser = apply(other, view.token)
+    assert (
+        not loser.applied
+        and loser.error == "shown PCB snapshot changed; reload and select again"
+    )
+    assert docs.revision("board/head.json") == saved.revision
+
+    def check_refused():
+        fresh = PageEdit.open(host, records, "board")
+        assert design_turn.pending_proposal(fresh, slug="board") is None
+        again = apply(fresh, _page_view(host, records, "board").token)
+        assert not again.applied and again.error == "proposal already applied"
+        assert docs.revision("board/head.json") == fresh.design.stored["head.json"]
+
+    check_refused()
+    if history:
+        assert design_ops.undo(docs, "board").after == before
+    else:
+        # Undo requires earlier versions. Restore the pose with an inverse move.
+        restored = design_ops.run(
+            docs, "board", {"op": "move", "refdes": "R1", "fixed": "rot"}
+        )
+        assert restored.after == before
+    assert "turn" not in docs.read("board/head.json").json
+    check_refused()
     assert not records.forbidden
 
 

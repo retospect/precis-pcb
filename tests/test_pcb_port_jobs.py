@@ -451,6 +451,10 @@ def _translate_design(after, before, twin_before, source, twin, fixed_ids):
             prior_times[before[key]["at"]] = twin_before[key]["at"]
             assert before[key]["run"] == check["run"]
             check.update(at=twin_before[key]["at"], run=twin_before[key]["run"])
+            if check["findings"] == before[key]["findings"]:
+                # Left as it was. The twin's own findings can differ where
+                # the board draws its title, which is the slug.
+                check["findings"] = json.loads(json.dumps(twin_before[key]["findings"]))
         for f in check["findings"]:
             f["first_seen_at"] = prior_times.get(f["first_seen_at"], f["first_seen_at"])
         if check["for"] is not None:

@@ -197,6 +197,19 @@ WEB = [
         route=_APPLY,
         model=_MOVE,
     ),
+    # The chat panel after an Apply offers nothing, and a second Apply of the
+    # same proposal with a fresh shown token is refused as already applied.
+    _case(
+        "039-apply-twice",
+        "placed",
+        _CHAT_POST,
+        _APPLY_POST,
+        _get(_BOARD),
+        _post(_APPLY, data={"turn": "{applied_turn}", "shown": "{shown}"}),
+        route=_APPLY,
+        model=_MOVE,
+        refused=True,
+    ),
     _case(
         "027-apply-client-ops",
         "placed",
@@ -278,6 +291,13 @@ def _sent(client, slug, request: Request) -> Request:
             if fields.get("context") == "{selection}":
                 selected = next(i for i in view.instances if i["refdes"] == "U1")
                 fields["context"] = json.dumps({**view.context, "selected": [selected]})
+        if fields.get("turn") == "{applied_turn}":
+            # The proposal the case applied, as a page shown before still
+            # names it.
+            turns = design_turn.transcript(client.app.state.runtime.store, slug)
+            last = next(t for t in reversed(turns) if not (t.rejected or t.noop))
+            assert last.proposal, (slug, last)
+            fields["turn"] = last.handle
         if fields.get("turn") == "{turn}":
             turn = design_turn.pending_proposal(
                 client.app.state.runtime.store, slug=slug
@@ -498,7 +518,7 @@ WEB_OPEN = {
     "016-fab-download": "The nested Gerber ZIP hashes its wall-clock member timestamps and the B.Cu film in copper_id order. The recording retains only the member hash.",
     "018-thumb-cache": "update_ref stamps the part record updated_at when filling meta.thumb. The database UPDATE sets only meta.",
     "024-chat-proposal": "links_for reads the conversation ownership edges without the database query's FOR UPDATE lock.",
-    "026-apply-move-picture": "The document head has no applied-turn handle or relational checkpoint. links_for and chunk reads cannot lock the latest proposal against concurrent append.",
+    "026-apply-move-picture": "The document head has no relational checkpoint. links_for and chunk reads cannot lock the latest proposal against concurrent append.",
 }
 
 WEB_DIFFERS = {
@@ -510,6 +530,7 @@ WEB_DIFFERS = {
     "016-fab-download": ("zip_time",),
     "024-chat-proposal": ("shown_token", "instance_number", "note_age", "turn_age"),
     "026-apply-move-picture": ("shown_token", "instance_number"),
+    "039-apply-twice": ("shown_token", "instance_number", "turn_age"),
     "031-view-drc": ("check_age",),
     "034-op-place-picture": ("job_number",),
     "035-op-review": ("job_number",),

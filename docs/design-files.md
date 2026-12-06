@@ -169,7 +169,9 @@ and which are allowed. In short:
   (the note it answers), `about` (handles), `origin`, `at`.
 - **`log.jsonl`**, one JSON object per line with `op` and optionally `at`,
   `before`, `after` and other facts about the operation. Existing lines
-  survive a change. A store that keeps earlier states records new
+  survive a change. On a store without history, the line for a chat Apply
+  also carries the proposing handle in `turn`, an optional addition to
+  form 1. A store that keeps earlier states records new
   operations in the versions of `head.json`.
 - **`order.json`**: `form`, `jlc_order` (an object: what `op='order'`
   recorded when the board was ordered).
@@ -183,6 +185,10 @@ Each write finishes with a form 1 head in the same store unit. Its change
 number (`n`) starts at 1. Its `op` names the operation, defaulting to
 `put` for a direct write. Its `previous` is the store revision of the
 preceding head, or null for change 1. The design revision is in `revision`.
+The optional `turn` field is an additive change to form 1. Chat Apply
+sets it on the `move` head to the proposing handle, `<conversation slug>~<ord>`.
+Readers can ignore the handle when reconstructing the design. Validators
+using the earlier form 1 head schema reject it as an unknown field.
 
 The `documents` map gives store revisions by filename for the board,
 placement, script, trace, footprints, parts, routes, notes and order, wherever
@@ -658,10 +664,10 @@ Create, linked views and panel operations dispatch through the web runtime.
 - The inner Gerber ZIP includes its creation time and the order of the film geometry.
 - Note, import and turn times and job numbers come from their writers.
 - Conversation ownership uses the host's links. The records API supplies no lock on those links or the latest proposal during Apply.
-- A document head records the move but not the chat turn it applied. With a
-  host the chat therefore still offers an applied proposal, and Apply does
-  not refuse it as already applied; a second Apply on a page shown before
-  the first is refused as stale.
+- The chat panel and Apply look up the proposing handle in the versions
+  of `head.json`, or in `log.jsonl` on a store without history. The panel
+  stops offering an applied proposal and Apply refuses it as "proposal
+  already applied". Undo keeps the original move in history.
 - Caching a thumbnail through `update_ref` also stamps the part's update time.
 - The quest template prints a process-local dictionary address in the review count on both paths.
 

@@ -275,6 +275,7 @@
         "form": {"type": "integer", "const": 1},
         "n": {"type": "integer"},
         "op": {"type": "string", "minLength": 1},
+        "turn": {"type": "string", "minLength": 1},
         "state": {"type": "integer"},
         "revision": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "documents": {

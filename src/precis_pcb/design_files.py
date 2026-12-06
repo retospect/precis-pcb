@@ -659,11 +659,17 @@ def _apply_with_head(
 
 
 def write_design(
-    store: DocumentStore, design: Design, *, expect: Any, op: str = "put"
+    store: DocumentStore,
+    design: Design,
+    *,
+    expect: Any,
+    op: str = "put",
+    turn: str | None = None,
 ) -> str:
     """Write every document of the design and remove those of its documents
     the design no longer has (a deleted ``routes.json``, a check run that is
-    gone), as one unit of the store. Returns the revision.
+    gone), as one unit of the store. Returns the revision. When supplied,
+    ``turn`` records the proposing chat turn on this change's head.
 
     ``expect`` says what the write replaces: :data:`ANY` whatever is there,
     None nothing (the design must not exist yet), or the design revision
@@ -756,6 +762,8 @@ def write_design(
         "snapshots": len(design.snapshots),
         "previous": previous,
     }
+    if turn is not None:
+        head["turn"] = turn
     if old_head:
         if design_documents(documents) == design_documents(old_head["documents"]):
             head["state"] = old_head["state"]

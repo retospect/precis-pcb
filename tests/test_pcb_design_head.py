@@ -368,6 +368,9 @@ def test_directory_history_and_refused_undo(tmp_path):
 def test_head_schema_and_loader(store):
     write_design(store, _design(), expect=None)
     broken = head(store)
+    assert "turn" not in broken
+    validate(broken, "head")
+    validate({**broken, "op": "move", "turn": "pcb-design-chat-board~0"}, "head")
     broken["documents"]["log.jsonl"] = "0" * 64
     with pytest.raises(DesignError, match="log.jsonl"):
         validate(broken, "head")
