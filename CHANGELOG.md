@@ -1,8 +1,13 @@
 # Changelog
 
-## 0.2.0.dev0 (not released)
+## 0.2.0 (6 Dec 2026)
 
-The branch `standalone`, on the way to 0.2.0.
+The plugin of 0.1.0 and, beside it, the stored designs as files: the
+export (`precis pcb export-files`), the form of the files (form 1, first
+released here) and work on them without a database
+(`precis_pcb.design_ops`). It is not a file backend: the kind `pcb` that
+precis-mcp serves reads and writes the database as in 0.1.0, and serving
+the kind from files is the release after this one.
 
 - Needs precis-mcp 9.0.1 or later (0.1.0: 9.0.0). With it the summary of a
   sandbox job says that its run was imported as a design, or that the
@@ -19,7 +24,7 @@ The branch `standalone`, on the way to 0.2.0.
   netlist, placed and routed, word for word
   (`test_design_reader_matches_every_store_read_and_check_phase`); what
   the two give differently is listed there, each with its reason.
-- The form, changed in place (form 1 was in no release): `parts.json`,
+- The form, changed in place (form 1 is first released here): `parts.json`,
   optional, with the description, the parameters and the Basic flag of the
   catalogue parts a design uses; `generated` in `board.json`, the stored
   output of a generator (version, refdes, ledger, features, measures),
@@ -124,7 +129,7 @@ The branch `standalone`, on the way to 0.2.0.
 - The store operation `pcb_drc_runs_list(board_id)`: every recorded check
   run of a board, oldest first.
 - Changed: `precis pcb export-files` writes a complete copy of a design.
-  The form (still form 1: no release carried it) gains `fold_lines` and
+  The form (still form 1: 0.1.0 did not carry it) gains `fold_lines` and
   `board_meta` (the keys of the board row's `meta` that are exported as
   nothing else) in `board.json`, both part of the revision; `order.json`, the record of an order
   (`jlc_order`), not part of the revision; and `archive/`, documents that

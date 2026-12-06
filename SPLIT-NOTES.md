@@ -18,7 +18,7 @@ paths are in the table below.
   deleted or is skipped.
 - The matching precis-mcp is 9.0.0, released on 5 Dec 2026: the first
   release that has the seams and no pcb kind of its own. 0.1.0 requires
-  `precis-mcp>=9.0.0`. The branch `standalone` (0.2.0 in development)
+  `precis-mcp>=9.0.0`. 0.2.0 (the branch `standalone`)
   requires `precis-mcp>=9.0.1`, which settled two points this package
   waited for (see "What the package needs from precis-mcp").
   `scripts/ci wheel` fails when the bound is
@@ -392,7 +392,7 @@ A release, which exists since 5 Dec 2026:
   The release before it on PyPI (8.37.0) has the kind and ships its own
   `precis_geom/pcb.py`; installed beside this wheel the two write the same
   files. The dependency of 0.1.0 is therefore `precis-mcp>=9.0.0`.
-- **precis-mcp 9.0.1 on `standalone`.** Its job summary says what became
+- **precis-mcp 9.0.1 for 0.2.0 (`standalone`).** Its job summary says what became
   of the run of a sandbox job, and its upload door takes the `planes` of a
   batch. The tests hold it to both, so the dependency there is
   `precis-mcp>=9.0.1`.
@@ -554,7 +554,7 @@ with its state in files, possibly as a separate server. Under that reading
 the package would depend on `mcp-dispatch` and not on `precis-mcp`, keep a
 design as a directory of files, and declare what only a host can give (jobs,
 web pages, the parts catalogue, search and links). The proposal for it was
-sent to the coordinating session, and its first steps are on the branch
+sent to the coordinating session, and its first steps are 0.2.0, the branch
 `standalone`, cut from the commit that prepares 0.1.0:
 
 1. **The file form, written down.** `docs/design-files.md` describes it and
@@ -649,7 +649,7 @@ sent to the coordinating session, and its first steps are on the branch
    row, `placement.json` carries them, and `pcb_fixed_copper_restore`
    writes such rows back: the test compares the columns of the table.
 
-   The form stays form 1, because no release carried it. Fold lines are in
+   The form stays form 1, because 0.1.0 did not carry it. Fold lines are in
    `board.json` (`fold_lines`) and of the revision: they say what the board
    is. So is `board_meta`, every key of the board row's `meta` that is
    exported as nothing else (`process`, `placement_sides`,
@@ -717,17 +717,24 @@ sent to the coordinating session, and its first steps are on the branch
    to be the board its database twin is, the kernel had to learn four
    things: the `planes` section of a batch, its top-level `profile`, the
    fixed copper in the model it checks, and a generator whose expansion
-   the batch already holds (it was expanded a second time). Still the
-   database's: the whole check (`check_run.run`: electrical rules,
-   measures, furniture, the comparison with the run before), the batch put
-   with its rules for extending a design, the pin and pad operations,
-   `stackup`, `footprint`, `part`, `corner_nuts`, `order`, `review`,
-   `fork`, the imports, the topo placer, queued jobs, and every `get`
-   view. The next step that would move most of these at once is a reader
-   over a `Design` with the store's reading methods, so that
-   `check_run.run` and the views run unchanged.
+   the batch already holds (it was expanded a second time).
+
+   The whole check. `check` on files is the database's check
+   (`check_run.run`: electrical rules, measures, furniture, the
+   comparison with the run before), run unchanged over
+   `precis_pcb.design_reader.DesignReader`, a reader over a `Design` with
+   the store's reading methods. For five designs it gives what the
+   readers of the database give and the check finds the same, word for
+   word (`test_design_reader_matches_every_store_read_and_check_phase`;
+   what differs is listed there with its reason).
+
+   Still the database's: the batch put with its rules for extending a
+   design, the pin and pad operations, `stackup`, `footprint`, `part`,
+   `corner_nuts`, `order`, `review`, `fork`, the imports, the topo
+   placer, queued jobs, and every `get` view. The views could run over
+   the same reader; none does yet.
 
 The package still depends on precis-mcp and the plugin still keeps its
-designs in the database. Not started: a command that reads the form back
-into the database, the whole check on files, and the server on
-mcp-dispatch.
+designs in the database: 0.2.0 is not a file backend. Not started: the
+kind served from files (the release after 0.2.0) and the server on
+mcp-dispatch. No command reads the form back into the database.
