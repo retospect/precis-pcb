@@ -29,6 +29,7 @@ from precis.workers.executors._context import DispatchContext
 from precis.workers.job_types import get_job_type
 from precis_pcb.checklists import checklists_dir
 from precis_pcb.design_files import design_from_batch, load_design, write_design
+from precis_pcb.design_web import PageEdit
 from precis_pcb.handler import PcbHandler
 from tests.host_memory import MemoryHost
 
@@ -246,7 +247,9 @@ def job_recording_records(meta):
     return records
 
 
-def host_client(host, records, tmp_path, *, live_runtime=None, handler=None):
+def host_client(
+    host, records, tmp_path, *, live_runtime=None, handler=None, auth_required=False
+):
     from fastapi.testclient import TestClient
 
     from precis_pcb.web import register
@@ -296,7 +299,7 @@ def host_client(host, records, tmp_path, *, live_runtime=None, handler=None):
             )
         app = create_app(
             runtime=runtime,
-            web_config=WebConfig(auth_required=False, corpus_dir=tmp_path),
+            web_config=WebConfig(auth_required=auth_required, corpus_dir=tmp_path),
         )
     return TestClient(app)
 
@@ -642,6 +645,9 @@ class MemoryRecords:
 
     def recent_heartbeats(self):
         return []
+
+    def count_web_users(self, *, enabled_only=True):
+        return 0
 
     def ensure_part_ref(
         self, lcsc, *, set_by="agent", uncatalogued_ok=False, conn=None
@@ -1316,6 +1322,19 @@ def handler(host, records):
     return pcb
 
 
+def capture_page(page):
+    from precis_pcb.web import pcb_design
+
+    ref = page.get_ref(kind="pcb", id=page.design.slug)
+    return pcb_design.capture_view(page, ref, conn=None)
+
+
+@pytest.fixture
+def page_edit(host, records):
+    """Open the same private document snapshot that a web request uses."""
+    return lambda slug: PageEdit.open(host, records, slug)
+
+
 @pytest.fixture
 def design(host):
     return lambda slug: load_design(host.documents(), slug)
@@ -1353,12 +1372,35 @@ def web_client(host, records, handler, tmp_path):
 
 
 @pytest.fixture
-def mcp(handler):
+def secured_web_client(host, records, handler, tmp_path):
+    with host_client(
+        host, records, tmp_path, handler=handler, auth_required=True
+    ) as client:
+        yield client
+
+
+@pytest.fixture
+def host_runtime(handler):
     # Core dispatch can run statelessly. The registered PCB handler keeps
     # its own records hub, including for writes performed through MCP.
     hub = Hub(store=None)
     hub.register_handler("pcb", handler)
-    return PrecisRuntime(config=PrecisConfig(), hub=hub).dispatch
+    return PrecisRuntime(config=PrecisConfig(), hub=hub)
+
+
+@pytest.fixture
+def mcp(host_runtime):
+    return host_runtime.dispatch
+
+
+@pytest.fixture
+def mcp_runtime(host_runtime, monkeypatch):
+    from precis import server
+    from precis.tools import core
+
+    monkeypatch.setattr(server, "_runtime", host_runtime)
+    monkeypatch.setattr(core, "_runtime", host_runtime)
+    return host_runtime
 
 
 @contextmanager

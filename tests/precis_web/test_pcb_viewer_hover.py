@@ -16,11 +16,8 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from fastapi.testclient import TestClient
 
 from precis_pcb import gerber, gerber_view, selectables
-from precis_web.app import create_app
-from precis_web.config import WebConfig
 from tests._static import static_file
 from tests.precis_web.test_pcb import _seed_placed
 from tests.test_pcb_selectables import _model, _rows
@@ -30,25 +27,13 @@ def _js(name: str) -> str:
     return static_file(name).read_text(encoding="utf-8")
 
 
-@pytest.fixture
-def pcb_client(runtime_with_store, tmp_path) -> TestClient:
-    return TestClient(
-        create_app(
-            runtime=runtime_with_store,
-            web_config=WebConfig(auth_required=False, corpus_dir=tmp_path),
-        )
-    )
-
-
-def test_page_carries_poses_and_the_cursor_readout(
-    pcb_client, runtime_with_store
-) -> None:
-    _seed_placed(runtime_with_store, "web_hover")
-    html = pcb_client.get("/pcb/web_hover").text
+def test_page_carries_poses_and_the_cursor_readout(web_client, handler) -> None:
+    _seed_placed(handler, "web_hover")
+    html = web_client.get("/pcb/web_hover").text
     # gr520537: the readout left the page — it is a <text> row in the fab
     # SVG's own layer-legend box (pcb-hover.js fills it per bind).
     assert 'id="pcb-cursor-readout"' not in html
-    board = pcb_client.get("/pcb/web_hover/board.svg")
+    board = web_client.get("/pcb/web_hover/board.svg")
     assert board.status_code == 200
     assert 'id="pcb-cursor-readout"' in board.text
     assert board.text.index('class="legend"') < board.text.index(

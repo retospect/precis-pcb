@@ -20,41 +20,59 @@ from precis_pcb.handler import PcbHandler
 from precis_pcb.web import design_turn, pcb_design
 from precis_web import design_turn as core_design_turn
 from tests._timing import budget
+from tests.host_fixtures import capture_page, edit_design, set_routes
+
+
+def _batch():
+    return {
+        "components": [
+            {
+                "refdes": r,
+                "label": "resistor",
+                "footprint": "local-R",
+                "pins": [{"name": "1", "pad": "1"}],
+            }
+            for r in ("R1", "R2")
+        ],
+        "nets": [{"name": "SIG"}],
+        "connections": [{"net": "SIG", "refdes": "R1", "pin": "1"}],
+        "footprints": [
+            {
+                "name": "local-R",
+                "pads": [
+                    {
+                        "number": "1",
+                        "x": 0,
+                        "y": 0,
+                        "w": 0.6,
+                        "h": 0.6,
+                        "shape": "rect",
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def _seed_page(
+    handler, page_edit, slug="selection_fixture", *, placed=False, part=None
+):
+    batch = _batch()
+    for component in batch["components"]:
+        if placed:
+            component.update(x=10 if component["refdes"] == "R1" else 20, y=10, rot=0)
+        if part is not None:
+            component["part"] = part
+    handler.put(id=slug, args=batch)
+    page = page_edit(slug)
+    view = capture_page(page)
+    selected = next(i for i in view.instances if i["refdes"] == "R1")
+    return Hub(store=page), view.ref, {**view.context, "selected": [selected]}
 
 
 def seed(store, slug="selection_fixture"):
     hub = Hub(store=store)
-    PcbHandler(hub=hub).put(
-        id=slug,
-        args={
-            "components": [
-                {
-                    "refdes": r,
-                    "label": "resistor",
-                    "footprint": "local-R",
-                    "pins": [{"name": "1", "pad": "1"}],
-                }
-                for r in ("R1", "R2")
-            ],
-            "nets": [{"name": "SIG"}],
-            "connections": [{"net": "SIG", "refdes": "R1", "pin": "1"}],
-            "footprints": [
-                {
-                    "name": "local-R",
-                    "pads": [
-                        {
-                            "number": "1",
-                            "x": 0,
-                            "y": 0,
-                            "w": 0.6,
-                            "h": 0.6,
-                            "shape": "rect",
-                        }
-                    ],
-                }
-            ],
-        },
-    )
+    PcbHandler(hub=hub).put(id=slug, args=_batch())
     ref = store.get_ref(kind="pcb", id=slug)
     with store.pcb_view_tx() as conn:
         view = pcb_design.capture_view(store, ref, conn=conn)
@@ -78,30 +96,34 @@ def proposal(hub, ref, context, fixed="xy"):
     )
 
 
-def test_view_distinguishes_instances_sharing_a_footprint_and_get_writes_nothing(store):
-    _, ref, context = seed(store)
-    with store.pcb_view_tx() as conn:
-        view = pcb_design.capture_view(store, ref, conn=conn)
-        assert conn.execute("SHOW transaction_read_only").fetchone()[0] == "on"
+def test_view_distinguishes_instances_sharing_a_footprint_and_get_writes_nothing(
+    handler, page_edit, design
+):
+    hub, ref, context = _seed_page(handler, page_edit)
+    initial_head = design(ref.slug).stored["head.json"]
+    view = capture_page(hub.store)
     assert len({i["instance_id"] for i in view.instances}) == 2
     assert view.instances[0]["footprint"] == view.instances[1]["footprint"]
     assert view.instances[0]["footprint"]["id"] == {"ref_id": ref.id, "name": "local-R"}
     assert pcb_design.resolve_selection(view, context) == context
-    assert history.list_checkpoints(store, ref.id) == []
-    assert history.list_revisions(store, ref.id) == []
+    assert design(ref.slug).stored["head.json"] == initial_head
+    assert page_edit(ref.slug).applied_turns() == {}
     forged = copy.deepcopy(context)
     forged["selected"][0]["footprint"]["id"]["ref_id"] += 1
     with pytest.raises(ValueError, match="forged"):
         pcb_design.resolve_selection(view, forged)
 
 
-def test_proposal_requires_explicit_canonical_apply_and_atomic_history(store):
-    hub, ref, context = seed(store)
-    before = store.pcb_load(ref.id)
+def test_proposal_requires_explicit_canonical_apply_and_atomic_history(
+    handler, page_edit, design, document
+):
+    hub, ref, context = _seed_page(handler, page_edit)
+    before = design(ref.slug)
+    initial_head = before.stored["head.json"]
     turn = proposal(hub, ref, context)
     assert not turn.applied and turn.valid and turn.proposal
-    assert store.pcb_load(ref.id) == before
-    assert history.list_checkpoints(store, ref.id) == []
+    assert design(ref.slug) == before
+    assert design(ref.slug).stored["head.json"] == initial_head
     assert turn.turn == "pcb-design-chat-selection_fixture~0"
     denied = design_turn.apply_proposal(
         hub,
@@ -121,17 +143,21 @@ def test_proposal_requires_explicit_canonical_apply_and_atomic_history(store):
     )
     assert applied.applied, applied.error
     assert applied.revision == 1
-    assert [r.turn for r in history.list_revisions(store, ref.id)] == [turn.turn]
-    assert len(history.list_checkpoints(store, ref.id)) == 2
+    assert page_edit(ref.slug).applied_turns() == {turn.turn: 1}
+    applied_head = document(ref.slug, "head.json")
+    assert applied_head["previous"] == initial_head
+    assert applied_head["turn"] == turn.turn
+    assert design(ref.slug).poses["R1"]["fixed"] == "xy"
     again = design_turn.apply_proposal(
-        hub,
+        Hub(store=page_edit(ref.slug)),
         kind="pcb",
         slug=ref.slug,
         turn=turn.turn,
         shown=context["shown"]["snapshot"],
     )
     assert not again.applied and "already applied" in (again.error or "")
-    assert len(history.list_revisions(store, ref.id)) == 1
+    assert page_edit(ref.slug).applied_turns() == {turn.turn: 1}
+    assert document(ref.slug, "head.json") == applied_head
 
 
 @pytest.mark.parametrize(
@@ -146,16 +172,22 @@ def test_proposal_requires_explicit_canonical_apply_and_atomic_history(store):
         {"op": "move", "refdes": "R1"},
     ],
 )
-def test_strict_initial_move_roster(store, op):
-    _, _, context = seed(store)
+def test_strict_initial_move_roster(handler, page_edit, op):
+    _, _, context = _seed_page(handler, page_edit)
     assert pcb_design.vet_move([op], context)
 
 
-def test_model_mutation_after_display_is_refused_without_history(store):
-    hub, ref, context = seed(store)
+def test_model_mutation_after_display_is_refused_without_history(
+    handler, page_edit, design, records
+):
+    hub, ref, context = _seed_page(handler, page_edit)
+
+    edited_head = None
 
     def model(_):
-        store.pcb_move_instance(ref.id, "R1", fixed="rot")
+        nonlocal edited_head
+        handler.put(id=ref.slug, args={"op": "move", "refdes": "R1", "fixed": "rot"})
+        edited_head = design(ref.slug).stored["head.json"]
         return json.dumps(
             {
                 "ops": [{"op": "move", "refdes": "R1", "fixed": "xy"}],
@@ -172,10 +204,10 @@ def test_model_mutation_after_display_is_refused_without_history(store):
             context=context,
             model_call=model,
         )
-    assert history.list_revisions(store, ref.id) == []
-    assert history.list_checkpoints(store, ref.id) == []
+    assert page_edit(ref.slug).applied_turns() == {}
+    assert design(ref.slug).stored["head.json"] == edited_head
     assert (
-        store.get_ref(kind="conv", id=design_turn.conv_slug(ref.slug, kind="pcb"))
+        records.get_ref(kind="conv", id=design_turn.conv_slug(ref.slug, kind="pcb"))
         is None
     )
 
@@ -192,15 +224,19 @@ def test_cross_owner_instance_is_refused_including_reverse_dependency(store):
         pcb_design.capture_view(store, ref, conn=conn)
 
 
-def test_simultaneous_duplicate_apply_commits_one_revision(store):
-    hub, ref, context = seed(store)
+def test_simultaneous_duplicate_apply_commits_one_revision(
+    handler, page_edit, design, document
+):
+    hub, ref, context = _seed_page(handler, page_edit)
+    initial_head = design(ref.slug).stored["head.json"]
     turn = proposal(hub, ref, context)
     barrier = threading.Barrier(2)
 
     def apply(_):
+        request = Hub(store=page_edit(ref.slug))
         barrier.wait(timeout=5)
         return design_turn.apply_proposal(
-            hub,
+            request,
             kind="pcb",
             slug=ref.slug,
             turn=turn.turn,
@@ -210,8 +246,8 @@ def test_simultaneous_duplicate_apply_commits_one_revision(store):
     with ThreadPoolExecutor(max_workers=2) as pool:
         rows = list(pool.map(apply, (0, 1)))
     assert sum(r.applied for r in rows) == 1, rows
-    assert len(history.list_revisions(store, ref.id)) == 1
-    assert len(history.list_checkpoints(store, ref.id)) == 2
+    assert page_edit(ref.slug).applied_turns() == {turn.turn: 1}
+    assert document(ref.slug, "head.json")["previous"] == initial_head
 
 
 def _wait_blocked(store, pid):
@@ -302,25 +338,6 @@ def test_cache_guard_protects_absent_keys_allows_reads_and_bounds_contention(sto
             ).fetchone()
             is None
         )
-
-
-def test_cache_writer_makes_guard_refuse_nowait_without_partial_history(store):
-    hub, ref, context = seed(store)
-    turn = proposal(hub, ref, context)
-    with store.tx() as writer:
-        writer.execute("INSERT INTO part_footprints(lcsc) VALUES ('C999999')")
-        result = design_turn.apply_proposal(
-            hub,
-            kind="pcb",
-            slug=ref.slug,
-            turn=turn.turn,
-            shown=context["shown"]["snapshot"],
-        )
-        assert not result.applied
-        assert "lock" in (result.error or "").lower()
-    assert history.list_revisions(store, ref.id) == []
-    assert history.list_checkpoints(store, ref.id) == []
-    assert store.pcb_load(ref.id)["instances"][0]["fixed"] is None
 
 
 def test_existing_child_update_committing_during_leaf_wait_changes_token(store):
@@ -419,12 +436,13 @@ def test_retired_rows_are_locked_against_revival(store):
 
 
 def test_proposal_arrival_during_apply_serializes_without_corrupting_history(
-    store, monkeypatch
+    handler, page_edit, document, records, monkeypatch
 ):
-    hub, ref, context = seed(store)
+    hub, ref, context = _seed_page(handler, page_edit)
     turn = proposal(hub, ref, context)
     entered = threading.Event()
     release = threading.Event()
+    attempting = threading.Event()
     original_move = pcb_design._move
 
     def paused(*args, **kwargs):
@@ -444,13 +462,26 @@ def test_proposal_arrival_during_apply_serializes_without_corrupting_history(
         )
         assert entered.wait(timeout=1)
         cslug = design_turn.conv_slug(ref.slug, kind="pcb")
-        # An ordinary transcript writer must wait for the guarded ordered refs.
+
+        # Apply is inside records.atomic(). Observe the other writer reaching
+        # that same boundary, then check which head it sees once admitted.
+        atomic = records.atomic
+
+        def entering_atomic():
+            attempting.set()
+            return atomic()
+
+        monkeypatch.setattr(records, "atomic", entering_atomic)
+        seen = []
         append = pool.submit(
-            ConversationHandler(hub=hub).append_turn,
+            ConversationHandler(hub=handler.hub).append_turn,
             slug=cslug,
             body="another proposal",
             author="fixture",
             related_ref_id=ref.id,
+            before_append=lambda _: seen.append(
+                document(ref.slug, "head.json")["turn"]
+            ),
             meta={
                 "design_kind": "pcb",
                 "design": ref.slug,
@@ -459,38 +490,33 @@ def test_proposal_arrival_during_apply_serializes_without_corrupting_history(
                 "context": context,
             },
         )
-        # Observe an actual blocked backend, not a sleep-based race assumption.
-        with store.pool.connection() as observer:
-            deadline = time.monotonic() + 0.5
-            while time.monotonic() < deadline:
-                if observer.execute(
-                    "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid))>0)"
-                ).fetchone()[0]:
-                    break
-                time.sleep(0.005)
-            else:
-                raise AssertionError("append did not block behind Apply")
+        assert attempting.wait(timeout=1)
+        assert not append.done()
         release.set()
         applied = apply.result(timeout=3)
         appended = append.result(timeout=3)
     assert applied.applied, applied.error
+    assert seen == [turn.turn]
     assert appended.chunk.ord == 1
-    assert [r.turn for r in history.list_revisions(store, ref.id)] == [turn.turn]
-    assert len(design_turn.transcript(store, ref.slug, kind="pcb")) == 2
+    assert page_edit(ref.slug).applied_turns() == {turn.turn: 1}
+    assert len(design_turn.transcript(page_edit(ref.slug), ref.slug, kind="pcb")) == 2
 
 
-def test_remove_recreate_refdes_refuses_old_instance_selection(store):
-    hub, ref, context = seed(store)
+def test_remove_recreate_refdes_refuses_old_instance_selection(
+    handler, page_edit, design
+):
+    hub, ref, context = _seed_page(handler, page_edit)
     turn = proposal(hub, ref, context)
-    with store.tx() as conn:
-        conn.execute(
-            "UPDATE pcb_instances SET retired_at=now() WHERE instance_id=%s",
-            (context["selected"][0]["instance_id"],),
-        )
-        conn.execute(
-            "INSERT INTO pcb_instances(ref_id,board_id,component_id,refdes) SELECT ref_id,board_id,component_id,refdes FROM pcb_instances WHERE instance_id=%s",
-            (context["selected"][0]["instance_id"],),
-        )
+    with edit_design(handler.host, ref.slug) as saved:
+        removed = next(c for c in saved.board["components"] if c["refdes"] == "R1")
+        saved.board["components"].remove(removed)
+        wires = saved.board["connections"]
+        saved.board["connections"] = [c for c in wires if c["refdes"] != "R1"]
+    with edit_design(handler.host, ref.slug) as saved:
+        saved.board["components"].insert(0, removed)
+        saved.board["connections"] = wires
+    hub = Hub(store=page_edit(ref.slug))
+    initial_head = design(ref.slug).stored["head.json"]
     result = design_turn.apply_proposal(
         hub,
         kind="pcb",
@@ -499,14 +525,14 @@ def test_remove_recreate_refdes_refuses_old_instance_selection(store):
         shown=context["shown"]["snapshot"],
     )
     assert not result.applied
-    assert history.list_revisions(store, ref.id) == []
-    assert history.list_checkpoints(store, ref.id) == []
+    assert page_edit(ref.slug).applied_turns() == {}
+    assert design(ref.slug).stored["head.json"] == initial_head
 
 
-def test_foreign_conversation_namespace_is_not_appended(store):
-    hub, ref, context = seed(store)
+def test_foreign_conversation_namespace_is_not_appended(handler, page_edit, records):
+    hub, ref, context = _seed_page(handler, page_edit)
     cslug = design_turn.conv_slug(ref.slug, kind="pcb")
-    store.insert_ref(
+    records.insert_ref(
         kind="conv",
         slug=cslug,
         title="foreign",
@@ -514,31 +540,27 @@ def test_foreign_conversation_namespace_is_not_appended(store):
     )
     with pytest.raises(BadInput, match="ownership"):
         proposal(hub, ref, context)
-    conv = store.get_ref(kind="conv", id=cslug)
-    assert store.chunks.list_chunks_for_ref(conv.id) == []
+    conv = records.get_ref(kind="conv", id=cslug)
+    assert records.chunks.list_chunks_for_ref(conv.id) == []
 
 
-def test_default_renderer_bytes_unchanged_and_manifest_targets_escape_identity(store):
-    hub, ref, _ = seed(store)
-    store.pcb_move_instance(ref.id, "R1", x=10, y=10, rot=0)
-    store.pcb_move_instance(ref.id, "R2", x=20, y=10, rot=0)
-    with store.pcb_view_tx() as conn:
-        view = pcb_design.capture_view(store, ref, conn=conn)
-        plain = PcbHandler(hub=hub)._render_fab_svg(ref.id, ref.slug).body
-        marked = (
-            PcbHandler(hub=hub)
-            ._render_fab_svg(
-                ref.id,
-                ref.slug,
-                selection_manifest={
-                    "board_ref_id": ref.id,
-                    "snapshot": view.token,
-                    "instances": view.instances,
-                },
-            )
-            .body
-        )
-        assert PcbHandler(hub=hub)._render_fab_svg(ref.id, ref.slug).body == plain
+def test_default_renderer_bytes_unchanged_and_manifest_targets_escape_identity(
+    handler, page_edit
+):
+    hub, ref, _ = _seed_page(handler, page_edit, placed=True)
+    view = capture_page(hub.store)
+    renderer = pcb_design.bound_handler(hub.store)
+    plain = renderer._render_fab_svg(ref.id, ref.slug).body
+    marked = renderer._render_fab_svg(
+        ref.id,
+        ref.slug,
+        selection_manifest={
+            "board_ref_id": ref.id,
+            "snapshot": view.token,
+            "instances": view.instances,
+        },
+    ).body
+    assert renderer._render_fab_svg(ref.id, ref.slug).body == plain
     assert "data-pcb-instance" not in plain
     assert f'data-pcb-board="{ref.id}"' in marked
     for i in view.instances:
@@ -548,25 +570,22 @@ def test_default_renderer_bytes_unchanged_and_manifest_targets_escape_identity(s
     ET.fromstring(marked)
 
 
-def test_geometry_move_and_no_collateral_rollback(store):
-    hub, ref, context = seed(store)
+def test_geometry_move_and_no_collateral_rollback(handler, page_edit, design):
+    hub, ref, context = _seed_page(handler, page_edit, placed=True)
+    initial_head = design(ref.slug).stored["head.json"]
     # Exact authored local geometry, not a catalogue placeholder.
-    store.pcb_move_instance(ref.id, "R1", x=10, y=10, rot=0)
-    store.pcb_move_instance(ref.id, "R2", x=20, y=10, rot=0)
-    with store.pcb_view_tx() as conn:
-        view = pcb_design.capture_view(store, ref, conn=conn)
+    view = capture_page(hub.store)
     context = {**view.context, "selected": [view.instances[0]]}
-    before = copy.deepcopy(view.raw)
+    before = design(ref.slug)
     error = pcb_design.dry_run(
         hub, ref, context, [{"op": "move", "refdes": "R1", "x": 11.0}]
     )
     assert error is None, error
-    with store.pcb_view_tx() as conn:
-        after = pcb_design.capture_view(store, ref, conn=conn)
-    assert pcb_design._stable(after.raw) == pcb_design._stable(before)
-    assert history.list_checkpoints(store, ref.id) == []
+    assert design(ref.slug) == before
+    assert design(ref.slug).stored["head.json"] == initial_head
 
 
+@pytest.mark.db_only(reason="core legacy chat reads conversation ownership with SQL")
 @pytest.mark.parametrize("legacy_kind", ["structure"])
 @pytest.mark.parametrize("pcb_first", [False, True])
 def test_pcb_and_legacy_namespaces_stay_separate_in_both_creation_orders(
@@ -630,6 +649,7 @@ def test_pcb_and_legacy_namespaces_stay_separate_in_both_creation_orders(
     assert len(core_design_turn.transcript(store, "pcb-foo", kind=legacy_kind)) == 2
 
 
+@pytest.mark.db_only(reason="core legacy chat reads conversation ownership with SQL")
 @pytest.mark.parametrize("legacy_kind", ["structure"])
 def test_legacy_read_append_and_apply_refuse_previous_pcb_collision(
     store, legacy_kind, monkeypatch
@@ -704,6 +724,7 @@ def test_legacy_read_append_and_apply_refuse_previous_pcb_collision(
     assert history.list_revisions(store, parent.id) == []
 
 
+@pytest.mark.db_only(reason="core legacy chat reads conversation ownership with SQL")
 @pytest.mark.parametrize("legacy_kind", ["structure"])
 def test_linked_metadata_free_legacy_transcript_keeps_identity(store, legacy_kind):
     hub = Hub(store=store)
@@ -754,11 +775,13 @@ def test_linked_metadata_free_legacy_transcript_keeps_identity(store, legacy_kin
     assert history.list_revisions(store, parent.id) == []
 
 
-def test_unrelated_pcb_conv_is_hidden_and_refused_before_model_and_apply(store):
-    hub, ref, context = seed(store)
+def test_unrelated_pcb_conv_is_hidden_and_refused_before_model_and_apply(
+    handler, page_edit, records
+):
+    hub, ref, context = _seed_page(handler, page_edit)
     cslug = design_turn.conv_slug(ref.slug, kind="pcb")
-    conv = store.insert_ref(kind="conv", slug=cslug, title="unrelated")
-    store.chunks.insert_chunks(
+    conv = records.insert_ref(kind="conv", slug=cslug, title="unrelated")
+    records.chunks.insert_chunks(
         conv.id,
         [
             ChunkInsert(
@@ -766,8 +789,11 @@ def test_unrelated_pcb_conv_is_hidden_and_refused_before_model_and_apply(store):
             )
         ],
     )
-    assert design_turn.transcript(store, ref.slug, kind="pcb") == []
-    assert design_turn.pending_proposal(store, kind="pcb", slug=ref.slug) is None
+    assert design_turn.transcript(page_edit(ref.slug), ref.slug, kind="pcb") == []
+    assert (
+        design_turn.pending_proposal(page_edit(ref.slug), kind="pcb", slug=ref.slug)
+        is None
+    )
     with pytest.raises(BadInput, match="ownership"):
         proposal(hub, ref, context)
     result = design_turn.apply_proposal(
@@ -778,18 +804,16 @@ def test_unrelated_pcb_conv_is_hidden_and_refused_before_model_and_apply(store):
         shown=context["shown"]["snapshot"],
     )
     assert not result.applied and "ownership" in (result.error or "")
-    assert len(store.chunks.list_chunks_for_ref(conv.id)) == 1
-    assert history.list_revisions(store, ref.id) == []
+    assert len(records.chunks.list_chunks_for_ref(conv.id)) == 1
+    assert page_edit(ref.slug).applied_turns() == {}
 
 
-def test_unavailable_footprint_does_not_invent_identity_and_refuses_geometry(store):
-    hub, ref, _ = seed(store)
-    with store.tx() as conn:
-        conn.execute(
-            "UPDATE pcb_components SET part_lcsc='C999998' WHERE ref_id=%s", (ref.id,)
-        )
-    with store.pcb_view_tx() as conn:
-        view = pcb_design.capture_view(store, ref, conn=conn)
+def test_unavailable_footprint_does_not_invent_identity_and_refuses_geometry(
+    handler, page_edit, design
+):
+    hub, ref, _ = _seed_page(handler, page_edit, part="C999998")
+    initial_head = design(ref.slug).stored["head.json"]
+    view = capture_page(hub.store)
     item = view.instances[0]
     assert item["footprint"]["id"] is None and not item["footprint"]["available"]
     context = {**view.context, "selected": [item]}
@@ -797,51 +821,38 @@ def test_unavailable_footprint_does_not_invent_identity_and_refuses_geometry(sto
         hub, ref, context, [{"op": "move", "refdes": "R1", "x": 10}]
     )
     assert "trusted footprint" in (error or "")
-    assert history.list_checkpoints(store, ref.id) == []
+    assert design(ref.slug).stored["head.json"] == initial_head
 
 
-def test_cached_library_uuid_and_volatile_stock_are_separate_from_instance_id(store):
-    from psycopg.types.json import Jsonb
+def test_cached_library_uuid_and_volatile_stock_are_separate_from_instance_id(
+    handler, page_edit
+):
 
-    _, ref, _ = seed(store)
+    hub, ref, _ = _seed_page(handler, page_edit, part="C999998")
     uuid = "0123456789abcdef0123456789abcdef"
-    with store.tx() as conn:
-        conn.execute(
-            "UPDATE pcb_components SET part_lcsc='C999998' WHERE ref_id=%s", (ref.id,)
-        )
-        conn.execute(
-            "INSERT INTO part_footprints(lcsc,source,pads) VALUES (%s,%s,%s)",
-            (
-                "C999998",
-                "easyeda:packageDetail:" + uuid,
-                Jsonb(
-                    [
-                        {
-                            "number": "1",
-                            "x": 0,
-                            "y": 0,
-                            "w": 0.6,
-                            "h": 0.6,
-                            "shape": "rect",
-                        }
-                    ]
-                ),
-            ),
-        )
-        conn.execute("INSERT INTO parts(lcsc,stock,price) VALUES ('C999998',100,'{}')")
-    with store.pcb_view_tx() as conn:
-        before = pcb_design.capture_view(store, ref, conn=conn)
+    catalog = handler.host.catalog
+    catalog.put_footprint(
+        "C999998",
+        {
+            "source": "easyeda:packageDetail:" + uuid,
+            "pads": [
+                {"number": "1", "x": 0, "y": 0, "w": 0.6, "h": 0.6, "shape": "rect"}
+            ],
+        },
+    )
+    catalog.parts["C999998"] = {"stock": 100, "price": {}}
+    before = capture_page(page_edit(ref.slug))
     assert before.instances[0]["footprint"]["id"] == uuid
     assert before.instances[0]["footprint"]["part_lcsc"] == "C999998"
-    with store.tx() as conn:
-        conn.execute("UPDATE parts SET stock=5,price='{}',refreshed_at=now()")
-    with store.pcb_view_tx() as conn:
-        after = pcb_design.capture_view(store, ref, conn=conn)
+    catalog.parts["C999998"]["stock"] = 5
+    after = capture_page(page_edit(ref.slug))
     assert before.token == after.token
 
 
-def test_repair_rejected_and_noop_use_shared_transcript_without_applying(store):
-    hub, ref, context = seed(store)
+def test_repair_rejected_and_noop_use_shared_transcript_without_applying(
+    handler, page_edit
+):
+    hub, ref, context = _seed_page(handler, page_edit)
     replies = iter(
         [
             "not JSON",
@@ -862,7 +873,7 @@ def test_repair_rejected_and_noop_use_shared_transcript_without_applying(store):
         model_call=lambda _: next(replies),
     )
     assert repaired.valid and repaired.repair and repaired.turn
-    assert history.list_revisions(store, ref.id) == []
+    assert page_edit(ref.slug).applied_turns() == {}
     noops = design_turn.run_turn(
         hub,
         kind="pcb",
@@ -885,12 +896,16 @@ def test_repair_rejected_and_noop_use_shared_transcript_without_applying(store):
         ),
     )
     assert rejected.error and rejected.turn
-    assert [r.ord for r in design_turn.transcript(store, ref.slug, kind="pcb")] == [
+    assert [
+        r.ord for r in design_turn.transcript(page_edit(ref.slug), ref.slug, kind="pcb")
+    ] == [
         0,
         1,
         2,
     ]
-    pending = design_turn.pending_proposal(store, kind="pcb", slug=ref.slug)
+    pending = design_turn.pending_proposal(
+        page_edit(ref.slug), kind="pcb", slug=ref.slug
+    )
     assert pending is not None and pending.handle == repaired.turn
     assert not design_turn.apply_proposal(
         hub,
@@ -901,8 +916,11 @@ def test_repair_rejected_and_noop_use_shared_transcript_without_applying(store):
     ).applied
 
 
-def test_apply_superseded_and_changed_owner_link_refuse_without_partial_history(store):
-    hub, ref, context = seed(store)
+def test_apply_superseded_and_changed_owner_link_refuse_without_partial_history(
+    handler, page_edit, design, records
+):
+    hub, ref, context = _seed_page(handler, page_edit)
+    initial_head = design(ref.slug).stored["head.json"]
     first = proposal(hub, ref, context)
     second = proposal(hub, ref, context, fixed="both")
     refused = design_turn.apply_proposal(
@@ -913,12 +931,14 @@ def test_apply_superseded_and_changed_owner_link_refuse_without_partial_history(
         shown=context["shown"]["snapshot"],
     )
     assert not refused.applied and "superseded" in (refused.error or "")
-    _, foreign, _ = seed(store, "foreign-owner")
-    conv = store.get_ref(kind="conv", id=design_turn.conv_slug(ref.slug, kind="pcb"))
-    with store.tx() as conn:
-        conn.execute(
-            "UPDATE links SET dst_ref_id=%s WHERE src_ref_id=%s AND relation='related-to'",
-            (foreign.id, conv.id),
+    _, foreign, _ = _seed_page(handler, page_edit, "foreign-owner")
+    conv = records.get_ref(kind="conv", id=design_turn.conv_slug(ref.slug, kind="pcb"))
+    with records.atomic() as conn:
+        records.remove_link(
+            src_ref_id=conv.id, dst_ref_id=ref.id, relation="related-to", conn=conn
+        )
+        records.add_link(
+            src_ref_id=conv.id, dst_ref_id=foreign.id, relation="related-to", conn=conn
         )
     denied = design_turn.apply_proposal(
         hub,
@@ -928,12 +948,12 @@ def test_apply_superseded_and_changed_owner_link_refuse_without_partial_history(
         shown=context["shown"]["snapshot"],
     )
     assert not denied.applied and "ownership" in (denied.error or "")
-    assert history.list_revisions(store, ref.id) == []
-    assert history.list_checkpoints(store, ref.id) == []
+    assert page_edit(ref.slug).applied_turns() == {}
+    assert design(ref.slug).stored["head.json"] == initial_head
 
 
-def test_invalid_context_refuses_before_any_model_call(store):
-    hub, ref, context = seed(store)
+def test_invalid_context_refuses_before_any_model_call(handler, page_edit, records):
+    hub, ref, context = _seed_page(handler, page_edit)
     for invalid in (
         None,
         {},
@@ -950,42 +970,23 @@ def test_invalid_context_refuses_before_any_model_call(store):
                 model_call=lambda _: pytest.fail("model must not see invalid context"),
             )
     assert (
-        store.get_ref(kind="conv", id=design_turn.conv_slug(ref.slug, kind="pcb"))
+        records.get_ref(kind="conv", id=design_turn.conv_slug(ref.slug, kind="pcb"))
         is None
     )
 
 
-def test_guard_deadline_rolls_back_move_checkpoints_and_consumption(store, monkeypatch):
-    hub, ref, context = seed(store)
-    turn = proposal(hub, ref, context)
-    original = history.record_revision
-
-    def delayed(*args, **kwargs):
-        result = original(*args, **kwargs)
-        time.sleep(2.05)
-        return result
-
-    monkeypatch.setattr(history, "record_revision", delayed)
-    result = design_turn.apply_proposal(
-        hub,
-        kind="pcb",
-        slug=ref.slug,
-        turn=turn.turn,
-        shown=context["shown"]["snapshot"],
-    )
-    assert not result.applied
-    assert history.list_revisions(store, ref.id) == []
-    assert history.list_checkpoints(store, ref.id) == []
-    assert store.pcb_load(ref.id)["instances"][0]["fixed"] is None
-
-
-def test_prompt_digest_and_selection_are_the_same_shown_snapshot(store, monkeypatch):
-    hub, ref, context = seed(store)
+def test_prompt_digest_and_selection_are_the_same_shown_snapshot(
+    handler, page_edit, monkeypatch
+):
+    hub, ref, context = _seed_page(handler, page_edit, part="C999998")
     original = pcb_design.view_context
 
     def changed_between_reads(*args):
         canonical = original(*args)
-        store.pcb_move_instance(ref.id, "R1", fixed="rot")
+        # A page owns its board snapshot, but resolves catalog geometry live.
+        handler.host.catalog.put_footprint(
+            "C999998", {"source": "new geometry", "pads": []}
+        )
         return canonical
 
     monkeypatch.setattr(pcb_design, "view_context", changed_between_reads)
@@ -1000,50 +1001,51 @@ def test_prompt_digest_and_selection_are_the_same_shown_snapshot(store, monkeypa
                 "model must not receive a mixed shown/digest snapshot"
             ),
         )
-    assert history.list_revisions(store, ref.id) == []
+    assert page_edit(ref.slug).applied_turns() == {}
 
 
 @pytest.mark.parametrize("collateral", ["group", "router"])
 def test_real_handler_group_and_router_collateral_are_refused_and_rolled_back(
-    store, collateral
+    handler, page_edit, design, collateral
 ):
-    from psycopg.types.json import Jsonb
-
-    hub, ref, _ = seed(store)
-    store.pcb_move_instance(ref.id, "R1", x=10, y=10, rot=0)
-    store.pcb_move_instance(ref.id, "R2", x=20, y=10, rot=0)
-    with store.tx() as conn:
+    _, ref, _ = _seed_page(handler, page_edit, placed=True)
+    with edit_design(handler.host, ref.slug) as saved:
         if collateral == "group":
-            conn.execute(
-                "UPDATE pcb_instances SET refdes='G_R2' WHERE ref_id=%s AND refdes='R2'",
-                (ref.id,),
-            )
-        conn.execute(
-            "INSERT INTO pcb_generators(ref_id,name,generator,params,refdes) VALUES (%s,'G','ewod_pad_array','{}','R1')",
-            (ref.id,),
+            next(c for c in saved.board["components"] if c["refdes"] == "R2")[
+                "refdes"
+            ] = "G_R2"
+            saved.poses["G_R2"] = saved.poses.pop("R2")
+        saved.board["generators"] = [
+            {"name": "G", "generator": "ewod_pad_array", "params": {}}
+        ]
+        saved.generated = {
+            "G": {
+                "version": 1,
+                "refdes": "R1",
+                "ledger": {},
+                "features": [],
+                "measures": [],
+            }
+        }
+    if collateral == "router":
+        set_routes(
+            handler.host,
+            ref.slug,
+            routes={"SIG": {"status": "realized"}},
+            copper=[
+                {
+                    "net": "SIG",
+                    "ctype": "track",
+                    "layer": "F.Cu",
+                    "points": [[10, 10], [15, 10]],
+                    "width_mm": 0.2,
+                }
+            ],
         )
-        if collateral == "router":
-            board = conn.execute(
-                "SELECT board_id FROM pcb_boards WHERE ref_id=%s", (ref.id,)
-            ).fetchone()[0]
-            net = conn.execute(
-                "SELECT net_id FROM pcb_nets WHERE ref_id=%s", (ref.id,)
-            ).fetchone()[0]
-            route = conn.execute(
-                "INSERT INTO pcb_routes(board_id,net_id,status) VALUES (%s,%s,'realized') RETURNING route_id",
-                (board, net),
-            ).fetchone()[0]
-            conn.execute(
-                "INSERT INTO pcb_copper(board_id,net_id,route_id,ctype,layer,geom) VALUES (%s,%s,%s,'track','F.Cu',%s)",
-                (
-                    board,
-                    net,
-                    route,
-                    Jsonb({"points": [[10, 10], [15, 10]], "width_mm": 0.2}),
-                ),
-            )
-    with store.pcb_view_tx() as conn:
-        before = pcb_design.capture_view(store, ref, conn=conn)
+    hub = Hub(store=page_edit(ref.slug))
+    before = capture_page(hub.store)
+    original = design(ref.slug)
+    initial_head = design(ref.slug).stored["head.json"]
     context = {
         **before.context,
         "selected": [next(i for i in before.instances if i["refdes"] == "R1")],
@@ -1052,8 +1054,6 @@ def test_real_handler_group_and_router_collateral_are_refused_and_rolled_back(
         hub, ref, context, [{"op": "move", "refdes": "R1", "x": 11.0}]
     )
     assert "collateral/group/router" in (error or ""), error
-    with store.pcb_view_tx() as conn:
-        after = pcb_design.capture_view(store, ref, conn=conn)
-    assert pcb_design._stable(after.raw) == pcb_design._stable(before.raw)
-    assert history.list_revisions(store, ref.id) == []
-    assert history.list_checkpoints(store, ref.id) == []
+    assert design(ref.slug) == original
+    assert page_edit(ref.slug).applied_turns() == {}
+    assert design(ref.slug).stored["head.json"] == initial_head

@@ -4,74 +4,84 @@ LLM router is stubbed."""
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from tests._static import PCB_STATIC
-from tests.precis_web.test_pcb import _fake_router, pcb_client  # noqa: F401
 from tests.test_pcb_selection_objects import catalogue, seed
 
 
-def _object_board(runtime_with_store, slug: str):
-    store = runtime_with_store.hub.store
-    _, ref = seed(store, slug=slug)
-    _, objects = catalogue(store, ref)
-    return store, ref, {o["key"]: o for o in objects}
+def _object_board(handler, page_edit, slug):
+    page = seed(handler, page_edit, slug)
+    _, objects = catalogue(page)
+    return page, {o["key"]: o for o in objects}
 
 
 @pytest.mark.parametrize("kind", ["via", "silk", "outline", "fiducial"])
 def test_note_accepts_each_object_kind_handle(
-    pcb_client,  # noqa: F811
-    runtime_with_store,
-    monkeypatch,
+    web_client,
+    handler,
+    page_edit,
+    host,
+    design,
     kind,
 ) -> None:
-    store, ref, objs = _object_board(runtime_with_store, f"web_obj_{kind}")
+    page, objs = _object_board(handler, page_edit, f"web_obj_{kind}")
     key = next(k for k, o in objs.items() if o["kind"] == kind)
-    seen = _fake_router(monkeypatch)
-    r = pcb_client.post(
+    seen = host.models.requests
+    host.models.answers.append(SimpleNamespace(text="Move R1 next to U1.", error=None))
+    r = web_client.post(
         f"/pcb/web_obj_{kind}/note",
         json={"text": f"what is {key} for", "handles": [key]},
     )
     assert r.status_code == 200, r.text
     assert r.json()["about"] == [key]
-    assert store.pcb_notes_list(ref.id)[0]["about"] == [key]
+    note = next(
+        n for n in design(page.design.slug).notes if n["name"] == r.json()["name"]
+    )
+    assert note["about"] == [key]
     # The model got the identity dict as the handle's context.
-    assert f"- {key} (object): " in seen[0].prompt
-    assert repr(objs[key]["key"]) in seen[0].prompt
+    assert f"- {key} (object): " in seen[0]["prompt"]
+    assert repr(objs[key]["key"]) in seen[0]["prompt"]
 
 
 def test_note_rejects_unknown_object_key(
-    pcb_client,  # noqa: F811
-    runtime_with_store,
-    monkeypatch,
+    web_client,
+    handler,
+    page_edit,
+    host,
+    design,
 ) -> None:
-    store, ref, _ = _object_board(runtime_with_store, "web_obj_bad")
-    seen = _fake_router(monkeypatch)
+    page, _ = _object_board(handler, page_edit, "web_obj_bad")
+    seen = host.models.requests
     bad = "via:99.0000:99.0000"
-    r = pcb_client.post(
+    r = web_client.post(
         "/pcb/web_obj_bad/note", json={"text": f"{bad} is wrong", "handles": [bad]}
     )
     assert r.status_code == 400
     assert r.json()["unknown"] == [bad]
     assert "via:20.0000:5.0000" in r.json()["valid"]["objects"]
-    assert store.pcb_notes_list(ref.id) == [] and seen == []
+    assert design(page.design.slug).notes == [] and seen == []
 
 
 def test_object_note_is_not_dangling_while_the_object_exists(
-    runtime_with_store,
+    handler,
+    page_edit,
 ) -> None:
     from precis_pcb.web.routes import _notes_ctx
 
-    store, ref, objs = _object_board(runtime_with_store, "web_obj_read")
+    page, objs = _object_board(handler, page_edit, "web_obj_read")
     key = next(k for k, o in objs.items() if o["kind"] == "via")
-    store.pcb_note_insert(
-        ref.id,
+    page.pcb_note_insert(
+        page.ref_id,
         name="q-a",
         kind="question",
         body="x",
         about=[key, "via:0.0000:0.0000"],
     )
-    (thread,) = _notes_ctx(store, ref)["threads"]
+    page = page_edit("web_obj_read")
+    (thread,) = _notes_ctx(page, page.get_ref(kind="pcb", id="web_obj_read"))["threads"]
     assert thread["note"]["dangling"] == {"via:0.0000:0.0000"}
 
 

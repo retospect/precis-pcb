@@ -23,6 +23,7 @@ import pytest
 from mcp.types import CallToolResult
 
 from precis import server
+from precis.response import Response
 from precis.tools import core as tools_core
 from precis.tools.mcp_slim import make_slim_verb
 
@@ -54,17 +55,6 @@ def _text(result: Any) -> str:
     return str(result)
 
 
-@pytest.fixture
-def mcp_runtime(runtime_with_store: Any) -> Iterator[None]:
-    saved = (server._runtime, tools_core._runtime)
-    server._runtime = runtime_with_store
-    tools_core._runtime = runtime_with_store
-    try:
-        yield
-    finally:
-        server._runtime, tools_core._runtime = saved
-
-
 def _call(name: str, arguments: dict[str, Any]) -> str:
     return _text(asyncio.run(server.mcp.call_tool(name, arguments)))
 
@@ -80,16 +70,16 @@ def _recording_slim(seen: list[dict[str, Any]]) -> Any:
 
 
 def test_pcb_import_epro_source_in_args_reaches_handler(
-    mcp_runtime: None, monkeypatch: pytest.MonkeyPatch
+    mcp_runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """gr496397: ``source`` is a core.put name but pcb takes it in args=."""
     from precis_pcb.handler import PcbHandler
 
     got: dict[str, Any] = {}
 
-    def fake(self: Any, slug: str, args: dict[str, Any]) -> str:
+    def fake(self: Any, slug: str, args: dict[str, Any]) -> Response:
         got.update(args)
-        return "imported"
+        return Response(body="imported")
 
     monkeypatch.setattr(PcbHandler, "_op_import_epro", fake)
     out = _call(
@@ -101,31 +91,38 @@ def test_pcb_import_epro_source_in_args_reaches_handler(
         },
     )
     assert "does not accept" not in out, out
+    assert "imported" in out
     assert got.get("source") == "export:board-b"
 
 
 def test_pcb_pins_source_in_args_reaches_handler(
-    mcp_runtime: None, monkeypatch: pytest.MonkeyPatch
+    make_design, mcp_runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from precis_pcb import handler as pcb_mod
 
     got: dict[str, Any] = {}
 
-    def fake(self: Any, ref: Any, args: dict[str, Any]) -> str:
+    def fake(self: Any, ref: Any, args: dict[str, Any]) -> Response:
         got.update(args)
-        return "pinned"
+        return Response(body="pinned")
 
-    monkeypatch.setattr(pcb_mod, "resolve_live_slug_ref", lambda *a, **k: object())
+    make_design("b")
     monkeypatch.setattr(pcb_mod.PcbHandler, "_op_pins", fake)
     out = _call(
         "put",
         {"kind": "pcb", "id": "b", "args": {"op": "pins", "source": "datasheet:x"}},
     )
     assert "does not accept" not in out, out
+    assert "pinned" in out
     assert got.get("source") == "datasheet:x"
 
 
-def test_handler_declared_args_key_is_still_lifted(mcp_runtime: None) -> None:
+def test_handler_declared_args_key_is_still_lifted(mcp_runtime, handler) -> None:
+    from precis.handlers.material import MaterialHandler
+
+    hub = mcp_runtime.hub
+    hub.register_handler("material", MaterialHandler(hub=handler.hub))
+
     seen: list[dict[str, Any]] = []
     _recording_slim(seen)(kind="material", id="m1", args={"source": "paper:x"})
     assert seen[0].get("source") == "paper:x"
