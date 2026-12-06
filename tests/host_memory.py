@@ -4,18 +4,13 @@
 documents for its life, the things of the designs counted from 1, a
 catalogue in dicts, a queue in a list, and prepared answers of a model.
 The host's own double replaces it when the host has one.
-
-One rule here is this double's own and not yet the host's: a design that
-is described again under the slug of a retired thing gets that thing's
-number back, so that the restore of a removed ``board.json`` brings the
-design back as it was.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import Lock
 from typing import Any
 
@@ -27,7 +22,21 @@ from precis_pcb.docstore import (
     Restore,
     Write,
 )
-from precis_pcb.host import NAMESPACE, Answer, Described, Namespace
+from precis_pcb.host import NAMESPACE, Answer, Described, Found, Namespace
+
+
+@dataclass
+class _Thing:
+    slug: str
+    identity: str | None
+    description: Described | None
+
+
+@dataclass
+class _Found:
+    slug: str
+    title: str
+    score: float
 
 
 class _Designs(MemoryStore):
@@ -35,8 +44,7 @@ class _Designs(MemoryStore):
         super().__init__(by=by)
         self._namespace = namespace
         self._numbers: dict[str, int] = {}
-        self._slugs: dict[int, str] = {}
-        self._descriptions: dict[int, Described | None] = {}
+        self._things: dict[int, _Thing] = {}
 
     def thing(self, slug: str) -> int | None:
         with self._lock:
@@ -44,15 +52,35 @@ class _Designs(MemoryStore):
 
     def slug_of(self, number: int) -> str | None:
         with self._lock:
-            return self._slugs.get(number)
+            thing = self._things.get(number)
+            return thing.slug if thing else None
 
     def described(self, number: int) -> Described | None:
         with self._lock:
-            return self._descriptions.get(number)
+            thing = self._things.get(number)
+            return thing.description if thing else None
 
     def retired(self, number: int) -> bool:
         with self._lock:
-            return number in self._descriptions and self._descriptions[number] is None
+            thing = self._things.get(number)
+            return thing is not None and thing.description is None
+
+    def search(self, query: str, *, limit: int) -> list[Found]:
+        words = query.lower().split()
+        if not words or limit <= 0:
+            return []
+        found: list[Found] = []
+        with self._lock:
+            for thing in self._things.values():
+                description = thing.description
+                if description is None:
+                    continue
+                text = f"{description.title} {description.text}".lower()
+                score = sum(word in text for word in words) / len(words)
+                if score > 0:
+                    found.append(_Found(thing.slug, description.title, score))
+        found.sort(key=lambda hit: (-hit.score, hit.slug))
+        return found[:limit]
 
     def _read_current(self, name: str) -> Document | None:
         try:
@@ -79,24 +107,53 @@ class _Designs(MemoryStore):
             }
             for slug, description in descriptions.items():
                 number = self._numbers.get(slug)
-                if number is None:
-                    if description is None:
+                if number is not None:
+                    thing = self._things[number]
+                    if (
+                        description is None
+                        or description.identity is None
+                        or description.identity == thing.identity
+                    ):
+                        thing.description = description
                         continue
-                    number = len(self._numbers) + 1
+                    thing.description = None
+                if description is not None:
+                    number = len(self._things) + 1
                     self._numbers[slug] = number
-                    self._slugs[number] = slug
-                self._descriptions[number] = description
+                    self._things[number] = _Thing(
+                        slug, description.identity, description
+                    )
             return made
 
 
 class _Catalog:
     def __init__(self) -> None:
         self.parts: dict[str, Mapping[str, Any]] = {}
+        self.records: dict[str, int] = {}
         self.footprints: dict[str, Mapping[str, Any]] = {}
         self.refreshes: dict[str, str] = {}
 
     def part(self, number: str) -> Mapping[str, Any] | None:
         return deepcopy(self.parts.get(number))
+
+    def with_mpn(self, mpn: str) -> list[tuple[str, str]]:
+        key = mpn.casefold()
+        return [
+            (number, part.get("mfr") or "")
+            for number, part in self.parts.items()
+            if isinstance(mfr_part := part.get("mfr_part"), str)
+            and mfr_part.casefold() == key
+        ]
+
+    def in_package(self, package: str) -> list[tuple[str, Mapping[str, Any]]]:
+        return [
+            (number, deepcopy(part.get("params") or {}))
+            for number, part in self.parts.items()
+            if part.get("package") == package
+        ]
+
+    def record(self, number: str) -> int | None:
+        return self.records.get(number)
 
     def footprint(self, number: str) -> Mapping[str, Any] | None:
         return deepcopy(self.footprints.get(number))
@@ -111,6 +168,8 @@ class _Catalog:
 @dataclass
 class _Queued:
     body: str
+    ref_id: int
+    reused: bool
 
 
 class _Jobs:
@@ -129,20 +188,22 @@ class _Jobs:
         idem_key: str,
     ) -> _Queued:
         with self._lock:
-            if idem_key not in self._answers:
-                self.queued.append(
-                    dict(
-                        job_type=job_type,
-                        executor=executor,
-                        parent_id=parent_id,
-                        params=deepcopy(dict(params)),
-                        idem_key=idem_key,
-                    )
+            if idem_key in self._answers:
+                return replace(self._answers[idem_key], reused=True)
+            self.queued.append(
+                dict(
+                    job_type=job_type,
+                    executor=executor,
+                    parent_id=parent_id,
+                    params=deepcopy(dict(params)),
+                    idem_key=idem_key,
                 )
-                self._answers[idem_key] = _Queued(
-                    f"Queued {job_type} under {parent_id}"
-                )
-            return self._answers[idem_key]
+            )
+            answer = _Queued(
+                f"Queued {job_type} under {parent_id}", len(self.queued), False
+            )
+            self._answers[idem_key] = answer
+            return answer
 
 
 class _Models:
@@ -169,9 +230,6 @@ class _Models:
             )
         )
         return self.answers.pop(0)
-
-    def embed(self, text: str) -> tuple[float, ...]:
-        return (0.25, 0.75)
 
 
 class MemoryHost:

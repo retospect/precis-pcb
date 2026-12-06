@@ -13,12 +13,21 @@ hands it :data:`NAMESPACE`, and after every unit of changes the host asks
 which design each changed document belongs to (``design_of``) and how that
 design is to be described (``describe``). The kind never writes the thing.
 
+The Protocols cover the design and what it is built from. Checklists, tags
+of todos and jobs, links between todos, job records, the chat transcript
+and a part's thumbnail stay with the host's own store. The host supplies
+the function that downloads a supplier's footprint.
+
+The files of a run are documents under ``<slug>/runs/<id>/``. The job
+writes ``run.json`` there with its outcome as its last document. A run
+without it is unfinished.
+
 Nothing in the package calls this module yet.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
@@ -29,11 +38,18 @@ from precis_pcb.docstore import BadName, Document, DocumentStore, check_name
 @dataclass(frozen=True)
 class Described:
     """A design as the host's record shows it: the title, the text the
-    host's search reads, and the small facts a list of designs shows."""
+    host's search reads, and the small facts a list of designs shows.
+
+    An identity stays the same over the life of a design. The host keeps
+    it on the thing. None means the same design, as does a matching
+    identity, even when the thing was retired. A different string at the
+    same slug gives the design a new thing and leaves the old one retired.
+    """
 
     title: str
     text: str
     data: Mapping[str, Any]
+    identity: str | None = None
 
 
 @runtime_checkable
@@ -65,12 +81,25 @@ class Namespace(Protocol):
 
 
 @runtime_checkable
+class Found(Protocol):
+    """A design the host's search found."""
+
+    slug: str
+    title: str
+    score: float
+
+
+@runtime_checkable
 class Things(Protocol):
     """The number of a design's thing, and the design of a number.
 
-    A thing gets its number when its design is first described and keeps
-    it. A retired thing keeps its number, its tags and its links, and
-    answers both calls until another design takes the slug.
+    A slug is unique within this namespace. ``thing(slug)`` tells whether
+    it is taken. A thing gets its number when its design is first described.
+    Describing it again with the same identity or with None revives it if
+    retired, with its number, tags and links. If a described identity is
+    a string different from the one kept on the thing, the host retires
+    the old thing and gives the slug a new number. The old number still
+    answers to ``slug_of``.
     """
 
     def thing(self, slug: str) -> int | None:
@@ -81,6 +110,11 @@ class Things(Protocol):
     def slug_of(self, number: int) -> str | None:
         """The slug of the thing ``number``, None when the number is no
         thing of this namespace."""
+        ...
+
+    def search(self, query: str, *, limit: int) -> list[Found]:
+        """Up to ``limit`` live things of this namespace that match the
+        query, best first."""
         ...
 
 
@@ -100,6 +134,20 @@ class Catalog(Protocol):
         of that number."""
         ...
 
+    def with_mpn(self, mpn: str) -> list[tuple[str, str]]:
+        """The part number and manufacturer of each part with this
+        manufacturer part number, compared without regard to case."""
+        ...
+
+    def in_package(self, package: str) -> list[tuple[str, Mapping[str, Any]]]:
+        """The part number and parameters of each part in this package."""
+        ...
+
+    def record(self, number: str) -> int | None:
+        """The number of the part's own record, or None if it has none.
+        This call never makes a record."""
+        ...
+
     def footprint(self, number: str) -> Mapping[str, Any] | None:
         """The footprint stored for the part, None when none is stored."""
         ...
@@ -116,10 +164,13 @@ class Catalog(Protocol):
 
 @runtime_checkable
 class Queued(Protocol):
-    """The answer to a queued job. ``body`` is the text to show the
-    caller."""
+    """The text to show the caller and the number of the job's record.
+    ``reused`` is true when a job with that key was already there and
+    nothing was queued."""
 
     body: str
+    ref_id: int
+    reused: bool
 
 
 @runtime_checkable
@@ -169,10 +220,6 @@ class Models(Protocol):
         on ``ref_id``."""
         ...
 
-    def embed(self, text: str) -> Sequence[float]:
-        """The vector of a search query."""
-        ...
-
 
 @runtime_checkable
 class Host(Protocol):
@@ -192,7 +239,8 @@ class Host(Protocol):
 class _PcbNamespace:
     """The namespace of this kind. Every document ``<slug>/...`` is of the
     design ``<slug>``; a name of one segment is of no design. A design is
-    there while it has its ``board.json``."""
+    there while it has its ``board.json``. Its identity is None, so a
+    design put under the slug of a removed design continues that thing."""
 
     name = "pcb"
 
@@ -211,7 +259,7 @@ class _PcbNamespace:
         if doc is None:
             return None
         # A document store accepts any JSON value. Even an incomplete board
-        # has an identity while its board.json exists.
+        # describes a design while its board.json exists.
         board = doc.json if isinstance(doc.json, dict) else {}
         title = str(board.get("title") or slug)
         batch = board.get("batch")

@@ -14,6 +14,7 @@ from precis_pcb.host import (
     Catalog,
     Described,
     Designs,
+    Found,
     Host,
     Jobs,
     Models,
@@ -91,6 +92,7 @@ def test_names_and_absent_board():
         "archive/ref.json",
         "archive/rows/pcb_boards.json",
         "runs/123/summary.txt",
+        "runs/123/run.json",
         "runs/abc/files/pins.json",
         "head.json",
         "out/fab.zip",
@@ -105,6 +107,71 @@ def test_names_and_absent_board():
     ):
         assert NAMESPACE.design_of(name) is None
     assert NAMESPACE.describe("sensor-2", lambda name: None) is None
+
+
+class _TestNamespace:
+    name = "test"
+    design_of = staticmethod(NAMESPACE.design_of)
+
+    def describe(self, slug, read):
+        board = read(f"{slug}/board.json")
+        return Described(data={}, **board.json) if board else None
+
+
+@pytest.mark.parametrize("retire_first", [False, True])
+@pytest.mark.parametrize("identity", ["original", None])
+def test_thing_keeps_its_identity(identity, retire_first):
+    host = MemoryHost(_TestNamespace())
+    docs = host.documents()
+    board = "test/board.json"
+    original = {"title": "Original", "text": "", "identity": identity}
+    docs.write_json(board, original, expect=None)
+    old = docs.thing("test")
+    assert old == 1
+
+    docs.delete(board, expect=ANY)
+    docs.write_json(board, {**original, "identity": None}, expect=None)
+    assert docs.thing("test") == old
+    assert not host.retired(old)
+    docs.delete(board, expect=ANY)
+    docs.write_json(board, original, expect=None)
+    assert docs.thing("test") == old
+    assert not host.retired(old)
+
+    if retire_first:
+        docs.delete(board, expect=ANY)
+    docs.write_json(board, {**original, "identity": "replacement"}, expect=ANY)
+    new = docs.thing("test")
+    assert new == 2 and not host.retired(new)
+    assert host.retired(old) and host.described(old) is None
+    assert docs.slug_of(old) == docs.slug_of(new) == "test"
+
+
+def test_search():
+    docs = MemoryHost(_TestNamespace()).documents()
+    for slug, title, text in (
+        ("z", "Signal", "clock"),
+        ("b", "Clock", ""),
+        ("a", "LED", "SIGNAL"),
+        ("c", "Power", ""),
+        ("retired", "Signal clock", ""),
+    ):
+        docs.write_json(
+            f"{slug}/board.json", {"title": title, "text": text}, expect=None
+        )
+    docs.delete("retired/board.json", expect=ANY)
+    query = "  sIgNaL\tCLOCK "
+    hits = docs.search(query, limit=10)
+    assert all(isinstance(hit, Found) for hit in hits)
+    assert [(hit.slug, hit.title, hit.score) for hit in hits] == [
+        ("z", "Signal", 1.0),
+        ("a", "LED", 0.5),
+        ("b", "Clock", 0.5),
+    ]
+    assert [hit.slug for hit in docs.search(query, limit=2)] == ["z", "a"]
+    assert docs.search(query, limit=0) == []
+    assert docs.search("  ", limit=3) == []
+    assert docs.search("unmatched", limit=3) == []
 
 
 def test_search_card_orders_distinct_labels_and_limits_nets():
@@ -201,6 +268,26 @@ def test_catalogue():
     ]
 
 
+def test_catalogue_reads():
+    catalog = MemoryHost().catalog
+    catalog.parts.update(
+        C42={"mfr_part": "AbC", "mfr": "A", "package": "0603", "params": {"ohms": 10}},
+        C43={"mfr_part": "abc", "mfr": "B", "package": "0402"},
+        C44={"mfr_part": "XYZ", "mfr": "B", "package": "0603", "params": {"ohms": 20}},
+    )
+    catalog.records["C42"] = 7
+    assert sorted(catalog.with_mpn("ABC")) == [("C42", "A"), ("C43", "B")]
+    assert catalog.with_mpn("AB") == []
+    assert dict(catalog.in_package("0603")) == {
+        "C42": {"ohms": 10},
+        "C44": {"ohms": 20},
+    }
+    assert catalog.in_package("0805") == []
+    assert catalog.record("C42") == 7
+    assert catalog.record("C43") is None
+    assert catalog.records == {"C42": 7}
+
+
 def test_jobs():
     jobs = MemoryHost().jobs
     request = dict(
@@ -212,9 +299,13 @@ def test_jobs():
     )
     first = jobs.queue(**request)
     assert isinstance(first, Queued) and first.body
-    assert jobs.queue(**{**request, "parent_id": 3}) is first
+    reused = jobs.queue(**{**request, "parent_id": 3})
+    assert reused.reused is True and first.reused is False
+    assert reused.ref_id == first.ref_id == 1
+    assert reused.body == first.body
     other = {**request, "idem_key": "review:3"}
-    jobs.queue(**other)
+    second = jobs.queue(**other)
+    assert second.ref_id == 2 and second.reused is False
     assert jobs.queued == [request, other]
 
 
@@ -233,7 +324,6 @@ def test_models():
         request,
         dict(tier="big", source="design-chat", prompt="Move", ref_id=None),
     ]
-    assert models.embed("one") == models.embed("two") == (0.25, 0.75)
 
 
 def test_protocols():

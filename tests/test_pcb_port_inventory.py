@@ -80,7 +80,10 @@ def test_seam_covers_host_calls():
         assert isinstance(value, str), name
         kind, colon, reason = value.partition(": ")
         if colon:
-            assert kind in {"documents", "host", "gone", "gap"} and reason.strip(), name
+            assert kind != "gap", name
+            assert kind in {"documents", "host", "gone", "store"} and reason.strip(), (
+                name
+            )
         else:
             service, dot, method = value.partition(".")
             assert dot and service in services and not method.startswith("_"), name
