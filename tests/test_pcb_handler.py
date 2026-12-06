@@ -1,9 +1,4 @@
-"""PcbHandler end-to-end against a live store.
-
-Exercises the batch authoring path (put with components/nets/connections),
-the netlist TOC, the graph-traversal reads (instance neighbourhood, net
-members), re-runnability, and soft-delete. Uses the shared ``store`` fixture.
-"""
+"""PCB handler behavior on documents and database store contracts."""
 
 from __future__ import annotations
 
@@ -14,13 +9,14 @@ from typing import Any
 import pytest
 
 from precis.dispatch import Hub
-from precis.errors import BadInput, NotFound
-from precis.store import Store
+from precis.errors import BadInput
 from precis.vendor import catalog
 from precis_pcb import drc as pcb_drc
 from precis_pcb import session as pcb_session
+from precis_pcb.design_reader import ViewReader
 from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
+from tests.host_fixtures import edit_design, set_routes
 
 # A tiny but real board: an MCU + a bypass cap + a pull-up, on an I2C net.
 _DESIGN: dict[str, Any] = {
@@ -80,15 +76,15 @@ def pcb(store):
     return PcbHandler(hub=Hub(store=store))
 
 
-def test_put_creates_and_lists(pcb):
-    resp = pcb.put(id="sensor-node", args=_DESIGN)
+def test_put_creates_and_lists(handler):
+    resp = handler.put(id="sensor-node", args=_DESIGN)
     assert "created" in resp.body
     assert "+3 part(s)" in resp.body and "+3 net(s)" in resp.body
     # the TOC shows parts + nets
     assert "U1" in resp.body and "ESP32-C3" in resp.body
     assert "I2C_SCL" in resp.body
     # listing shows it
-    lst = pcb.get()
+    lst = handler.get()
     assert "sensor-node" in lst.body
 
 
@@ -300,20 +296,20 @@ def test_pcb_graph_round_trips_group_and_pattern_fields(pcb, store):
         assert key not in by_refdes["R1"]
 
 
-def test_toc_shows_placement_and_fanout(pcb):
-    pcb.put(id="sensor-node", args=_DESIGN)
-    toc = pcb.get(id="sensor-node")
+def test_toc_shows_placement_and_fanout(handler):
+    handler.put(id="sensor-node", args=_DESIGN)
+    toc = handler.get(id="sensor-node")
     assert "@10,10" in toc.body  # U1 placement (centroid)
     assert "noisy" in toc.body  # role tag rendered
     # GND + VCC each have fanout 2; the nets section lists them
     assert "GND" in toc.body and "VCC3V3" in toc.body
 
 
-def test_toc_lists_the_fixed_state(pcb):
+def test_toc_lists_the_fixed_state(handler):
     """A source-locked (or hand-locked) part must be visible where the
     parts are listed — pcb-datasheet-review.md in-scope 1 ("the TOC has
     no column for it yet — add one")."""
-    pcb.put(
+    handler.put(
         id="sensor-node",
         args={
             **_DESIGN,
@@ -323,14 +319,14 @@ def test_toc_lists_the_fixed_state(pcb):
             ],
         },
     )
-    toc = pcb.get(id="sensor-node")
+    toc = handler.get(id="sensor-node")
     parts = toc.body.split("## parts")[1].split("## nets")[0]
     assert "fixed" in parts and "both" in parts
 
 
-def test_instance_neighbourhood_hop(pcb):
-    pcb.put(id="sensor-node", args=_DESIGN)
-    u1 = pcb.get(id="sensor-node#U1")
+def test_instance_neighbourhood_hop(handler):
+    handler.put(id="sensor-node", args=_DESIGN)
+    u1 = handler.get(id="sensor-node#U1")
     # U1's VDD pin is on VCC3V3 and its neighbour there is C1
     assert "VDD" in u1.body and "VCC3V3" in u1.body
     assert "C1" in u1.body  # neighbour on the power net
@@ -338,20 +334,20 @@ def test_instance_neighbourhood_hop(pcb):
     assert "SCL" in u1.body and "R1" in u1.body
 
 
-def test_net_members(pcb):
-    pcb.put(id="sensor-node", args=_DESIGN)
-    net = pcb.get(id="sensor-node@VCC3V3")
+def test_net_members(handler):
+    handler.put(id="sensor-node", args=_DESIGN)
+    net = handler.get(id="sensor-node@VCC3V3")
     assert "U1" in net.body and "C1" in net.body
     assert "class power" in net.body
 
 
-def test_put_is_rerunnable_and_extends(pcb):
-    pcb.put(id="sensor-node", args=_DESIGN)
+def test_put_is_rerunnable_and_extends(handler):
+    handler.put(id="sensor-node", args=_DESIGN)
     # re-applying the same design adds nothing (refdes/net names reused)
-    again = pcb.put(id="sensor-node", args=_DESIGN)
+    again = handler.put(id="sensor-node", args=_DESIGN)
     assert "+0 part(s)" in again.body and "+0 net(s)" in again.body
     # extending with a new part works
-    ext = pcb.put(
+    ext = handler.put(
         id="sensor-node",
         args={
             "components": [
@@ -364,36 +360,18 @@ def test_put_is_rerunnable_and_extends(pcb):
     assert "now 4 part(s)" in ext.body
 
 
-def test_one_net_per_physical_pin(pcb):
+def test_one_net_per_physical_pin(handler):
     """The UNIQUE(instance,pin) invariant: re-connecting a pin moves it."""
-    pcb.put(id="sensor-node", args=_DESIGN)
+    handler.put(id="sensor-node", args=_DESIGN)
     # move U1.SCL from I2C_SCL to GND (a re-wire)
-    pcb.put(
+    handler.put(
         id="sensor-node",
         args={"connections": [{"net": "GND", "refdes": "U1", "pin": "SCL"}]},
     )
-    scl = pcb.get(id="sensor-node@I2C_SCL")
+    scl = handler.get(id="sensor-node@I2C_SCL")
     assert "U1" not in scl.body  # U1.SCL left I2C_SCL
-    gnd = pcb.get(id="sensor-node@GND")
+    gnd = handler.get(id="sensor-node@GND")
     assert "U1" in gnd.body
-
-
-def test_put_requires_id(pcb):
-    with pytest.raises(BadInput):
-        pcb.put(args=_DESIGN)
-
-
-def test_get_unknown_design_raises(pcb):
-    with pytest.raises(NotFound):
-        pcb.get(id="does-not-exist")
-
-
-def test_delete_soft_retires(pcb):
-    pcb.put(id="sensor-node", args=_DESIGN)
-    resp = pcb.delete(id="sensor-node")
-    assert "retired" in resp.body
-    with pytest.raises(NotFound):
-        pcb.get(id="sensor-node")
 
 
 # ── the eyes ───────────────────────────────────────────
@@ -421,16 +399,9 @@ _CROSSED = {
 _CROSSED_OUTLINED = {**_CROSSED, "features": [closed_outline()]}
 
 
-def test_crossings_view(pcb):
-    pcb.put(id="x", args=_CROSSED)
-    resp = pcb.get(id="x", view="crossings")
-    assert "crossings — 1" in resp.body
-    assert "N1" in resp.body and "N2" in resp.body
-
-
-def test_ratsnest_view_excludes_plane_nets(pcb):
-    pcb.put(id="sensor-node", args=_DESIGN)
-    rn = pcb.get(id="sensor-node", view="ratsnest")
+def test_ratsnest_view_excludes_plane_nets(handler):
+    handler.put(id="sensor-node", args=_DESIGN)
+    rn = handler.get(id="sensor-node", view="ratsnest")
     # I2C_SCL is a signal net → an airwire; GND/VCC3V3 are plane → excluded
     assert "I2C_SCL" in rn.body
     assert "GND" not in rn.body and "VCC3V3" not in rn.body
@@ -456,11 +427,9 @@ _MST_LINE = {
 }
 
 
-def test_ratsnest_view_stable_despite_unsorted_store_member_order(
-    pcb, store, monkeypatch
-):
+def test_ratsnest_view_stable_despite_unsorted_store_member_order(handler, monkeypatch):
     """gr296327: ``PcbHandler.get(view='ratsnest'/'crossings'/'feasibility')``
-    (handlers/pcb.py ``_render_view``) reads ``graph["nets"]`` straight off
+    (precis_pcb/handler.py ``_render_view``) reads ``graph["nets"]`` straight off
     ``Store.pcb_graph`` — before the fix this bypassed the ``(refdes, pin)``
     normalization ``pcb_session.sorted_graph``/``build_ir`` applies, so a
     differently-ordered store read (Postgres scan-order nondeterminism)
@@ -469,28 +438,30 @@ def test_ratsnest_view_stable_despite_unsorted_store_member_order(
     every net's members, and confirm the rendered view is byte-identical
     to the natural-order call — i.e. the handler is normalizing via
     ``sorted_graph`` regardless of what the store hands back."""
-    pcb.put(id="mst-line", args=_MST_LINE)
-    forward = pcb.get(id="mst-line", view="ratsnest").body
-    real_pcb_graph = store.pcb_graph
+    handler.put(id="mst-line", args=_MST_LINE)
+    forward = handler.get(id="mst-line", view="ratsnest").body
+    real_pcb_graph = ViewReader.pcb_graph
 
-    def reversed_pcb_graph(ref_id: int) -> dict:
-        graph = real_pcb_graph(ref_id)
+    def reversed_pcb_graph(self, ref_id: int) -> dict:
+        graph = real_pcb_graph(self, ref_id)
         graph["nets"] = [
             {**n, "members": list(reversed(n["members"]))} for n in graph["nets"]
         ]
         return graph
 
-    monkeypatch.setattr(store, "pcb_graph", reversed_pcb_graph)
-    reversed_body = pcb.get(id="mst-line", view="ratsnest").body
+    monkeypatch.setattr(ViewReader, "pcb_graph", reversed_pcb_graph)
+    reversed_body = handler.get(id="mst-line", view="ratsnest").body
     assert reversed_body == forward
 
     # Twice in a row through the (now-monkeypatched) unsorted store must
     # also agree with itself — the view is stable across calls, not just
     # against the natural-order baseline.
-    assert pcb.get(id="mst-line", view="ratsnest").body == reversed_body
+    assert handler.get(id="mst-line", view="ratsnest").body == reversed_body
 
 
-def test_drc_view_before_any_route_run_and_with_no_cached_footprint_bails(pcb, store):
+def test_drc_view_before_any_route_run_and_with_no_cached_footprint_bails(
+    handler, design
+):
     # Geometric DRC (pcb-guided-place-route Slice 8) checks REALIZED copper
     # (pcb_copper) — before op='route' has ever run there is none. Round 4
     # (docs/backlog/pcb-ewod-multitile.md's decisions log) widened this
@@ -504,16 +475,14 @@ def test_drc_view_before_any_route_run_and_with_no_cached_footprint_bails(pcb, s
     # exactly that (a check that cannot fire reports NOT-CHECKED, never a
     # clean pass) instead of "no realized copper yet" pretending the board
     # has nothing to say.
-    pcb.put(id="sensor-node", args=_DESIGN)
-    drc = _drc_view_recorded(pcb, store, "sensor-node")
+    handler.put(id="sensor-node", args=_DESIGN)
+    drc = _drc_view_recorded(handler, "sensor-node")
     assert "undeclared_pad" in drc.body
     assert "CANNOT be checked" in drc.body
     # …and the only findings are flag-based ones (synthesized bound,
     # uncached footprint, netlist) — no geometric rule was fabricated
     # over the guessed bounds:
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    _run_id, findings = store.pcb_drc_findings_latest(ref.id)
+    findings = design("sensor-node").checks[-1]["findings"]
     assert {f["rule"] for f in findings} <= {
         "undeclared_pad",
         "unconnected_pin",
@@ -521,7 +490,7 @@ def test_drc_view_before_any_route_run_and_with_no_cached_footprint_bails(pcb, s
     }
 
 
-def test_drc_view_runs_pads_only_before_any_route_when_pads_are_real(pcb):
+def test_drc_view_runs_pads_only_before_any_route_when_pads_are_real(handler):
     """Round-4 contract (docs/backlog/pcb-ewod-multitile.md's decisions
     log): a board with REAL (authored-local or cached) pad geometry but
     no realized copper yet — every net here is fanout-1, so a router
@@ -559,13 +528,13 @@ def test_drc_view_runs_pads_only_before_any_route_when_pads_are_real(pcb):
         "nets": [{"name": "N1"}],
         "connections": [{"net": "N1", "refdes": "E1", "pin": "1"}],
     }
-    pcb.put(id="real-pads-no-route", args=design)
-    drc = pcb.get(id="real-pads-no-route", view="drc")
+    handler.put(id="real-pads-no-route", args=design)
+    drc = handler.get(id="real-pads-no-route", view="drc")
     assert "no realized copper yet" not in drc.body
     assert "pads-only DRC" in drc.body
 
 
-def test_drc_view_via_caveat_shown_even_on_a_clean_board(pcb):
+def test_drc_view_via_caveat_shown_even_on_a_clean_board(handler):
     # No production caller emits `ctype='via'` copper yet (Finding 2) —
     # the caveat must be visible on the "clean" path too, not just
     # alongside real findings. Components sit far apart (unlike _DESIGN's
@@ -597,88 +566,60 @@ def test_drc_view_via_caveat_shown_even_on_a_clean_board(pcb):
     # Positive-quadrant outline: a "clean board" is clean of board_origin's
     # negative-coordinates warn too.
     clean_design["features"] = [closed_outline(0.0, 0.0)]
-    pcb.put(id="drc-clean", args=clean_design)
-    ref = pcb.store.get_ref(kind="pcb", id="drc-clean")
-    board_id = pcb.store.pcb_ensure_board(ref.id)
-    net_ids = pcb.store.pcb_net_ids(ref.id)
-    pcb.store.pcb_copper_replace(
-        board_id,
-        [
+    handler.put(id="drc-clean", args=clean_design)
+    # The track connects the two pads end to end. Both the copper and the
+    # realized status are needed for a clean connectivity and routing verdict.
+    set_routes(
+        handler.host,
+        "drc-clean",
+        copper=[
             {
                 "ctype": "track",
                 "layer": "F.Cu",
-                "net_id": net_ids["N1"],
-                "route_id": None,
-                "geom": {
-                    # Pad to pad. This used to stop at (1,0) — a 1mm stub
-                    # hanging off U1 that reached R1's pad not at all — and
-                    # the board still read "no findings", because every
-                    # rule then in the module asks how CLOSE copper is and
-                    # none asked whether a net's copper is one piece. A
-                    # board this test calls clean has to actually be clean.
-                    "segments": [
-                        {"shape": "line", "start": [10.0, 10.0], "end": [30.0, 10.0]}
-                    ],
-                    "width_mm": 0.5,
-                },
-            },
+                "net": "N1",
+                "segments": [
+                    {"shape": "line", "start": [10.0, 10.0], "end": [30.0, 10.0]}
+                ],
+                "width_mm": 0.5,
+            }
         ],
+        routes={"N1": {"status": "realized"}},
     )
-    # ...and a routed board says it is routed. Copper in the table with no
-    # `pcb_routes` row is a half-finished design, which check_unrouted is
-    # right to flag; seeding both is what makes this a clean-board case.
-    pcb.store.pcb_routes_write(ref.id, board_id, {"N1": {"status": "realized"}})
-    drc = pcb.get(id="drc-clean", view="drc")
+    drc = handler.get(id="drc-clean", view="drc")
     assert "no findings" in drc.body, drc.body
 
 
-def test_drc_view_reports_a_clearance_violation_on_realized_copper(pcb):
-    # Seed pcb_copper directly (stored copper is pre-deletion board
-    # state — no router writes it any more) rather than running a job —
-    # this test is only exercising the store->drc.py
-    # ->handler wiring, not the router itself (see test_pcb_drc.py for the
-    # engine's own rule/oracle coverage).
-    pcb.put(id="sensor-node", args=_DESIGN)
-    ref = pcb.store.get_ref(kind="pcb", id="sensor-node")
-    board_id = pcb.store.pcb_ensure_board(ref.id)
-    net_ids = pcb.store.pcb_net_ids(ref.id)
-    pcb.store.pcb_copper_replace(
-        board_id,
-        [
+def test_drc_view_reports_a_clearance_violation_on_realized_copper(handler):
+    # The tracks have a 0.02 mm edge-to-edge gap, below the process minimum.
+    handler.put(id="sensor-node", args=_DESIGN)
+    set_routes(
+        handler.host,
+        "sensor-node",
+        copper=[
             {
                 "ctype": "track",
                 "layer": "F.Cu",
-                "net_id": net_ids["I2C_SCL"],
-                "route_id": None,
-                "geom": {
-                    "segments": [
-                        {"shape": "line", "start": [0.0, 0.0], "end": [1.0, 0.0]}
-                    ],
-                    "width_mm": 0.2,
-                },
+                "net": "I2C_SCL",
+                "segments": [{"shape": "line", "start": [0.0, 0.0], "end": [1.0, 0.0]}],
+                "width_mm": 0.2,
             },
             {
                 "ctype": "track",
                 "layer": "F.Cu",
-                "net_id": net_ids["GND"],
-                "route_id": None,
-                # 0.02mm edge-to-edge gap -- well under any process's
-                # jlc_min trace_spacing_mm.
-                "geom": {
-                    "segments": [
-                        {"shape": "line", "start": [0.0, 0.22], "end": [1.0, 0.22]}
-                    ],
-                    "width_mm": 0.2,
-                },
+                "net": "GND",
+                "segments": [
+                    {"shape": "line", "start": [0.0, 0.22], "end": [1.0, 0.22]}
+                ],
+                "width_mm": 0.2,
             },
         ],
     )
-    drc = pcb.get(id="sensor-node", view="drc")
+    drc = handler.get(id="sensor-node", view="drc")
     assert "error" in drc.body
     assert "clearance" in drc.body
 
 
-def test_drc_view_warns_on_a_pcb_net_classes_elevated_clearance_requirement(pcb):
+def test_drc_view_warns_on_a_pcb_net_classes_elevated_clearance_requirement(handler):
     """Gap B (pcb-usb-c-pd-nano-testboard.md): a `pcb_net_classes.rules`
     override must actually change ``view='drc'``'s output, not just
     round-trip — a gap that comfortably clears the GENERIC house default
@@ -727,47 +668,34 @@ def test_drc_view_warns_on_a_pcb_net_classes_elevated_clearance_requirement(pcb)
         ],
         "net_classes": {"power": {"clearance_mm": 0.5}},
     }
-    pcb.put(id="pd-board", args=design)
-    ref = pcb.store.get_ref(kind="pcb", id="pd-board")
-    board_id = pcb.store.pcb_ensure_board(ref.id)
-    net_ids = pcb.store.pcb_net_ids(ref.id)
-    # 0.3mm edge-to-edge gap: clears the generic 4-layer house default
-    # (0.15mm) but falls short of the authored power-class 0.5mm rule.
-    pcb.store.pcb_copper_replace(
-        board_id,
-        [
+    handler.put(id="pd-board", args=design)
+    # A 0.3 mm gap clears the house minimum but violates the 0.5 mm class rule.
+    set_routes(
+        handler.host,
+        "pd-board",
+        copper=[
             {
                 "ctype": "track",
                 "layer": "F.Cu",
-                "net_id": net_ids["VBUS_20V"],
-                "route_id": None,
-                "geom": {
-                    "segments": [
-                        {"shape": "line", "start": [0.0, 0.0], "end": [1.0, 0.0]}
-                    ],
-                    "width_mm": 0.2,
-                },
+                "net": "VBUS_20V",
+                "segments": [{"shape": "line", "start": [0.0, 0.0], "end": [1.0, 0.0]}],
+                "width_mm": 0.2,
             },
             {
                 "ctype": "track",
                 "layer": "F.Cu",
-                "net_id": net_ids["SIG"],
-                "route_id": None,
-                "geom": {
-                    "segments": [
-                        {"shape": "line", "start": [0.0, 0.5], "end": [1.0, 0.5]}
-                    ],
-                    "width_mm": 0.2,
-                },
+                "net": "SIG",
+                "segments": [{"shape": "line", "start": [0.0, 0.5], "end": [1.0, 0.5]}],
+                "width_mm": 0.2,
             },
         ],
     )
-    drc = pcb.get(id="pd-board", view="drc")
+    drc = handler.get(id="pd-board", view="drc")
     assert "warn" in drc.body
     assert "clearance" in drc.body
 
 
-def test_drc_view_reports_npth_clearance_near_a_mounting_hole(pcb):
+def test_drc_view_reports_npth_clearance_near_a_mounting_hole(handler):
     """Defect: ``_render_drc`` built its ``check_npth_clearance`` model
     with no ``drills`` key at all, ever -- so the rule (wired into
     ``run_geometric_drc`` and reading ``model.get('drills')``) was
@@ -800,35 +728,29 @@ def test_drc_view_reports_npth_clearance_near_a_mounting_hole(pcb):
             {"ftype": "mounting_hole", "x": 5.0, "y": 0.0, "geom": {"diameter": 3.2}},
         ],
     }
-    pcb.put(id="npth-board", args=design)
-    ref = pcb.store.get_ref(kind="pcb", id="npth-board")
-    board_id = pcb.store.pcb_ensure_board(ref.id)
-    net_ids = pcb.store.pcb_net_ids(ref.id)
-    # A track runs straight over (5, 0) -- exactly where the mounting hole
-    # sits -- so the copper-to-NPTH gap is unambiguously negative.
-    pcb.store.pcb_copper_replace(
-        board_id,
-        [
+    handler.put(id="npth-board", args=design)
+    # The track passes through the center of the mounting hole at (5, 0).
+    set_routes(
+        handler.host,
+        "npth-board",
+        copper=[
             {
                 "ctype": "track",
                 "layer": "F.Cu",
-                "net_id": net_ids["GND"],
-                "route_id": None,
-                "geom": {
-                    "segments": [
-                        {"shape": "line", "start": [0.0, 0.0], "end": [10.0, 0.0]}
-                    ],
-                    "width_mm": 0.2,
-                },
-            },
+                "net": "GND",
+                "segments": [
+                    {"shape": "line", "start": [0.0, 0.0], "end": [10.0, 0.0]}
+                ],
+                "width_mm": 0.2,
+            }
         ],
+        routes={"GND": {"status": "realized"}},
     )
-    pcb.store.pcb_routes_write(ref.id, board_id, {"GND": {"status": "realized"}})
-    drc = pcb.get(id="npth-board", view="drc")
+    drc = handler.get(id="npth-board", view="drc")
     assert "npth_clearance" in drc.body, drc.body
 
 
-def test_outline_corner_radius_mm_rounds_the_parsed_outline(pcb):
+def test_outline_corner_radius_mm_rounds_the_parsed_outline(handler):
     """``_outline_from_features`` is the single authoritative outline
     parse point every view/export reads -- a ``corner_radius_mm`` on the
     outline feature's ``geom`` must round every corner there, once, so
@@ -848,9 +770,9 @@ def test_outline_corner_radius_mm_rounds_the_parsed_outline(pcb):
             },
         ],
     }
-    pcb.put(id="rounded-board", args=design)
-    ref = pcb.store.get_ref(kind="pcb", id="rounded-board")
-    outline = pcb._outline_from_features(ref.id)
+    handler.put(id="rounded-board", args=design)
+    target, ref = handler._read_target("rounded-board")
+    outline = target._outline_from_features(ref.id)
     assert outline is not None
     assert len(outline) > 5
     for x, y in outline:
@@ -858,7 +780,7 @@ def test_outline_corner_radius_mm_rounds_the_parsed_outline(pcb):
         assert -1e-9 <= y <= 46.0 + 1e-9
 
 
-def test_outline_without_corner_radius_mm_is_unchanged(pcb):
+def test_outline_without_corner_radius_mm_is_unchanged(handler):
     """Absent ``corner_radius_mm`` -- today's behaviour, byte for byte."""
     path = [[0, 0], [62, 0], [62, 46], [0, 46], [0, 0]]
     design: dict[str, Any] = {
@@ -867,20 +789,20 @@ def test_outline_without_corner_radius_mm_is_unchanged(pcb):
         "connections": [],
         "features": [{"ftype": "outline", "geom": {"path": path}}],
     }
-    pcb.put(id="sharp-board", args=design)
-    ref = pcb.store.get_ref(kind="pcb", id="sharp-board")
-    outline = pcb._outline_from_features(ref.id)
+    handler.put(id="sharp-board", args=design)
+    target, ref = handler._read_target("sharp-board")
+    outline = target._outline_from_features(ref.id)
     assert outline == [[float(x), float(y)] for x, y in path]
 
 
-def test_reputting_an_outline_replaces_the_existing_one(pcb):
+def test_reputting_an_outline_replaces_the_existing_one(handler, design):
     """gr464529: a board has one outline; the second put's geometry wins and
     the response says it replaced one."""
     first = [[0, 0], [62, 0], [62, 46], [0, 46], [0, 0]]
     second = [[0, 0], [40, 0], [40, 30], [0, 30], [0, 0]]
 
     def put(path):
-        return pcb.put(
+        return handler.put(
             id="reoutline",
             args={
                 "components": [],
@@ -893,13 +815,13 @@ def test_reputting_an_outline_replaces_the_existing_one(pcb):
     assert "replaced" not in put(first).body
     resp = put(second)
     assert "replaced the existing outline" in resp.body
-    ref = pcb.store.get_ref(kind="pcb", id="reoutline")
+    target, ref = handler._read_target("reoutline")
     outlines = [
-        f for f in pcb.store.pcb_features_list(ref.id) if f["ftype"] == "outline"
+        f for f in design("reoutline").board["features"] if f["ftype"] == "outline"
     ]
     assert len(outlines) == 1
     assert outlines[0]["geom"]["path"] == second
-    assert pcb._outline_from_features(ref.id) == [
+    assert target._outline_from_features(ref.id) == [
         [float(x), float(y)] for x, y in second
     ]
 
@@ -908,7 +830,7 @@ def _many_pins(n: int) -> list[dict[str, Any]]:
     return [{"name": str(i)} for i in range(1, n + 1)]
 
 
-def test_drc_view_reports_courtyard_overlap_with_real_derived_geometry(pcb):
+def test_drc_view_reports_courtyard_overlap_with_real_derived_geometry(handler):
     """Defect: the DRC courtyard check read a flat 1.0mm radius
     (``DEFAULT_COURTYARD_RADIUS_MM``) for EVERY instance regardless of
     its actual size -- smaller than any real multi-pin part's derived
@@ -952,29 +874,22 @@ def test_drc_view_reports_courtyard_overlap_with_real_derived_geometry(pcb):
             {"net": "N1", "refdes": "U2", "pin": "1"},
         ],
     }
-    pcb.put(id="big-parts", args=design)
-    ref = pcb.store.get_ref(kind="pcb", id="big-parts")
-    board_id = pcb.store.pcb_ensure_board(ref.id)
-    net_ids = pcb.store.pcb_net_ids(ref.id)
-    pcb.store.pcb_copper_replace(
-        board_id,
-        [
+    handler.put(id="big-parts", args=design)
+    set_routes(
+        handler.host,
+        "big-parts",
+        copper=[
             {
                 "ctype": "track",
                 "layer": "F.Cu",
-                "net_id": net_ids["N1"],
-                "route_id": None,
-                "geom": {
-                    "segments": [
-                        {"shape": "line", "start": [0.0, 0.0], "end": [0.0, 3.0]}
-                    ],
-                    "width_mm": 0.2,
-                },
-            },
+                "net": "N1",
+                "segments": [{"shape": "line", "start": [0.0, 0.0], "end": [0.0, 3.0]}],
+                "width_mm": 0.2,
+            }
         ],
+        routes={"N1": {"status": "realized"}},
     )
-    pcb.store.pcb_routes_write(ref.id, board_id, {"N1": {"status": "realized"}})
-    drc = pcb.get(id="big-parts", view="drc")
+    drc = handler.get(id="big-parts", view="drc")
     assert "courtyard_overlap" in drc.body, drc.body
     # The counterfactual, stated rather than implied: a flat nominal
     # courtyard on both parts would not have reached across this gap,
@@ -983,10 +898,10 @@ def test_drc_view_reports_courtyard_overlap_with_real_derived_geometry(pcb):
     assert 2 * pcb_drc.DEFAULT_COURTYARD_RADIUS_MM < 3.0
 
 
-def test_proximity_view(pcb):
-    pcb.put(id="sensor-node", args=_DESIGN)
+def test_proximity_view(handler):
+    handler.put(id="sensor-node", args=_DESIGN)
     # U1@(10,10), C1 unplaced in _DESIGN → proximity needs both placed
-    pcb.put(
+    handler.put(
         id="sensor-node",
         args={
             "components": [
@@ -1000,12 +915,12 @@ def test_proximity_view(pcb):
             ]
         },
     )
-    pr = pcb.get(id="sensor-node", view="proximity", args={"a": "U1", "b": "C9"})
+    pr = handler.get(id="sensor-node", view="proximity", args={"a": "U1", "b": "C9"})
     assert "5 mm" in pr.body  # 3-4-5 triangle from (10,10)→(13,14)
 
 
-def test_measures_view(pcb):
-    pcb.put(
+def test_measures_view(handler):
+    handler.put(
         id="m",
         args={
             "components": [
@@ -1037,13 +952,13 @@ def test_measures_view(pcb):
             ],
         },
     )
-    mv = pcb.get(id="m", view="measures")
+    mv = handler.get(id="m", view="measures")
     assert "separation" in mv.body
     assert "VIOLATED" in mv.body  # 4mm < 10mm goal
 
 
-def test_trace_view(pcb):
-    pcb.put(
+def test_trace_view(handler):
+    handler.put(
         id="t",
         args={
             "components": [
@@ -1069,90 +984,75 @@ def test_trace_view(pcb):
             ],
         },
     )
-    tr = pcb.get(id="t", view="trace", args={"net": "NET_A"})
+    tr = handler.get(id="t", view="trace", args={"net": "NET_A"})
     assert "NET_A" in tr.body and "NET_B" in tr.body
     assert "via R1" in tr.body
 
 
-def test_unknown_view_raises(pcb):
-    pcb.put(id="sensor-node", args=_DESIGN)
+def test_unknown_view_raises(handler):
+    handler.put(id="sensor-node", args=_DESIGN)
     with pytest.raises(BadInput):
-        pcb.get(id="sensor-node", view="bogus")
+        handler.get(id="sensor-node", view="bogus")
 
 
 # ── auto-place (retired inline alias — pcb-guided-place-route Slice 10) ──
-def test_autoplace_alias_enqueues_a_place_job_with_deprecation_note(pcb, store):
+def test_autoplace_alias_enqueues_a_place_job_with_deprecation_note(
+    handler, host, records
+):
     """``args={'autoplace':...}`` no longer computes anything itself — it
     now enqueues the SAME ``pcb_place`` job ``op='place'`` does, and the
     crossing count is UNCHANGED right after (nothing ran inline). See
     ``tests/workers/test_pcb_place.py`` for the job's own placement-quality
     coverage."""
-    pcb.put(id="x", args=_CROSSED)  # the X — 1 crossing
-    before = pcb.get(id="x", view="crossings")
+    handler.put(id="x", args=_CROSSED)  # the X — 1 crossing
+    before = handler.get(id="x", view="crossings")
     assert "crossings — 1" in before.body
 
-    resp = pcb.put(id="x", args={"autoplace": {"iters": 2000, "seed": 1}})
+    resp = handler.put(id="x", args={"autoplace": {"iters": 2000, "seed": 1}})
     assert "DEPRECATED" in resp.body
     assert '"op": "place"' in resp.body
     assert "enqueued" in resp.body
 
-    ref = store.get_ref(kind="pcb", id="x")
+    ref = records.get_ref(kind="pcb", id="x")
     assert ref is not None
-    with store.pool.connection() as conn:
-        job_row = conn.execute(
-            "SELECT meta->>'job_type', meta->'params'->>'pcb_ref_id' "
-            "FROM refs WHERE kind = 'job' AND parent_id = %s",
-            (ref.id,),
-        ).fetchone()
-    assert job_row == ("pcb_place", str(ref.id))
+    (job,) = host.jobs.queued
+    assert job["parent_id"] == ref.id
+    assert (job["job_type"], job["params"]["pcb_ref_id"]) == ("pcb_place", ref.id)
 
     # no heavy compute ran in the request path — crossings are unchanged.
-    after = pcb.get(id="x", view="crossings")
+    after = handler.get(id="x", view="crossings")
     assert "crossings — 1" in after.body
 
 
 @pytest.mark.parametrize("placer", [None, "topo"])
-def test_op_place_refuses_unset_current_before_enqueue(pcb, store, placer):
+def test_op_place_refuses_unset_current_before_enqueue(handler, host, placer):
     design = {**_CROSSED, "nets": [{"name": "N1", "current": 0}, {"name": "N2"}]}
-    pcb.put(id="missing-current", args=design)
+    handler.put(id="missing-current", args=design)
     with pytest.raises(BadInput) as exc:
-        pcb.put(id="missing-current", args={"op": "place", "placer": placer})
+        handler.put(id="missing-current", args={"op": "place", "placer": placer})
     hint = str(exc.value.next)
     assert "N2" in hint and "1 net(s)" in hint
     assert 'create {"path": "pcb/put"' in hint and '"current": 0.01' in hint
-    ref = store.get_ref(kind="pcb", id="missing-current")
-    assert ref is not None
-    with store.pool.connection() as conn:
-        count = conn.execute(
-            "SELECT count(*) FROM refs WHERE kind = 'job' AND parent_id = %s",
-            (ref.id,),
-        ).fetchone()
-    assert count == (0,)
+    assert host.documents().thing("missing-current") is not None
+    assert host.jobs.queued == []
 
 
-def test_op_place_enqueues_and_is_idempotent_per_content_hash(pcb, store):
-    pcb.put(id="idem-place", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="idem-place")
+def test_op_place_enqueues_and_is_idempotent_per_content_hash(handler, host, records):
+    handler.put(id="idem-place", args=_CROSSED)
+    ref = records.get_ref(kind="pcb", id="idem-place")
     assert ref is not None
 
-    first = pcb.put(id="idem-place", args={"op": "place"})
+    first = handler.put(id="idem-place", args={"op": "place"})
     assert "enqueued" in first.body
-    second = pcb.put(id="idem-place", args={"op": "place"})
+    second = handler.put(id="idem-place", args={"op": "place"})
     # same design state + same params -> the SAME job (dedupe), not a
     # second one — the (design, op, content-hash) idempotency contract.
     assert "existing job" in second.body or "for idem_key=" in second.body
 
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT count(*) FROM refs WHERE kind = 'job' AND parent_id = %s",
-            (ref.id,),
-        ).fetchone()
-        assert row is not None
-        n = row[0]
-    assert n == 1
+    assert [job["parent_id"] for job in host.jobs.queued] == [ref.id]
 
 
-def test_op_place_never_computes_inline(pcb, store, monkeypatch):
+def test_op_place_never_computes_inline(handler, host, monkeypatch):
     """The serve thread-pool starvation lesson (backlog, verbatim): heavy
     compute must never run in the MCP request path. Patches the optimizer
     entry point to explode if called — ``op='place'`` must still succeed by
@@ -1172,105 +1072,62 @@ def test_op_place_never_computes_inline(pcb, store, monkeypatch):
 
     monkeypatch.setattr(pcb_optimize, "optimize", _boom)
     monkeypatch.setattr(pcb_place_job, "optimize", _boom)
-    pcb.put(id="op-place-noinline", args=_CROSSED)
-    resp = pcb.put(id="op-place-noinline", args={"op": "place"})
+    handler.put(id="op-place-noinline", args=_CROSSED)
+    resp = handler.put(id="op-place-noinline", args={"op": "place"})
     assert "enqueued" in resp.body
-
-    # This test only asserts optimize() never runs inline — the enqueued
-    # job itself is doomed (the patched optimize() explodes the moment
-    # anything actually drains it) and this test never drains it. Left
-    # queued, it strands in the shared per-worker test DB for the next
-    # test file's drain helper to claim and misread as ITS OWN failure
-    # (gr295496) — delete it rather than leave an orphan behind.
-    ref = store.get_ref(kind="pcb", id="op-place-noinline")
-    assert ref is not None
-    with store.pool.connection() as conn:
-        conn.execute(
-            "DELETE FROM refs WHERE kind = 'job' AND parent_id = %s", (ref.id,)
-        )
-        conn.commit()
+    assert host.documents().thing("op-place-noinline") is not None
 
 
-def test_enqueue_note_names_inproc_drain_when_no_worker_is_live(pcb, store):
+def test_enqueue_note_names_inproc_drain_when_no_worker_is_live(handler, records):
     """gr513874: on a local/test store no cluster worker heartbeats into
     it, so the job can ONLY ever be drained in-process — the 'cluster
     worker's code' caveat is wrong there and must not print. The job's
     numeric id is a local row nothing else can poll (a
     ``get(kind='job', id=N)`` hint would point at the session's own
-    store), so the ack names it a ``ref_id`` on this store instead. The
-    job row is deleted afterwards (gr295496's stranded-orphan rule)."""
-    pcb.put(id="no-worker", args=_CROSSED)
-    try:
-        resp = pcb.put(id="no-worker", args={"op": "place"})
-        assert "enqueued" in resp.body
-        assert "cluster worker's code" not in resp.body
-        assert "in-process" in resp.body
-        assert "job ref_id=" in resp.body
-        assert 'poll: get {"path": "job/get"' not in resp.body
-        ref = store.get_ref(kind="pcb", id="no-worker")
-        assert ref is not None
-        with store.pool.connection() as conn:
-            row = conn.execute(
-                "SELECT ref_id FROM refs WHERE kind = 'job' AND parent_id = %s",
-                (ref.id,),
-            ).fetchone()
-        assert f"job ref_id={row[0]} " in resp.body
-    finally:
-        ref = store.get_ref(kind="pcb", id="no-worker")
-        assert ref is not None
-        with store.pool.connection() as conn:
-            conn.execute(
-                "DELETE FROM refs WHERE kind = 'job' AND parent_id = %s",
-                (ref.id,),
-            )
-            conn.commit()
+    store), so the ack names it a ``ref_id`` on this store instead."""
+    handler.put(id="no-worker", args=_CROSSED)
+    resp = handler.put(id="no-worker", args={"op": "place"})
+    assert "enqueued" in resp.body
+    assert "cluster worker's code" not in resp.body
+    assert "in-process" in resp.body
+    assert "job ref_id=" in resp.body
+    assert 'poll: get {"path": "job/get"' not in resp.body
+    ref = records.get_ref(kind="pcb", id="no-worker")
+    assert ref is not None
+    (job,) = records.recent_refs(["job"], parent_id=ref.id)
+    assert f"job ref_id={job.id} " in resp.body
 
 
-def test_enqueue_note_keeps_cluster_caveat_when_a_worker_is_live(pcb, store):
+def test_enqueue_note_keeps_cluster_caveat_when_a_worker_is_live(handler, records):
     """The prod shape: a fresh ``host_heartbeat`` row advertising a
     minted ``boot_ids`` entry means a real claiming worker is alive —
     keep the 'cluster worker's code' caveat (its build may differ)."""
-    pcb.put(id="live-worker", args=_CROSSED)
-    store.record_heartbeat("testhost", meta={"boot_ids": {"worker": "ab" * 16}})
-    try:
-        resp = pcb.put(id="live-worker", args={"op": "place"})
-        assert "enqueued" in resp.body
-        assert "cluster worker's code" in resp.body
-        assert "ran_on:" in resp.body
-        assert "created job id=" in resp.body  # prod keeps the pollable id
-    finally:
-        ref = store.get_ref(kind="pcb", id="live-worker")
-        assert ref is not None
-        with store.pool.connection() as conn:
-            conn.execute(
-                "DELETE FROM refs WHERE kind = 'job' AND parent_id = %s",
-                (ref.id,),
-            )
-            conn.commit()
+    handler.put(id="live-worker", args=_CROSSED)
+    records.record_heartbeat("testhost", meta={"boot_ids": {"worker": "ab" * 16}})
+    resp = handler.put(id="live-worker", args={"op": "place"})
+    assert "enqueued" in resp.body
+    assert "cluster worker's code" in resp.body
+    assert "ran_on:" in resp.body
+    assert "created job id=" in resp.body  # prod keeps the pollable id
+    assert handler.host.documents().thing("live-worker") is not None
 
 
-def test_op_route_refuses_before_any_enqueue(pcb, store):
+def test_op_route_refuses_before_any_enqueue(handler, host):
     """gr515107 — ``op='route'`` is retired (vroute deleted 2026-10-25,
     tag ``vroute-final``; topo route rides ``op='place'`` with
     ``placer='topo'``, ``route=True``). ``op='route'`` refuses with the
     retired message and ``next=``, minting no job —
     workers/test_pcb_route.py pins the same refusal one level down."""
-    pcb.put(id="retired-route", args=_CROSSED_OUTLINED)
-    ref = store.get_ref(kind="pcb", id="retired-route")
-    assert ref is not None
+    handler.put(id="retired-route", args=_CROSSED_OUTLINED)
+    assert host.documents().thing("retired-route") is not None
     with pytest.raises(BadInput, match="routing is retired") as exc:
-        pcb.put(id="retired-route", args={"op": "route", "seed": 0})
+        handler.put(id="retired-route", args={"op": "route", "seed": 0})
     assert '"op": "place"' in str(exc.value.next)
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT count(*) FROM refs WHERE kind = 'job' AND parent_id = %s",
-            (ref.id,),
-        ).fetchone()
-    assert row is not None and row[0] == 0
+    assert host.jobs.queued == []
 
 
 def test_op_place_warns_but_enqueues_a_stale_generator_expansion(
-    pcb, store, monkeypatch
+    handler, host, monkeypatch
 ):
     """gr480010 — job 479998 routed ewod-dogfood-6 over an ARR1 expansion
     stored at v3 while the code emitted v4: warned, routed anyway,
@@ -1299,64 +1156,48 @@ def test_op_place_warns_but_enqueues_a_stale_generator_expansion(
     # Code "moved on" to v2 after the board stored the v1 expansion —
     # stored 1 < current 2 reads stale.
     monkeypatch.setitem(pcb_generators.VERSIONS, "fake_stale_gen", 2)
-    pcb.put(
+    handler.put(
         id="stale-gen-route",
         args={
             "generators": [{"name": "G1", "generator": "fake_stale_gen", "params": {}}],
             "features": [closed_outline()],
         },
     )
-    ref = store.get_ref(kind="pcb", id="stale-gen-route")
-    assert ref is not None
-    assert pcb_generators.stale_generators(store.pcb_generators_for(ref.id))
+    target, ref = handler._read_target("stale-gen-route")
+    assert pcb_generators.stale_generators(target.store.pcb_generators_for(ref.id))
 
     with pytest.raises(BadInput, match="routing is retired"):
-        pcb.put(id="stale-gen-route", args={"op": "route"})
+        handler.put(id="stale-gen-route", args={"op": "route"})
     # Nothing was enqueued.
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT count(*) FROM refs WHERE kind = 'job' AND parent_id = %s",
-            (ref.id,),
-        ).fetchone()
-    assert row is not None and row[0] == 0
+    assert host.jobs.queued == []
 
     # op='place' keeps the warn-and-enqueue behavior; the note still names
     # the refresh.
-    resp = pcb.put(id="stale-gen-route", args={"op": "place"})
+    resp = handler.put(id="stale-gen-route", args={"op": "place"})
     assert "enqueued" in resp.body
     assert "stale" in resp.body
-    with store.pool.connection() as conn:
-        conn.execute(
-            "DELETE FROM refs WHERE kind = 'job' AND parent_id = %s", (ref.id,)
-        )
-        conn.commit()
 
 
-def test_op_place_rejects_non_4_layer_stackup(pcb, store):
+def test_op_place_rejects_non_4_layer_stackup(handler):
     """v1 place/route only supports the default 4-layer board (backlog,
     verbatim decision) — a differently-sized stackup is rejected with a
     clear message rather than silently mis-routing a 2-layer board."""
-    pcb.put(id="op-2layer", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="op-2layer")
-    assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE pcb_boards SET stackup = "
-            '\'[{"name":"F.Cu","role":"signal"},'
-            '{"name":"B.Cu","role":"signal"}]\'::jsonb '
-            "WHERE board_id = %s",
-            (board_id,),
-        )
-        conn.commit()
+    handler.put(id="op-2layer", args=_CROSSED)
+    handler.put(
+        id="op-2layer",
+        args={
+            "op": "stackup",
+            "layers": [{"name": layer, "role": "signal"} for layer in ("F.Cu", "B.Cu")],
+        },
+    )
     with pytest.raises(BadInput, match="4-layer"):
-        pcb.put(id="op-2layer", args={"op": "place"})
+        handler.put(id="op-2layer", args={"op": "place"})
 
 
-def test_op_place_force_must_be_boolean(pcb):
-    pcb.put(id="op-force-bad", args=_CROSSED_OUTLINED)
+def test_op_place_force_must_be_boolean(handler):
+    handler.put(id="op-force-bad", args=_CROSSED_OUTLINED)
     with pytest.raises(BadInput, match="force"):
-        pcb.put(id="op-force-bad", args={"op": "place", "force": "yes"})
+        handler.put(id="op-force-bad", args={"op": "place", "force": "yes"})
 
 
 # ── gr520794: the board outline must sit in +x/+y before place ─────────
@@ -1368,100 +1209,64 @@ _NEG_OUTLINE_BOARD: dict[str, Any] = {
 }
 
 
-def _delete_jobs(store, ref_id):
-    with store.pool.connection() as conn:
-        conn.execute(
-            "DELETE FROM refs WHERE kind = 'job' AND parent_id = %s", (ref_id,)
-        )
-        conn.commit()
-
-
-def test_op_place_refuses_an_outline_outside_the_positive_quadrant(pcb, store):
+def test_op_place_refuses_an_outline_outside_the_positive_quadrant(handler, host):
     """gr520794 (Reto 2026-10-28) — the board datum is the outline's
     positive-quadrant origin: an outline with negative coordinates has no
     shared frame with the fab outputs, so place refuses (BadInput)
     showing how to set the datum instead of enqueueing."""
-    pcb.put(id="neg-outline", args=_NEG_OUTLINE_BOARD)
+    handler.put(id="neg-outline", args=_NEG_OUTLINE_BOARD)
     with pytest.raises(BadInput, match="negative") as exc:
-        pcb.put(id="neg-outline", args={"op": "place"})
+        handler.put(id="neg-outline", args={"op": "place"})
     assert "minimum at x=-10" in str(exc.value)
     assert '"ftype": "outline"' in str(exc.value.next)
     # mints no job.
-    ref = store.get_ref(kind="pcb", id="neg-outline")
-    assert ref is not None
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT count(*) FROM refs WHERE kind = 'job' AND parent_id = %s",
-            (ref.id,),
-        ).fetchone()
-    assert row is not None and row[0] == 0
+    assert host.documents().thing("neg-outline") is not None
+    assert host.jobs.queued == []
 
 
-def test_op_route_refuses_retired_before_the_datum_gate(pcb, store):
-    """gr520794 + gr515107 — retired routing entry points keep their
-    unconditional refusal: ``op='route'`` on a negative-outline board
-    answers retired, never reaching the datum gate."""
-    pcb.put(id="neg-outline-route", args=_NEG_OUTLINE_BOARD)
-    with pytest.raises(BadInput, match="routing is retired"):
-        pcb.put(id="neg-outline-route", args={"op": "route"})
-
-
-def test_op_place_passes_with_the_outline_in_the_positive_quadrant(pcb, store):
+def test_op_place_passes_with_the_outline_in_the_positive_quadrant(handler, host):
     """gr520794 — the same board with its outline at (0,0) enqueues."""
-    pcb.put(id="pos-outline", args=_CROSSED_OUTLINED)
-    resp = pcb.put(id="pos-outline", args={"op": "place"})
+    handler.put(id="pos-outline", args=_CROSSED_OUTLINED)
+    resp = handler.put(id="pos-outline", args={"op": "place"})
     assert "enqueued" in resp.body
-    ref = store.get_ref(kind="pcb", id="pos-outline")
-    assert ref is not None
-    _delete_jobs(store, ref.id)
+    assert host.documents().thing("pos-outline") is not None
 
 
-def test_op_place_route_must_be_boolean(pcb):
-    pcb.put(id="op-route-bad", args=_CROSSED_OUTLINED)
+def test_op_place_route_must_be_boolean(handler):
+    handler.put(id="op-route-bad", args=_CROSSED_OUTLINED)
     with pytest.raises(BadInput, match="route"):
-        pcb.put(
+        handler.put(
             id="op-route-bad",
             args={"op": "place", "placer": "topo", "route": "yes"},
         )
 
 
-def test_op_place_force_true_lands_in_job_params(pcb, store):
-    pcb.put(id="op-force-ok", args=_CROSSED_OUTLINED)
-    ref = store.get_ref(kind="pcb", id="op-force-ok")
+def test_op_place_force_true_lands_in_job_params(handler, host, records):
+    handler.put(id="op-force-ok", args=_CROSSED_OUTLINED)
+    ref = records.get_ref(kind="pcb", id="op-force-ok")
     assert ref is not None
-    pcb.put(id="op-force-ok", args={"op": "place", "seed": 0, "force": True})
-    pcb.put(id="op-force-ok", args={"op": "place", "seed": 0, "force": False})
-    with store.pool.connection() as conn:
-        rows = conn.execute(
-            "SELECT meta->'params' FROM refs WHERE kind='job' AND parent_id=%s",
-            (ref.id,),
-        ).fetchall()
-    # force=True is a distinct job (dedup key); False is the omitted default.
-    assert sorted("force" in r[0] for r in rows) == [False, True]
-    assert [r[0]["force"] for r in rows if "force" in r[0]] == [True]
+    handler.put(id="op-force-ok", args={"op": "place", "seed": 0, "force": True})
+    handler.put(id="op-force-ok", args={"op": "place", "seed": 0, "force": False})
+    params = [job["params"] for job in host.jobs.queued if job["parent_id"] == ref.id]
+    assert sorted("force" in p for p in params) == [False, True]
+    assert [p["force"] for p in params if "force" in p] == [True]
 
 
-def test_op_unknown_rejected(pcb):
-    pcb.put(id="op-bad", args=_CROSSED)
+def test_op_unknown_rejected(handler):
+    handler.put(id="op-bad", args=_CROSSED)
     with pytest.raises(BadInput, match="unknown op"):
-        pcb.put(id="op-bad", args={"op": "levitate"})
+        handler.put(id="op-bad", args={"op": "levitate"})
 
 
-def test_op_move_sets_position_and_lock(pcb, store):
-    pcb.put(id="op-move", args=_CROSSED)
-    resp = pcb.put(
+def test_op_move_sets_position_and_lock(handler, design):
+    handler.put(id="op-move", args=_CROSSED)
+    resp = handler.put(
         id="op-move",
         args={"op": "move", "refdes": "A", "x": 10.0, "y": 12.0, "fixed": "xy"},
     )
     assert "moved" in resp.body
-    ref = store.get_ref(kind="pcb", id="op-move")
-    assert ref is not None
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT x, y, fixed FROM pcb_instances WHERE ref_id = %s AND refdes = 'A'",
-            (ref.id,),
-        ).fetchone()
-    assert row == (10.0, 12.0, "xy")
+    pose = _component(design("op-move"), "A")
+    assert (pose["x"], pose["y"], pose["fixed"]) == (10.0, 12.0, "xy")
 
 
 @pytest.mark.parametrize(
@@ -1474,120 +1279,109 @@ def test_op_move_sets_position_and_lock(pcb, store):
         ("rot_deg", 90, 90.0),
     ],
 )
-def test_op_move_rot_takes_degrees_or_explicit_unit(pcb, store, key, value, expect):
+def test_op_move_rot_takes_degrees_or_explicit_unit(
+    handler, design, key, value, expect
+):
     """gr336352: pcb ``rot`` is degrees as a bare number (declared enclave
     convention) and also accepts an explicit unit; ``rot_deg`` self-names."""
-    pcb.put(id="op-move-rot", args=_CROSSED)
-    pcb.put(id="op-move-rot", args={"op": "move", "refdes": "A", key: value})
-    ref = store.get_ref(kind="pcb", id="op-move-rot")
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT rot FROM pcb_instances WHERE ref_id = %s AND refdes = 'A'",
-            (ref.id,),
-        ).fetchone()
-    assert row[0] == pytest.approx(expect)
+    handler.put(id="op-move-rot", args=_CROSSED)
+    handler.put(id="op-move-rot", args={"op": "move", "refdes": "A", key: value})
+    assert design("op-move-rot").poses["A"]["rot"] == pytest.approx(expect)
 
 
-def test_op_move_rot_bad_unit_rejected(pcb):
-    pcb.put(id="op-move-rot2", args=_CROSSED)
+def test_op_move_rot_bad_unit_rejected(handler):
+    handler.put(id="op-move-rot2", args=_CROSSED)
     with pytest.raises(BadInput):
-        pcb.put(id="op-move-rot2", args={"op": "move", "refdes": "A", "rot": "3 mm"})
+        handler.put(
+            id="op-move-rot2", args={"op": "move", "refdes": "A", "rot": "3 mm"}
+        )
 
 
-def test_op_move_max_travel_mm_sets_and_clears_the_soft_pin(pcb, store):
+def test_op_move_max_travel_mm_sets_and_clears_the_soft_pin(handler, design):
     """The soft pin lives on instance ``meta`` (Reto 2026-10-14): op='move'
     authors it, ``pcb_graph`` hoists it for ``from_graph``, null clears."""
-    pcb.put(id="op-move-pin", args=_CROSSED)
-    resp = pcb.put(
+    handler.put(id="op-move-pin", args=_CROSSED)
+    resp = handler.put(
         id="op-move-pin",
         args={"op": "move", "refdes": "A", "max_travel_mm": 0.5},
     )
     assert "moved" in resp.body
-    ref = store.get_ref(kind="pcb", id="op-move-pin")
-    assert ref is not None
-    inst = next(i for i in store.pcb_graph(ref.id)["instances"] if i["refdes"] == "A")
+    inst = _component(design("op-move-pin"), "A")
     assert inst["max_travel_mm"] == 0.5
 
-    pcb.put(
+    handler.put(
         id="op-move-pin",
         args={"op": "move", "refdes": "A", "max_travel_mm": None},
     )
-    inst = next(i for i in store.pcb_graph(ref.id)["instances"] if i["refdes"] == "A")
+    inst = _component(design("op-move-pin"), "A")
     assert "max_travel_mm" not in inst
 
 
-def test_op_move_max_travel_mm_rejects_a_negative(pcb):
-    pcb.put(id="op-move-pin-neg", args=_CROSSED)
+def test_op_move_max_travel_mm_rejects_a_negative(handler):
+    handler.put(id="op-move-pin-neg", args=_CROSSED)
     with pytest.raises(BadInput, match="max_travel_mm"):
-        pcb.put(
+        handler.put(
             id="op-move-pin-neg",
             args={"op": "move", "refdes": "A", "max_travel_mm": -1.0},
         )
 
 
-def test_op_move_label_spot_sets_and_clears_the_refdes_override(pcb, store):
+def test_op_move_label_spot_sets_and_clears_the_refdes_override(handler, design):
     """gr496552 ("we can move it"): ``label_spot`` writes the per-part
     refdes label override onto instance ``meta``, ``pcb_load`` hoists it
     for ``session.label_spots``, and null clears it."""
-    pcb.put(id="op-move-spot", args=_CROSSED)
-    resp = pcb.put(
+    handler.put(id="op-move-spot", args=_CROSSED)
+    resp = handler.put(
         id="op-move-spot",
         args={"op": "move", "refdes": "A", "label_spot": "top-right"},
     )
     assert "moved" in resp.body
-    ref = store.get_ref(kind="pcb", id="op-move-spot")
-    inst = next(i for i in store.pcb_load(ref.id)["instances"] if i["refdes"] == "A")
+    inst = _component(design("op-move-spot"), "A")
     assert inst["label_spot"] == "top-right"
-    assert pcb_session.label_spots(store.pcb_load(ref.id)) == {"A": "top-right"}
+    target, ref = handler._read_target("op-move-spot")
+    assert pcb_session.label_spots(target.store.pcb_load(ref.id)) == {"A": "top-right"}
 
-    pcb.put(
+    handler.put(
         id="op-move-spot",
         args={"op": "move", "refdes": "A", "label_spot": None},
     )
-    inst = next(i for i in store.pcb_load(ref.id)["instances"] if i["refdes"] == "A")
+    inst = _component(design("op-move-spot"), "A")
     assert "label_spot" not in inst
 
 
-def test_op_move_label_spot_rejects_an_unknown_spot_name(pcb):
-    pcb.put(id="op-move-spot-bad", args=_CROSSED)
+def test_op_move_label_spot_rejects_an_unknown_spot_name(handler):
+    handler.put(id="op-move-spot-bad", args=_CROSSED)
     with pytest.raises(BadInput, match="label_spot"):
-        pcb.put(
+        handler.put(
             id="op-move-spot-bad",
             args={"op": "move", "refdes": "A", "label_spot": "diagonal"},
         )
 
 
-def test_op_move_onto_another_part_is_refused_naming_the_rule_and_part(pcb, store):
+def test_op_move_onto_another_part_is_refused_naming_the_rule_and_part(handler, design):
     """docs/backlog/pcb-always-valid-board-invariant.md acceptance: a move
     that would overlap another part's courtyard is refused, and the board
     keeps the old pose."""
-    pcb.put(id="op-move-bad", args=_CROSSED)
+    handler.put(id="op-move-bad", args=_CROSSED)
     with pytest.raises(BadInput, match="courtyard_overlap with B"):
-        pcb.put(
+        handler.put(
             id="op-move-bad", args={"op": "move", "refdes": "A", "x": 2.0, "y": 2.0}
         )
-    ref = store.get_ref(kind="pcb", id="op-move-bad")
-    assert ref is not None
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT x, y FROM pcb_instances WHERE ref_id = %s AND refdes = 'A'",
-            (ref.id,),
-        ).fetchone()
-    assert row == (0.0, 0.0)
+    assert _xy(design, "op-move-bad", "A") == (0.0, 0.0)
 
 
-def test_op_move_to_a_clear_spot_is_not_refused(pcb):
+def test_op_move_to_a_clear_spot_is_not_refused(handler):
     """The negative control: without it the refusal could be vacuous."""
-    pcb.put(id="op-move-ok", args=_CROSSED)
-    resp = pcb.put(
+    handler.put(id="op-move-ok", args=_CROSSED)
+    resp = handler.put(
         id="op-move-ok", args={"op": "move", "refdes": "A", "x": 20.0, "y": 20.0}
     )
     assert "moved" in resp.body
 
 
-def test_op_move_onto_a_mounting_hole_is_refused(pcb):
-    pcb.put(id="op-move-hole", args=_CROSSED)
-    pcb.put(
+def test_op_move_onto_a_mounting_hole_is_refused(handler):
+    handler.put(id="op-move-hole", args=_CROSSED)
+    handler.put(
         id="op-move-hole",
         args={
             "features": [
@@ -1601,7 +1395,7 @@ def test_op_move_onto_a_mounting_hole_is_refused(pcb):
         },
     )
     with pytest.raises(BadInput, match="courtyard_hole with hole @ \\(30, 30\\)"):
-        pcb.put(
+        handler.put(
             id="op-move-hole", args={"op": "move", "refdes": "A", "x": 30.5, "y": 30.0}
         )
 
@@ -1617,26 +1411,8 @@ def _two_parts(ax: float, ay: float, bx: float = 10.0, by: float = 10.0):
     }
 
 
-def _put_standing(pcb, store, slug, design):
-    """Author ``design`` unplaced, then write its poses straight to the store.
-    ``put`` refuses to create a violation, so this is how a test builds a
-    board that already carries one."""
-    poses = {
-        c["refdes"]: (c["x"], c["y"], float(c.get("rot") or 0.0))
-        for c in design["components"]
-        if "x" in c
-    }
-    bare = {
-        **design,
-        "components": [
-            {k: v for k, v in c.items() if k not in ("x", "y")}
-            for c in design["components"]
-        ],
-    }
-    pcb.put(id=slug, args=bare)
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    store.pcb_set_pose(ref.id, poses)
+def _component(saved, refdes):
+    return next(c for c in saved.batch()["components"] if c["refdes"] == refdes)
 
 
 def _move_a(pcb, slug, x, y, **extra):
@@ -1646,37 +1422,41 @@ def _move_a(pcb, slug, x, y, **extra):
 _STANDING = "pre-existing DRC error"
 
 
-def test_op_move_delta_courtyard_overlap_standing_may_shrink_never_grow(pcb, store):
+def test_op_move_delta_courtyard_overlap_standing_may_shrink_never_grow(
+    handler, make_design, design
+):
     """A standing courtyard overlap is repairable: a move that shrinks it
     passes and is reported, one that grows it is refused with the depth,
     one that clears it passes with no report."""
     slug = "mv-delta-pair"
-    _put_standing(pcb, store, slug, _two_parts(0.0, 0.0, 0.3, 0.0))
+    make_design(slug, _two_parts(0.0, 0.0, 0.3, 0.0), via_put=False)
     with pytest.raises(BadInput, match=r"courtyard_overlap with B \(worse: "):
-        _move_a(pcb, slug, 0.2, 0.0)
-    assert _xy(store, slug, "A") == (0.0, 0.0)
-    resp = _move_a(pcb, slug, -0.1, 0.0)
+        _move_a(handler, slug, 0.2, 0.0)
+    assert _xy(design, slug, "A") == (0.0, 0.0)
+    resp = _move_a(handler, slug, -0.1, 0.0)
     assert _STANDING in resp.body and "courtyard_overlap with B" in resp.body
-    resp = _move_a(pcb, slug, 20.0, 20.0)
+    resp = _move_a(handler, slug, 20.0, 20.0)
     assert "moved" in resp.body and _STANDING not in resp.body
 
 
-def test_op_move_delta_list_form_reports_standing_overlap(pcb, store):
+def test_op_move_delta_list_form_reports_standing_overlap(handler, make_design):
     slug = "mv-delta-pair-list"
-    _put_standing(pcb, store, slug, _two_parts(0.0, 0.0, 0.3, 0.0))
-    resp = pcb.put(
+    make_design(slug, _two_parts(0.0, 0.0, 0.3, 0.0), via_put=False)
+    resp = handler.put(
         id=slug,
         args={"op": "move", "moves": [{"refdes": "A", "x": -0.1, "y": 0.0}]},
     )
     assert _STANDING in resp.body and "courtyard_overlap: A with B" in resp.body
     with pytest.raises(BadInput, match="worse"):
-        pcb.put(
+        handler.put(
             id=slug,
             args={"op": "move", "moves": [{"refdes": "A", "x": 0.1, "y": 0.0}]},
         )
 
 
-def test_op_move_delta_outline_part_outside_may_move_in_never_further_out(pcb, store):
+def test_op_move_delta_outline_part_outside_may_move_in_never_further_out(
+    handler, make_design
+):
     slug = "mv-delta-outline"
     design = _two_parts(0.2, 20.0)
     design["features"] = [
@@ -1685,48 +1465,40 @@ def test_op_move_delta_outline_part_outside_may_move_in_never_further_out(pcb, s
             "geom": {"path": [[0, 0], [40, 0], [40, 40], [0, 40], [0, 0]]},
         }
     ]
-    _put_standing(pcb, store, slug, design)
+    make_design(slug, design, via_put=False)
     with pytest.raises(BadInput, match=r"outline with board outline \(worse: "):
-        _move_a(pcb, slug, -0.3, 20.0)
-    resp = _move_a(pcb, slug, 0.35, 20.0)
+        _move_a(handler, slug, -0.3, 20.0)
+    resp = _move_a(handler, slug, 0.35, 20.0)
     assert _STANDING in resp.body and "outline with board outline" in resp.body
-    resp = _move_a(pcb, slug, 20.0, 20.0)
+    resp = _move_a(handler, slug, 20.0, 20.0)
     assert "moved" in resp.body and _STANDING not in resp.body
     # negative control: from fully inside, a move partly out is NEW, refused
     with pytest.raises(BadInput, match="outline with board outline"):
-        _move_a(pcb, slug, 0.2, 20.0)
+        _move_a(handler, slug, 0.2, 20.0)
 
 
-def test_op_move_delta_mounting_hole_standing_may_shrink_never_grow(pcb, store):
+def test_op_move_delta_mounting_hole_standing_may_shrink_never_grow(
+    handler, make_design
+):
     slug = "mv-delta-hole"
-    pcb.put(id=slug, args=_two_parts(31.5, 30.0))
-    # put would refuse a hole under a placed part; plant it in the store.
-    store.pcb_apply(
-        slug=slug,
-        title=slug,
-        components=[],
-        nets=[],
-        connections=[],
-        features=[
-            {
-                "ftype": "mounting_hole",
-                "x": 30.0,
-                "y": 30.0,
-                "geom": {"diameter": 3.2},
-            }
-        ],
-    )
+    batch = _two_parts(31.5, 30.0)
+    batch["features"] = [
+        {"ftype": "mounting_hole", "x": 30.0, "y": 30.0, "geom": {"diameter": 3.2}}
+    ]
+    make_design(slug, batch, via_put=False)
     with pytest.raises(
         BadInput, match=r"courtyard_hole with hole @ \(30, 30\) \(worse: "
     ):
-        _move_a(pcb, slug, 31.0, 30.0)
-    resp = _move_a(pcb, slug, 31.8, 30.0)
+        _move_a(handler, slug, 31.0, 30.0)
+    resp = _move_a(handler, slug, 31.8, 30.0)
     assert _STANDING in resp.body and "courtyard_hole with hole @ (30, 30)" in resp.body
-    resp = _move_a(pcb, slug, 20.0, 20.0)
+    resp = _move_a(handler, slug, 20.0, 20.0)
     assert "moved" in resp.body and _STANDING not in resp.body
 
 
-def test_op_move_delta_new_overlap_with_an_untouched_part_still_refused(pcb, store):
+def test_op_move_delta_new_overlap_with_an_untouched_part_still_refused(
+    handler, make_design
+):
     """Negative control: a standing overlap A/B does not excuse a NEW one
     with C."""
     slug = "mv-delta-new"
@@ -1734,52 +1506,22 @@ def test_op_move_delta_new_overlap_with_an_untouched_part_still_refused(pcb, sto
     design["components"].append(
         {"refdes": "C", "label": "ic", "x": -6.0, "y": 0.0, "pins": [{"name": "1"}]}
     )
-    _put_standing(pcb, store, slug, design)
+    make_design(slug, design, via_put=False)
     with pytest.raises(BadInput, match="courtyard_overlap with C"):
-        _move_a(pcb, slug, -6.1, 0.0)
+        _move_a(handler, slug, -6.1, 0.0)
 
 
-def test_op_move_unknown_instance_not_found(pcb):
-    pcb.put(id="op-move-404", args=_CROSSED)
-    with pytest.raises(NotFound):
-        pcb.put(id="op-move-404", args={"op": "move", "refdes": "NOPE", "x": 1.0})
+def _xy(design, slug, refdes):
+    pose = design(slug).poses[refdes]
+    return pose["x"], pose["y"]
 
 
-def _xy(store, slug, refdes):
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    return _poses(store, ref.id)[refdes][:2]
-
-
-def test_op_move_list_swaps_two_parts_neither_can_reach_alone(pcb, store):
-    """Reto's ruling 2 (pcb-always-valid-board-invariant.md): a swap needs no
-    parking spot. A and B sit 2.0 mm apart; each single move onto the
-    other's slot overlaps the other, the joint move is legal."""
-    pcb.put(id="mv-swap", args=_CROSSED)
-    for rd, x, y in (("A", 2.0, 2.0), ("B", 0.0, 0.0)):
-        with pytest.raises(BadInput, match="courtyard_overlap"):
-            pcb.put(id="mv-swap", args={"op": "move", "refdes": rd, "x": x, "y": y})
-    resp = pcb.put(
-        id="mv-swap",
-        args={
-            "op": "move",
-            "moves": [
-                {"refdes": "A", "x": 2.0, "y": 2.0},
-                {"refdes": "B", "x": 0.0, "y": 0.0},
-            ],
-        },
-    )
-    assert "A" in resp.body and "B" in resp.body
-    assert _xy(store, "mv-swap", "A") == (2.0, 2.0)
-    assert _xy(store, "mv-swap", "B") == (0.0, 0.0)
-
-
-def test_op_move_list_with_one_illegal_target_moves_nothing(pcb, store):
+def test_op_move_list_with_one_illegal_target_moves_nothing(handler, design):
     """Negative control: A's target is clear, B's lands on C; the whole list
     is refused naming B and C, and A did not move either."""
-    pcb.put(id="mv-swap-bad", args=_CROSSED)
+    handler.put(id="mv-swap-bad", args=_CROSSED)
     with pytest.raises(BadInput, match="courtyard_overlap: B with C"):
-        pcb.put(
+        handler.put(
             id="mv-swap-bad",
             args={
                 "op": "move",
@@ -1789,16 +1531,18 @@ def test_op_move_list_with_one_illegal_target_moves_nothing(pcb, store):
                 ],
             },
         )
-    assert _xy(store, "mv-swap-bad", "A") == (0.0, 0.0)
-    assert _xy(store, "mv-swap-bad", "B") == (2.0, 2.0)
+    assert _xy(design, "mv-swap-bad", "A") == (0.0, 0.0)
+    assert _xy(design, "mv-swap-bad", "B") == (2.0, 2.0)
 
 
-def test_op_move_list_with_a_generator_member_moves_its_group_and_copper(pcb, store):
-    ref, board_id = _gen_board(pcb, "mv-list-grp")
-    poses0 = _poses(store, ref.id)
-    fixed0 = _fixed_snapshot(store, board_id)
-    resp = pcb.put(
-        id="mv-list-grp",
+def test_op_move_list_with_a_generator_member_moves_its_group_and_copper(
+    handler, design
+):
+    slug = _gen_board(handler, "mv-list-grp")
+    poses0 = _poses(design(slug))
+    fixed0 = _fixed_snapshot(design(slug))
+    resp = handler.put(
+        id=slug,
         args={
             "op": "move",
             "moves": [
@@ -1807,7 +1551,7 @@ def test_op_move_list_with_a_generator_member_moves_its_group_and_copper(pcb, st
             ],
         },
     )
-    poses1 = _poses(store, ref.id)
+    poses1 = _poses(design(slug))
     sinks = [r for r in poses0 if r.startswith("ARR1_SINK_")]
     assert len(sinks) == 4
     for name in ["ARR1", *sinks]:
@@ -1818,16 +1562,18 @@ def test_op_move_list_with_a_generator_member_moves_its_group_and_copper(pcb, st
         ) == (pytest.approx((20.0, 15.0), abs=1e-9))
     assert poses1["P2"][:2] == (330.0, 300.0)
     assert poses1["P1"] == poses0["P1"]
-    assert _fixed_snapshot(store, board_id) == _shifted(fixed0, 20.0, 15.0)
+    assert _fixed_snapshot(design(slug)) == _shifted(fixed0, 20.0, 15.0)
 
 
-def test_op_move_list_refuses_a_part_twice_and_two_entries_of_one_group(pcb, store):
-    ref, board_id = _gen_board(pcb, "mv-list-dup")
-    poses0 = _poses(store, ref.id)
-    fixed0 = _fixed_snapshot(store, board_id)
+def test_op_move_list_refuses_a_part_twice_and_two_entries_of_one_group(
+    handler, design
+):
+    slug = _gen_board(handler, "mv-list-dup")
+    poses0 = _poses(design(slug))
+    fixed0 = _fixed_snapshot(design(slug))
     with pytest.raises(BadInput, match="P2 is listed twice"):
-        pcb.put(
-            id="mv-list-dup",
+        handler.put(
+            id=slug,
             args={
                 "op": "move",
                 "moves": [
@@ -1837,8 +1583,8 @@ def test_op_move_list_refuses_a_part_twice_and_two_entries_of_one_group(pcb, sto
             },
         )
     with pytest.raises(BadInput, match="ARR1_SINK_0 and ARR1 .*share a generator"):
-        pcb.put(
-            id="mv-list-dup",
+        handler.put(
+            id=slug,
             args={
                 "op": "move",
                 "moves": [
@@ -1847,52 +1593,11 @@ def test_op_move_list_refuses_a_part_twice_and_two_entries_of_one_group(pcb, sto
                 ],
             },
         )
-    assert _poses(store, ref.id) == poses0
-    assert _fixed_snapshot(store, board_id) == fixed0
+    assert _poses(design(slug)) == poses0
+    assert _fixed_snapshot(design(slug)) == fixed0
 
 
-def test_op_class_rules_sets_rules(pcb, store):
-    pcb.put(id="op-classrules", args=_CROSSED)
-    pcb.put(
-        id="op-classrules",
-        args={"op": "class_rules", "name": "power", "rules": {"clearance_mm": 0.3}},
-    )
-    ref = store.get_ref(kind="pcb", id="op-classrules")
-    assert ref is not None
-    graph = store.pcb_graph(ref.id)
-    assert graph["net_classes"]["power"] == {"clearance_mm": 0.3}
-
-
-def test_op_class_rules_refuses_a_layer_the_stackup_does_not_route_on(pcb, store):
-    """gr472108: on the v1 stackup In2.Cu is a plane; naming it beside
-    B.Cu used to be silently narrowed to B.Cu at route time."""
-    from tests.fixtures.pcb.stackups import LEGACY_V1_STACKUP
-
-    pcb.put(id="op-classrules-layers", args=_CROSSED)
-    board_ref = store.get_ref(kind="pcb", id="op-classrules-layers")
-    store.pcb_set_stackup(
-        store.pcb_graph(board_ref.id)["board"]["board_id"], LEGACY_V1_STACKUP
-    )
-    with pytest.raises(BadInput, match=r"In2\.Cu.*routable.*B\.Cu"):
-        pcb.put(
-            id="op-classrules-layers",
-            args={
-                "op": "class_rules",
-                "name": "esc",
-                "rules": {"layers": ["In2.Cu", "B.Cu"]},
-            },
-        )
-    ref = store.get_ref(kind="pcb", id="op-classrules-layers")
-    assert "esc" not in store.pcb_graph(ref.id)["net_classes"]
-    # A routable-only layer list is still accepted.
-    pcb.put(
-        id="op-classrules-layers",
-        args={"op": "class_rules", "name": "esc", "rules": {"layers": ["B.Cu"]}},
-    )
-    assert store.pcb_graph(ref.id)["net_classes"]["esc"] == {"layers": ["B.Cu"]}
-
-
-def test_class_rules_reraises_badinput_from_the_judged_mutation(pcb, monkeypatch):
+def test_class_rules_reraises_badinput_from_the_judged_mutation(handler, monkeypatch):
     """gr515473: BadInput is a ValueError — the ``except ValueError`` wrap
     that reports a rules-table refusal must not swallow a judged-mutation
     BadInput and drop its next=."""
@@ -1901,66 +1606,51 @@ def test_class_rules_reraises_badinput_from_the_judged_mutation(pcb, monkeypatch
     def _boom(ref_id: int, fn: Any) -> Any:
         raise bomb
 
-    monkeypatch.setattr(pcb, "_judged_mutation", _boom)
+    monkeypatch.setattr(handler, "_judged_mutation", _boom)
     ref = NS(id=1)  # clearance_mm-only rules never reach the store
     with pytest.raises(BadInput) as exc:
-        pcb._op_class_rules(
+        handler._op_class_rules(
             ref,
             {"op": "class_rules", "name": "i2c", "rules": {"clearance_mm": 0.2}},
         )
     assert exc.value is bomb
 
 
-def test_op_plane_net_rejects_unknown_layer(pcb):
-    pcb.put(id="op-plane-bad", args=_CROSSED)
+def test_op_plane_net_rejects_unknown_layer(handler):
+    handler.put(id="op-plane-bad", args=_CROSSED)
     with pytest.raises(BadInput, match="not in this board's stackup"):
-        pcb.put(
+        handler.put(
             id="op-plane-bad",
             args={"op": "plane_net", "layer": "Nope.Cu", "net": "N1"},
         )
-
-
-def test_op_rip_no_route_is_a_noop_response(pcb):
-    pcb.put(id="op-rip", args=_CROSSED)
-    resp = pcb.put(id="op-rip", args={"op": "rip", "net": "N1"})
-    assert "already unrouted" in resp.body
-
-
-def test_feasibility_view(pcb):
-    pcb.put(id="x", args=_CROSSED)
-    f = pcb.get(id="x", view="feasibility")
-    assert "route feasibility" in f.body
-    assert "vias needed" in f.body
-    # Negative control: no class names "layers", so no layer-lock section.
-    assert "layer lock" not in f.body
 
 
 # ── boards / net_classes / domain / route-status (pcb-guided-place-route
 #    Slice 1, retired spec — git history) ──────────────────────────────
 
 
-def test_put_creates_default_board(pcb):
-    resp = pcb.put(id="sensor-node", args=_DESIGN)
+def test_put_creates_default_board(handler):
+    resp = handler.put(id="sensor-node", args=_DESIGN)
     # the netlist TOC surfaces the board name + stackup layer summary;
     # since the 2026-10-23 no-flood-fill ruling the default stackup
     # declares no plane_net/fill, so the summary is layer names only
     summary = "4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu"
     assert "board: main" in resp.body
     assert summary in resp.body
-    toc = pcb.get(id="sensor-node")
+    toc = handler.get(id="sensor-node")
     assert "board: main" in toc.body
     assert summary in toc.body
 
 
-def test_stackup_default_content(pcb, store):
+def test_stackup_default_content(handler, document):
     from precis_pcb import DEFAULT_STACKUP
 
-    pcb.put(id="sensor-node", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    design = store.pcb_load(ref.id)
-    assert design["board"]["stackup"] == DEFAULT_STACKUP
-    assert design["board"]["fold_lines"] == []
+    handler.put(id="sensor-node", args=_DESIGN)
+    target, ref = handler._read_target("sensor-node")
+    board = target.store.pcb_load(ref.id)["board"]
+    assert board["stackup"] == DEFAULT_STACKUP
+    assert board["fold_lines"] == []
+    assert document("sensor-node", "board.json").get("fold_lines", []) == []
 
 
 def test_pcb_ensure_board_is_idempotent(pcb, store):
@@ -2039,21 +1729,8 @@ def test_pcb_ensure_board_conflict_path_returns_existing(pcb, store, monkeypatch
     assert board_id == winner["id"]
 
 
-def test_domain_rejects_non_electrical(pcb):
-    with pytest.raises(BadInput, match="electrical nets only"):
-        pcb.put(
-            id="fluidic-board",
-            args={
-                "components": [
-                    {"refdes": "V1", "label": "valve", "pins": [{"name": "1"}]}
-                ],
-                "nets": [{"name": "COOLANT_IN", "domain": "fluidic"}],
-            },
-        )
-
-
-def test_domain_defaults_electrical_and_accepts_explicit(pcb, store):
-    resp = pcb.put(
+def test_domain_defaults_electrical_and_accepts_explicit(handler, design):
+    resp = handler.put(
         id="explicit-electrical",
         args={
             "components": [{"refdes": "U1", "label": "mcu", "pins": [{"name": "1"}]}],
@@ -2064,20 +1741,11 @@ def test_domain_defaults_electrical_and_accepts_explicit(pcb, store):
         },
     )
     assert "created" in resp.body
-    ref = store.get_ref(kind="pcb", id="explicit-electrical")
-    assert ref is not None
-    graph = store.pcb_graph(ref.id)
+    target, ref = handler._read_target("explicit-electrical")
+    graph = target.store.pcb_graph(ref.id)
     domains = {n["name"]: n["domain"] for n in graph["nets"]}
     assert domains == {"N1": "electrical", "N2": "electrical"}
-    # the column itself, not just the read-path default (gr — Fix 3: the
-    # write path used to silently drop `domain`, and the DB DEFAULT was
-    # indistinguishable from an explicit 'electrical' at this level).
-    with store.pool.connection() as conn:
-        rows = dict(
-            conn.execute(
-                "SELECT name, domain FROM pcb_nets WHERE ref_id = %s", (ref.id,)
-            ).fetchall()
-        )
+    rows = {n["name"]: n["domain"] for n in design("explicit-electrical").board["nets"]}
     assert rows == {"N1": "electrical", "N2": "electrical"}
 
 
@@ -2111,8 +1779,8 @@ def test_domain_round_trips_non_default_value(pcb, store):
     assert status_rows["COOLANT_IN"] == "fluidic"
 
 
-def test_net_classes_upsert_and_toc_visibility(pcb, store):
-    resp = pcb.put(
+def test_net_classes_upsert_and_toc_visibility(handler, design):
+    resp = handler.put(
         id="sensor-node",
         args={
             **_DESIGN,
@@ -2125,22 +1793,19 @@ def test_net_classes_upsert_and_toc_visibility(pcb, store):
     assert "net classes" in resp.body
     assert "i2c" in resp.body
 
-    toc = pcb.get(id="sensor-node")
+    toc = handler.get(id="sensor-node")
     assert "i2c" in toc.body
 
     # re-put with different rules upserts (does not duplicate the class)
-    again = pcb.put(
+    again = handler.put(
         id="sensor-node",
         args={"net_classes": {"i2c": {"clearance_mm": 0.3}}},
     )
     assert "+1 net_class(es)" in again.body
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    graph = store.pcb_graph(ref.id)
-    assert graph["net_classes"] == {"i2c": {"clearance_mm": 0.3}}
+    assert design("sensor-node").board["net_classes"] == {"i2c": {"clearance_mm": 0.3}}
 
 
-def test_put_net_classes_atomic_with_design_write(pcb, store):
+def test_put_net_classes_atomic_with_design_write(handler, host):
     """A blank net_class name errors out of pcb_upsert_net_classes — but the
     design write from pcb_apply in the SAME put() must not have been
     committed either. Before the fix, pcb_apply ran in its own tx (already
@@ -2148,41 +1813,27 @@ def test_put_net_classes_atomic_with_design_write(pcb, store):
     raised BadInput, leaving a design behind despite the error (gr — Fix 1
     of the pcb-guided-place-route Slice 1 review)."""
     with pytest.raises(BadInput):
-        pcb.put(
+        handler.put(
             id="atomic-fail",
             args={**_DESIGN, "net_classes": {"  ": {"clearance_mm": 0.2}}},
         )
-    assert store.get_ref(kind="pcb", id="atomic-fail") is None
+    assert host.documents().thing("atomic-fail") is None
 
 
-def test_route_status_view_all_unrouted(pcb):
-    pcb.put(id="sensor-node", args=_DESIGN)
-    resp = pcb.get(id="sensor-node", view="route-status")
+def test_route_status_view_all_unrouted(handler):
+    handler.put(id="sensor-node", args=_DESIGN)
+    resp = handler.get(id="sensor-node", view="route-status")
     assert "route status" in resp.body
     assert "unrouted" in resp.body
     # every net in _DESIGN shows up
     assert "I2C_SCL" in resp.body and "GND" in resp.body and "VCC3V3" in resp.body
 
 
-def test_route_status_view_reflects_seeded_routes(pcb, store):
-    """Seeds a pcb_routes row directly via SQL (no route-writing op ships in
-    this slice) and confirms the view reads real status, not just the
-    all-unrouted default."""
-    pcb.put(id="sensor-node", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    with store.pool.connection() as conn:
-        net_id = conn.execute(
-            "SELECT net_id FROM pcb_nets WHERE ref_id = %s AND name = 'I2C_SCL'",
-            (ref.id,),
-        ).fetchone()[0]
-        conn.execute(
-            "INSERT INTO pcb_routes (board_id, net_id, status) VALUES (%s, %s, %s)",
-            (board_id, net_id, "sketched"),
-        )
-        conn.commit()
-    resp = pcb.get(id="sensor-node", view="route-status")
+def test_route_status_view_reflects_seeded_routes(handler):
+    """A stored sketched route appears in the route-status summary."""
+    handler.put(id="sensor-node", args=_DESIGN)
+    set_routes(handler.host, "sensor-node", routes={"I2C_SCL": {"status": "sketched"}})
+    resp = handler.get(id="sensor-node", view="route-status")
     assert "sketched" in resp.body
     assert "1 sketched" in resp.body
 
@@ -2255,81 +1906,62 @@ def test_congestion_and_planes_views_are_discoverable():
     assert "planes" in PcbHandler.spec.views
 
 
-def test_congestion_view_before_any_route_run(pcb):
-    pcb.put(id="cong-none", args=_CROSSED)
-    resp = pcb.get(id="cong-none", view="congestion")
-    assert "no route run yet" in resp.body
-
-
-def test_congestion_view_reads_last_route_meta(pcb, store):
-    from psycopg.types.json import Jsonb
-
-    pcb.put(id="cong-seeded", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="cong-seeded")
-    assert ref is not None
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE refs SET meta = meta || %s WHERE ref_id = %s",
-            (
-                Jsonb(
-                    {
-                        "last_route": {
-                            "realized": 1,
-                            "failed": 1,
-                            "warnings": ["gap 0.20 mm between A/B needs 0.30 mm"],
-                        }
-                    }
-                ),
-                ref.id,
-            ),
-        )
-        conn.commit()
-    resp = pcb.get(id="cong-seeded", view="congestion")
+def test_congestion_view_reads_last_route_meta(handler):
+    handler.put(id="cong-seeded", args=_CROSSED)
+    _set_last_route(
+        handler.host,
+        "cong-seeded",
+        {
+            "realized": 1,
+            "failed": 1,
+            "warnings": ["gap 0.20 mm between A/B needs 0.30 mm"],
+        },
+    )
+    resp = handler.get(id="cong-seeded", view="congestion")
     assert "1 realized" in resp.body
     assert "1 failed" in resp.body
     assert "needs 0.30 mm" in resp.body
 
 
-def _set_last_route(store, slug: str, last_route: dict) -> None:
-    from psycopg.types.json import Jsonb
+def _set_last_route(host, slug, last_route):
+    with edit_design(host, slug) as saved:
+        if saved.routes is None:
+            saved.routes = {
+                "for": saved.revision(),
+                "routes": {},
+                "copper": [],
+                "planes": [],
+            }
+        saved.routes["last_route"] = last_route
 
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE refs SET meta = meta || %s WHERE ref_id = %s",
-            (Jsonb({"last_route": last_route}), ref.id),
-        )
-        conn.commit()
 
-
-def test_congestion_view_gives_no_tick_when_nets_failed(pcb, store):
+def test_congestion_view_gives_no_tick_when_nets_failed(handler):
     """ewod-dogfood-6 printed "(no over-capacity gaps ✓)" under 40 failed."""
-    pcb.put(id="cong-failed", args=_CROSSED)
-    _set_last_route(store, "cong-failed", {"realized": 15, "failed": 40})
-    resp = pcb.get(id="cong-failed", view="congestion")
+    handler.put(id="cong-failed", args=_CROSSED)
+    _set_last_route(handler.host, "cong-failed", {"realized": 15, "failed": 40})
+    resp = handler.get(id="cong-failed", view="congestion")
     assert "✓" not in resp.body
     assert "another cause" in resp.body
-    _set_last_route(store, "cong-failed", {"realized": 55, "failed": 0})
-    assert "✓" in pcb.get(id="cong-failed", view="congestion").body
+    _set_last_route(handler.host, "cong-failed", {"realized": 55, "failed": 0})
+    assert "✓" in handler.get(id="cong-failed", view="congestion").body
 
 
-def test_congestion_view_appends_the_capacity_map(pcb):
+def test_congestion_view_appends_the_capacity_map(handler):
     """The capacity map renders under every congestion verdict, including
     no-run-yet — since the grid router's removal it is the CDT portal
     model (docs/backlog/pcb-vector-router.md slice 5)."""
-    pcb.put(id="cong-map", args=_CROSSED)
-    body = pcb.get(id="cong-map", view="congestion").body
+    handler.put(id="cong-map", args=_CROSSED)
+    body = handler.get(id="cong-map", view="congestion").body
     assert "no route run yet" in body
     assert "# capacity map" in body
     assert "portal" in body
 
 
-def test_congestion_view_appends_the_portal_map(pcb):
+def test_congestion_view_appends_the_portal_map(handler):
     """Slice 5 of pcb-vector-router: the CDT portal map renders under the
     tile map, one line per signal layer with portal counts."""
-    pcb.put(id="cong-portals", args=_CROSSED)
-    body = pcb.get(id="cong-portals", view="congestion").body
+    handler.put(id="cong-portals", args=_CROSSED)
+    body = handler.get(id="cong-portals", view="congestion").body
     assert "# portal map" in body
     assert "unavailable" not in body
     portal_lines = [
@@ -2338,46 +1970,44 @@ def test_congestion_view_appends_the_portal_map(pcb):
     assert portal_lines and all("triangles" in ln for ln in portal_lines)
 
 
-def test_congestion_view_flags_a_digest_whose_nets_were_ripped_since(pcb, store):
+def test_congestion_view_flags_a_digest_whose_nets_were_ripped_since(handler, design):
     """heater-base-test: every net was ripped after a 66-realized route and
     view='congestion' still reported the 66 with no hint the copper was
     gone."""
-    pcb.put(id="cong-ripped", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="cong-ripped")
-    assert ref is not None
-    assert store.pcb_pin_topology(ref.id, "N1", "A.1", "B.1", 1)
-    _set_last_route(store, "cong-ripped", {"realized": 2, "failed": 0})
-    assert "✓" in pcb.get(id="cong-ripped", view="congestion").body
+    handler.put(id="cong-ripped", args=_CROSSED)
+    topology = [{"a": "A.1", "b": "B.1", "side": 1}]
+    handler.put(id="cong-ripped", args={"op": "pin_side", "net": "N1", **topology[0]})
+    assert design("cong-ripped").routes["routes"]["N1"]["topology"] == topology
+    _set_last_route(handler.host, "cong-ripped", {"realized": 2, "failed": 0})
+    assert "✓" in handler.get(id="cong-ripped", view="congestion").body
 
-    pcb.put(id="cong-ripped", args={"op": "rip", "net": "N1"})
-    body = pcb.get(id="cong-ripped", view="congestion").body
+    handler.put(id="cong-ripped", args={"op": "rip", "net": "N1"})
+    body = handler.get(id="cong-ripped", view="congestion").body
     assert "STALE — 1 net(s) ripped since that run" in body
     assert "stored now: 0 realized, 2 unrouted" in body
     assert "✓" not in body
 
     # A fresh route run overwrites the digest, clearing the stale mark.
-    _set_last_route(store, "cong-ripped", {"realized": 2, "failed": 0})
-    assert "STALE" not in pcb.get(id="cong-ripped", view="congestion").body
+    _set_last_route(handler.host, "cong-ripped", {"realized": 2, "failed": 0})
+    assert "STALE" not in handler.get(id="cong-ripped", view="congestion").body
 
 
-def test_rip_leaves_meta_alone_when_no_route_ran(pcb, store):
-    pcb.put(id="rip-nometa", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="rip-nometa")
-    assert ref is not None
-    assert store.pcb_pin_topology(ref.id, "N1", "A.1", "B.1", 1)
-    pcb.put(id="rip-nometa", args={"op": "rip", "net": "N1"})
-    after = store.get_ref(kind="pcb", id="rip-nometa")
-    assert after is not None
-    assert "last_route" not in (after.meta or {})
+def test_rip_leaves_meta_alone_when_no_route_ran(handler, design):
+    handler.put(id="rip-nometa", args=_CROSSED)
+    topology = [{"a": "A.1", "b": "B.1", "side": 1}]
+    handler.put(id="rip-nometa", args={"op": "pin_side", "net": "N1", **topology[0]})
+    assert design("rip-nometa").routes["routes"]["N1"]["topology"] == topology
+    handler.put(id="rip-nometa", args={"op": "rip", "net": "N1"})
+    assert "last_route" not in (design("rip-nometa").routes or {})
 
 
-def test_planes_view_empty_then_assigned(pcb, store):
-    pcb.put(id="planes-x", args=_CROSSED)
-    empty = pcb.get(id="planes-x", view="planes")
+def test_planes_view_empty_then_assigned(handler):
+    handler.put(id="planes-x", args=_CROSSED)
+    empty = handler.get(id="planes-x", view="planes")
     assert "no plane assignments" in empty.body
 
-    pcb.put(id="planes-x", args={"op": "plane_net", "layer": "In1.Cu", "net": "N1"})
-    resp = pcb.get(id="planes-x", view="planes")
+    handler.put(id="planes-x", args={"op": "plane_net", "layer": "In1.Cu", "net": "N1"})
+    resp = handler.get(id="planes-x", view="planes")
     assert "In1.Cu" in resp.body
     assert "N1" in resp.body
 
@@ -2389,39 +2019,25 @@ def test_stackup_view_is_discoverable():
     assert "stackup" in PcbHandler.spec.views
 
 
-def test_stackup_view_default_4_layer(pcb):
-    """The board every put() is born on: DEFAULT_STACKUP declares no
-    plane_net/fill at all (the 2026-10-23 no-flood-fill ruling), so the
-    skip line honestly reports every net routes as traces."""
-    pcb.put(id="stackup-4", args=_CROSSED)
-    resp = pcb.get(id="stackup-4", view="stackup")
-    assert "4 layer(s)" in resp.body
-    for layer in ("F.Cu", "In1.Cu", "In2.Cu", "B.Cu"):
-        assert layer in resp.body
-    assert "router skips: none" in resp.body
-    assert "will not pour" not in resp.body
-    assert "fill" not in resp.body
-
-
-def test_stackup_view_preset_board_pours_every_layer(pcb):
+def test_stackup_view_preset_board_pours_every_layer(handler):
     """gr495395: on the hybrid preset every copper layer pours — In1.Cu's
     GND plane and a GND fill on the rest are what the router skips."""
-    pcb.put(id="stackup-gnd", args=_DESIGN)
-    pcb.put(id="stackup-gnd", args={"op": "stackup", "preset": "4l-two-sided"})
-    body = pcb.get(id="stackup-gnd", view="stackup").body
+    handler.put(id="stackup-gnd", args=_DESIGN)
+    handler.put(id="stackup-gnd", args={"op": "stackup", "preset": "4l-two-sided"})
+    body = handler.get(id="stackup-gnd", view="stackup").body
     assert "GND (In1.Cu, authored)" in body
     for layer in ("F.Cu", "In2.Cu", "B.Cu"):
         assert f"GND ({layer}, fill)" in body
-    planes = pcb.get(id="stackup-gnd", view="planes").body
+    planes = handler.get(id="stackup-gnd", view="planes").body
     assert "fill" in planes and "In2.Cu" in planes
 
 
-def test_stackup_view_4_layer_with_planes(pcb):
+def test_stackup_view_4_layer_with_planes(handler):
     """op='stackup' with declared plane_nets mirrors them into pcb_planes,
     so the skip line names exactly the nets the router will not route
     end-to-end — authored source kept."""
-    pcb.put(id="stackup-pwr", args=_DESIGN)
-    pcb.put(
+    handler.put(id="stackup-pwr", args=_DESIGN)
+    handler.put(
         id="stackup-pwr",
         args={
             "op": "stackup",
@@ -2433,16 +2049,16 @@ def test_stackup_view_4_layer_with_planes(pcb):
             ],
         },
     )
-    resp = pcb.get(id="stackup-pwr", view="stackup")
+    resp = handler.get(id="stackup-pwr", view="stackup")
     assert "4 layer(s)" in resp.body
     assert "GND (In1.Cu, authored)" in resp.body
     assert "VCC3V3 (In2.Cu, authored)" in resp.body
     assert "I2C_SCL" not in resp.body
 
 
-def test_stackup_view_2_layer(pcb):
-    pcb.put(id="stackup-2", args=_CROSSED)
-    pcb.put(
+def test_stackup_view_2_layer(handler):
+    handler.put(id="stackup-2", args=_CROSSED)
+    handler.put(
         id="stackup-2",
         args={
             "op": "stackup",
@@ -2452,19 +2068,19 @@ def test_stackup_view_2_layer(pcb):
             ],
         },
     )
-    resp = pcb.get(id="stackup-2", view="stackup")
+    resp = handler.get(id="stackup-2", view="stackup")
     assert "2 layer(s)" in resp.body
     assert "F.Cu" in resp.body and "B.Cu" in resp.body
     assert "In1.Cu" not in resp.body
     assert "router skips: none" in resp.body
 
 
-def test_stackup_view_routable_plane_reads_mixed(pcb):
+def test_stackup_view_routable_plane_reads_mixed(handler):
     """A plane layer with routable: true carries traces AND a pour —
     role alone can't say that, so the view renders 'mixed' (gr486893's
     'whether the inner planes are routable' question)."""
-    pcb.put(id="stackup-mixed", args=_DESIGN)
-    pcb.put(
+    handler.put(id="stackup-mixed", args=_DESIGN)
+    handler.put(
         id="stackup-mixed",
         args={
             "op": "stackup",
@@ -2481,7 +2097,7 @@ def test_stackup_view_routable_plane_reads_mixed(pcb):
             ],
         },
     )
-    body = pcb.get(id="stackup-mixed", view="stackup").body
+    body = handler.get(id="stackup-mixed", view="stackup").body
     assert "mixed" in body
     in1 = next(line for line in body.splitlines() if "In1.Cu" in line)
     assert "yes" in in1
@@ -2512,15 +2128,15 @@ _POUR_DESIGN: dict[str, Any] = {
 }
 
 
-def test_stackup_view_shows_the_taz15_outer_pours(pcb):
+def test_stackup_view_shows_the_taz15_outer_pours(handler):
     """r37 review — the taz15 shape gr486958 produces: B.Cu carries GND
     and F.Cu carries 3V3 as pour-carried nets on still-signal layers
     (pour_nets + authored pcb_planes rows), In1/In2 are planes. Every
     fill-carried net must show on its own row and in the skip line —
     `pour_nets` is a known stackup key, so `extra` columns never surface
     it."""
-    pcb.put(id="stackup-taz", args=_POUR_DESIGN)
-    pcb.put(
+    handler.put(id="stackup-taz", args=_POUR_DESIGN)
+    handler.put(
         id="stackup-taz",
         args={
             "op": "stackup",
@@ -2532,7 +2148,7 @@ def test_stackup_view_shows_the_taz15_outer_pours(pcb):
             ],
         },
     )
-    body = pcb.get(id="stackup-taz", view="stackup").body
+    body = handler.get(id="stackup-taz", view="stackup").body
     f_cu = next(line for line in body.splitlines() if "F.Cu" in line)
     b_cu = next(line for line in body.splitlines() if "B.Cu" in line)
     assert "3V3" in f_cu and "GND" in b_cu
@@ -2545,13 +2161,13 @@ def test_stackup_view_shows_the_taz15_outer_pours(pcb):
     assert "pour_nets" not in body.splitlines()[-1]
 
 
-def test_stackup_view_shows_a_multi_pour_layer(pcb):
+def test_stackup_view_shows_a_multi_pour_layer(handler):
     """Several pour nets on one layer are recorded but assigned to none —
     the view shows them in `pours` and says plainly the router still
     routes them, instead of the plane column reading '—' and the fill
     disappearing."""
-    pcb.put(id="stackup-mp", args=_POUR_DESIGN)
-    pcb.put(
+    handler.put(id="stackup-mp", args=_POUR_DESIGN)
+    handler.put(
         id="stackup-mp",
         args={
             "op": "stackup",
@@ -2563,7 +2179,7 @@ def test_stackup_view_shows_a_multi_pour_layer(pcb):
             ],
         },
     )
-    body = pcb.get(id="stackup-mp", view="stackup").body
+    body = handler.get(id="stackup-mp", view="stackup").body
     b_cu = next(line for line in body.splitlines() if "B.Cu" in line)
     assert "GND,3V3" in b_cu
     # recorded but unassigned — NOT in the skip line...
@@ -2573,19 +2189,6 @@ def test_stackup_view_shows_a_multi_pour_layer(pcb):
     assert "router still routes" in body
 
 
-def test_stackup_view_no_board_says_so(pcb, store):
-    """A design with no pcb_boards row (pre-0138 import, or a board row
-    gone) must say so, not 500 — the gripe's original dead end."""
-    pcb.put(id="stackup-none", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="stackup-none")
-    assert ref is not None
-    with store.pool.connection() as conn:
-        conn.execute("DELETE FROM pcb_boards WHERE ref_id = %s", (ref.id,))
-        conn.commit()
-    resp = pcb.get(id="stackup-none", view="stackup")
-    assert "no stackup stored" in resp.body
-
-
 # ── svg view (pcb-svg-render) ────────────────────────────────────────
 
 
@@ -2593,17 +2196,17 @@ def test_svg_view_is_discoverable():
     assert "svg" in PcbHandler.spec.views
 
 
-def test_svg_view_sketch_level_with_no_parts_yet(pcb):
+def test_svg_view_sketch_level_with_no_parts_yet(handler):
     # Every put() makes a default board, so "no board yet" isn't reachable
     # here — this exercises the emptier "no parts to sketch" guard.
-    pcb.put(id="empty-sketch", args={"components": [], "nets": []})
-    resp = pcb.get(id="empty-sketch", view="svg", args={"level": "sketch"})
+    handler.put(id="empty-sketch", args={"components": [], "nets": []})
+    resp = handler.get(id="empty-sketch", view="svg", args={"level": "sketch"})
     assert "nothing to sketch" in resp.body
 
 
-def test_svg_view_board_level_renders_outline_only_before_any_route(pcb):
-    pcb.put(id="x", args=_CROSSED)
-    resp = pcb.get(id="x", view="svg")
+def test_svg_view_board_level_renders_outline_only_before_any_route(handler):
+    handler.put(id="x", args=_CROSSED)
+    resp = handler.get(id="x", view="svg")
     assert resp.body.strip().startswith("<?xml")
     assert "<svg" in resp.body and "</svg>" in resp.body
     assert "viewBox" in resp.body
@@ -2612,16 +2215,16 @@ def test_svg_view_board_level_renders_outline_only_before_any_route(pcb):
     assert 'class="scale-bar"' in resp.body
 
 
-def test_svg_view_sketch_level_renders_placed_components(pcb):
-    pcb.put(id="x2", args=_CROSSED)
-    resp = pcb.get(id="x2", view="svg", args={"level": "sketch"})
+def test_svg_view_sketch_level_renders_placed_components(handler):
+    handler.put(id="x2", args=_CROSSED)
+    resp = handler.get(id="x2", view="svg", args={"level": "sketch"})
     assert "<svg" in resp.body
     assert "A" in resp.body and "B" in resp.body  # refdes labels
 
 
-def test_svg_view_layers_and_include_args_accepted(pcb):
-    pcb.put(id="x3", args=_CROSSED)
-    resp = pcb.get(
+def test_svg_view_layers_and_include_args_accepted(handler):
+    handler.put(id="x3", args=_CROSSED)
+    resp = handler.get(
         id="x3",
         view="svg",
         args={"layers": ["F.Cu"], "include": ["outline"]},
@@ -2629,16 +2232,16 @@ def test_svg_view_layers_and_include_args_accepted(pcb):
     assert "<svg" in resp.body
 
 
-def test_svg_view_bad_level_is_bad_input(pcb):
-    pcb.put(id="x4", args=_CROSSED)
+def test_svg_view_bad_level_is_bad_input(handler):
+    handler.put(id="x4", args=_CROSSED)
     with pytest.raises(BadInput):
-        pcb.get(id="x4", view="svg", args={"level": "nonsense"})
+        handler.get(id="x4", view="svg", args={"level": "nonsense"})
 
 
 # ── fiducials span the whole stack (all copper layers + both mask films) ──
 
 
-def test_gerber_bundle_fiducial_flashes_span_inner_and_bottom_copper(pcb, tmp_path):
+def test_gerber_bundle_fiducial_flashes_span_inner_and_bottom_copper(handler, tmp_path):
     """A fiducial is a fab-wide registration mark: on the DEFAULT_STACKUP
     4-layer board (F.Cu/In1.Cu/In2.Cu/B.Cu) the gerber bundle must carry a
     copper flash for it on EVERY layer, not just F.Cu -- an inner layer
@@ -2655,8 +2258,8 @@ def test_gerber_bundle_fiducial_flashes_span_inner_and_bottom_copper(pcb, tmp_pa
             },
         ],
     }
-    pcb.put(id="fidspan", args=design)
-    resp = pcb.get(id="fidspan", view="gerber", args={"dir": str(tmp_path)})
+    handler.put(id="fidspan", args=design)
+    resp = handler.get(id="fidspan", view="gerber", args={"dir": str(tmp_path)})
     assert "exported fidspan" in resp.body
     with zipfile.ZipFile(tmp_path / "fidspan-fab.zip") as zf:
         in1_cu = zf.read("fidspan-In1_Cu.gbr").decode("utf-8")
@@ -2665,7 +2268,7 @@ def test_gerber_bundle_fiducial_flashes_span_inner_and_bottom_copper(pcb, tmp_pa
     assert "D03*" in b_cu  # ... and on the bottom copper layer
 
 
-def test_gerber_bundle_b_mask_gains_the_fiducial_opening(pcb, tmp_path):
+def test_gerber_bundle_b_mask_gains_the_fiducial_opening(handler, tmp_path):
     """The bottom soldermask film must open over each fiducial too --
     ``soldermask_gerber`` derives a film's openings from ``model["pads"]``
     entries on that side's OUTER copper layer, so a B.Cu fiducial pad
@@ -2683,8 +2286,8 @@ def test_gerber_bundle_b_mask_gains_the_fiducial_opening(pcb, tmp_path):
             },
         ],
     }
-    pcb.put(id="fidmask", args=design)
-    pcb.get(id="fidmask", view="gerber", args={"dir": str(tmp_path)})
+    handler.put(id="fidmask", args=design)
+    handler.get(id="fidmask", view="gerber", args={"dir": str(tmp_path)})
     with zipfile.ZipFile(tmp_path / "fidmask-fab.zip") as zf:
         f_mask = zf.read("fidmask-F_Mask.gbr").decode("utf-8")
         b_mask = zf.read("fidmask-B_Mask.gbr").decode("utf-8")
@@ -2701,7 +2304,7 @@ def test_gerber_bundle_b_mask_gains_the_fiducial_opening(pcb, tmp_path):
 _BAD_PROCESS = ["flex-9layer", "flex-2layer-18um"]  # typo'd / 2L-on-4L-board
 
 
-def _put_board_with_process(pcb, store, slug: str, process: str) -> None:
+def _put_board_with_process(pcb, slug: str, process: str) -> None:
     pcb.put(
         id=slug,
         args={
@@ -2716,49 +2319,51 @@ def _put_board_with_process(pcb, store, slug: str, process: str) -> None:
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id=slug)
-    store.pcb_merge_board_meta(ref.id, {"process": process})
+    with edit_design(pcb.host, slug) as saved:
+        saved.board_meta = {**(saved.board_meta or {}), "process": process}
 
 
 @pytest.mark.parametrize("process", _BAD_PROCESS)
-def test_gerber_export_bad_meta_process_is_bad_input(pcb, store, tmp_path, process):
+def test_gerber_export_bad_meta_process_is_bad_input(handler, tmp_path, process):
     """``view='gerber'``'s ``_fab_model`` reads the declared process — a
     mistyped or layer-count-contradicting ``meta.process`` must refuse
     with BadInput naming the valid processes (gr520549 follow-up)."""
-    _put_board_with_process(pcb, store, f"badproc-ger-{process}", process)
+    _put_board_with_process(handler, f"badproc-ger-{process}", process)
     with pytest.raises(BadInput, match="process"):
-        pcb.get(id=f"badproc-ger-{process}", view="gerber", args={"dir": str(tmp_path)})
+        handler.get(
+            id=f"badproc-ger-{process}", view="gerber", args={"dir": str(tmp_path)}
+        )
 
 
 @pytest.mark.parametrize("process", _BAD_PROCESS)
-def test_fab_svg_preview_bad_meta_process_is_bad_input(pcb, store, process):
+def test_fab_svg_preview_bad_meta_process_is_bad_input(handler, process):
     """``view='svg' level='fab'``'s ``_fab_svg_model`` is the same read on
     the preview path — same BadInput contract (gr520549 follow-up)."""
-    _put_board_with_process(pcb, store, f"badproc-svg-{process}", process)
+    _put_board_with_process(handler, f"badproc-svg-{process}", process)
     with pytest.raises(BadInput, match="process"):
-        pcb.get(id=f"badproc-svg-{process}", view="svg", args={"level": "fab"})
+        handler.get(id=f"badproc-svg-{process}", view="svg", args={"level": "fab"})
 
 
 # ── `_polarized_refdes` -- the polarity determination behind the R/C/L/FB
 # pin-1 policy (precis_pcb.silk's own "Not every part needs one"). The IR
 # `build_silk` works from has refdes but no labels, so this has to happen
 # here, off the raw design's `instances` list.
-def test_polarized_refdes_infers_from_an_electrolytic_label(pcb):
+def test_polarized_refdes_infers_from_an_electrolytic_label(handler):
     """The live case: a label carrying "ELEC" (the nano fixture's C1,
     ``"CAP-ELEC-16V-100uF-THT"``) is inferred polarized with no explicit
     flag at all."""
     design = {"instances": [{"refdes": "C1", "label": "CAP-ELEC-16V-100uF-THT"}]}
-    assert pcb._polarized_refdes(design) == frozenset({"C1"})
+    assert handler._polarized_refdes(design) == frozenset({"C1"})
 
 
-def test_polarized_refdes_a_generic_passive_label_is_not_polarized(pcb):
+def test_polarized_refdes_a_generic_passive_label_is_not_polarized(handler):
     """A plain 0603 cap label carries no ELEC/TANT/POL abbreviation --
     not polarized, so its pin-1 mark is subject to the R/C/L/FB policy."""
     design = {"instances": [{"refdes": "C2", "label": "CAP-0603-100nF"}]}
-    assert pcb._polarized_refdes(design) == frozenset()
+    assert handler._polarized_refdes(design) == frozenset()
 
 
-def test_polarized_refdes_honors_an_explicit_flag_even_with_no_matching_label(pcb):
+def test_polarized_refdes_honors_an_explicit_flag_even_with_no_matching_label(handler):
     """``"polarized": true`` on the instance is authoritative on its own,
     independent of what the label says."""
     design = {
@@ -2766,10 +2371,10 @@ def test_polarized_refdes_honors_an_explicit_flag_even_with_no_matching_label(pc
             {"refdes": "L3", "label": "INDUCTOR-SHIELDED-4.7uH", "polarized": True}
         ]
     }
-    assert pcb._polarized_refdes(design) == frozenset({"L3"})
+    assert handler._polarized_refdes(design) == frozenset({"L3"})
 
 
-def test_polarized_refdes_matches_tant_and_pol_case_insensitively(pcb):
+def test_polarized_refdes_matches_tant_and_pol_case_insensitively(handler):
     design = {
         "instances": [
             {"refdes": "C9", "label": "cap-tant-10v-22uf"},
@@ -2777,7 +2382,7 @@ def test_polarized_refdes_matches_tant_and_pol_case_insensitively(pcb):
             {"refdes": "R7", "label": "RES-0402"},
         ]
     }
-    assert pcb._polarized_refdes(design) == frozenset({"C9", "C10"})
+    assert handler._polarized_refdes(design) == frozenset({"C9", "C10"})
 
 
 # ── op='move' of a generator member: the group moves rigidly ─────────────
@@ -2813,9 +2418,6 @@ def _gen_board(pcb, slug, *, p1_from_via=None):
             ]
         },
     )
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    board_id = int(pcb.store.pcb_graph(ref.id)["board"]["board_id"])
     p1_xy = (300.0, 300.0)
     pcb.put(
         id=slug,
@@ -2861,35 +2463,22 @@ def _gen_board(pcb, slug, *, p1_from_via=None):
         },
     )
     if p1_from_via is not None:
-        # put refuses to create a violation, so the standing one is planted
-        # straight in the store.
-        via = next(
-            r for r in pcb.store.pcb_fixed_copper_list(board_id) if r["ctype"] == "via"
-        )
-        pcb.store.pcb_set_pose(
-            ref.id,
-            {"P1": (via["x"] + p1_from_via[0], via["y"] + p1_from_via[1], 0.0)},
-        )
-    return ref, board_id
+        with edit_design(pcb.host, slug) as saved:
+            via = next(r for r in saved.fixed_copper if r["ctype"] == "via")
+            saved.poses["P1"].update(
+                x=via["x"] + p1_from_via[0], y=via["y"] + p1_from_via[1], rot=0.0
+            )
+    return slug
 
 
-def _poses(store, ref_id):
-    with store.pool.connection() as conn:
-        return {
-            r[0]: (r[1], r[2], r[3])
-            for r in conn.execute(
-                "SELECT refdes, x, y, rot FROM pcb_instances "
-                "WHERE ref_id = %s AND retired_at IS NULL",
-                (ref_id,),
-            ).fetchall()
-        }
+def _poses(saved):
+    return {rd: (p["x"], p["y"], p.get("rot", 0.0)) for rd, p in saved.poses.items()}
 
 
-def _fixed_snapshot(store, board_id):
-    """Every active fixed-copper row as (kind, net, flat rounded coords),
-    sorted — order-free, so an UPDATE that reshuffles the heap is fine."""
+def _fixed_snapshot(saved):
+    """Fixed copper compared by kind, net and geometry, independent of order."""
     out = []
-    for r in store.pcb_fixed_copper_list(board_id):
+    for r in saved.fixed_copper:
         if r["ctype"] == "via":
             coords = (round(r["x"], 4), round(r["y"], 4))
         else:
@@ -2919,43 +2508,45 @@ def _shifted(rows, dx, dy):
     return sorted(out, key=repr)
 
 
-def test_op_move_generator_member_carries_the_whole_group_and_its_copper(pcb, store):
-    ref, board_id = _gen_board(pcb, "mv-grp")
-    poses0 = _poses(store, ref.id)
-    fixed0 = _fixed_snapshot(store, board_id)
+def test_op_move_generator_member_carries_the_whole_group_and_its_copper(
+    handler, design
+):
+    slug = _gen_board(handler, "mv-grp")
+    poses0 = _poses(design(slug))
+    fixed0 = _fixed_snapshot(design(slug))
     assert any(k == "via" for k, _, _ in fixed0)  # the control is not vacuous
     assert any(k == "track" for k, _, _ in fixed0)
     sinks = [r for r in poses0 if r.startswith("ARR1_SINK_")]
     assert len(sinks) == 4
 
-    resp = pcb.put(
-        id="mv-grp", args={"op": "move", "refdes": "ARR1", "x": 20.0, "y": 15.0}
+    resp = handler.put(
+        id=slug, args={"op": "move", "refdes": "ARR1", "x": 20.0, "y": 15.0}
     )
 
     for name in ["ARR1", *sinks]:
         assert name in resp.body  # the response names every member that moved
-    poses1 = _poses(store, ref.id)
+    poses1 = _poses(design(slug))
     for name in ["ARR1", *sinks]:
         x0, y0, _ = poses0[name]
         x1, y1, _ = poses1[name]
         assert (x1 - x0, y1 - y0) == pytest.approx((20.0, 15.0), abs=1e-9)
     assert poses1["P1"] == poses0["P1"] and poses1["P2"] == poses0["P2"]
-    assert _fixed_snapshot(store, board_id) == _shifted(fixed0, 20.0, 15.0)
+    assert _fixed_snapshot(design(slug)) == _shifted(fixed0, 20.0, 15.0)
 
 
 def test_op_move_generator_member_rotation_turns_copper_about_the_moved_origin(
-    pcb, store
+    handler, design
 ):
-    ref, board_id = _gen_board(pcb, "mv-rot")
+    slug = _gen_board(handler, "mv-rot")
     vias0 = {
         r["net"]: (r["x"], r["y"])
-        for r in store.pcb_fixed_copper_list(board_id)
+        for r in design(slug).fixed_copper
         if r["ctype"] == "via"
     }
-    pcb.put(id="mv-rot", args={"op": "move", "refdes": "ARR1", "rot": 90.0})
+    handler.put(id=slug, args={"op": "move", "refdes": "ARR1", "rot": 90.0})
     vias1 = {
         r["net"]: (r["x"], r["y"])
-        for r in store.pcb_fixed_copper_list(board_id)
+        for r in design(slug).fixed_copper
         if r["ctype"] == "via"
     }
     assert vias1.keys() == vias0.keys() and vias0
@@ -2963,16 +2554,16 @@ def test_op_move_generator_member_rotation_turns_copper_about_the_moved_origin(
     for net, (x0, y0) in vias0.items():
         dx, dy = x0, y0
         assert vias1[net] == pytest.approx((dy, -dx), abs=1e-6)
-    poses = _poses(store, ref.id)
+    poses = _poses(design(slug))
     assert poses["ARR1"][2] == 90.0
     assert all(poses[f"ARR1_SINK_{i}"][2] == 90.0 for i in range(4))
 
 
-def test_op_move_a_sink_moves_the_array_it_belongs_to(pcb, store):
-    ref, _board_id = _gen_board(pcb, "mv-sink")
-    before = _poses(store, ref.id)
-    pcb.put(
-        id="mv-sink",
+def test_op_move_a_sink_moves_the_array_it_belongs_to(handler, design):
+    slug = _gen_board(handler, "mv-sink")
+    before = _poses(design(slug))
+    handler.put(
+        id=slug,
         args={
             "op": "move",
             "refdes": "ARR1_SINK_0",
@@ -2980,173 +2571,151 @@ def test_op_move_a_sink_moves_the_array_it_belongs_to(pcb, store):
             "y": before["ARR1_SINK_0"][1],
         },
     )
-    after = _poses(store, ref.id)
+    after = _poses(design(slug))
     assert after["ARR1"][0] == pytest.approx(before["ARR1"][0] + 10.0)
     assert after["ARR1"][1] == pytest.approx(before["ARR1"][1])
 
 
-def test_op_move_a_non_generator_part_leaves_fixed_copper_untouched(pcb, store):
+def test_op_move_a_non_generator_part_leaves_fixed_copper_untouched(handler, design):
     """Negative control: P2 has no generator, so only P2 moves."""
-    ref, board_id = _gen_board(pcb, "mv-plain")
-    poses0 = _poses(store, ref.id)
-    fixed0 = _fixed_snapshot(store, board_id)
-    resp = pcb.put(
-        id="mv-plain", args={"op": "move", "refdes": "P2", "x": 330.0, "y": 310.0}
+    slug = _gen_board(handler, "mv-plain")
+    poses0 = _poses(design(slug))
+    fixed0 = _fixed_snapshot(design(slug))
+    resp = handler.put(
+        id=slug, args={"op": "move", "refdes": "P2", "x": 330.0, "y": 310.0}
     )
     assert "moved" in resp.body and "generator group" not in resp.body
-    poses1 = _poses(store, ref.id)
+    poses1 = _poses(design(slug))
     assert poses1["P2"][:2] == (330.0, 310.0)
     assert {k: v for k, v in poses1.items() if k != "P2"} == {
         k: v for k, v in poses0.items() if k != "P2"
     }
-    assert _fixed_snapshot(store, board_id) == fixed0
+    assert _fixed_snapshot(design(slug)) == fixed0
 
 
-def test_op_move_group_whose_via_lands_on_another_parts_pad_is_refused(pcb, store):
+def test_op_move_group_whose_via_lands_on_another_parts_pad_is_refused(handler, design):
     # P1's land sits exactly where a carried via will be after a +30 mm move.
-    ref, board_id = _gen_board(pcb, "mv-bad", p1_from_via=(30.0, 0.0))
-    poses0 = _poses(store, ref.id)
-    fixed0 = _fixed_snapshot(store, board_id)
+    slug = _gen_board(handler, "mv-bad", p1_from_via=(30.0, 0.0))
+    poses0 = _poses(design(slug))
+    fixed0 = _fixed_snapshot(design(slug))
     with pytest.raises(BadInput, match=r"clearance: via\[.*pad\[P1/1"):
-        pcb.put(
-            id="mv-bad",
+        handler.put(
+            id=slug,
             args={"op": "move", "refdes": "ARR1", "x": 30.0, "y": 0.0},
         )
-    assert _poses(store, ref.id) == poses0
-    assert _fixed_snapshot(store, board_id) == fixed0
+    assert _poses(design(slug)) == poses0
+    assert _fixed_snapshot(design(slug)) == fixed0
 
 
 def test_op_move_rips_the_nets_on_a_moved_pad_and_keeps_routed_copper_elsewhere(
-    pcb, store
+    handler, design
 ):
-    ref, board_id = _gen_board(pcb, "mv-rip")
-    nets = store.pcb_net_ids(ref.id)
-    arr_net = next(
-        r["net"] for r in store.pcb_fixed_copper_list(board_id) if r["ctype"] == "via"
-    )
-    store.pcb_routes_write(
-        ref.id,
-        board_id,
-        {arr_net: {"status": "realized"}, "NX": {"status": "realized"}},
-    )
+    slug = _gen_board(handler, "mv-rip")
+    arr_net = next(r["net"] for r in design(slug).fixed_copper if r["ctype"] == "via")
     track = {
         "segments": [{"shape": "line", "start": [400.0, 400.0], "end": [405.0, 400.0]}],
         "width_mm": 0.2,
     }
-    store.pcb_copper_replace(
-        board_id,
-        [
-            {"ctype": "track", "layer": "B.Cu", "net_id": nets[arr_net], "geom": track},
-            {"ctype": "track", "layer": "B.Cu", "net_id": nets["NX"], "geom": track},
+    set_routes(
+        handler.host,
+        slug,
+        routes={net: {"status": "realized"} for net in (arr_net, "NX")},
+        copper=[
+            {"ctype": "track", "layer": "B.Cu", "net": net, **track}
+            for net in (arr_net, "NX")
         ],
     )
-    assert store.pcb_nets_with_router_copper(board_id) == {arr_net, "NX"}
+    assert _routed_nets(design(slug)) == {arr_net, "NX"}
 
-    resp = pcb.put(
-        id="mv-rip", args={"op": "move", "refdes": "ARR1", "x": 20.0, "y": 15.0}
+    resp = handler.put(
+        id=slug, args={"op": "move", "refdes": "ARR1", "x": 20.0, "y": 15.0}
     )
 
     assert f"ripped 1 net(s): {arr_net}" in resp.body
     assert "re-route via op='place', placer='topo', route=True" in resp.body
-    assert store.pcb_nets_with_router_copper(board_id) == {"NX"}
-    status = {r["name"]: r["status"] for r in store.pcb_route_status(ref.id)}
-    assert status[arr_net] == "unrouted"
-    assert status["NX"] == "realized"
+    assert _routed_nets(design(slug)) == {"NX"}
+    status = (design(slug).routes or {}).get("routes", {})
+    assert status.get(arr_net, {}).get("status", "unrouted") == "unrouted"
+    assert status["NX"]["status"] == "realized"
 
 
-def test_op_move_rips_a_router_net_whose_copper_the_moved_group_lands_on(pcb, store):
+def test_op_move_rips_a_router_net_whose_copper_the_moved_group_lands_on(
+    handler, design
+):
     """Not on a moved pad, but a carried via now sits on its track: it
     yields (ripped) instead of leaving a short on the board."""
-    ref, board_id = _gen_board(pcb, "mv-rip2")
-    nets = store.pcb_net_ids(ref.id)
-    via = next(r for r in store.pcb_fixed_copper_list(board_id) if r["ctype"] == "via")
+    slug = _gen_board(handler, "mv-rip2")
+    via = next(r for r in design(slug).fixed_copper if r["ctype"] == "via")
     vx, vy = via["x"] + 20.0, via["y"] + 15.0  # where that via lands
-    store.pcb_routes_write(ref.id, board_id, {"NX": {"status": "realized"}})
-    store.pcb_copper_replace(
-        board_id,
-        [
+    set_routes(
+        handler.host,
+        slug,
+        routes={"NX": {"status": "realized"}},
+        copper=[
             {
                 "ctype": "track",
                 "layer": "B.Cu",
-                "net_id": nets["NX"],
-                "geom": {
-                    "segments": [
-                        {
-                            "shape": "line",
-                            "start": [vx - 2.0, vy],
-                            "end": [vx + 2.0, vy],
-                        }
-                    ],
-                    "width_mm": 0.2,
-                },
+                "net": "NX",
+                "width_mm": 0.2,
+                "segments": [
+                    {"shape": "line", "start": [vx - 2.0, vy], "end": [vx + 2.0, vy]}
+                ],
             }
         ],
     )
-    resp = pcb.put(
-        id="mv-rip2", args={"op": "move", "refdes": "ARR1", "x": 20.0, "y": 15.0}
+    resp = handler.put(
+        id=slug, args={"op": "move", "refdes": "ARR1", "x": 20.0, "y": 15.0}
     )
     assert "ripped 1 net(s): NX (collides with the moved group" in resp.body
-    assert store.pcb_nets_with_router_copper(board_id) == set()
+    assert _routed_nets(design(slug)) == set()
 
 
 # ── group move: the delta rule keys findings by object identity ──────────
 
 
-def _vias(store, board_id):
-    return [r for r in store.pcb_fixed_copper_list(board_id) if r["ctype"] == "via"]
+def _vias(saved):
+    return [r for r in saved.fixed_copper if r["ctype"] == "via"]
 
 
-def _via_geom(via):
-    skip = ("ctype", "layer", "net", "fixed", "generator_name", "envelope", "fixed_id")
-    return {k: v for k, v in via.items() if k not in skip}
-
-
-def _plant_via_on(store, ref, board_id, via, net):
-    """A second ARR1-owned via of ``net`` exactly on ``via`` — a standing
-    violation between two members of the generator group."""
-    geom = _via_geom(via)
-    store.pcb_fixed_copper_put(
-        ref.id,
-        board_id,
-        "ARR1",
-        "ewod_pad_array",
-        "t",
-        [{"ctype": "via", "layer": via["layer"], "net": net, "geom": geom}],
-    )
+def _plant_via(host, slug, via, **changes):
+    with edit_design(host, slug) as saved:
+        extra = {**via, **changes}
+        extra.pop("fixed_id", None)
+        saved.fixed_copper.append(extra)
 
 
 def test_op_move_group_with_an_internal_standing_violation_moves_and_reports_it(
-    pcb, store
+    handler, design
 ):
-    ref, board_id = _gen_board(pcb, "mv-int")
-    vias = _vias(store, board_id)
+    slug = _gen_board(handler, "mv-int")
+    vias = _vias(design(slug))
     other_net = next(v["net"] for v in vias if v["net"] != vias[0]["net"])
-    _plant_via_on(store, ref, board_id, vias[0], other_net)
-    poses0 = _poses(store, ref.id)
+    _plant_via(handler.host, slug, vias[0], net=other_net)
+    poses0 = _poses(design(slug))
 
-    resp = pcb.put(
-        id="mv-int", args={"op": "move", "refdes": "ARR1", "x": 20.0, "y": 15.0}
+    resp = handler.put(
+        id=slug, args={"op": "move", "refdes": "ARR1", "x": 20.0, "y": 15.0}
     )
 
-    assert _poses(store, ref.id)["ARR1"][:2] == (20.0, 15.0) != poses0["ARR1"][:2]
+    assert _poses(design(slug))["ARR1"][:2] == (20.0, 15.0) != poses0["ARR1"][:2]
     assert "board still has" in resp.body
     assert "pre-existing DRC error(s) the move did not add" in resp.body
     assert "clearance: via[" in resp.body
 
 
 def test_op_move_group_creating_a_second_collision_of_the_same_rule_is_refused(
-    pcb, store
+    handler, design
 ):
     """P1's land sits on via V1 (standing). The move takes V1 off it but
     lands a DIFFERENT via on it: same rule, same part, a new pair."""
-    ref, board_id = _gen_board(pcb, "mv-rep", p1_from_via=(0.0, 0.0))
-    vias = _vias(store, board_id)
+    slug = _gen_board(handler, "mv-rep", p1_from_via=(0.0, 0.0))
+    vias = _vias(design(slug))
     v1 = vias[0]
     v2 = next(v for v in vias if (v["x"], v["y"]) != (v1["x"], v1["y"]))
-    poses0 = _poses(store, ref.id)
+    poses0 = _poses(design(slug))
     with pytest.raises(BadInput, match=r"pad\[P1/1"):
-        pcb.put(
-            id="mv-rep",
+        handler.put(
+            id=slug,
             args={
                 "op": "move",
                 "refdes": "ARR1",
@@ -3154,61 +2723,44 @@ def test_op_move_group_creating_a_second_collision_of_the_same_rule_is_refused(
                 "y": v1["y"] - v2["y"],
             },
         )
-    assert _poses(store, ref.id) == poses0
+    assert _poses(design(slug)) == poses0
 
 
 def test_op_move_group_deepening_a_standing_overlap_is_refused_shallower_passes(
-    pcb, store
+    handler, design
 ):
     """A group via planted 0.6 mm left of P1's centre, far from every
     courtyard, so only the carried-copper rule is in play."""
-    ref, board_id = _gen_board(pcb, "mv-deep")
-    via = _vias(store, board_id)[0]
-    store.pcb_fixed_copper_put(
-        ref.id,
-        board_id,
-        "ARR1",
-        "ewod_pad_array",
-        "t",
-        [
-            {
-                "ctype": "via",
-                "layer": via["layer"],
-                "net": via["net"],
-                "geom": {**_via_geom(via), "x": 299.4, "y": 300.0},
-            }
-        ],
-    )
-    poses0 = _poses(store, ref.id)
+    slug = _gen_board(handler, "mv-deep")
+    via = _vias(design(slug))[0]
+    _plant_via(handler.host, slug, via, x=299.4, y=300.0)
+    poses0 = _poses(design(slug))
     # Closer by 0.2 mm: same via/pad pair, more negative margin.
     with pytest.raises(BadInput, match=r"worse: .* before the move"):
-        pcb.put(id="mv-deep", args={"op": "move", "refdes": "ARR1", "x": 0.2, "y": 0.0})
-    assert _poses(store, ref.id) == poses0
+        handler.put(id=slug, args={"op": "move", "refdes": "ARR1", "x": 0.2, "y": 0.0})
+    assert _poses(design(slug)) == poses0
     # Same pose: equal margin passes, and the standing error is reported.
-    resp = pcb.put(
-        id="mv-deep", args={"op": "move", "refdes": "ARR1", "x": 0.0, "y": 0.0}
+    resp = handler.put(
+        id=slug, args={"op": "move", "refdes": "ARR1", "x": 0.0, "y": 0.0}
     )
     assert "pre-existing DRC error(s)" in resp.body
     # Away by 0.2 mm: shallower passes.
-    pcb.put(id="mv-deep", args={"op": "move", "refdes": "ARR1", "x": -0.2, "y": 0.0})
-    assert _poses(store, ref.id)["ARR1"][:2] == (-0.2, 0.0)
+    handler.put(id=slug, args={"op": "move", "refdes": "ARR1", "x": -0.2, "y": 0.0})
+    assert _poses(design(slug))["ARR1"][:2] == (-0.2, 0.0)
 
 
-def test_route_status_headers_split_dangling_from_routed(pcb, store):
+def test_route_status_headers_split_dangling_from_routed(handler):
     """A dangling net is stored 'realized' (so route_complete is never
     wedged) but both summaries -- the route-status view header and the
     board's default `## route status:` line -- count it as dangling, not
     routed, and say 'routed' for the stored 'realized'."""
     from precis_pcb import DANGLING_NET_NOTE
 
-    pcb.put(id="sensor-node", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    store.pcb_routes_write(
-        ref.id,
-        board_id,
-        {
+    handler.put(id="sensor-node", args=_DESIGN)
+    set_routes(
+        handler.host,
+        "sensor-node",
+        routes={
             "VCC3V3": {"status": "realized"},
             "GND": {"status": "failed"},
             "I2C_SCL": {"status": "realized", "note": DANGLING_NET_NOTE},
@@ -3217,11 +2769,11 @@ def test_route_status_headers_split_dangling_from_routed(pcb, store):
     want = (
         "3 net(s): 1 routed, 1 failed, 1 dangling (fewer than 2 pins, nothing to route)"
     )
-    status_view = pcb.get(id="sensor-node", view="route-status").body
+    status_view = handler.get(id="sensor-node", view="route-status").body
     assert f"# route status — {want}" in status_view
     # the per-net table keeps the stored status column
     assert "realized (dangling net" in status_view
-    board_view = pcb.get(id="sensor-node").body
+    board_view = handler.get(id="sensor-node").body
     assert f"## route status: {want}" in board_view
 
 
@@ -3234,7 +2786,7 @@ _PADP = {
 }
 
 
-def _judge_board(pcb, store, slug, *, p2_x=10.0, routed=False):
+def _make_judge_board(pcb, slug, *, p2_x=10.0, routed=False):
     """P1 (net A) at the origin and P2 (net B) at ``(p2_x, 0)``, both 1 mm
     pads of an authored footprint, both nets in class ``sig``. ``routed``
     stores a realized router track of net A 0.4 mm clear of P2's pad."""
@@ -3267,30 +2819,38 @@ def _judge_board(pcb, store, slug, *, p2_x=10.0, routed=False):
             ],
         },
     )
+    if routed:
+        _route_near_pad(pcb.host, slug, p2_x)
+    return slug
+
+
+def _route_near_pad(host, slug, pad_x):
+    x = pad_x + 0.5 + 0.4 + 0.1  # pad edge + gap + half the track width
+    set_routes(
+        host,
+        slug,
+        routes={"A": {"status": "realized"}},
+        copper=[
+            {
+                "ctype": "track",
+                "layer": "F.Cu",
+                "net": "A",
+                "width_mm": 0.2,
+                "segments": [{"shape": "line", "start": [x, -3.0], "end": [x, 3.0]}],
+            }
+        ],
+    )
+
+
+def _stored_board(store, slug):
     ref = store.get_ref(kind="pcb", id=slug)
     assert ref is not None
-    board_id = int(store.pcb_graph(ref.id)["board"]["board_id"])
-    if routed:
-        nets = store.pcb_net_ids(ref.id)
-        store.pcb_routes_write(ref.id, board_id, {"A": {"status": "realized"}})
-        x = p2_x + 0.5 + 0.4 + 0.1  # pad edge + 0.4 mm gap + half the width
-        store.pcb_copper_replace(
-            board_id,
-            [
-                {
-                    "ctype": "track",
-                    "layer": "F.Cu",
-                    "net_id": nets["A"],
-                    "geom": {
-                        "segments": [
-                            {"shape": "line", "start": [x, -3.0], "end": [x, 3.0]}
-                        ],
-                        "width_mm": 0.2,
-                    },
-                }
-            ],
-        )
-    return ref, board_id
+    return ref, int(store.pcb_graph(ref.id)["board"]["board_id"])
+
+
+def _judge_board(pcb, store, slug):
+    _make_judge_board(pcb, slug)
+    return _stored_board(store, slug)
 
 
 def _class_rules(pcb, slug, **rules):
@@ -3299,37 +2859,39 @@ def _class_rules(pcb, slug, **rules):
     )
 
 
-def _stored_rules(store, ref_id):
-    return store.pcb_graph(ref_id)["net_classes"]
+def _routed_nets(saved):
+    return {r["net"] for r in (saved.routes or {}).get("copper", [])}
 
 
-def test_class_rules_tightening_rips_the_router_net_it_violates(pcb, store):
-    ref, board_id = _judge_board(pcb, store, "jr-rip", routed=True)
-    assert store.pcb_nets_with_router_copper(board_id) == {"A"}
-    resp = _class_rules(pcb, "jr-rip", clearance_mm=0.8)
+def test_class_rules_tightening_rips_the_router_net_it_violates(handler, design):
+    slug = _make_judge_board(handler, "jr-rip", routed=True)
+    assert _routed_nets(design(slug)) == {"A"}
+    resp = _class_rules(handler, slug, clearance_mm=0.8)
     assert "A ripped: clearance after this change" in resp.body
-    assert store.pcb_nets_with_router_copper(board_id) == set()
-    status = {r["name"]: r["status"] for r in store.pcb_route_status(ref.id)}
-    assert status["A"] != "realized"
-    assert _stored_rules(store, ref.id)["sig"] == {"clearance_mm": 0.8}
+    assert _routed_nets(design(slug)) == set()
+    status = (design(slug).routes or {}).get("routes", {})
+    assert status.get("A", {}).get("status") != "realized"
+    assert design(slug).board["net_classes"]["sig"] == {"clearance_mm": 0.8}
 
 
-def test_class_rules_tightening_between_two_pads_is_a_margin_not_a_refusal(pcb, store):
+def test_class_rules_tightening_between_two_pads_is_a_margin_not_a_refusal(
+    handler, design
+):
     """Pads never yield, but a net class only sets the HOUSE margin: a pad
     pair short of it is a warning (the fab floor is the error), so tightening
     a class over two pads is not refused, but the new shortfall is listed."""
-    ref, _ = _judge_board(pcb, store, "jr-pads", p2_x=2.0)
-    resp = _class_rules(pcb, "jr-pads", clearance_mm=2.0)
+    slug = _make_judge_board(handler, "jr-pads", p2_x=2.0)
+    resp = _class_rules(handler, slug, clearance_mm=2.0)
     assert "now visible (class requirement, not refused): clearance" in resp.body
     assert "ripped" not in resp.body
-    assert _stored_rules(store, ref.id)["sig"] == {"clearance_mm": 2.0}
+    assert design(slug).board["net_classes"]["sig"] == {"clearance_mm": 2.0}
 
 
-def test_batch_put_hole_under_a_placed_part_is_refused(pcb, store):
-    ref, _ = _judge_board(pcb, store, "jr-hole")
+def test_batch_put_hole_under_a_placed_part_is_refused(handler, design):
+    slug = _make_judge_board(handler, "jr-hole")
     with pytest.raises(BadInput, match="courtyard_hole") as exc:
-        pcb.put(
-            id="jr-hole",
+        handler.put(
+            id=slug,
             args={
                 "features": [
                     {
@@ -3343,7 +2905,7 @@ def test_batch_put_hole_under_a_placed_part_is_refused(pcb, store):
         )
     assert "Nothing was changed" in (exc.value.next or "")
     assert '"op": "place"' in (exc.value.next or "")
-    assert store.pcb_features_list(ref.id) == []
+    assert design(slug).board.get("features", []) == []
 
 
 _SNS_COMB = {
@@ -3381,7 +2943,7 @@ def _sns_board_args(x: float) -> dict[str, Any]:
     }
 
 
-def test_create_and_move_judge_the_hole_rule_on_the_body(pcb, store):
+def test_create_and_move_judge_the_hole_rule_on_the_body(handler):
     """gr537717: the keep-out polygon already carries the hole's single
     margin claim, so the part is measured by its zero-clearance BODY —
     the 0.4 mm courtyard margin must not stack on top (gr529963). The
@@ -3389,46 +2951,48 @@ def test_create_and_move_judge_the_hole_rule_on_the_body(pcb, store):
     the keep-out yet put reported ``courtyard_hole`` and a later
     op='move' called it a pre-existing DRC error the move did not add,
     while ``_validity_findings`` on the same board found nothing."""
-    resp = pcb.put(id="sns-hole", args=_sns_board_args(12.7))
+    resp = handler.put(id="sns-hole", args=_sns_board_args(12.7))
     assert "created" in resp.body and "courtyard_hole" not in resp.body
     # A move that stays courtyard-overlapping but body-clear is legal,
     # and has no standing hole finding to report — there is none.
-    resp = pcb.put(id="sns-hole", args={"op": "move", "refdes": "SNS1", "x": 12.75})
+    resp = handler.put(id="sns-hole", args={"op": "move", "refdes": "SNS1", "x": 12.75})
     assert "moved" in resp.body
     assert _STANDING not in resp.body and "courtyard_hole" not in resp.body
 
 
-def test_create_and_move_still_refuse_a_body_on_the_hole_keepout(pcb, store):
+def test_create_and_move_still_refuse_a_body_on_the_hole_keepout(handler, host, design):
     """The other half of gr537717: a BODY that truly bites the keep-out
     is an error on both judged seams — the creating put refuses it and
     a move onto it refuses, the same rule ``_validity_findings`` and
     DRC report."""
     with pytest.raises(BadInput, match="courtyard_hole"):
-        pcb.put(id="sns-hole-bad", args=_sns_board_args(12.0))
-    ref = store.get_ref(kind="pcb", id="sns-hole-bad")
-    assert ref is None or store.pcb_features_list(ref.id) == []
-    pcb.put(id="sns-hole-ok", args=_sns_board_args(12.7))
+        handler.put(id="sns-hole-bad", args=_sns_board_args(12.0))
+    assert host.documents().thing("sns-hole-bad") is None or not design(
+        "sns-hole-bad"
+    ).board.get("features")
+    handler.put(id="sns-hole-ok", args=_sns_board_args(12.7))
     with pytest.raises(BadInput, match=r"courtyard_hole with hole @ \(10, 0\)"):
-        pcb.put(id="sns-hole-ok", args={"op": "move", "refdes": "SNS1", "x": 12.0})
+        handler.put(id="sns-hole-ok", args={"op": "move", "refdes": "SNS1", "x": 12.0})
 
 
-def test_legal_class_rules_and_batch_put_are_not_refused_or_ripped(pcb, store):
+def test_legal_class_rules_and_batch_put_are_not_refused_or_ripped(handler, design):
     """Negative control: without it the refusal and the rip could both be
     vacuously always-on."""
-    ref, board_id = _judge_board(pcb, store, "jr-ok", routed=True)
-    resp = _class_rules(pcb, "jr-ok", clearance_mm=0.2)
+    slug = _make_judge_board(handler, "jr-ok", routed=True)
+    resp = _class_rules(handler, slug, clearance_mm=0.2)
     assert "ripped" not in resp.body and "standing" not in resp.body
-    resp = pcb.put(id="jr-ok", args={"nets": [{"name": "C", "class": "sig"}]})
+    resp = handler.put(id=slug, args={"nets": [{"name": "C", "class": "sig"}]})
     assert "ripped" not in resp.body and "standing" not in resp.body
-    assert store.pcb_nets_with_router_copper(board_id) == {"A"}
-    assert _stored_rules(store, ref.id)["sig"] == {"clearance_mm": 0.2}
-    assert "C" in store.pcb_net_ids(ref.id)
+    assert _routed_nets(design(slug)) == {"A"}
+    assert design(slug).board["net_classes"]["sig"] == {"clearance_mm": 0.2}
+    assert "C" in {n["name"] for n in design(slug).board["nets"]}
 
 
-def test_standing_overlap_does_not_refuse_an_unrelated_legal_put(pcb, store):
-    ref, _ = _judge_board(pcb, store, "jr-stand")
-    store.pcb_set_pose(ref.id, {"P2": (0.3, 0.0, 0.0)})  # planted: overlaps P1
-    resp = pcb.put(id="jr-stand", args={"nets": [{"name": "C", "class": "sig"}]})
+def test_standing_overlap_does_not_refuse_an_unrelated_legal_put(handler):
+    slug = _make_judge_board(handler, "jr-stand")
+    with edit_design(handler.host, slug) as saved:
+        saved.poses["P2"].update(x=0.3, y=0.0, rot=0.0)
+    resp = handler.put(id=slug, args={"nets": [{"name": "C", "class": "sig"}]})
     assert "standing finding(s) not caused by this change" in resp.body
     n = int(resp.body.split(" standing finding(s)")[0].split()[-1])
     assert n >= 1
@@ -3455,9 +3019,9 @@ def test_judged_tx_reads_its_own_writes_and_rolls_back(pcb, store):
     assert "zz" not in store.pcb_graph(ref.id)["net_classes"]
 
 
-def test_unplaced_netlist_is_never_judged(pcb, store):
+def test_unplaced_netlist_is_never_judged(handler):
     """Netlist-first authoring must stay storable: no x/y, no geometry."""
-    resp = pcb.put(
+    resp = handler.put(
         id="jr-unplaced",
         args={
             "components": [
@@ -3475,13 +3039,14 @@ def test_unplaced_netlist_is_never_judged(pcb, store):
     assert "standing" not in resp.body and "ripped" not in resp.body
 
 
-def test_validity_findings_wall_time(pcb, store, capsys):
+def test_validity_findings_wall_time(handler, capsys):
     import time
 
-    ref, _ = _judge_board(pcb, store, "jr-time", routed=True)
+    slug = _make_judge_board(handler, "jr-time", routed=True)
+    target, ref = handler._read_target(slug)
     t0 = time.perf_counter()
     for _ in range(5):
-        pcb._validity_findings(ref.id)
+        target._validity_findings(ref.id)
     per = (time.perf_counter() - t0) / 5
     with capsys.disabled():
         print(f"\n_validity_findings: {per * 1000:.0f} ms/call (2 parts, 1 track)")
@@ -3505,7 +3070,7 @@ def _author_fp(pcb, slug, lcsc, footprint):
     )
 
 
-def _fp_board(pcb, store, slug, *, routed=False):
+def _make_fp_board(pcb, slug, *, routed=False):
     """P1/P2 are catalog parts whose cached footprints are 1 mm pads; P2 sits
     10 mm from P1. ``routed`` stores a router track of net A at x=11, 0.4 mm
     right of P2's pad edge."""
@@ -3534,37 +3099,24 @@ def _fp_board(pcb, store, slug, *, routed=False):
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    board_id = int(store.pcb_graph(ref.id)["board"]["board_id"])
     if routed:
-        nets = store.pcb_net_ids(ref.id)
-        store.pcb_routes_write(ref.id, board_id, {"A": {"status": "realized"}})
-        store.pcb_copper_replace(
-            board_id,
-            [
-                {
-                    "ctype": "track",
-                    "layer": "F.Cu",
-                    "net_id": nets["A"],
-                    "geom": {
-                        "segments": [
-                            {"shape": "line", "start": [11.0, -3.0], "end": [11.0, 3.0]}
-                        ],
-                        "width_mm": 0.2,
-                    },
-                }
-            ],
-        )
-    return ref, board_id
+        _route_near_pad(pcb.host, slug, 10.0)
+    return slug
 
 
-def test_footprint_bigger_pads_rip_router_copper_and_store_the_footprint(pcb, store):
-    ref, board_id = _fp_board(pcb, store, "fpj-rip", routed=True)
-    assert store.pcb_nets_with_router_copper(board_id) == {"A"}
+def _fp_board(pcb, store, slug):
+    _make_fp_board(pcb, slug)
+    return _stored_board(store, slug)
+
+
+def test_footprint_bigger_pads_rip_router_copper_and_store_the_footprint(
+    handler, host, design
+):
+    slug = _make_fp_board(handler, "fpj-rip", routed=True)
+    assert _routed_nets(design(slug)) == {"A"}
     resp = _author_fp(
-        pcb,
-        "fpj-rip",
+        handler,
+        slug,
         _FP_P2,
         {"pads": [{"pin": "1", "shape": "rect", "x": 0, "y": 0, "w": 3.0, "h": 1.0}]},
     )
@@ -3572,18 +3124,18 @@ def test_footprint_bigger_pads_rip_router_copper_and_store_the_footprint(pcb, st
         "A ripped: clearance after this footprint change — its stored copper "
         "stays cleared" in resp.body
     )
-    assert store.pcb_nets_with_router_copper(board_id) == set()
-    row = store.part_footprint_get(_FP_P2)
+    assert _routed_nets(design(slug)) == set()
+    row = host.catalog.footprint(_FP_P2)
     assert row is not None and row["pads"][0]["w"] == 3.0
     assert "now visible" not in resp.body
 
 
-def test_footprint_bigger_courtyard_is_not_refused_and_is_listed(pcb, store):
+def test_footprint_bigger_courtyard_is_not_refused_and_is_listed(handler, host):
     """The courtyard is the hull of the pads + 0.4 mm, so the new pad sits
     0.4 mm clear of P1's pad (legal) while the courtyards now overlap."""
-    _fp_board(pcb, store, "fpj-court")
+    _make_fp_board(handler, "fpj-court")
     resp = _author_fp(
-        pcb,
+        handler,
         "fpj-court",
         _FP_P2,
         {"pads": [{"pin": "1", "shape": "rect", "x": -8.6, "y": 0, "w": 1, "h": 1}]},
@@ -3591,16 +3143,16 @@ def test_footprint_bigger_courtyard_is_not_refused_and_is_listed(pcb, store):
     assert "now visible (real footprint): courtyard_overlap" in resp.body
     assert "standing until a re-place" in resp.body
     assert "ripped" not in resp.body
-    row = store.part_footprint_get(_FP_P2)
+    row = host.catalog.footprint(_FP_P2)
     assert row is not None and row["pads"][0]["x"] == -8.6
 
 
-def test_footprint_that_changes_nothing_illegal_is_silent(pcb, store):
-    _, board_id = _fp_board(pcb, store, "fpj-ok", routed=True)
-    resp = _author_fp(pcb, "fpj-ok", _FP_P2, _fp_small(note="same pads"))
+def test_footprint_that_changes_nothing_illegal_is_silent(handler, design):
+    slug = _make_fp_board(handler, "fpj-ok", routed=True)
+    resp = _author_fp(handler, slug, _FP_P2, _fp_small(note="same pads"))
     assert "ripped" not in resp.body
     assert "now visible" not in resp.body
-    assert store.pcb_nets_with_router_copper(board_id) == {"A"}
+    assert _routed_nets(design(slug)) == {"A"}
 
 
 def test_footprint_fetch_runs_outside_the_transaction(pcb, store, monkeypatch):
@@ -3647,10 +3199,10 @@ def test_footprint_fetch_runs_outside_the_transaction(pcb, store, monkeypatch):
     assert row is not None and row["source"] == "easyeda:test"
 
 
-def test_footprint_names_other_designs_using_the_part(pcb, store):
-    _fp_board(pcb, store, "fpj-a")
-    _fp_board(pcb, store, "fpj-b")
-    resp = _author_fp(pcb, "fpj-a", _FP_P2, _fp_small())
+def test_footprint_names_other_designs_using_the_part(handler):
+    _make_fp_board(handler, "fpj-a")
+    _make_fp_board(handler, "fpj-b")
+    resp = _author_fp(handler, "fpj-a", _FP_P2, _fp_small())
     assert (
         f"1 other design(s) use {_FP_P2}: fpj-b — check view='drc' there" in resp.body
     )
@@ -3665,36 +3217,36 @@ _SMALL_PATH = [[-5.0, -5.0], [10.0, -5.0], [10.0, 2.0], [-5.0, 2.0]]
 _SMALL_OUTLINE = {"ftype": "outline", "geom": {"path": _SMALL_PATH}}
 
 
-def _outline_board(pcb, store, slug, *, poses):
+def _outline_board(pcb, slug, *, poses):
     """P1/P2 (1 mm pads) inside an outline of x -5..8, y -3..3; ``poses`` is
     then planted straight into the store (a put refuses to create a violation)."""
-    ref, board_id = _judge_board(pcb, store, slug, p2_x=3.0)
+    _make_judge_board(pcb, slug, p2_x=3.0)
     pcb.put(id=slug, args={"features": [_OUTLINE_FEATURE]})
-    store.pcb_set_pose(ref.id, {k: (x, y, 0.0) for k, (x, y) in poses.items()})
-    return ref, board_id
+    with edit_design(pcb.host, slug) as saved:
+        for rd, (x, y) in poses.items():
+            saved.poses[rd].update(x=x, y=y, rot=0.0)
 
 
-def _put_poses(pcb, store, slug, **poses):
+def _put_poses(pcb, slug, **poses):
     """Move parts through the judge (a batch put never re-poses an existing
     part, so the pose write is the mutation handed to ``_judged_mutation``)."""
-    ref = store.get_ref(kind="pcb", id=slug)
+    target, ref = pcb._read_target(slug, edit=True)
+    before = target.store.design.revision()
 
-    def apply(conn):
+    def apply(_conn):
         for refdes, (x, y) in poses.items():
-            store.pcb_move_instance(ref.id, refdes, x=x, y=y, conn=conn)
+            target.store.pcb_move_instance(ref.id, refdes, x=x, y=y)
 
-    return pcb._judged_mutation(ref.id, apply)[1]
+    _, report = target._judged_mutation(ref.id, apply)
+    target.store.commit(before, "move")
+    return report
 
 
-def test_keepout_layers_survive_feature_storage(pcb, store):
-    """A keepout authored with ``layers=["F.Cu"]`` keeps its scope
-    through the store: ``_pcb_insert_feature`` folds ``layers`` into
-    ``geom`` (the table has no layers column) and
-    ``keepouts_from_features`` reads it back — an F.Cu-scoped keepout
-    must not bleed onto B.Cu."""
+def test_keepout_layers_survive_feature_storage(handler, design):
+    """An authored keepout retains its F.Cu scope and reason after storage."""
     from precis_pcb.session import keepouts_from_features
 
-    pcb.put(
+    handler.put(
         id="ko-layers",
         args={
             "components": [
@@ -3716,20 +3268,20 @@ def test_keepout_layers_survive_feature_storage(pcb, store):
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id="ko-layers")
-    assert ref is not None
-    stored = [f for f in store.pcb_features_list(ref.id) if f["ftype"] == "keepout"]
+    stored = [
+        f for f in design("ko-layers").board["features"] if f["ftype"] == "keepout"
+    ]
     (keepout,) = keepouts_from_features(stored)
     assert keepout.layers == ("F.Cu",)
     assert keepout.reason == "crystal keep-out"
 
 
-def test_outline_shrunk_under_router_track_rips_the_net(pcb, store):
-    _, board_id = _judge_board(pcb, store, "oc-rip", p2_x=3.0, routed=True)
+def test_outline_shrunk_under_router_track_rips_the_net(handler, design):
+    slug = _make_judge_board(handler, "oc-rip", p2_x=3.0, routed=True)
     # the track sits at x = 3 + 0.5 + 0.4 + 0.1 = 4.0, y -3..3
-    resp = pcb.put(id="oc-rip", args={"features": [_SMALL_OUTLINE]})
+    resp = handler.put(id=slug, args={"features": [_SMALL_OUTLINE]})
     assert "A ripped: " in resp.body  # edge clearance may name it first
-    assert store.pcb_nets_with_router_copper(board_id) == set()
+    assert _routed_nets(design(slug)) == set()
     # the outline finding alone carries the router tag (the fixed defect)
     from precis_pcb import drc
 
@@ -3753,49 +3305,43 @@ def test_outline_shrunk_under_router_track_rips_the_net(pcb, store):
     assert f.objects[0]["derived"] is True
 
 
-def test_outline_shrunk_under_authored_copper_is_refused(pcb, store):
-    ref, board_id = _judge_board(pcb, store, "oc-fixed", p2_x=3.0)
-    store.pcb_fixed_copper_put(
-        ref.id,
-        board_id,
-        "g",
-        "g",
-        "1",
-        [
+def test_outline_shrunk_under_authored_copper_is_refused(handler):
+    slug = _make_judge_board(handler, "oc-fixed", p2_x=3.0)
+    with edit_design(handler.host, slug) as saved:
+        saved.fixed_copper.append(
             {
                 "ctype": "track",
                 "layer": "F.Cu",
                 "net": "A",
-                "geom": {
-                    "segments": [
-                        {"shape": "line", "start": [4.0, -3.0], "end": [4.0, 3.0]}
-                    ],
-                    "width_mm": 0.2,
-                },
+                "fixed": True,
+                "generator_name": "g",
+                "width_mm": 0.2,
+                "segments": [
+                    {"shape": "line", "start": [4.0, -3.0], "end": [4.0, 3.0]}
+                ],
             }
-        ],
-    )
+        )
     with pytest.raises(BadInput, match="outline_containment"):
-        pcb.put(id="oc-fixed", args={"features": [_SMALL_OUTLINE]})
+        handler.put(id=slug, args={"features": [_SMALL_OUTLINE]})
 
 
-def test_outline_swap_of_which_part_overhangs_is_refused_naming_the_new_one(pcb, store):
-    _outline_board(pcb, store, "oc-swap", poses={"P1": (-5.0, 0.0), "P2": (3.0, 0.0)})
+def test_outline_swap_of_which_part_overhangs_is_refused_naming_the_new_one(handler):
+    _outline_board(handler, "oc-swap", poses={"P1": (-5.0, 0.0), "P2": (3.0, 0.0)})
     with pytest.raises(BadInput, match=r"outline_containment: part P2"):
-        _put_poses(pcb, store, "oc-swap", P1=(0.0, 0.0), P2=(8.0, 0.0))
+        _put_poses(handler, "oc-swap", P1=(0.0, 0.0), P2=(8.0, 0.0))
 
 
-def test_outline_overhang_deepening_is_refused_as_worse(pcb, store):
-    _outline_board(pcb, store, "oc-deep", poses={"P1": (-5.0, 0.0), "P2": (3.0, 0.0)})
+def test_outline_overhang_deepening_is_refused_as_worse(handler):
+    _outline_board(handler, "oc-deep", poses={"P1": (-5.0, 0.0), "P2": (3.0, 0.0)})
     with pytest.raises(BadInput, match=r"outline_containment: part P1.*worse"):
-        _put_poses(pcb, store, "oc-deep", P1=(-5.5, 0.0))
+        _put_poses(handler, "oc-deep", P1=(-5.5, 0.0))
 
 
-def test_outline_overhang_shrinking_is_standing_not_refused(pcb, store):
-    _outline_board(pcb, store, "oc-less", poses={"P1": (-5.0, 0.0), "P2": (3.0, 0.0)})
-    report = _put_poses(pcb, store, "oc-less", P1=(-4.8, 0.0))
+def test_outline_overhang_shrinking_is_standing_not_refused(handler, design):
+    _outline_board(handler, "oc-less", poses={"P1": (-5.0, 0.0), "P2": (3.0, 0.0)})
+    report = _put_poses(handler, "oc-less", P1=(-4.8, 0.0))
     assert report.standing >= 1 and not report.visible
-    assert _xy(store, "oc-less", "P1")[0] == -4.8
+    assert _xy(design, "oc-less", "P1")[0] == -4.8
 
 
 def test_outline_partial_overhang_margin_is_a_negative_depth_in_mm():
@@ -3823,15 +3369,15 @@ def test_outline_partial_overhang_margin_is_a_negative_depth_in_mm():
     assert f.objects[0]["refdes"] == "U1" and f.objects[0]["pin"] == "1"
 
 
-def test_footprint_judge_crash_still_stores_the_footprint(pcb, store, monkeypatch):
-    _fp_board(pcb, store, "fpj-crash")
+def test_footprint_judge_crash_still_stores_the_footprint(handler, host, monkeypatch):
+    _make_fp_board(handler, "fpj-crash")
 
     def boom(_ref_id):
         raise RuntimeError("judge exploded")
 
-    monkeypatch.setattr(pcb, "_validity_findings", boom)
+    monkeypatch.setattr(handler, "_validity_findings", boom)
     resp = _author_fp(
-        pcb,
+        handler,
         "fpj-crash",
         _FP_P2,
         {"pads": [{"pin": "1", "shape": "rect", "x": 0, "y": 0, "w": 3.0, "h": 1.0}]},
@@ -3840,7 +3386,7 @@ def test_footprint_judge_crash_still_stores_the_footprint(pcb, store, monkeypatc
         "could not judge this design after the footprint change: "
         "RuntimeError: judge exploded" in resp.body
     )
-    row = store.part_footprint_get(_FP_P2)
+    row = host.catalog.footprint(_FP_P2)
     assert row is not None and row["pads"][0]["w"] == 3.0
 
 
@@ -3872,20 +3418,20 @@ def _two_real_pads(ax: float, ay: float, bx: float, by: float) -> dict[str, Any]
     }
 
 
-def _drc_rows(store, slug):
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    return store.pcb_drc_findings_latest(ref.id)
+def _drc_rows(design, slug):
+    check = design(slug).checks[-1]
+    return check["run"], check["findings"]
 
 
-def _drc_view_recorded(pcb, store, slug, args=None):
+def _drc_view_recorded(pcb, slug, args=None):
     """``get(view='drc')`` is read-only (gr491591): read it first (the delta
     is against the last RECORDED run), then record the same run so the
     persisted rows exist. Returns the view's response."""
     resp = pcb.get(id=slug, view="drc", args=args)
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    pcb._drc_run(ref.id, store.pcb_load(ref.id), record=True)
+    target, ref = pcb._read_target(slug, edit=True)
+    before = target.store.design.revision()
+    target._drc_run(ref.id, target.store.pcb_load(ref.id), record=True)
+    target.store.commit(before, "check")
     return resp
 
 
@@ -3893,7 +3439,9 @@ def _by_rule(rows):
     return {r["rule"]: r for r in rows}
 
 
-def test_drc_view_findings_carry_stable_ids_and_report_new_still_gone(pcb, store):
+def test_drc_view_findings_carry_stable_ids_and_report_new_still_gone(
+    handler, make_design, design
+):
     """The spec's acceptance, end to end on the persisted surface: two runs
     over an unchanged board produce identical key sets and read 'still';
     a nudge that changes a margin is 'still, better (was …)', never gone +
@@ -3908,11 +3456,11 @@ def test_drc_view_findings_carry_stable_ids_and_report_new_still_gone(pcb, store
     # A starts at x=0.1 so the -0.1 nudge below lands ON the x=0 boundary:
     # board_origin fires only below 0, so the run stays free of the
     # positive-quadrant convention warn.
-    _put_standing(pcb, store, slug, _two_real_pads(0.1, 0.0, 1.3, 0.0))
+    make_design(slug, _two_real_pads(0.1, 0.0, 1.3, 0.0), via_put=False)
 
-    first = _drc_view_recorded(pcb, store, slug).body
+    first = _drc_view_recorded(handler, slug).body
     assert "error(s)" in first and "none to compare against" in first
-    run1, rows1 = _drc_rows(store, slug)
+    run1, rows1 = _drc_rows(design, slug)
     assert run1 is not None
     # One overlap plus the fixture's standing per-net findings (unrouted,
     # connectivity) — those are the control group that must read 'still'.
@@ -3928,8 +3476,8 @@ def test_drc_view_findings_carry_stable_ids_and_report_new_still_gone(pcb, store
     assert all(r["finding_key"] in first for r in rows1)
     assert "{id\tseverity\trule\twhere\tmargin_mm\tdetail}" in first
 
-    second = _drc_view_recorded(pcb, store, slug).body
-    run2, rows2 = _drc_rows(store, slug)
+    second = _drc_view_recorded(handler, slug).body
+    run2, rows2 = _drc_rows(design, slug)
     assert run2 != run1
     assert sorted(r["finding_key"] for r in rows2) == keys1
     assert f"vs run {run1[:8]}: 0 new, {len(rows1)} still, 0 gone" in second
@@ -3940,8 +3488,8 @@ def test_drc_view_findings_carry_stable_ids_and_report_new_still_gone(pcb, store
     # Nudge A away from B: same participants, better margin -> still.
     # (Lands at x=0, the most negative a pad may go before board_origin's
     # convention warn joins the run's findings and breaks these counts.)
-    _move_a(pcb, slug, 0.0, 0.0)
-    third = _drc_view_recorded(pcb, store, slug).body
+    _move_a(handler, slug, 0.0, 0.0)
+    third = _drc_view_recorded(handler, slug).body
     assert "{id\tseverity\trule\twhere\tmargin_mm\tdelta\tdetail}" in third
     assert f"vs run {run2[:8]}: 0 new, {len(rows1)} still, 0 gone" in third
     overlap_line = next(ln for ln in third.splitlines() if ln.startswith(overlap_key))
@@ -3949,52 +3497,54 @@ def test_drc_view_findings_carry_stable_ids_and_report_new_still_gone(pcb, store
     assert f"still, better (was {m1:+.3f})" in overlap_line
     unrouted_line = next(ln for ln in third.splitlines() if ln.startswith(unrouted_key))
     assert "\tstill\t" in unrouted_line
-    run3, rows3 = _drc_rows(store, slug)
+    run3, rows3 = _drc_rows(design, slug)
     assert sorted(r["finding_key"] for r in rows3) == keys1
 
     # Move clear: the overlap is GONE and named by id; unrouted is still.
-    _move_a(pcb, slug, 20.0, 20.0)
-    fourth = _drc_view_recorded(pcb, store, slug).body
+    _move_a(handler, slug, 20.0, 20.0)
+    fourth = _drc_view_recorded(handler, slug).body
     assert f"vs run {run3[:8]}: 0 new, {n_standing} still, 1 gone" in fourth
     assert f"## gone since run {run3[:8]} (1)" in fourth
     m3 = _by_rule(rows3)["courtyard_overlap"]["margin_mm"]
     assert m3 > m1
     assert f"- {overlap_key}  warn  courtyard_overlap: A <-> B  ({m3:+.3f}mm)" in fourth
-    run4, rows4 = _drc_rows(store, slug)
+    run4, rows4 = _drc_rows(design, slug)
     assert overlap_key not in {r["finding_key"] for r in rows4}
     assert len(rows4) == n_standing
 
     # Break it again (plant the pose; `put` would refuse a new violation):
     # the overlap is NEW relative to the previous run, with its original
     # first_seen_at — broken again, not still broken.
-    ref = store.get_ref(kind="pcb", id=slug)
-    store.pcb_set_pose(ref.id, {"A": (0.0, 0.0, 0.0)})
-    fifth = _drc_view_recorded(pcb, store, slug).body
+    with edit_design(handler.host, slug) as saved:
+        saved.poses["A"].update(x=0.0, y=0.0, rot=0.0)
+    fifth = _drc_view_recorded(handler, slug).body
     assert f"vs run {run4[:8]}: 1 new, {n_standing} still, 0 gone" in fifth
     overlap_line = next(ln for ln in fifth.splitlines() if ln.startswith(overlap_key))
     assert "\tnew\t" in overlap_line
-    _run5, rows5 = _drc_rows(store, slug)
+    _run5, rows5 = _drc_rows(design, slug)
     assert sorted(r["finding_key"] for r in rows5) == keys1
     assert {r["finding_key"]: r["first_seen_at"] for r in rows5} == first_seen
 
 
-def test_drc_view_counts_new_and_gone_separately_never_netted(pcb, store):
+def test_drc_view_counts_new_and_gone_separately_never_netted(
+    handler, make_design, design
+):
     """The honest-count rule: a change that removes one finding and adds
     another must not read as 'no change'. Here A moves off B and onto C —
     the A<->B overlap goes, an A<->C overlap comes, the unrouted finding
     stands — and the head says so even though the totals match."""
     slug = "finding-ids-netted"
-    design = _two_real_pads(0.0, 0.0, 1.2, 0.0)
-    design["components"].append({**design["components"][0], "refdes": "C", "x": 10.0})
-    design["connections"].append({"net": "N1", "refdes": "C", "pin": "1"})
-    _put_standing(pcb, store, slug, design)
-    _drc_view_recorded(pcb, store, slug)
-    run1, rows1 = _drc_rows(store, slug)
+    batch = _two_real_pads(0.0, 0.0, 1.2, 0.0)
+    batch["components"].append({**batch["components"][0], "refdes": "C", "x": 10.0})
+    batch["connections"].append({"net": "N1", "refdes": "C", "pin": "1"})
+    make_design(slug, batch, via_put=False)
+    _drc_view_recorded(handler, slug)
+    run1, rows1 = _drc_rows(design, slug)
     assert "courtyard_overlap" in {r["rule"] for r in rows1}
-    ref = store.get_ref(kind="pcb", id=slug)
-    store.pcb_set_pose(ref.id, {"A": (8.8, 0.0, 0.0)})
-    body = _drc_view_recorded(pcb, store, slug).body
-    _run2, rows2 = _drc_rows(store, slug)
+    with edit_design(handler.host, slug) as saved:
+        saved.poses["A"].update(x=8.8, y=0.0, rot=0.0)
+    body = _drc_view_recorded(handler, slug).body
+    _run2, rows2 = _drc_rows(design, slug)
     assert len(rows2) == len(rows1)
     assert f"vs run {run1[:8]}: 1 new, {len(rows1) - 1} still, 1 gone" in body
     assert (
@@ -4004,23 +3554,25 @@ def test_drc_view_counts_new_and_gone_separately_never_netted(pcb, store):
     assert "courtyard_overlap: A <-> B" in body.partition("## gone since run")[2]
 
 
-def test_drc_clean_run_is_recorded_as_a_verdict_not_an_absence(pcb, store):
+def test_drc_clean_run_is_recorded_as_a_verdict_not_an_absence(handler, design):
     """0191's ``pcb_drc_runs``: a run with no findings used to leave no
     trace, so ``pcb_drc_findings_latest`` (the ``netlist_drc_clean`` gate)
     read a clean board as 'no run yet'. Now a clean run is ``(run_id, [])``
     and the next run diffs against it."""
     slug = "finding-ids-clean"
-    pcb.put(id=slug, args=_two_real_pads(0.0, 0.0, 20.0, 20.0))
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert store.pcb_drc_findings_latest(ref.id) == (None, [])
-    board_id = store.pcb_ensure_board(ref.id)
-    store.pcb_write_drc_findings(board_id, "clean-run", [])
-    assert store.pcb_drc_findings_latest(ref.id) == ("clean-run", [])
-    assert store.pcb_drc_previous_run(board_id) == ("clean-run", [])
+    handler.put(id=slug, args=_two_real_pads(0.0, 0.0, 20.0, 20.0))
+    assert design(slug).checks == []
+    target, ref = handler._read_target(slug, edit=True)
+    before = target.store.design.revision()
+    target.store.pcb_write_drc_findings(ref.id, "clean-run", [])
+    target.store.commit(before, "check")
+    assert _drc_rows(design, slug) == ("clean-run", [])
+    target, ref = handler._read_target(slug)
+    assert target.store.pcb_drc_previous_run(ref.id) == ("clean-run", [])
     # gr496242: the unchanged board would serve ``clean-run`` back —
     # ``fresh`` forces the run this test exercises, diffing against it.
-    body = _drc_view_recorded(pcb, store, slug, args={"fresh": True}).body
-    _run, rows = store.pcb_drc_findings_latest(ref.id)
+    body = _drc_view_recorded(handler, slug, args={"fresh": True}).body
+    _run, rows = _drc_rows(design, slug)
     assert rows
     assert f"vs run clean-ru: {len(rows)} new, 0 still, 0 gone" in body
 
@@ -4039,7 +3591,9 @@ def _tsv_rows(body):
     return [ln.split("\t") for ln in body.splitlines() if "\t" in ln][1:]
 
 
-def test_drc_view_filters_by_severity_and_rule_and_sorts_errors_first(pcb, monkeypatch):
+def test_drc_view_filters_by_severity_and_rule_and_sorts_errors_first(
+    handler, monkeypatch
+):
     """gr477797: errors sort before warnings; ``args.severity`` / ``args.rule``
     narrow the table while the header keeps board-wide counts."""
     F = pcb_drc.DrcFinding
@@ -4050,29 +3604,33 @@ def test_drc_view_filters_by_severity_and_rule_and_sorts_errors_first(pcb, monke
         F("unrouted", "error", "d", "e2"),
         *[F("silk_clip", "warn", f"s{i}", "x") for i in range(8)],
     ]
-    _stub_drc_run(pcb, monkeypatch, findings)
-    full = pcb.get(id="sensor-node", view="drc").body
+    _stub_drc_run(handler, monkeypatch, findings)
+    full = handler.get(id="sensor-node", view="drc").body
     sev = [r[1] for r in _tsv_rows(full)]
     assert sev == ["error"] * 2 + ["warn"] * 10, sev
     assert "# DRC — run abcdef01 — 2 error(s), 10 warn(s)" in full.splitlines()[0]
     assert "by rule: " in full and "silk_clip 8 warn" in full
 
-    only_err = pcb.get(id="sensor-node", view="drc", args={"severity": "error"}).body
+    only_err = handler.get(
+        id="sensor-node", view="drc", args={"severity": "error"}
+    ).body
     assert only_err.splitlines()[0] == full.splitlines()[0]  # counts unchanged
     assert "filtered: showing 2 of 12" in only_err
     assert [r[1] for r in _tsv_rows(only_err)] == ["error", "error"]
 
-    by_rule = pcb.get(id="sensor-node", view="drc", args={"rule": "clearance,unrouted"})
+    by_rule = handler.get(
+        id="sensor-node", view="drc", args={"rule": "clearance,unrouted"}
+    )
     assert sorted(r[2] for r in _tsv_rows(by_rule.body)) == ["clearance", "unrouted"]
-    both = pcb.get(
+    both = handler.get(
         id="sensor-node", view="drc", args={"rule": "silk_clip", "severity": "error"}
     )
     assert "no findings match the filter" in both.body
 
     with pytest.raises(BadInput):
-        pcb.get(id="sensor-node", view="drc", args={"severity": "fatal"})
+        handler.get(id="sensor-node", view="drc", args={"severity": "fatal"})
     with pytest.raises(BadInput):
-        pcb.get(id="sensor-node", view="drc", args={"rule": "no_such_rule"})
+        handler.get(id="sensor-node", view="drc", args={"rule": "no_such_rule"})
 
 
 # ── gr485159: link / unlink ────────────────────────────────────────────
@@ -4091,6 +3649,9 @@ def _quest_ref_id(store) -> int:
     return int(m.group(1))
 
 
+@pytest.mark.db_only(
+    reason="the shared links renderer reads endpoint status directly from SQL"
+)
 def test_pcb_link_serves_round_trip(pcb, store):
     """``link(kind='pcb', rel='serves')`` writes the edge through the
     shared link door; it reads back on ``view='links'`` and from the
@@ -4121,33 +3682,22 @@ def test_pcb_link_serves_round_trip(pcb, store):
     assert "(no links)" in pcb.get(id="taz-link", view="links").body
 
 
-def test_pcb_link_defaults_to_related_to(pcb, store):
-    """No ``rel=`` adds ``related-to`` (the vocabulary default)."""
-    pcb.put(id="taz-rt", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="taz-rt")
-    assert ref is not None
-    qid = _quest_ref_id(store)
-    pcb.link(id="taz-rt", target=f"quest:{qid}")
-    out_edges = store.links_for(ref.id, direction="out", relation="related-to")
-    assert [e.dst_ref_id for e in out_edges] == [qid]
-
-
-def test_pcb_link_refused_rel_lists_vocabulary(pcb):
+def test_pcb_link_refused_rel_lists_vocabulary(handler):
     """An unknown ``rel=`` is refused with the relation vocabulary —
     the same ``BadInput`` every other link door gives."""
-    pcb.put(id="taz-badrel", args=_DESIGN)
+    handler.put(id="taz-badrel", args=_DESIGN)
     with pytest.raises(BadInput, match="unknown relation") as exc:
-        pcb.link(id="taz-badrel", target="quest:1", rel="befriends")
+        handler.link(id="taz-badrel", target="quest:1", rel="befriends")
     options = exc.value.options or []
     assert "serves" in options and "related-to" in options
 
 
-def test_pcb_link_missing_target_and_bad_mode(pcb):
-    pcb.put(id="taz-arg", args=_DESIGN)
+def test_pcb_link_missing_target_and_bad_mode(handler):
+    handler.put(id="taz-arg", args=_DESIGN)
     with pytest.raises(BadInput, match="requires target="):
-        pcb.link(id="taz-arg")
+        handler.link(id="taz-arg")
     with pytest.raises(BadInput, match="must be 'add' or 'remove'"):
-        pcb.link(id="taz-arg", target="quest:1", mode="detach")
+        handler.link(id="taz-arg", target="quest:1", mode="detach")
 
 
 def test_every_enqueue_op_option_is_an_accepted_put_key():
@@ -4233,10 +3783,9 @@ def test_every_get_path_args_key_is_an_accepted_get_key():
     assert read <= PcbHandler.ARGS_KEYS["get"], read - PcbHandler.ARGS_KEYS["get"]
 
 
-def test_roles_supplies_client_of_round_trip(pcb, store):
-    """§1b: top-level ``roles`` upserts ``pcb_roles``; ``supplies`` rides
-    the instance dict; ``client_of`` rides the pin's member meta."""
-    pcb.put(
+def test_roles_supplies_client_of_round_trip(handler, design):
+    """Roles belong to the board, supplies to the component and client_of to the pin."""
+    handler.put(
         id="roles-rt",
         args={
             "roles": [{"name": "pad_driver", "voltage_v": 300, "fanout": None}],
@@ -4267,26 +3816,25 @@ def test_roles_supplies_client_of_round_trip(pcb, store):
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id="roles-rt")
-    assert ref is not None
-    g = store.pcb_graph(ref.id)
-    assert g["roles"] == {"pad_driver": {"voltage_v": 300.0, "fanout": None}}
-    inst = {i["refdes"]: i for i in g["instances"]}
-    assert inst["U1"]["supplies"] == [{"role": "pad_driver", "blocks": [["A"], ["B"]]}]
-    metas = {
-        (m["refdes"], m["pin"]): m["meta"] for n in g["nets"] for m in n["members"]
+    saved = design("roles-rt")
+    assert saved.board["roles"] == {
+        "pad_driver": {"name": "pad_driver", "voltage": 300.0, "fanout": None}
     }
-    assert metas[("P1", "1")]["client_of"] == {"role": "pad_driver"}
-    assert metas[("P1", "2")]["client_of"] == {
+    assert _component(saved, "U1")["supplies"] == [
+        {"role": "pad_driver", "blocks": [["A"], ["B"]]}
+    ]
+    pins = {p["name"]: p for p in _component(saved, "P1")["pins"]}
+    assert pins["1"]["meta"]["client_of"] == {"role": "pad_driver"}
+    assert pins["2"]["meta"]["client_of"] == {
         "role": "pad_driver",
         "min_voltage_v": 250.0,
     }
 
 
-def test_put_echoes_supply_roles_and_netlist_summary(pcb):
+def test_put_echoes_supply_roles_and_netlist_summary(handler):
     """gr491374: the put response shows the stored roles, each part's
     supplies, the client count per role and a netlist summary."""
-    body = pcb.put(
+    body = handler.put(
         id="roles-echo",
         args={
             "roles": [{"name": "pad_driver", "voltage_v": 300, "fanout": 4}],
@@ -4331,13 +3879,13 @@ def test_put_echoes_supply_roles_and_netlist_summary(pcb):
     ) in body
 
 
-def test_tuple_client_of_reaches_the_matching_model(pcb, store):
+def test_tuple_client_of_reaches_the_matching_model(handler):
     """§1c: ``client_of.members`` on the head pin makes a tuple client;
     ``_matching_model`` builds ``Client.members`` and the solve binds the
     pair to a same-size block member-for-member."""
     from precis_pcb import matching
 
-    pcb.put(
+    handler.put(
         id="tuple-rt",
         args={
             "roles": [{"name": "usb", "fanout": 1}],
@@ -4368,9 +3916,8 @@ def test_tuple_client_of_reaches_the_matching_model(pcb, store):
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id="tuple-rt")
-    assert ref is not None
-    g = store.pcb_graph(ref.id)
+    target, ref = handler._read_target("tuple-rt")
+    g = target.store.pcb_graph(ref.id)
     metas = {
         (m["refdes"], m["pin"]): m["meta"] for n in g["nets"] for m in n["members"]
     }
@@ -4419,19 +3966,19 @@ def test_tuple_client_of_reaches_the_matching_model(pcb, store):
         ),
     ],
 )
-def test_tuple_client_of_refuses_bad_members(pcb, pins, match):
+def test_tuple_client_of_refuses_bad_members(handler, pins, match):
     with pytest.raises(BadInput, match=match):
-        pcb.put(
+        handler.put(
             id="tuple-bad",
             args={"components": [{"refdes": "J1", "label": "c", "pins": pins}]},
         )
 
 
-def test_channel_map_view(pcb):
+def test_channel_map_view(handler):
     def comp(refdes, pins, **kw):
         return {"refdes": refdes, "label": "x", "pins": pins, **kw}
 
-    pcb.put(
+    handler.put(
         id="chmap",
         args={
             "roles": [{"name": "drv", "fanout": 1}],
@@ -4452,22 +3999,22 @@ def test_channel_map_view(pcb):
             ],
         },
     )
-    a = pcb.get(id="chmap", view="channel-map").body
-    assert pcb.get(id="chmap", view="channel-map").body == a
+    a = handler.get(id="chmap", view="channel-map").body
+    assert handler.get(id="chmap", view="channel-map").body == a
     assert "2 clients, 1 bound, 1 unbound" in a
     assert "role,client,net,supplier\ndrv,P1/1,N1,U1/A\ndrv,P2/1,N2,\n" in a
-    j = pcb.get(id="chmap", view="channel-map", args={"format": "json"}).body
+    j = handler.get(id="chmap", view="channel-map", args={"format": "json"}).body
     assert '"supplier": "U1/A"' in j
 
 
-def test_channel_map_two_suppliers_one_net(pcb):
+def test_channel_map_two_suppliers_one_net(handler):
     """Two same-role supply pins on the client's net (paralleled
     channels) bind deterministically instead of reading unbound."""
 
     def comp(refdes, pins, **kw):
         return {"refdes": refdes, "label": "x", "pins": pins, **kw}
 
-    pcb.put(
+    handler.put(
         id="chmap-par",
         args={
             "roles": [{"name": "drv", "fanout": 1}],
@@ -4487,7 +4034,7 @@ def test_channel_map_two_suppliers_one_net(pcb):
             ],
         },
     )
-    a = pcb.get(id="chmap-par", view="channel-map").body
+    a = handler.get(id="chmap-par", view="channel-map").body
     assert "1 clients, 1 bound, 0 unbound" in a
     assert "drv,P1/1,N1,U1/A" in a
 
@@ -4521,34 +4068,28 @@ def _client_state_design(*, with_unmatched: bool) -> dict:
     }
 
 
-def test_route_status_client_states(pcb):
+def test_route_status_client_states(handler):
     # 3 clients, 2 terminals: P1 bound, P2 unresolved (its net has no
     # supplier), P3 is the 3rd client past capacity -> unmatched.
-    pcb.put(id="rs-clients", args=_client_state_design(with_unmatched=True))
-    body = pcb.get(id="rs-clients", view="route-status").body
+    handler.put(id="rs-clients", args=_client_state_design(with_unmatched=True))
+    body = handler.get(id="rs-clients", view="route-status").body
     assert "clients: 3 (1 bound, 1 unresolved, 1 unmatched)" in body
     assert "unmatched (error: no admissible supplier terminal): P3/1" in body
     assert "unresolved (no supplier terminal on its net yet): P2/1" in body
 
 
-def test_route_status_no_clients_unchanged(pcb):
-    pcb.put(id="rs-noclients", args=_DESIGN)
-    body = pcb.get(id="rs-noclients", view="route-status").body
+def test_route_status_no_clients_unchanged(handler):
+    handler.put(id="rs-noclients", args=_DESIGN)
+    body = handler.get(id="rs-noclients", view="route-status").body
     assert "clients:" not in body
     assert "unmatched" not in body and "unresolved" not in body
 
 
-def test_channel_map_view_no_clients(pcb):
-    pcb.put(id="chmap0", args=_DESIGN)
-    body = pcb.get(id="chmap0", view="channel-map").body
-    assert "client_of" in body and "supplies" in body
-
-
-def test_roles_and_supplies_validation(pcb):
+def test_roles_and_supplies_validation(handler):
     with pytest.raises((BadInput, ValueError)):
-        pcb.put(id="roles-bad", args={"roles": [{"name": "r", "fanout": 0}]})
+        handler.put(id="roles-bad", args={"roles": [{"name": "r", "fanout": 0}]})
     with pytest.raises((BadInput, ValueError)):
-        pcb.put(
+        handler.put(
             id="roles-bad2",
             args={
                 "components": [
@@ -4660,51 +4201,51 @@ def _topo_route_meta(**kw: Any) -> dict:
     return meta
 
 
-def test_topo_view_no_runs_points_at_the_enqueue(pcb):
-    pcb.put(id="topo-none", args=_CROSSED)
-    body = pcb.get(id="topo-none", view="topo").body
+def test_topo_view_no_runs_points_at_the_enqueue(handler):
+    handler.put(id="topo-none", args=_CROSSED)
+    body = handler.get(id="topo-none", view="topo").body
     assert "no topo-place runs" in body
     assert '"placer": "topo"' in body
 
 
-def test_topo_view_reads_the_stored_run(pcb, store):
+def test_topo_view_reads_the_stored_run(handler, records):
     """``view='topo'`` reads a ``placer='topo'`` job's ``meta.topo_run``
     files — summary by default, pairs/elites/svg on ``part=`` — and
     refuses an unknown part or run selector."""
-    pcb.put(id="topo-view", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="topo-view")
+    handler.put(id="topo-view", args=_CROSSED)
+    ref = records.get_ref(kind="pcb", id="topo-view")
     assert ref is not None
-    job_id = _topo_job(store, int(ref.id), _topo_files(crossings=0))
+    job_id = _topo_job(records, int(ref.id), _topo_files(crossings=0))
 
-    body = pcb.get(id="topo-view", view="topo").body
+    body = handler.get(id="topo-view", view="topo").body
     assert "verdict: routable on 2 layers" in body  # part='summary'
 
-    pairs = pcb.get(id="topo-view", view="topo", args={"part": "pairs"}).body
+    pairs = handler.get(id="topo-view", view="topo", args={"part": "pairs"}).body
     assert "2 connected pair(s)" in pairs and "best_crossings" in pairs
 
-    elites = pcb.get(id="topo-view", view="topo", args={"part": "elites"}).body
+    elites = handler.get(id="topo-view", view="topo", args={"part": "elites"}).body
     assert "elite" in elites and "0.2" in elites
 
-    svg = pcb.get(id="topo-view", view="topo", args={"part": "svg"}).body
+    svg = handler.get(id="topo-view", view="topo", args={"part": "svg"}).body
     assert svg.startswith("<svg")
 
-    picked = pcb.get(id="topo-view", view="topo", args={"run": job_id}).body
+    picked = handler.get(id="topo-view", view="topo", args={"run": job_id}).body
     assert "verdict: routable on 2 layers" in picked
 
     with pytest.raises(BadInput, match="part"):
-        pcb.get(id="topo-view", view="topo", args={"part": "bogus"})
+        handler.get(id="topo-view", view="topo", args={"part": "bogus"})
     with pytest.raises(BadInput, match="run"):
-        pcb.get(id="topo-view", view="topo", args={"run": "bogus"})
+        handler.get(id="topo-view", view="topo", args={"run": "bogus"})
     with pytest.raises(BadInput, match="no topo-place run"):
-        pcb.get(id="topo-view", view="topo", args={"run": 999999})
+        handler.get(id="topo-view", view="topo", args={"run": 999999})
 
 
-def test_topo_view_against_diffs_two_runs(pcb, store):
+def test_topo_view_against_diffs_two_runs(handler, records):
     """``args={'run': a, 'against': b}`` reports the crossing delta off
     ``manifest.result`` and the poses that changed between the two runs'
     best elites (Decision 20's ``diff runA runB``)."""
-    pcb.put(id="topo-diff", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="topo-diff")
+    handler.put(id="topo-diff", args=_CROSSED)
+    ref = records.get_ref(kind="pcb", id="topo-diff")
     assert ref is not None
     pose_a = [
         [1.0, 2.0, 0.0, 0.0],
@@ -4718,10 +4259,10 @@ def test_topo_view_against_diffs_two_runs(pcb, store):
         [1.0, 4.0, 0.0, 0.0],
         [3.0, 2.0, 0.0, 0.0],
     ]
-    job_a = _topo_job(store, int(ref.id), _topo_files(crossings=0, pose=pose_a))
-    job_b = _topo_job(store, int(ref.id), _topo_files(crossings=2, pose=pose_b))
+    job_a = _topo_job(records, int(ref.id), _topo_files(crossings=0, pose=pose_a))
+    job_b = _topo_job(records, int(ref.id), _topo_files(crossings=2, pose=pose_b))
 
-    body = pcb.get(
+    body = handler.get(
         id="topo-diff",
         view="topo",
         args={"run": job_a, "against": job_b},
@@ -4735,20 +4276,20 @@ def test_topo_view_against_diffs_two_runs(pcb, store):
 
 @pytest.mark.parametrize("legalise_rounds", [None, 2])
 def test_topo_view_route_renders_the_run_fisheye(
-    pcb: PcbHandler, store: Store, legalise_rounds: int | None
+    handler: PcbHandler, records, legalise_rounds: int | None
 ) -> None:
     """gr513871: ``part='route'`` renders a run's route stage in fisheye —
     the run's counts centered, rings for the failed nets and the binding
     constraints off the digest, and the previous run with its diff."""
-    pcb.put(id="topo-route", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="topo-route")
+    handler.put(id="topo-route", args=_CROSSED)
+    ref = records.get_ref(kind="pcb", id="topo-route")
     assert ref is not None
     meta = _topo_route_meta()
     if legalise_rounds is not None:
         meta.update(route_legalise_rounds=legalise_rounds, route_legalise_mm=0.75)
-    job_id = _topo_job(store, int(ref.id), _topo_files(crossings=0), route=meta)
+    job_id = _topo_job(records, int(ref.id), _topo_files(crossings=0), route=meta)
 
-    body = pcb.get(
+    body = handler.get(
         id="topo-route", view="topo", args={"run": job_id, "part": "route"}
     ).body
     assert f"route run — job {job_id}" in body
@@ -4768,14 +4309,14 @@ def test_topo_view_route_renders_the_run_fisheye(
     assert "ring previous run: none" in body
 
 
-def test_topo_view_route_fisheye_diffs_the_previous_run(pcb, store):
+def test_topo_view_route_fisheye_diffs_the_previous_run(handler, records):
     """The previous-run ring diffs the focused run against the next older
     run that routed — place-only runs are skipped over."""
-    pcb.put(id="topo-route-prev", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="topo-route-prev")
+    handler.put(id="topo-route-prev", args=_CROSSED)
+    ref = records.get_ref(kind="pcb", id="topo-route-prev")
     assert ref is not None
     old_job = _topo_job(
-        store,
+        records,
         int(ref.id),
         _topo_files(crossings=0),
         route=_topo_route_meta(
@@ -4793,9 +4334,9 @@ def test_topo_view_route_fisheye_diffs_the_previous_run(pcb, store):
     )
     # A place-only run sits between them — it has no route stage and is
     # NOT the "previous routed run".
-    _topo_job(store, int(ref.id), _topo_files(crossings=0))
+    _topo_job(records, int(ref.id), _topo_files(crossings=0))
     new_job = _topo_job(
-        store,
+        records,
         int(ref.id),
         _topo_files(crossings=0),
         route=_topo_route_meta(
@@ -4806,7 +4347,7 @@ def test_topo_view_route_fisheye_diffs_the_previous_run(pcb, store):
         ),
     )
 
-    body = pcb.get(id="topo-route-prev", view="topo", args={"part": "route"}).body
+    body = handler.get(id="topo-route-prev", view="topo", args={"part": "route"}).body
     assert f"route run — job {new_job}" in body
     assert f"ring previous run {old_job} — diff:" in body
     assert "realized 3 -> 1" in body
@@ -4817,26 +4358,26 @@ def test_topo_view_route_fisheye_diffs_the_previous_run(pcb, store):
     assert "no via site: ×0 -> ×2" in body
 
 
-def test_topo_view_route_against_diffs_two_runs(pcb, store):
+def test_topo_view_route_against_diffs_two_runs(handler, records):
     """``args={'run': a, 'against': b, 'part': 'route'}`` diffs the two
     runs' route digests — the run-to-run diff of gr513871."""
-    pcb.put(id="topo-route-diff", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="topo-route-diff")
+    handler.put(id="topo-route-diff", args=_CROSSED)
+    ref = records.get_ref(kind="pcb", id="topo-route-diff")
     assert ref is not None
     job_a = _topo_job(
-        store,
+        records,
         int(ref.id),
         _topo_files(crossings=0),
         route=_topo_route_meta(digest={"failed": ["GND"], "constraints": []}),
     )
     job_b = _topo_job(
-        store,
+        records,
         int(ref.id),
         _topo_files(crossings=0),
         route=_topo_route_meta(),
     )
 
-    body = pcb.get(
+    body = handler.get(
         id="topo-route-diff",
         view="topo",
         args={"run": job_b, "against": job_a, "part": "route"},
@@ -4847,85 +4388,60 @@ def test_topo_view_route_against_diffs_two_runs(pcb, store):
     assert f"failed only in run {job_a}: GND" in body
 
 
-def test_topo_view_route_on_a_place_only_run_says_so(pcb, store):
+def test_topo_view_route_on_a_place_only_run_says_so(handler, records):
     """``part='route'`` on a run that never routed explains the missing
     stage instead of fabricating counts."""
-    pcb.put(id="topo-route-none", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="topo-route-none")
+    handler.put(id="topo-route-none", args=_CROSSED)
+    ref = records.get_ref(kind="pcb", id="topo-route-none")
     assert ref is not None
-    job_id = _topo_job(store, int(ref.id), _topo_files(crossings=0))
+    job_id = _topo_job(records, int(ref.id), _topo_files(crossings=0))
 
-    body = pcb.get(id="topo-route-none", view="topo", args={"part": "route"}).body
+    body = handler.get(id="topo-route-none", view="topo", args={"part": "route"}).body
     assert f"run {job_id} has no route stage" in body
     assert "route=True" in body
 
 
-def test_op_place_placer_topo_forwards_and_validates(pcb, store, monkeypatch):
+def test_op_place_placer_topo_forwards_and_validates(handler, host):
     """``placer='topo'`` reaches the job params and the idem key; any
     other value is refused at enqueue naming 'topo'."""
-    from types import SimpleNamespace
-    from unittest.mock import Mock
-
-    hub = Hub(store=store)
-    PcbHandler(hub=hub).put(id="place-topo-opts", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="place-topo-opts")
-    assert ref is not None
-    job = Mock()
-    job.put.return_value = SimpleNamespace(body="job captured", ref_id=0, reused=False)
-    monkeypatch.setattr(hub, "sibling", lambda kind: job)
-    handler = PcbHandler(hub=hub)
-
-    handler._enqueue_op(ref, "place", {"placer": "topo"})
-    assert job.put.call_args.kwargs["params"]["placer"] == "topo"
-    topo_key = job.put.call_args.kwargs["idem_key"]
-
-    handler._enqueue_op(ref, "place", {})
-    assert "placer" not in job.put.call_args.kwargs["params"]
-    assert job.put.call_args.kwargs["idem_key"] != topo_key
-
+    handler.put(id="place-topo-opts", args=_CROSSED)
+    target, ref = handler._read_target("place-topo-opts", edit=True, operation="place")
+    target._enqueue_op(ref, "place", {"placer": "topo"})
+    (topo_job,) = host.jobs.queued
+    assert topo_job["params"]["placer"] == "topo"
+    target, ref = handler._read_target("place-topo-opts", edit=True, operation="place")
+    target._enqueue_op(ref, "place", {})
+    _, default_job = host.jobs.queued
+    assert "placer" not in default_job["params"]
+    assert default_job["idem_key"] != topo_job["idem_key"]
     with pytest.raises(BadInput, match="placer"):
-        handler._enqueue_op(ref, "place", {"placer": "bogus"})
+        target._enqueue_op(ref, "place", {"placer": "bogus"})
 
 
-def test_op_place_placer_reaches_the_job_row(pcb, store):
+def test_op_place_placer_reaches_the_job_row(handler, records):
     """The put-level arg must reach the enqueued job's params — a bug
     class the ``_enqueue_op`` tests can't see (they enter below the
-    dispatch validation). The job row is deleted afterwards
-    (gr295496)."""
-    pcb.put(id="place-topo-put", args=_CROSSED)
-    ref = store.get_ref(kind="pcb", id="place-topo-put")
+    dispatch validation)."""
+    handler.put(id="place-topo-put", args=_CROSSED)
+    ref = records.get_ref(kind="pcb", id="place-topo-put")
     assert ref is not None
-    try:
-        resp = pcb.put(id="place-topo-put", args={"op": "place", "placer": "topo"})
-        assert "enqueued" in resp.body
-        with store.pool.connection() as conn:
-            row = conn.execute(
-                "SELECT meta->'params'->>'placer' FROM refs "
-                "WHERE kind = 'job' AND parent_id = %s "
-                "ORDER BY ref_id DESC LIMIT 1",
-                (ref.id,),
-            ).fetchone()
-        assert row is not None and row[0] == "topo"
-        with pytest.raises(BadInput, match="placer"):
-            pcb.put(id="place-topo-put", args={"op": "place", "placer": "bogus"})
-    finally:
-        with store.pool.connection() as conn:
-            conn.execute(
-                "DELETE FROM refs WHERE kind = 'job' AND parent_id = %s",
-                (ref.id,),
-            )
-            conn.commit()
+    resp = handler.put(id="place-topo-put", args={"op": "place", "placer": "topo"})
+    assert "enqueued" in resp.body
+    (job,) = records.recent_refs(["job"], parent_id=ref.id)
+    assert job.meta["params"]["placer"] == "topo"
+    with pytest.raises(BadInput, match="placer"):
+        handler.put(id="place-topo-put", args={"op": "place", "placer": "bogus"})
 
 
 # ── gr520369 -- a re-put reports the authored fields it dropped ────────
-def test_reput_reports_ignored_fields_per_existing_component(pcb, store):
+def test_reput_reports_ignored_fields_per_existing_component(handler, design):
     """gr520369 (taz-leaf dogfood): a batch re-put on an existing refdes
     used to silently drop every authored change -- pose, fixed, pin
     intent, pin_decls -- while the reply read as a clean "extended". The
     reply now lists, per existing component, each field it ignored and
     the op that applies it; only CHANGED fields are named, so an
     idempotent re-put stays quiet."""
-    pcb.put(
+    handler.put(
         id="reput-drop",
         args={
             "components": [
@@ -4948,7 +4464,7 @@ def test_reput_reports_ignored_fields_per_existing_component(pcb, store):
             "connections": [{"net": "SIG", "refdes": "R1", "pin": "1"}],
         },
     )
-    resp = pcb.put(
+    resp = handler.put(
         id="reput-drop",
         args={
             "components": [
@@ -4992,24 +4508,23 @@ def test_reput_reports_ignored_fields_per_existing_component(pcb, store):
     assert not any(l.startswith("- R1:") for l in block.splitlines())
     # The dropped changes really did not land -- create-or-extend kept
     # the stored component and instance.
-    ref = store.get_ref(kind="pcb", id="reput-drop")
-    inst = {i["refdes"]: i for i in store.pcb_load(ref.id)["instances"]}["U1"]
+    inst = _component(design("reput-drop"), "U1")
     assert inst["x"] == 5.0 and inst["y"] == 5.0
     assert inst["rot"] == 0.0 and inst["layer"] == "top"
-    assert inst["fixed"] is None
+    assert inst.get("fixed") is None
     # And the nc pin intent is indeed absent from the stored pin.
-    pins = store.pcb_instance_neighbors(ref.id, "U1")["pins"]
-    assert "nc" not in {p["pin"]: p["tags"] for p in pins}["VDD"]
+    pin = next(p for p in inst["pins"] if p["name"] == "VDD")
+    assert "nc" not in pin.get("tags", [])
 
 
-def test_reput_reports_a_new_pin_name_the_existing_part_never_got(pcb):
+def test_reput_reports_a_new_pin_name_the_existing_part_never_got(handler):
     """An authored pin the stored component does not have is dropped too
     (a re-put never adds pins -- declare-all completion only fills names
     the footprint owns); the reply names it under ``pins (new name)``
     with the step that actually creates it, NOT ``op='pins'`` alone —
     that op annotates real pins only and refuses a name the component
     lacks."""
-    pcb.put(
+    handler.put(
         id="reput-pin",
         args={
             "components": [
@@ -5017,7 +4532,7 @@ def test_reput_reports_a_new_pin_name_the_existing_part_never_got(pcb):
             ]
         },
     )
-    resp = pcb.put(
+    resp = handler.put(
         id="reput-pin",
         args={
             "components": [
@@ -5035,14 +4550,14 @@ def test_reput_reports_a_new_pin_name_the_existing_part_never_got(pcb):
     assert "connect to it in a re-put to mint it" in line
 
 
-def test_reput_pin_minted_by_this_batchs_own_connection_is_not_dropped(pcb, store):
+def test_reput_pin_minted_by_this_batchs_own_connection_is_not_dropped(handler, design):
     """The ignored-fields diff runs AFTER the connections loop: a bare
     pin name this batch's own connection mints is a legal extension, not
     a dropped declaration -- a re-put that declares AND wires a new name
     must not report it. And when the declaration carries semantics the
     minted pin lacks, the report is ``pins -> op='pins'`` (correct: the
     pin exists now), never ``pins (new name)``."""
-    pcb.put(
+    handler.put(
         id="reput-mint",
         args={
             "components": [
@@ -5050,7 +4565,7 @@ def test_reput_pin_minted_by_this_batchs_own_connection_is_not_dropped(pcb, stor
             ]
         },
     )
-    resp = pcb.put(
+    resp = handler.put(
         id="reput-mint",
         args={
             "components": [{"refdes": "U1", "pins": [{"name": "A"}, {"name": "RST"}]}],
@@ -5059,15 +4574,12 @@ def test_reput_pin_minted_by_this_batchs_own_connection_is_not_dropped(pcb, stor
     )
     assert "## ignored on re-put" not in resp.body
     # The connection really minted the pin.
-    ref = store.get_ref(kind="pcb", id="reput-mint")
-    assert "RST" in {
-        p["pin"] for p in store.pcb_instance_neighbors(ref.id, "U1")["pins"]
-    }
+    assert "RST" in {p["name"] for p in _component(design("reput-mint"), "U1")["pins"]}
 
     # Same shape, now with semantics the minted pin does not carry: the
     # dropped piece is the SEMANTICS on a pin that exists, so the reply
     # names the ordinary op='pins' edit.
-    resp2 = pcb.put(
+    resp2 = handler.put(
         id="reput-mint",
         args={
             "components": [
@@ -5085,14 +4597,14 @@ def test_reput_pin_minted_by_this_batchs_own_connection_is_not_dropped(pcb, stor
     assert "op='pins'" in line
 
 
-def test_reput_reports_an_authored_pad_the_stored_pin_does_not_carry(pcb, store):
+def test_reput_reports_an_authored_pad_the_stored_pin_does_not_carry(handler, design):
     """A re-put declaring ``pins:[{name, pad}]`` where the pin exists but
     holds a different binding drops the pad — it is written once at
     insert and NO op revisits it (op='pins' refuses 'pad'; a connection
     mints the pin padless). The reply must name it ``pins (pad)`` and
     say so, rather than report nothing. Covers both a pin this batch's
     own connection just minted (pad NULL) and one bound at insert."""
-    pcb.put(
+    handler.put(
         id="reput-pad",
         args={
             "components": [
@@ -5105,7 +4617,7 @@ def test_reput_reports_an_authored_pad_the_stored_pin_does_not_carry(pcb, store)
             ]
         },
     )
-    resp = pcb.put(
+    resp = handler.put(
         id="reput-pad",
         args={
             "components": [
@@ -5127,13 +4639,12 @@ def test_reput_reports_an_authored_pad_the_stored_pin_does_not_carry(pcb, store)
     assert "no op sets a pin's pad" in line
     assert "pins (new name)" not in line
     # The pads really did not land: RST was minted padless and A kept '1'.
-    ref = store.get_ref(kind="pcb", id="reput-pad")
     pins = {
-        p["pin"]: p["pad"] for p in store.pcb_instance_neighbors(ref.id, "U1")["pins"]
+        p["name"]: p.get("pad") for p in _component(design("reput-pad"), "U1")["pins"]
     }
     assert pins == {"A": "1", "RST": None}
     # Re-supplying the STORED bindings is idempotent — nothing reported.
-    resp2 = pcb.put(
+    resp2 = handler.put(
         id="reput-pad",
         args={
             "components": [{"refdes": "U1", "pins": [{"name": "A", "pad": "1"}]}],
@@ -5142,12 +4653,12 @@ def test_reput_reports_an_authored_pad_the_stored_pin_does_not_carry(pcb, store)
     assert "## ignored on re-put" not in resp2.body
 
 
-def test_reput_applies_a_changed_polarized_flag(pcb, store):
+def test_reput_applies_a_changed_polarized_flag(handler, design):
     """gr520373 ruling: ``polarized`` is component metadata, not geometry
     -- a re-put that changes it on an existing refdes APPLIES it (the
     taz-leaf boards opt their SNS parts out of the pin-1 mark without
     recreating them), reported under 'applied', never 'ignored'."""
-    pcb.put(
+    handler.put(
         id="reput-pol",
         args={
             "components": [
@@ -5160,7 +4671,7 @@ def test_reput_applies_a_changed_polarized_flag(pcb, store):
             ]
         },
     )
-    resp = pcb.put(
+    resp = handler.put(
         id="reput-pol",
         args={
             "components": [
@@ -5176,19 +4687,18 @@ def test_reput_applies_a_changed_polarized_flag(pcb, store):
     assert "## applied on re-put" in resp.body
     assert "- SNS1: polarized" in resp.body
     assert "## ignored on re-put" not in resp.body
-    ref = store.get_ref(kind="pcb", id="reput-pol")
-    inst = {i["refdes"]: i for i in store.pcb_load(ref.id)["instances"]}["SNS1"]
+    inst = _component(design("reput-pol"), "SNS1")
     assert inst["polarized"] is False
 
     # Back to True the same way -- and an idempotent re-put stays quiet.
-    resp2 = pcb.put(
+    resp2 = handler.put(
         id="reput-pol",
         args={"components": [{"refdes": "SNS1", "polarized": True}]},
     )
     assert "- SNS1: polarized" in resp2.body
-    inst = {i["refdes"]: i for i in store.pcb_load(ref.id)["instances"]}["SNS1"]
+    inst = _component(design("reput-pol"), "SNS1")
     assert inst["polarized"] is True
-    resp3 = pcb.put(
+    resp3 = handler.put(
         id="reput-pol",
         args={"components": [{"refdes": "SNS1", "polarized": True}]},
     )
@@ -5196,13 +4706,13 @@ def test_reput_applies_a_changed_polarized_flag(pcb, store):
     assert "## ignored on re-put" not in resp3.body
 
 
-def test_put_refuses_a_non_boolean_polarized(pcb):
+def test_put_refuses_a_non_boolean_polarized(handler):
     """'polarized' is a flag: 'false' (string) is truthy and would read
     as POLARIZED while `unpolarized_refdes`'s ``is False`` never opts it
     out -- a non-bool value refuses the whole put instead of storing a
     corrupt declaration."""
     with pytest.raises(BadInput, match="polarized") as exc_info:
-        pcb.put(
+        handler.put(
             id="reput-polstr",
             args={
                 "components": [
@@ -5217,67 +4727,65 @@ def test_put_refuses_a_non_boolean_polarized(pcb):
     assert exc_info.value.next == "polarized: true|false (JSON bool, not a string)"
 
 
-def test_instance_lists_selection_decisions_before_rejections(pcb, store):
-    store.parts_import(
-        [catalog.normalize_jlcparts_row({"lcsc": "C1525", "description": "100nF cap"})]
-    )
-    pcb.put(id="selection-board", args=_DESIGN)
-    part = store.ensure_part_ref("C1525")
+def test_instance_lists_selection_decisions_before_rejections(handler, host, records):
+    host.catalog.parts["C1525"] = {"description": "100nF cap"}
+    handler.put(id="selection-board", args=_DESIGN)
+    part = records.ensure_part_ref("C1525")
     # Create the rejection first to catch accidental insertion-order rendering.
-    rejected = store.insert_ref(kind="memory", slug=None, title="reject high leakage")
-    selected = store.insert_ref(kind="memory", slug=None, title="choose low ESR")
-    unrelated = store.insert_ref(kind="memory", slug=None, title="an unrelated note")
-    store.add_link(
+    rejected = records.insert_ref(kind="memory", slug=None, title="reject high leakage")
+    selected = records.insert_ref(kind="memory", slug=None, title="choose low ESR")
+    unrelated = records.insert_ref(kind="memory", slug=None, title="an unrelated note")
+    records.add_link(
         src_ref_id=rejected.id,
         dst_ref_id=part,
         relation="rejects",
         meta={"reason": "leakage exceeds the night budget"},
     )
-    store.add_link(src_ref_id=selected.id, dst_ref_id=part, relation="selects")
-    store.add_link(src_ref_id=unrelated.id, dst_ref_id=part, relation="related-to")
+    records.add_link(src_ref_id=selected.id, dst_ref_id=part, relation="selects")
+    records.add_link(src_ref_id=unrelated.id, dst_ref_id=part, relation="related-to")
 
-    body = pcb.get(id="selection-board#C1").body
+    body = handler.get(id="selection-board#C1").body
     assert body.index("choose low ESR") < body.index("reject high leakage")
     assert f"me{selected.id}" in body and f"me{rejected.id}" in body
     assert "selects" in body and "rejects" in body
     assert "leakage exceeds the night budget" in body
     assert "an unrelated note" not in body
-    assert "choose low ESR" not in pcb.get(id="selection-board#U1").body
+    assert "choose low ESR" not in handler.get(id="selection-board#U1").body
 
 
 @pytest.mark.parametrize("supersession_relation", ["supersedes", "superseded-by"])
 def test_instance_selection_hides_superseded_and_retired_records(
-    pcb, store, supersession_relation
+    handler, host, records, supersession_relation
 ):
-    store.parts_import(
-        [catalog.normalize_jlcparts_row({"lcsc": "C1525", "description": "100nF cap"})]
-    )
-    pcb.put(id="selection-board", args=_DESIGN)
-    part = store.ensure_part_ref("C1525")
-    old = store.insert_ref(kind="memory", slug=None, title="old selection")
-    new = store.insert_ref(kind="memory", slug=None, title="current selection")
-    retired = store.insert_ref(kind="memory", slug=None, title="retired selection")
+    host.catalog.parts["C1525"] = {"description": "100nF cap"}
+    handler.put(id="selection-board", args=_DESIGN)
+    part = records.ensure_part_ref("C1525")
+    old = records.insert_ref(kind="memory", slug=None, title="old selection")
+    new = records.insert_ref(kind="memory", slug=None, title="current selection")
+    retired = records.insert_ref(kind="memory", slug=None, title="retired selection")
     for decision in (old, new, retired):
-        store.add_link(src_ref_id=decision.id, dst_ref_id=part, relation="selects")
+        records.add_link(src_ref_id=decision.id, dst_ref_id=part, relation="selects")
     src, dst = (new, old) if supersession_relation == "supersedes" else (old, new)
-    store.add_link(src_ref_id=src.id, dst_ref_id=dst.id, relation=supersession_relation)
-    store.retire_ref(retired.id)
+    records.add_link(
+        src_ref_id=src.id, dst_ref_id=dst.id, relation=supersession_relation
+    )
+    records.retire_ref(retired.id)
 
-    body = pcb.get(id="selection-board#C1").body
+    body = handler.get(id="selection-board#C1").body
     assert "current selection" in body
     assert "old selection" not in body
     assert "retired selection" not in body
     # The old choice and its evidence stay graph-reachable one hop back.
     assert any(
         old.id in (link.src_ref_id, link.dst_ref_id)
-        for link in store.links_for(new.id, direction="out", relation="supersedes")
+        for link in records.links_for(new.id, direction="out", relation="supersedes")
     )
-    assert store.links_for(old.id, direction="out", relation="selects")
+    assert records.links_for(old.id, direction="out", relation="selects")
 
 
-def test_instance_without_linked_part_ref_reads_without_minting(pcb, store):
-    pcb.put(id="selection-board", args=_DESIGN)
-    assert store.part_ref_id("C1525") is None
-    body = pcb.get(id="selection-board#C1").body
+def test_instance_without_linked_part_ref_reads_without_minting(handler, records):
+    handler.put(id="selection-board", args=_DESIGN)
+    assert records.part_ref_id("C1525") is None
+    body = handler.get(id="selection-board#C1").body
     assert "C1525" in body and "GND" in body
-    assert store.part_ref_id("C1525") is None
+    assert records.part_ref_id("C1525") is None

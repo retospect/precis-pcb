@@ -21,6 +21,7 @@ from precis.errors import BadInput, Conflict, NotFound
 from precis.jobs.checklist_sync import load_checklist_file
 from precis.runtime import PrecisRuntime
 from precis.store._events_ops import RefEvent
+from precis.store._heartbeat_ops import HostHeartbeat
 from precis.store._links_ops import _canonical_edge, canonical_relation
 from precis.store.types import ChunkInsert, ChunkRow, Link, Ref, ResolvedHandle, Tag
 from precis.utils import handle_registry
@@ -431,6 +432,7 @@ class MemoryRecords:
         self._allocate = host.documents().allocate
         self._lock = host.documents()._lock
         self._refs = {}
+        self._heartbeats = {}
         self._edges = {}
         self._tags = defaultdict(dict)
         self._events = []
@@ -470,6 +472,7 @@ class MemoryRecords:
         with self._lock:
             tables = (
                 "_refs",
+                "_heartbeats",
                 "_edges",
                 "_tags",
                 "_events",
@@ -643,8 +646,40 @@ class MemoryRecords:
         rows.sort(key=lambda r: (getattr(r, attr), r.id), reverse=direction == "desc")
         return deepcopy(rows[offset : None if limit is None else offset + limit])
 
+    def record_heartbeat(
+        self,
+        host,
+        *,
+        temp_c=None,
+        load1=None,
+        load5=None,
+        load15=None,
+        meta=None,
+        conn=None,
+    ):
+        fields = deepcopy(meta or {})
+        previous = self._heartbeats.get(host)
+        if previous is not None:
+            for key in (
+                "boot_ids",
+                "activity",
+                "nas_ok_by_process",
+                "code_sha_by_process",
+            ):
+                fields[key] = {**previous.meta.get(key, {}), **fields.get(key, {})}
+        self._heartbeats[host] = HostHeartbeat(
+            host, self._clock(), temp_c, load1, load5, load15, fields
+        )
+
     def recent_heartbeats(self):
-        return []
+        return [deepcopy(self._heartbeats[key]) for key in sorted(self._heartbeats)]
+
+    def retire_ref(self, ref_id, *, conn=None):
+        ref = self._refs.get(ref_id)
+        if ref is None or ref.retired_at is not None:
+            raise NotFound(f"ref id={ref_id} not found (or already deleted)")
+        now = self._clock()
+        self._refs[ref_id] = replace(ref, retired_at=now, updated_at=now)
 
     def count_web_users(self, *, enabled_only=True):
         return 0
@@ -775,6 +810,8 @@ class MemoryRecords:
 
     def links_for(self, ref_id, *, relation=None, direction="both"):
         inverse = {
+            "supersedes": "superseded-by",
+            "superseded-by": "supersedes",
             "contains": "part-of",
             "part-of": "contains",
             "cites": "cited-by",
