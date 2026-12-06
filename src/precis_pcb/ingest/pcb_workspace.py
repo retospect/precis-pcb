@@ -16,7 +16,12 @@ if TYPE_CHECKING:
 
 
 def import_pcb_run(
-    store: Store, out_dir: Path, *, slug: str | None = None, run_job: int | None = None
+    store: Store,
+    out_dir: Path,
+    *,
+    slug: str | None = None,
+    run_job: int | None = None,
+    host=None,
 ) -> Response:
     """Use the same judged put as MCP, binding trace and run job together."""
     files = read_run(out_dir)
@@ -31,4 +36,11 @@ def import_pcb_run(
     args: dict[str, Any] = {"run": files}
     if run_job is not None:
         args["run_job"] = run_job
-    return Hub(store=store).sibling("pcb").put(id=slug, args=args)
+    hub = Hub(store=store)
+    if host is None:
+        handler = hub.sibling("pcb")
+    else:
+        from precis_pcb.handler import PcbHandler
+
+        handler = PcbHandler(hub=hub, host=host)
+    return handler.put(id=slug, args=args)

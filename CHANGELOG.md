@@ -6,6 +6,10 @@
   store without history, in `log.jsonl`. The chat panel stops offering
   the proposal, and a second Apply reports "proposal already applied".
 
+- PCB kind hooks accept a keyword-only `host`. Checklist checks, DRC gates
+  and auto-check evaluators read design documents. Sandbox import uses
+  `PcbHandler.put` and keeps the producing job's trace in `trace.json`.
+
 - PCB pages registered with `register(app, host=host)` read the design
   documents and use the host model for notes and chat. Notes, placement
   locks, imports and applied moves write against the loaded design.

@@ -33,34 +33,19 @@ one.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from functools import partial
+from typing import TYPE_CHECKING
 
-from precis.errors import BadInput
-from precis.utils.slug_ref import resolve_live_slug_ref
+from precis_pcb.auto_check import bind_evaluator
 from precis_pcb.route_state import route_state
 
 if TYPE_CHECKING:
     from precis.store import Store
 
 
-def _resolve_pcb_ref_id(store: Store, spec: dict[str, Any]) -> int:
-    raw = spec.get("pcb")
-    if raw is None or (isinstance(raw, str) and not raw.strip()):
-        raise BadInput(
-            "route_complete needs a pcb design",
-            next="meta.auto_check.pcb='sensor-node' (slug, or a ref id)",
-        )
-    if isinstance(raw, bool):
-        raise BadInput("route_complete.pcb must be a slug string or ref id")
-    if isinstance(raw, int):
-        return raw
-    s = str(raw).strip()
-    if s.isdigit():
-        return int(s)
-    ref = resolve_live_slug_ref(store, kind="pcb", id=s)
-    return ref.id
-
-
-def evaluate(store: Store, spec: dict[str, Any], **_kw: Any) -> bool | None:
-    ref_id = _resolve_pcb_ref_id(store, spec)
+def _check(store: Store, ref_id: int) -> bool | None:
     return route_state(store, ref_id, drc=False).routed
+
+
+for_host = partial(bind_evaluator, "route_complete", _check)
+evaluate = for_host()

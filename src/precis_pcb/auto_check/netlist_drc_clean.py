@@ -33,36 +33,21 @@ Spec
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from functools import partial
+from typing import TYPE_CHECKING
 
-from precis.errors import BadInput
-from precis.utils.slug_ref import resolve_live_slug_ref
+from precis_pcb.auto_check import bind_evaluator
 from precis_pcb.route_state import route_state
 
 if TYPE_CHECKING:
     from precis.store import Store
 
 
-def _resolve_pcb_ref_id(store: Store, spec: dict[str, Any]) -> int:
-    raw = spec.get("pcb")
-    if raw is None or (isinstance(raw, str) and not raw.strip()):
-        raise BadInput(
-            "netlist_drc_clean needs a pcb design",
-            next="meta.auto_check.pcb='sensor-node' (slug, or a ref id)",
-        )
-    if isinstance(raw, bool):  # bool is an int subclass — reject explicitly
-        raise BadInput("netlist_drc_clean.pcb must be a slug string or ref id")
-    if isinstance(raw, int):
-        return raw
-    s = str(raw).strip()
-    if s.isdigit():
-        return int(s)
-    ref = resolve_live_slug_ref(store, kind="pcb", id=s)
-    return ref.id
-
-
-def evaluate(store: Store, spec: dict[str, Any], **_kw: Any) -> bool | None:
-    ref_id = _resolve_pcb_ref_id(store, spec)
+def _check(store: Store, ref_id: int) -> bool | None:
     # None: no DRC run recorded yet, or the board changed since (gr492096)
     # — not yet, not a failure. A waived error does not block.
     return route_state(store, ref_id).drc_clean
+
+
+for_host = partial(bind_evaluator, "netlist_drc_clean", _check)
+evaluate = for_host()

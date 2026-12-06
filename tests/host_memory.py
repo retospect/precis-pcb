@@ -65,6 +65,12 @@ class _Designs(MemoryStore):
             thing = self._things.get(number)
             return thing.description if thing else None
 
+    def seed_retired(self, slug: str, number: int) -> None:
+        """A recorded retired thing whose design has no current documents."""
+        assert number not in self._things and slug not in self._numbers
+        self._things[number] = _Thing(slug, None, None)
+        self._numbers[slug] = number
+
     def retired(self, number: int) -> bool:
         with self._lock:
             thing = self._things.get(number)

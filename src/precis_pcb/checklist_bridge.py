@@ -21,6 +21,7 @@ from typing import Any
 
 import precis_pcb.plugin  # noqa: F401  (attaches the pcb_* store operations)
 from precis.checklist.status import Fingerprint, ToolResult
+from precis_pcb.design_hooks import hook_store
 from precis_pcb.route_state import route_state
 
 #: How many offending names a tool result quotes before truncating.
@@ -193,9 +194,13 @@ def _current_input_revisions() -> dict[str, Any]:
 class PcbBridge:
     """:class:`precis.checklist.status.KindBridge` for ``pcb`` refs."""
 
+    def __init__(self, *, host=None):
+        self.host = host
+
     def fingerprint(
         self, store: Any, ref_id: int, anchors: Sequence[str]
     ) -> Fingerprint:
+        store = hook_store(store, self.host, ref_id)
         graph = _graph(store, ref_id)
         if not anchors:
             # A check run records its run id under ``board.meta`` (the
@@ -235,9 +240,12 @@ class PcbBridge:
 
     def tool_check(self, store: Any, ref_id: int, item_name: str) -> ToolResult | None:
         checker = TOOL_CHECKERS.get(item_name)
-        return None if checker is None else checker(store, ref_id)
+        if checker is None:
+            return None
+        return checker(hook_store(store, self.host, ref_id), ref_id)
 
     def anchor_exists(self, store: Any, ref_id: int, anchor: str) -> bool:
+        store = hook_store(store, self.host, ref_id)
         return (
             store.pcb_instance_neighbors(ref_id, anchor) is not None
             or store.pcb_net_members(ref_id, anchor) is not None
@@ -245,7 +253,9 @@ class PcbBridge:
 
     def input_revision(self, store: Any, ref_id: int, name: str) -> Any:
         if name == MECH_ENV_INPUT:
-            return _digest(mech_env_design(store, ref_id))
+            return _digest(
+                mech_env_design(hook_store(store, self.host, ref_id), ref_id)
+            )
         # ``part:<C#>`` — the part's datasheet-facts rev (slice 7's
         # pcb_review records it per consumed part): a corrected fact
         # marks every verdict that read it stale. A part with no ref yet
@@ -254,7 +264,12 @@ class PcbBridge:
         if name.startswith("part:"):
             from precis.vendor.datasheet_facts import facts_revision
 
-            part_ref_id = store.part_ref_id(name[len("part:") :].strip().upper())
+            number = name[len("part:") :].strip().upper()
+            part_ref_id = (
+                store.part_ref_id(number)
+                if self.host is None
+                else self.host.catalog.record(number)
+            )
             return 0 if part_ref_id is None else facts_revision(store, part_ref_id)
         return _current_input_revisions().get(name)
 

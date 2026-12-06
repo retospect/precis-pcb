@@ -671,6 +671,26 @@ Create, linked views and panel operations dispatch through the web runtime.
 - Caching a thumbnail through `update_ref` also stamps the part's update time.
 - The quest template prints a process-local dictionary address in the review count on both paths.
 
+The core can pass the host to the PCB kind hooks.
+
+- `checklist_default_applies(store, checklist, ref_id, *, host=None)` checks the board metadata, fold lines and features for the mechanical checklist.
+- `drc_clean_verdict(store, ref_id, *, board, host=None)` reads the latest check, its freshness and its unwaived errors.
+- `import_sandbox_run(store, out_dir, *, run_job, host=None)` validates the run and its producing job and gives the host-backed handler one design put.
+- `checklist_bridge(*, host=None)` binds fingerprints, tool checks, anchor lookups and input revisions to the document reader. Part facts and selection decisions come from host records.
+- `auto_check_evaluators(*, host=None)` binds `placement_legal`, `route_complete` and `netlist_drc_clean` to the design named in the spec.
+- `quest_board_panel(store, live_servers, *, host=None)` reads the served designs from documents and their jobs, checklist and serving todos from host records.
+- `quest_board_declares_objectives(quest_meta)` reads only the quest's objectives.
+
+Differences for hooks on a migrated design include the following.
+
+- A whole-board fingerprint uses the design's number in place of the board row's number. A stored verdict with the old fingerprint becomes stale when the numbers differ.
+- The mechanical input digest includes that board number and each feature's position in document order in place of its feature row number. A changed digest stales a verdict that consumed `pcb:mech-env`.
+- The mechanical digest also covers copper order. The database row order is lost when the export sorts the tracks in `routes.json`.
+- A gate message or tool result quotes the check's stored run ID. Export preserves it. An independently run check has its own ID.
+- A deleted design number gives the same answer as a number that never held a board. A surviving database check can report stale where documents report no run. Whole-board and mechanical hashes then describe an absent board.
+- Sandbox import keeps the trace in `trace.json`. The handler publishes the design and its head together. The host owns the search description and record identity. Import writes no trace chunk or search card.
+- Import at a retired slug receives a new thing number. Replaying a successful import publishes a new head even when the design content is identical.
+
 ## Not in form 1
 
 - Reading the form back into the database as a command. The batch of the

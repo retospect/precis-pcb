@@ -531,6 +531,7 @@
    "auto_check/placement_legal.py",
    "board_script.py",
    "design_batch.py",
+   "design_hooks.py",
    "design_jobs.py",
    "design_web.py",
    "export_files.py",

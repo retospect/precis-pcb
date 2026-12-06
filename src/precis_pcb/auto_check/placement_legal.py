@@ -40,31 +40,13 @@ never reads ``pcb_drc_findings``.
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from precis.errors import BadInput
-from precis.utils.slug_ref import resolve_live_slug_ref
+from precis_pcb.auto_check import bind_evaluator
 
 if TYPE_CHECKING:
     from precis.store import Store
-
-
-def _resolve_pcb_ref_id(store: Store, spec: dict[str, Any]) -> int:
-    raw = spec.get("pcb")
-    if raw is None or (isinstance(raw, str) and not raw.strip()):
-        raise BadInput(
-            "placement_legal needs a pcb design",
-            next="meta.auto_check.pcb='sensor-node' (slug, or a ref id)",
-        )
-    if isinstance(raw, bool):  # bool is an int subclass — reject explicitly
-        raise BadInput("placement_legal.pcb must be a slug string or ref id")
-    if isinstance(raw, int):
-        return raw
-    s = str(raw).strip()
-    if s.isdigit():
-        return int(s)
-    ref = resolve_live_slug_ref(store, kind="pcb", id=s)
-    return ref.id
 
 
 def _courtyard_box(courtyard: Any, x: float, y: float, rot: float) -> Any:
@@ -99,8 +81,7 @@ def _outline_polygon(store: Store, ref_id: int) -> Any:
     return None
 
 
-def evaluate(store: Store, spec: dict[str, Any], **_kw: Any) -> bool | None:
-    ref_id = _resolve_pcb_ref_id(store, spec)
+def _check(store: Store, ref_id: int) -> bool | None:
     design = store.pcb_load(ref_id)
     instances = design["instances"]
     if not instances:
@@ -143,3 +124,7 @@ def evaluate(store: Store, spec: dict[str, Any], **_kw: Any) -> bool | None:
     # 4. locked parts unmoved — see the module docstring: guaranteed by
     # construction at write time, nothing further to check here.
     return True
+
+
+for_host = partial(bind_evaluator, "placement_legal", _check)
+evaluate = for_host()

@@ -23,15 +23,15 @@ class PcbKindHooks:
     """Base of ``PcbHandler``: the optional methods precis asks for."""
 
     @staticmethod
-    def checklist_bridge() -> Any:
+    def checklist_bridge(*, host=None) -> Any:
         """``precis.checklist.status.bridge_for('pcb')``."""
         from precis_pcb.checklist_bridge import PcbBridge
 
-        return PcbBridge()
+        return PcbBridge(host=host)
 
     @staticmethod
     def checklist_default_applies(
-        store: Any, checklist: dict[str, Any], ref_id: int
+        store: Any, checklist: dict[str, Any], ref_id: int, *, host=None
     ) -> bool:
         """``precis.checklist.status.default_applies`` for kind ``pcb``: the
         conditional ``pcb-mech-env`` default (the core has already checked that
@@ -39,16 +39,23 @@ class PcbKindHooks:
         if checklist["name"] != "pcb-mech-env":
             return True
         from precis_pcb.checklist_bridge import mech_env_applies
+        from precis_pcb.design_hooks import hook_store
 
+        store = hook_store(store, host, ref_id)
         graph = store.pcb_graph(ref_id)
         if mech_env_applies(graph):
             return True
         return mech_env_applies({**graph, "features": store.pcb_features_list(ref_id)})
 
     @staticmethod
-    def drc_clean_verdict(store: Any, ref_id: int, *, board: str) -> tuple[bool, str]:
+    def drc_clean_verdict(
+        store: Any, ref_id: int, *, board: str, host=None
+    ) -> tuple[bool, str]:
         """The ``drc-clean`` plan gate (``precis.plans.gates._drc_clean``):
         ``(open, why)``. ``board`` is the design's handle for the message."""
+        from precis_pcb.design_hooks import hook_store
+
+        store = hook_store(store, host, ref_id)
         run_id, findings = store.pcb_drc_findings_latest(ref_id)
         if run_id is None:
             return False, f"no DRC run yet on {board}"
@@ -81,17 +88,19 @@ class PcbKindHooks:
         return declares_objectives(quest_meta)
 
     @staticmethod
-    def import_sandbox_run(store: Any, out_dir: Path, *, run_job: int) -> Any:
+    def import_sandbox_run(
+        store: Any, out_dir: Path, *, run_job: int, host=None
+    ) -> Any:
         """Import the design a harvested sandbox run produced (its manifest
         says ``kind: pcb``): ``precis.workers.executors._sandbox_harvest``.
         Returns a Response (the harvest appends ``.body`` to its messages);
         raises ``PrecisError`` to refuse."""
         from precis_pcb.ingest.pcb_workspace import import_pcb_run
 
-        return import_pcb_run(store, out_dir, run_job=run_job)
+        return import_pcb_run(store, out_dir, run_job=run_job, host=host)
 
     @staticmethod
-    def auto_check_evaluators() -> dict[str, Callable[..., bool | None]]:
+    def auto_check_evaluators(*, host=None) -> dict[str, Callable[..., bool | None]]:
         """The ``meta.auto_check`` evaluators this kind contributes
         (``precis.workers.auto_check_evaluators.evaluators``)."""
         from precis_pcb.auto_check import (
@@ -101,7 +110,10 @@ class PcbKindHooks:
         )
 
         return {
-            "placement_legal": placement_legal.evaluate,
-            "route_complete": route_complete.evaluate,
-            "netlist_drc_clean": netlist_drc_clean.evaluate,
+            name: module.evaluate if host is None else module.for_host(host)
+            for name, module in (
+                ("placement_legal", placement_legal),
+                ("route_complete", route_complete),
+                ("netlist_drc_clean", netlist_drc_clean),
+            )
         }

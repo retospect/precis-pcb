@@ -265,11 +265,6 @@ HOOKS = [
     _eval("057-netlist-clean", "netlist_drc_clean", "crossed"),
 ]
 
-LEFT_OUT = {
-    "quest_board_panel": "Recorded by tests/port_web.py on the quest page.",
-    "quest_board_declares_objectives": "Recorded by tests/port_web.py on the quest page.",
-}
-
 
 def _bind(value, slug, number, **refs):
     if isinstance(value, dict):
@@ -279,25 +274,107 @@ def _bind(value, slug, number, **refs):
             return number
         if value in refs:
             return refs[value]
-        return value.replace("{slug}", slug).replace("{id}", str(number))
+        value = value.replace("{slug}", slug).replace("{id}", str(number))
+        if "{never}" in refs:
+            value = value.replace("{never}", str(refs["{never}"]))
+        return value
     return value
 
 
-def hook_answer(store, slug, number, case, call):
+# Mirror the deleted probes, including every call of a multi-call method.
+# The import takes a producing job number rather than a design number.
+NEVER = 2_000_000_000
+NEVER_FOR = {}
+for _index, _deleted in enumerate(
+    (
+        "005-default-deleted",
+        "011-drc-verdict-deleted",
+        "013-fingerprint-deleted",
+        "021-tool-deleted",
+        "023-anchor-deleted",
+        "025-input-deleted",
+        "040-placement-deleted-id",
+        "044-route-deleted-id",
+        "048-netlist-deleted-id",
+    ),
+    58,
+):
+    _source = next(c for c in HOOKS if c.name == _deleted)
+    _name = f"{_index:03}-" + _deleted[4:].split("-deleted")[0] + "-never"
+    NEVER_FOR[_deleted] = _name
+    HOOKS.append(
+        _case(
+            _name,
+            _source.hook,
+            None,
+            *(_bind(call, "{slug}", "{never}") for call in _source.calls),
+        )
+    )
+HOOKS.append(
+    _case(
+        "067-import-never", _IMPORT, None, {**_RUN, "run_job": "{never}"}, refused=True
+    )
+)
+
+HOOK_LIVE_ONLY = {
+    "024-input-revisions": "The host owns the part record and its datasheet facts revision.",
+    "050-import-new-replay": "The host owns the producing job.",
+    "052-import-deleted": "The host owns the producing job.",
+    "067-import-never": "The producing job must be absent in the host's records.",
+}
+HOOK_OPEN = {
+    "024-input-revisions": (
+        "The pcb:mech-env digest includes the order of the derived copper rows. "
+        "The database read the two tracks at y=9 then y=8. routes.json sorts "
+        "them at export and retains no database row order."
+    ),
+}
+HOOK_DIFFERS = {
+    "005-default-deleted": {"deleted_rows"},
+    "007-drc-verdict-stale": {"run_id"},
+    "008-drc-verdict-errors": {"run_id"},
+    "009-drc-verdict-waived": {"run_id"},
+    "010-drc-verdict-warnings": {"run_id"},
+    "011-drc-verdict-deleted": {"deleted_rows"},
+    "012-fingerprint-edits": {"board_number"},
+    "013-fingerprint-deleted": {"deleted_rows"},
+    "015-tool-errors": {"run_id"},
+    "016-tool-stale": {"run_id"},
+    "017-tool-warnings": {"run_id"},
+    "018-tool-waived": {"run_id"},
+    "021-tool-deleted": {"deleted_rows"},
+    "024-input-revisions": {"board_number", "feature_numbers"},
+    "025-input-deleted": {"deleted_rows"},
+    "048-netlist-deleted-id": {"deleted_rows"},
+    "055-drc-verdict-clean": {"run_id"},
+    "056-tool-clean": {"run_id"},
+}
+
+
+LEFT_OUT = {
+    "quest_board_panel": "Recorded by tests/port_web.py on the quest page.",
+    "quest_board_declares_objectives": "Recorded by tests/port_web.py on the quest page.",
+}
+
+
+def hook_answer(store, slug, number, case, call, *, host=None):
     """Call the registered class hook. The harvester consumes Response.body."""
     name, _, member = case.hook.partition(".")
     hook = kind_hook("pcb", name)
     assert hook is not None, case.hook
+    binding = {} if host is None else {"host": host}
     args = _bind(call, slug, number)
     try:
         if name == "checklist_bridge":
-            result = getattr(hook(), member)(store, **args)
+            result = getattr(hook(**binding), member)(store, **args)
         elif name == "auto_check_evaluators":
-            result = hook()[member](store, args["spec"], ref_id=args["ref_id"])
+            result = hook(**binding)[member](store, args["spec"], ref_id=args["ref_id"])
         elif name == _IMPORT:
-            result = hook(store, Path(args["out_dir"]), run_job=args["run_job"]).body
+            result = hook(
+                store, Path(args["out_dir"]), run_job=args["run_job"], **binding
+            ).body
         else:
-            result = hook(store, **args)
+            result = hook(store, **args, **binding)
     except PrecisError as exc:
         return refusal_answer(exc)
     return _plain(asdict(result) if is_dataclass(result) else result)
@@ -377,8 +454,7 @@ def _edit(handler, slug, call):
     assert not answer.startswith("REFUSED "), (slug, call, answer)
 
 
-def _record(store, root, case):
-    slug = "hook-" + case.name
+def prepare_hook(store, case, slug):
     handler = PcbHandler(hub=Hub(store=store))
     if case.design is not None:
         DESIGNS[case.design](handler, slug=slug)
@@ -387,10 +463,19 @@ def _record(store, root, case):
     ref = store.get_ref(kind="pcb", id=slug, include_deleted=True)
     number = ref.id if ref is not None else None
     _prepare_stored(store, case, number)
+    return number
+
+
+def _record(store, root, case):
+    slug = "hook-" + case.name
+    number = prepare_hook(store, case, slug)
+    handler = PcbHandler(hub=Hub(store=store))
     ids = {}
     _snapshot(store, root / "before", [slug], ids)
     parts = _part_numbers(store, ids, case.setup)
-    refs = {}
+    refs = {"{never}": NEVER}
+    if case.name.endswith("-never"):
+        assert not store.fetch_refs_by_ids([refs["{never}"]])
     if case.hook.startswith("auto_check_evaluators."):
         refs["{todo}"] = store.insert_ref(kind="todo", slug=None, title=slug).id
     if case.hook == _IMPORT:
@@ -405,12 +490,13 @@ def _record(store, root, case):
     meta = {
         "slug": slug,
         "ref_id": number,
-        "board_id": _board_id(store, number) if ref else None,
+        "board_id": _board_id(store, number) if number is not None else None,
         "catalog": _catalog(store, parts=parts),
         "calls": [],
         "outside": [],
     }
     if case.name == "024-input-revisions":
+        meta["feature_ids"] = [f["feature_id"] for f in store.pcb_features_list(number)]
         meta["part_facts"] = {}
         for part in (_FACT_PART, _NO_PART):
             part_id = store.part_ref_id(part)
