@@ -427,3 +427,12 @@ __all__ = [
     "process_layer_counts",
     "via_mask_web_mm",
 ]
+
+
+def validate_class_voltage(name: str, rules: dict[str, Any]) -> None:
+    wv = (rules or {}).get("working_voltage_v")
+    if wv is not None:
+        try:
+            conductor_spacing_mm(float(wv), layer="external", coated=True)
+        except ValueError as exc:
+            raise ValueError(f"pcb net_class {name!r}: {exc}") from exc

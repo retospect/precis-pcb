@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- A handler given a host runs `put` with `op` `move`, `plane_net`,
+  `class_rules`, `profile`, `phase`, `rip` and `check` on the design's
+  documents: the judging and the answer are those of the database path,
+  and the design and its head are written as one unit. A write that finds
+  the design changed since it was loaded is refused and writes nothing.
+  `route` is refused as before; `place` and the other operations are not
+  moved yet.
+- With a host, `put` with `op='undo'` puts the design back to the state
+  before, or to the state after the change `args.to` names, and
+  `get` with `view='history'` lists the changes, newest first
+  (`args.limit`, 20 by default). Without a host both are refused: earlier
+  states are kept only for a design in a document store.
+
 ## 0.3.0 (6 Dec 2026)
 
 The first part of the move of the kind onto documents, and an export that

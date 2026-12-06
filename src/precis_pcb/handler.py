@@ -157,6 +157,7 @@ from precis_pcb import (
     STACKUP_PRESETS,
     argue,
     check_run,
+    design_ops,
     eyes,
     format_route_summary,
     format_warm_start,
@@ -204,10 +205,16 @@ from precis_pcb.capabilities import (
     process_layer_counts,
 )
 from precis_pcb.design_files import load_design
-from precis_pcb.design_reader import DocumentRefs, RecordsRequired, ViewReader
+from precis_pcb.design_reader import (
+    DocumentRefs,
+    EditReader,
+    RecordsRequired,
+    ViewReader,
+)
+from precis_pcb.docstore import RevisionConflict
 from precis_pcb.footprint import fetch_footprint
 from precis_pcb.hooks import PcbKindHooks
-from precis_pcb.host import Host
+from precis_pcb.host import Designs, Host
 from precis_pcb.landpattern import rotate_offset
 from precis_pcb.rows import export_footprint_row
 from precis_pcb.rows import (
@@ -304,7 +311,7 @@ _OTHER_VIEWS = (
     "availability",
     "placement",
 )
-_VIEWS = (
+_COMMON_VIEWS = (
     *_PROBE_VIEWS,
     *_EXPORT_VIEWS,
     *_STATUS_VIEWS,
@@ -315,6 +322,8 @@ _VIEWS = (
     *_RENDER_VIEWS,
     *_OTHER_VIEWS,
 )
+_VIEWS = (*_COMMON_VIEWS, "history")
+
 #: ``next=`` hint every ``view='frames'`` refusal carries (mcp-authoring).
 _FRAMES_NEXT = 'get {"path": "pcb/get", "id": "<slug>", "view": "frames"}'
 
@@ -379,7 +388,7 @@ _FORK_OPS = ("fork",)
 #: (:mod:`precis.batch_door`). Writes nothing; routed before the
 #: generic lookup so a missing design's NotFound names the create call.
 _DOOR_OPS = ("batch_upload_link",)
-_OPS = (
+_COMMON_OPS = (
     *_JOB_OPS,
     *_INLINE_EDIT_OPS,
     *_FOOTPRINT_OPS,
@@ -390,6 +399,23 @@ _OPS = (
     "datasheets",
     "review",
     "check",
+)
+
+_OPS = (*_COMMON_OPS, "undo")
+_DOCUMENT_OPS = {
+    "undo",
+    "route",
+    "phase",
+    "profile",
+    "move",
+    "plane_net",
+    "class_rules",
+    "rip",
+    "check",
+}
+STALE_EDIT = "shown snapshot changed; reload"
+_DOCUMENT_HISTORY_ONLY = (
+    "Earlier states are kept only for a design in a document store."
 )
 
 #: ``view='availability'``: catalog rows older than this (or absent) are
@@ -1236,7 +1262,7 @@ class PcbHandler(PcbKindHooks, Handler):
                 "limit",
                 "page_size",
                 # op='pin_rename' / 'pin_remove': pad number or pin name;
-                # `to` is the new net name (pin_rename only).
+                # `to` is the new net name for pin_rename or the change number for undo.
                 "pin",
                 "to",
                 # op='pad' (gr520149): per-pad footprint-local move
@@ -1352,7 +1378,7 @@ class PcbHandler(PcbKindHooks, Handler):
                 "net_class",
                 "min_length",
                 "offset",
-                # view='links' paging (gr627629)
+                # view='links' paging and view='history' change count
                 "limit",
                 "cursor",
             }
@@ -1440,6 +1466,8 @@ class PcbHandler(PcbKindHooks, Handler):
             'finding; create {"path": "pcb/put", "op": "order"} dry-runs a JLCPCB order '
             "(dry_run default True; confirm='add-to-cart' + dry_run=False "
             "creates the unpaid order — never a payment); "
+            "view='history' lists document changes (limit defaults to 20). "
+            "op='undo' restores the previous design state or the change numbered by to. "
             "view='notes' is the argument ledger the board page's "
             "text box writes (handles REFDES | REFDES.PIN | net:NAME) — "
             'create {"path": "job/put", "job_type": "pcb_argue", "parent_id": "<this ref>", "params": {"pcb_ref_id": "<N>"}} answers every open question in '
@@ -1594,8 +1622,16 @@ class PcbHandler(PcbKindHooks, Handler):
                 )
             if str(op) == "pad" and "#" in slug:
                 slug = self._pad_selector_args(slug, args)
-            ref = resolve_live_slug_ref(self.store, kind="pcb", id=slug)
-            resp = self._dispatch_op(ref, str(op), args)
+            if op == "undo" and self.host is None:
+                raise BadInput(_DOCUMENT_HISTORY_ONLY)
+            if self.host is not None and str(op) in _DOCUMENT_OPS:
+                try:
+                    ref, resp = self._document_op(slug, str(op), args)
+                except RevisionConflict as exc:
+                    raise BadInput(STALE_EDIT) from exc
+            else:
+                ref = resolve_live_slug_ref(self.store, kind="pcb", id=slug)
+                resp = self._dispatch_op(ref, str(op), args)
             if tags or untags:
                 resp = dataclasses.replace(
                     resp, body=resp.body + self._put_tags(ref.id, tags, untags)
@@ -2065,18 +2101,40 @@ class PcbHandler(PcbKindHooks, Handler):
                     "domain='electrical'",
                 )
 
-    # ── get ──────────────────────────────────────────────────────────
-    def _read_target(self, slug: str) -> tuple[PcbHandler, Any]:
-        """Bind the existing render methods to a reader private to this get."""
-        if self.host is None:
-            return self, resolve_live_slug_ref(self.store, kind="pcb", id=slug)
+    def _document_ref(self, slug: str) -> tuple[Designs, Any]:
+        assert self.host is not None
         documents = self.host.documents()
-        target = resolve_live_slug_ref(
+        ref = resolve_live_slug_ref(
             DocumentRefs(documents, self.hub), kind="pcb", id=slug
         )
+        return documents, ref
+
+    def _document_op(
+        self, slug: str, op: str, args: dict[str, Any]
+    ) -> tuple[Any, Response]:
+        if op in ("undo", "route"):
+            documents, ref = self._document_ref(slug)
+            if op == "route":
+                return ref, self._dispatch_op(ref, op, args)
+            return ref, Response(
+                body=design_ops.undo(documents, ref.slug, to=args.get("to")).text
+            )
+        target, ref = self._read_target(slug, edit=True)
+        reader = target.store
+        before = reader.design.revision()
+        response = target._dispatch_op(ref, op, args)
+        reader.commit(before, op)
+        return ref, response
+
+    # ── get ──────────────────────────────────────────────────────────
+    def _read_target(self, slug: str, *, edit: bool = False) -> tuple[PcbHandler, Any]:
+        """Bind the handler to one loaded design for this call."""
+        if self.host is None:
+            return self, resolve_live_slug_ref(self.store, kind="pcb", id=slug)
+        documents, target = self._document_ref(slug)
         design = load_design(documents, target.slug)
         scoped = copy.copy(self)
-        reader = ViewReader(
+        reader = (EditReader if edit else ViewReader)(
             design, target.id, self.host.catalog, self.hub.store, documents
         )
         scoped.store = reader
@@ -2092,6 +2150,15 @@ class PcbHandler(PcbKindHooks, Handler):
         args: dict[str, Any] | None = None,
         **_kw: Any,
     ) -> Response:
+        if view == "history":
+            if self.host is None:
+                raise BadInput(_DOCUMENT_HISTORY_ONLY)
+            documents, ref = self._document_ref(str(id or "").strip())
+            return Response(
+                body=design_ops.history(
+                    documents, ref.slug, limit=(args or {}).get("limit", 20)
+                )
+            )
         if view in ("pinout", "pinout-preview", "footprint"):
             selector = str(id or "").strip()
             if selector.count("#") != 1 or "@" in selector:
@@ -2337,7 +2404,7 @@ class PcbHandler(PcbKindHooks, Handler):
             )
         raise BadInput(
             f"unknown op {op!r}",
-            options=list(_OPS),
+            options=list(_COMMON_OPS),
             next=(
                 'create {"path": "pcb/put", "id": "slug", "op": "place"} (enqueued '
                 f"job); or one of {_INLINE_EDIT_OPS} for an inline edit — "
@@ -3008,6 +3075,10 @@ class PcbHandler(PcbKindHooks, Handler):
                         next="room_id: the integer feature_id of a 'room' "
                         "feature, or null to unassign",
                     )
+                if isinstance(self.store, EditReader):
+                    raise BadInput(
+                        "room_id names a database feature. Design documents do not keep that id."
+                    )
                 feature = next(
                     (
                         f
@@ -3073,7 +3144,7 @@ class PcbHandler(PcbKindHooks, Handler):
                 )
             unlocking = out.get("fixed_side") is False
             if (
-                inst["fixed_side"]
+                inst.get("fixed_side")
                 and not unlocking
                 and str(inst["layer"] or "top") != args["side"]
             ):
@@ -5437,18 +5508,18 @@ class PcbHandler(PcbKindHooks, Handler):
 
     # ── the eyes ───────────────────────────────────────
     def _render_view(self, ref_id: int, view: str, args: dict[str, Any]) -> Response:
-        if view not in _VIEWS:
+        if view not in _COMMON_VIEWS:
             near = _VIEW_NEAR_MISSES.get(view.strip().lower())
             guess = near or "; ".join(
                 f"view={m!r}"
-                for m in difflib.get_close_matches(view.lower(), _VIEWS, n=3)
+                for m in difflib.get_close_matches(view.lower(), _COMMON_VIEWS, n=3)
             )
             raise BadInput(
                 f"unknown pcb view {view!r}",
-                options=list(_VIEWS),
+                options=list(_COMMON_VIEWS),
                 next=(
                     (f"did you mean {guess}? " if guess else "")
-                    + f"view= one of {list(_VIEWS)}, or omit for the netlist TOC"
+                    + f"view= one of {list(_COMMON_VIEWS)}, or omit for the netlist TOC"
                 ),
             )
         if view in _EXPORT_VIEWS:

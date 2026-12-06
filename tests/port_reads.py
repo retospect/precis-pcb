@@ -314,6 +314,14 @@ CASES += [
 ]
 
 
+# History belongs to the document store. The database recorder leaves
+# these calls out; their answers follow the actual MemoryHost changes.
+HISTORY_CASES = [
+    Case("placed", view="history"),
+    Case("placed", view="history", args={"limit": 1}),
+]
+
+
 def answer(handler: PcbHandler, slug: str, case: Case) -> str:
     try:
         response = handler.get(id=slug + case.id, view=case.view, args=case.args)
@@ -421,10 +429,10 @@ DIFFERS: dict[str, tuple[str, str]] = {
 }
 
 
-def documents_host(directory: Path, *, records=None) -> MemoryHost:
+def documents_host(directory: Path, *, records=None, folder="documents") -> MemoryHost:
     meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
     host = MemoryHost(first_number=meta["ref_id"])
-    root = directory / "documents"
+    root = directory / folder
     design = root / meta["slug"]
     changes = []
     for folder, dirs, filenames in os.walk(design):

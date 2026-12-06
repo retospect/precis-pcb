@@ -238,7 +238,8 @@
   "profile": true,
   "review": false,
   "rip": true,
-  "stackup": false
+  "stackup": false,
+  "undo": true
  },
  "reader_methods": [
   "get_ref",
@@ -696,6 +697,7 @@
   "footprints",
   "frames",
   "gerber",
+  "history",
   "layer",
   "links",
   "log",

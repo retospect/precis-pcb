@@ -63,7 +63,7 @@ from precis_pcb import planes as pcb_planes
 from precis_pcb import route_state as pcb_route_state
 from precis_pcb import rows as pcb_rows
 from precis_pcb import silk as pcb_silk
-from precis_pcb.capabilities import capability_for, conductor_spacing_mm
+from precis_pcb.capabilities import capability_for, validate_class_voltage
 from precis_pcb.rows import (
     first_present as _first_present,
 )
@@ -4168,12 +4168,7 @@ class PcbMixin:
             # spacing table cannot honour NOW (a stored-but-unresolvable
             # class would otherwise crash every later resolve_net_rules
             # call). conductor_spacing_mm raises above its 500 V top band.
-            wv = (rules or {}).get("working_voltage_v")
-            if wv is not None:
-                try:
-                    conductor_spacing_mm(float(wv), layer="external", coated=True)
-                except ValueError as exc:
-                    raise ValueError(f"pcb net_class {name!r}: {exc}") from exc
+            validate_class_voltage(name, rules)
             conn.execute(
                 """
                 INSERT INTO pcb_net_classes (ref_id, name, rules)

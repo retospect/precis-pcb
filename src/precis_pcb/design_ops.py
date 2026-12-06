@@ -55,14 +55,18 @@ from precis_pcb import profiles as pcb_profiles
 from precis_pcb import realize as pcb_realize
 from precis_pcb.design_files import (
     BOARD,
+    CHECKS,
     DESIGN_DOCUMENTS,
     FORM,
     HEAD,
+    LOG,
     PLACEMENT,
+    ROUTES,
     TRACE,
     Design,
     DesignError,
     _apply_with_head,
+    _lines,
     _slug,
     design_documents,
     design_revision,
@@ -404,6 +408,33 @@ def _plane_rows(design: Design) -> list[dict[str, Any]]:
     return rows
 
 
+def assign_plane(design: Design, layer: str, net: str, priority: int | None) -> None:
+    planes = [dict(p) for p in design.board.get("planes") or []]
+    row = next(
+        (p for p in planes if p.get("layer") == layer and p.get("net") == net), None
+    )
+    if row is None:
+        row = {"net": net, "layer": layer}
+        # What a route run derived for this layer and net becomes the
+        # author's, with its region and its priority.
+        derived = (design.routes or {}).get("planes") or []
+        for found in derived:
+            if found.get("layer") == layer and found.get("net") == net:
+                row.update({k: v for k, v in found.items() if k != "source"})
+        if design.routes is not None:
+            design.routes["planes"] = [
+                p
+                for p in derived
+                if not (p.get("layer") == layer and p.get("net") == net)
+            ]
+        planes.append(row)
+    if priority == 0:
+        row.pop("priority", None)
+    elif priority is not None:
+        row["priority"] = priority
+    design.board["planes"] = sorted(planes, key=canonical_json)
+
+
 def _op_plane_net(design: Design, args: dict[str, Any]) -> str:
     layer = str(args.get("layer") or "").strip()
     net = str(args.get("net") or "").strip()
@@ -437,28 +468,7 @@ def _op_plane_net(design: Design, args: dict[str, Any]) -> str:
     nets = sorted(str(n["name"]) for n in graph.get("nets") or [])
     if net not in nets:
         raise BadInput(f"net {net!r} not found in {design.slug!r}", options=nets[:20])
-    planes = [dict(p) for p in design.board.get("planes") or []]
-    row = next(
-        (p for p in planes if p.get("layer") == layer and p.get("net") == net), None
-    )
-    if row is None:
-        row = {"net": net, "layer": layer}
-        # What a route run derived for this layer and net becomes the
-        # author's, with its region and its priority.
-        derived = (design.routes or {}).get("planes") or []
-        for found in derived:
-            if found.get("layer") == layer and found.get("net") == net:
-                row.update({k: v for k, v in found.items() if k != "source"})
-        if design.routes is not None:
-            design.routes["planes"] = [
-                p
-                for p in derived
-                if not (p.get("layer") == layer and p.get("net") == net)
-            ]
-        planes.append(row)
-    if priority is not None:
-        row["priority"] = priority
-    design.board["planes"] = sorted(planes, key=canonical_json)
+    assign_plane(design, layer, net, priority)
     _refuse_unbuildable(design, f"plane {layer} for {net}")
     return (
         f"# {net} assigned to plane layer {layer}\n"
@@ -623,6 +633,12 @@ def _op_rip(design: Design, args: dict[str, Any]) -> str:
     row = ((routes or {}).get("routes") or {}).get(net)
     if routes is None or row is None or row.get("status") == "unrouted":
         raise BadInput(f"net {net!r} has no route to rip (already unrouted)")
+    rip_route(routes, net)
+    return f"# ripped {net} — back to unrouted"
+
+
+def rip_route(routes: dict[str, Any], net: str) -> None:
+    row = routes["routes"][net]
     cleared = {**row, "status": "unrouted"}
     for key in ("tree", "topology", "layer_assign", "fail", "note"):
         if key in cleared:
@@ -632,7 +648,6 @@ def _op_rip(design: Design, args: dict[str, Any]) -> str:
     if isinstance(routes.get("last_route"), dict):
         last = routes["last_route"]
         last["ripped"] = int(last.get("ripped") or 0) + 1
-    return f"# ripped {net} — back to unrouted"
 
 
 def _op_check(design: Design, args: dict[str, Any], at: str | None) -> str:
@@ -804,6 +819,53 @@ def _undo_target(
     )
 
 
+def check_origins(log: list[dict[str, Any]]) -> dict[str, list[str | None]]:
+    """Stamps retained when a handler edit projected a stale check as null."""
+    origins = {}
+    for entry in log:
+        origins.update(entry.get("check_stamps", {}))
+    return origins
+
+
+def project_check(
+    check: dict[str, Any], stamp: list[str | None], revision: str, routed: str | None
+) -> None:
+    """Project a known check stamp onto the export of this design state."""
+    current = stamp == [revision, routed]
+    check["for"] = revision if current else None
+    check["routes"] = routed if current else None
+
+
+def _undo_check_stamps(
+    store: DocumentStore,
+    slug: str,
+    head: dict[str, Any],
+    revision: str,
+    routed: str | None,
+) -> list[Write]:
+    # Check runs survive undo. Recompute just the exported freshness fields
+    # of runs whose original stamps a handler edit saved.
+    if not head["checks"]:
+        return []
+    try:
+        log = store.read(f"{slug}/{LOG}")
+    except DocumentMissing:
+        return []
+    origins = check_origins(_lines(log.data or b"", "change", log.name))
+    changes = []
+    if origins:
+        for i in range(1, head["checks"] + 1):
+            name = f"{slug}/{CHECKS}{i:04d}.json"
+            doc = store.read(name)
+            check = doc.json.copy()
+            stamp = origins.get(check["run"])
+            if stamp and (check.get("phase") is not None or i == head["checks"]):
+                project_check(check, stamp, revision, routed)
+                if check != doc.json:
+                    changes.append(Write(name, check, expect=doc.revision))
+    return changes
+
+
 def undo(store: DocumentStore, slug: str, *, to: int | None = None) -> Done:
     """Restore the design documents as one unit and record the state reached."""
     if not store.history:
@@ -832,6 +894,7 @@ def undo(store: DocumentStore, slug: str, *, to: int | None = None) -> Done:
         else:
             changes.append(Delete(name, expect=present[filename]))
             del documents[filename]
+    changes.extend(_undo_check_stamps(store, slug, head, after, target.get(ROUTES)))
     next_head = {
         "form": FORM,
         "n": head["n"] + 1,

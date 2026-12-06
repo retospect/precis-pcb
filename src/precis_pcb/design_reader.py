@@ -2,27 +2,32 @@
 
 DesignReader runs offline checks with reader-local identities and catalogue
 snapshots. ViewReader joins the design to its host's catalogue and records
-for one handler call. Only recording a check mutates the in-memory design.
+for one handler call. EditReader applies handler writes to the loaded design.
 """
 
 from __future__ import annotations
 
 import copy
 from collections.abc import Iterable, Mapping
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
-from precis_pcb import generators, local, route_state, rows
+from precis_pcb import design_ops, generators, geom, local, route_state, rows
+from precis_pcb.capabilities import validate_class_voltage
 from precis_pcb.design_files import (
     BOARD,
     HEAD,
+    POSE_KEYS,
     Design,
     content_hash,
     list_designs,
     load_design,
+    write_design,
 )
 from precis_pcb.design_ops import _catalog, _current_routes, _kernel_batch
+from precis_pcb.docstore import canonical_json
 from precis_pcb.host import Catalog, Designs
 
 
@@ -720,6 +725,10 @@ class ViewReader(DesignReader):
         result = super().pcb_drc_run_freshness(ref_id, run_id)
         if result:
             result["recorded_at"] = _time(result["recorded_at"])
+            if result["recorded_revision"] is None:
+                stamp = design_ops.check_origins(self.design.log).get(run_id)
+                if stamp:
+                    result["recorded_revision"] = stamp[0]
         return result
 
     def pcb_drc_findings_latest(self, ref_id):
@@ -811,6 +820,161 @@ class ViewReader(DesignReader):
             (p["refdes"], p["pin"], p.get("pad"), p["tags"], p["meta"])
             for p in self._pins(self.pcb_graph(ref_id))
         ]
+
+
+class EditReader(ViewReader):
+    """The handler's edit surface over a private copy of one loaded design."""
+
+    def pcb_set_board_phase(self, ref_id, phase):
+        self._one(ref_id)
+        self.design.phase = phase
+
+    def pcb_set_board_profile(self, ref_id, profile):
+        self._one(ref_id)
+        if profile == "prod":
+            self.design.board.pop("profile", None)
+        else:
+            self.design.board["profile"] = profile
+
+    def pcb_write_drc_findings(
+        self, board_id, run_id, findings, *, pads_only=False, phase=None, scope="full"
+    ):
+        self.at = datetime.now(UTC).isoformat()
+        for check in self.design.checks:
+            if check.get("phase") in (phase, None):
+                # The database retains one baseline per phase. It keeps the
+                # findings of superseded runs, but drops their revision and scope.
+                check.update(phase=None, scope="full", routes=None)
+                check["for"] = None
+        super().pcb_write_drc_findings(
+            board_id, run_id, findings, pads_only=pads_only, phase=phase, scope=scope
+        )
+
+    def pcb_move_instance(self, ref_id, refdes, **changes):
+        self._one(ref_id)
+        part = next(
+            (
+                p
+                for p in self.design.board.get("components", [])
+                if p["refdes"] == refdes
+            ),
+            None,
+        )
+        if part is None:
+            return False
+        for key, value in {**changes.pop("meta", {}), **changes}.items():
+            row = self.design.poses.setdefault(refdes, {}) if key in POSE_KEYS else part
+            if value is None or (key in ("fixed_side", "group_fixed") and not value):
+                row.pop(key, None)
+            else:
+                row[key] = value
+        pose = self.design.poses.get(refdes)
+        if pose and pose.get("x") is not None and pose.get("y") is not None:
+            pose.setdefault("rot", 0.0)
+            pose.setdefault("layer", "top")
+        if not pose:
+            self.design.poses.pop(refdes, None)
+        return True
+
+    def pcb_move_groups(
+        self, ref_id, board_id, poses, *, transforms, rip_nets, lock=None
+    ):
+        ripped = [net for net in rip_nets if self.pcb_rip_route(ref_id, net)]
+        for rd, x, y, rot in poses:
+            if not self.pcb_move_instance(ref_id, rd, x=x, y=y, rot=rot):
+                raise ValueError(f"pcb instance {rd!r} not found")
+        if lock:
+            self.pcb_move_instance(ref_id, lock[0], fixed=lock[1])
+        for names, pivot, target, theta in transforms:
+            self.design.fixed_copper = sorted(
+                [
+                    geom.rigid_transform_geom(
+                        row, pivot=pivot, target=target, dtheta_deg=theta
+                    )
+                    if row.get("generator_name") in names
+                    else row
+                    for row in self.design.fixed_copper
+                ],
+                key=canonical_json,
+            )
+        return ripped
+
+    def pcb_nets_with_router_copper(self, board_id):
+        return {
+            r["net"]
+            for r in self.pcb_copper_list(board_id)
+            if not r.get("fixed") and r.get("net")
+        }
+
+    def pcb_assign_plane(self, ref_id, layer, net, *, priority):
+        if not any(n["name"] == net for n in self.pcb_graph(ref_id)["nets"]):
+            return False
+        design_ops.assign_plane(self.design, layer, net, priority)
+        return True
+
+    def pcb_judged_tx(self):
+        # The judge edits a private design. Only commit() publishes it.
+        return nullcontext()
+
+    def pcb_set_class_rules(self, ref_id, name, rules, *, conn):
+        self._one(ref_id)
+        validate_class_voltage(name, rules)
+        routes = _current_routes(self.design)
+        self.design.board.setdefault("net_classes", {})[name] = copy.deepcopy(rules)
+        if routes is not None:
+            routes["for"] = self.design.revision()
+
+    def pcb_rip_route(self, ref_id, net, *, conn=None):
+        self._one(ref_id)
+        routes = _current_routes(self.design)
+        if routes is None or net not in routes["routes"]:
+            return False
+        design_ops.rip_route(routes, net)
+        row = routes["routes"][net]
+        if row.get("meta"):
+            row.update(tree=[], topology=[], layer_assign=[])
+        else:
+            del routes["routes"][net]
+        if (
+            not any(routes.get(k) for k in ("routes", "planes", "copper"))
+            and routes.get("last_route") is None
+        ):
+            self.design.routes = None
+        return True
+
+    def commit(self, before: str, op: str) -> None:
+        design = self.design
+        revision = design.revision()
+        if design.routes is not None and design.routes["for"] == before:
+            design.routes["for"] = revision
+        routes = design.routes_document()
+        routed = content_hash(routes) if routes is not None else None
+        # An export clears stale stamps. Retain their provenance so a return
+        # to exactly the checked design and copper makes the run current again.
+        origins = design_ops.check_origins(design.log)
+        lost = {}
+        for check in design.checks:
+            if check.get("phase") is None and check is not design.checks[-1]:
+                continue
+            run = check["run"]
+            stamp = origins.get(run)
+            if check["for"] is not None:
+                stamp = [check["for"], check["routes"]]
+                if stamp != [revision, routed] and origins.get(run) != stamp:
+                    lost[run] = stamp
+            if stamp:
+                design_ops.project_check(check, stamp, revision, routed)
+        if lost or not self.documents.history:
+            change = {
+                "op": op,
+                "at": datetime.now(UTC).isoformat(),
+                "before": before,
+                "after": revision,
+            }
+            if lost:
+                change["check_stamps"] = lost
+            design.log.append(change)
+        write_design(self.documents, design, expect=before, op=op)
 
 
 def _time(value: str | datetime | None) -> datetime | None:

@@ -22,6 +22,7 @@ from tests.host_memory import MemoryHost
 from tests.port_reads import (
     CASES,
     DIFFERS,
+    HISTORY_CASES,
     LIVE_ONLY,
     OPEN,
     answer,
@@ -192,7 +193,7 @@ def test_every_view_and_alias_has_a_case():
     inventory = json.loads(
         Path(__file__).with_name("port_inventory.json").read_text(encoding="utf-8")
     )
-    covered = {case.view for case in CASES}
+    covered = {case.view for case in [*CASES, *HISTORY_CASES]}
     assert set(inventory["views"]) | set(_VIEW_ALIASES) <= covered
 
 
@@ -209,6 +210,7 @@ _OUT = os.environ.get("PRECIS_PCB_JUDGE_OUT")
     reason="set PRECIS_PCB_JUDGE_OUT to an output directory",
 )
 def test_the_judge_is_recorded(store):
+    # History has no database recording. Its cases run on a MemoryHost.
     dump(store, Path(os.environ["PRECIS_PCB_JUDGE_OUT"]))
 
 
@@ -290,3 +292,17 @@ def test_documents_answer_as_the_database(store, tmp_path, monkeypatch):
     for case in CASES:
         with monkeypatch.context() as patch:
             _compare(tmp_path / case.design, case, patch, records=store)
+
+
+@pytest.mark.parametrize("case", HISTORY_CASES)
+def test_history_on_memory_host(case):
+    host = MemoryHost()
+    write_design(host.documents(), _one_part(), expect=None)
+    handler = _handler(host)
+    handler.put(id="one", args={"op": "phase", "phase": "placed"})
+    handler.put(id="one", args={"op": "profile", "profile": "prototype"})
+    operations = [
+        line.split()[:2] for line in answer(handler, "one", case).splitlines()
+    ]
+    expected = [["3", "profile"], ["2", "phase"], ["1", "put"]]
+    assert operations == expected[: (case.args or {}).get("limit")]

@@ -133,6 +133,23 @@ WRITES = [
 ]
 
 
+WRITE_LIVE_ONLY = dict.fromkeys(
+    ("001-move-u1-check", "015-rip-check-phase", "018-check-netlist"),
+    "The inline check reads pin assignments from job records with recent_refs.",
+)
+WRITE_OPEN: dict[tuple[str, int], str] = {}
+# A fresh check has its own run id and clock (at and first_seen_at).
+# A stale baseline prints table revision hashes on one side and document
+# hashes on the other. Reusing the same run prints its age at read time.
+WRITE_DIFFERS = {
+    ("001-move-u1-check", 2): {"new_run", "baseline_revisions"},
+    ("015-rip-check-phase", 2): {"new_run", "baseline_revisions"},
+    ("015-rip-check-phase", 3): {"saved_run"},
+    ("018-check-netlist", 1): {"new_run"},
+    ("019-check-reuse", 1): {"age"},
+}
+
+
 def write_answer(handler: PcbHandler, slug: str, call: dict[str, Any]) -> str:
     try:
         return handler.put(id=slug, **call).body

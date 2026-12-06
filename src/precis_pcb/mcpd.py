@@ -91,6 +91,7 @@ class Pcb(Plugin):
             "links",
             "raw",
             "log",
+            "history",
             "footprints",
             "footprint",
             "pinout",
@@ -164,7 +165,7 @@ class Pcb(Plugin):
             layer: The copper or silk layer to inspect or filter, e.g. "F.Cu".
             layers: With view "svg" at level "board", the layer names to draw, e.g. ["F.Cu", "B.Cu"].
             level: With view "svg", which render to produce: "board", "sketch" or "fab", e.g. "fab".
-            limit: With view "links", how many links at most, e.g. 20.
+            limit: Maximum links for "links" or changes for "history", e.g. 20.
             margin: Millimetres of context around refdes-selected geometry, e.g. 2.
             meta_key: With view "raw", show only this one meta field whole, e.g. "generated".
             min_length: With view "wire", hide segment rows shorter than this many mm, e.g. 0.5.
@@ -351,7 +352,7 @@ class Pcb(Plugin):
         source: str | None = None,
         tax_or_vat: str | None = None,
         thickness_mm: int | float | None = None,
-        to: str | None = None,
+        to: str | int | None = None,
         trace: dict[str, object] | None = None,
         value: str | None = None,
         w: int | float | None = None,
@@ -427,7 +428,7 @@ class Pcb(Plugin):
             net_classes: Batch per-class routing and clearance rules keyed by class name, e.g. {"power":{"clearance_mm":0.3}}.
             nets: Batch net rows; name required, with class/current/electrical limits, e.g. [{"name":"GND","class":"gnd","current":0.5}].
             offset: Paging offset accepted by list-like ops that use one, e.g. 0.
-            op: Board operation to run instead of batch authoring, e.g. "place".
+            op: Board operation to run instead of batch authoring, e.g. "place". With document storage, "undo" restores an earlier state.
             order_type: With op "order", JLCPCB's order-type integer; default 1, e.g. 1.
             pad: With op "pad", the pad number to patch, add, remove or revert, e.g. "3".
             page: For a paginated op response, which page counting from 1, e.g. 2.
@@ -477,7 +478,7 @@ class Pcb(Plugin):
             source: With op "import_epro", the export source spelling "export:<board slug>", e.g. "export:sensor-node".
             tax_or_vat: With op "order", the customer tax or VAT identifier, e.g. "DE123456789".
             thickness_mm: With op "order", board thickness in mm, e.g. 1.6.
-            to: With op "pin_rename", the new pin or net name for the selected pin, e.g. "GND".
+            to: With op "pin_rename", the new pin or net name, e.g. "GND". With "undo", the change number to restore, e.g. 2.
             trace: A workspace run's parsed trace document for frame provenance, e.g. {"version": 1, "frames": []}.
             value: With op "part", replacement component value, e.g. "10k".
             w: With op "pad", absolute pad width in mm, e.g. 0.6.

@@ -18,7 +18,7 @@ The following apparent store calls are functions on imported modules:
 No store calls are added by hand.
 
 An operation of the handler is marked true when design_ops.OPS has one of
-that name. "check" is marked true as well: design_ops.apply runs it apart
+that name or design_ops.run dispatches it to undo. "check" is marked true as well: design_ops.apply runs it apart
 from the table. The views are listed and not yet marked: the handler picks
 a view inside get, so the source does not say which store methods one view
 reaches.
@@ -198,6 +198,17 @@ def inventory(root: Path) -> dict:
     coverage = {name: name in keys for name in sorted(ops)}
     if check_listed and check_branch and "check" in coverage:
         coverage["check"] = True
+
+    run = next(
+        n for n in design_ops.body if isinstance(n, ast.FunctionDef) and n.name == "run"
+    )
+    if "undo" in coverage:
+        coverage["undo"] = any(
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Name)
+            and n.func.id == "undo"
+            for n in ast.walk(run)
+        )
 
     reader = class_methods(parse(src / "design_reader.py"), "DesignReader")
     return {

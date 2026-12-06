@@ -342,6 +342,7 @@ get {"path": "pcb/get", "id": "s", "view": "crossings"}  # crossed airwires — 
 get {"path": "pcb/get", "id": "s", "view": "ratsnest"}  # the MST airwires + total length (mm)
 get {"path": "pcb/get", "id": "s", "view": "feasibility"}  # coarse H/V via estimate (NOT real routing) + pins a class "layers" lock strands
 get {"path": "pcb/get", "id": "s", "view": "drc"}  # geometric DRC: findings with stable ids + new/still/gone vs the last recorded run
+get {"path": "pcb/get", "id": "s", "view": "history", "limit": 5}  # newest document changes first
 get {"path": "pcb/get", "id": "s", "view": "check", "phase": "fab"}  # THE check surface — every rule one list; drc is its preset (below)
 get {"path": "pcb/get", "id": "s", "view": "route-status"}  # per-net route status over stored runs: unrouted|sketched|realized|failed
    # (a board placed without route=True reads all-unrouted)
@@ -504,7 +505,10 @@ Placement runs as an **enqueued worker job** — never inline in this
 call (a real board is minutes of compute, not milliseconds). `pcb/put` returns a
 job id immediately. The rest of the `op=` surface is the inline edits
 `move`/`rip`/`pin_side`/`plane_net`/`class_rules`/`stackup`/`pad` (plus `check`,
-`review`, `footprint`, `phase`, `order`, `import_epro`).
+`review`, `footprint`, `phase`, `order`, `import_epro`). For a design in a document store,
+`"op": "undo"` restores the previous design state. Pass `"to": 2` to
+restore the state after change 2. `view='history'` lists change numbers
+and accepts an optional `limit` (default 20).
 
 ```python
 create {"path": "pcb/put", "id": "s", "op": "place", "iters": 2000, "seed": 0}

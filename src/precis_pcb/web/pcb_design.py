@@ -23,7 +23,7 @@ from psycopg import Connection, Error
 from precis.design import history
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
-from precis_pcb.handler import PcbHandler
+from precis_pcb.handler import STALE_EDIT, PcbHandler
 from precis_pcb.snapshot import VOLATILE, capture_raw
 
 _UUID = re.compile(
@@ -453,7 +453,7 @@ def apply_proposal(hub: Hub, slug: str, turn: str | None, shown: str | None) -> 
             view = capture_view(store, ref, conn=conn)
             context = resolve_selection(view, meta.get("context"), store)
             if shown != view.token:
-                raise ValueError("shown snapshot changed; reload")
+                raise ValueError(STALE_EDIT)
             ops = meta.get("ops")
             if not isinstance(ops, list) or not all(isinstance(op, dict) for op in ops):
                 raise ValueError("invalid stored proposal")
