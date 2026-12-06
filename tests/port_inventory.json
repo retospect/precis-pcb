@@ -1,0 +1,723 @@
+{
+ "handler_methods": {
+  "_op_batch_upload_link": [],
+  "_op_class_rules": [
+   "pcb_copper_list",
+   "pcb_features_list",
+   "pcb_generators_for",
+   "pcb_graph",
+   "pcb_judged_tx",
+   "pcb_load",
+   "pcb_measures_list",
+   "pcb_rip_route",
+   "pcb_set_class_rules"
+  ],
+  "_op_corner_nuts": [
+   "pcb_apply",
+   "pcb_features_list",
+   "pcb_features_retire"
+  ],
+  "_op_footprint": [
+   "part_footprint_get",
+   "part_footprint_put",
+   "pcb_copper_list",
+   "pcb_designs_using_part",
+   "pcb_features_list",
+   "pcb_generators_for",
+   "pcb_graph",
+   "pcb_judged_tx",
+   "pcb_load",
+   "pcb_measures_list",
+   "pcb_rip_route"
+  ],
+  "_op_fork": [
+   "live_slug_owner",
+   "pcb_fork",
+   "pcb_fork_counts",
+   "tx"
+  ],
+  "_op_import_epro": [
+   "get_ref",
+   "pcb_copper_list",
+   "pcb_features_list",
+   "pcb_footprints_for",
+   "pcb_graph",
+   "pcb_load",
+   "pcb_local_footprints_for"
+  ],
+  "_op_move": [
+   "pcb_copper_list",
+   "pcb_features_list",
+   "pcb_fixed_copper_list",
+   "pcb_footprints_for",
+   "pcb_generators_for",
+   "pcb_graph",
+   "pcb_load",
+   "pcb_local_footprints_for",
+   "pcb_move_groups",
+   "pcb_move_instance",
+   "pcb_nets_with_router_copper"
+  ],
+  "_op_order": [
+   "pcb_copper_list",
+   "pcb_features_list",
+   "pcb_footprints_for",
+   "pcb_graph",
+   "pcb_load",
+   "pcb_local_footprints_for",
+   "pcb_merge_board_meta"
+  ],
+  "_op_pad": [
+   "part_footprint_get",
+   "pcb_copper_list",
+   "pcb_features_list",
+   "pcb_generators_for",
+   "pcb_graph",
+   "pcb_instance_neighbors",
+   "pcb_judged_tx",
+   "pcb_load",
+   "pcb_local_footprints_for",
+   "pcb_measures_list",
+   "pcb_move_instance",
+   "pcb_rip_route"
+  ],
+  "_op_pad_holes": [
+   "part_footprint_get",
+   "pcb_copper_list",
+   "pcb_features_list",
+   "pcb_generators_for",
+   "pcb_graph",
+   "pcb_judged_tx",
+   "pcb_load",
+   "pcb_local_footprints_for",
+   "pcb_measures_list",
+   "pcb_move_instance",
+   "pcb_rip_route"
+  ],
+  "_op_part": [
+   "pcb_bind_part",
+   "pcb_copper_list",
+   "pcb_features_list",
+   "pcb_generators_for",
+   "pcb_graph",
+   "pcb_judged_tx",
+   "pcb_load",
+   "pcb_measures_list",
+   "pcb_rip_route"
+  ],
+  "_op_phase": [
+   "pcb_set_board_phase"
+  ],
+  "_op_pin_edit": [
+   "pcb_pin_remove",
+   "pcb_pin_rename"
+  ],
+  "_op_pin_side": [
+   "pcb_pin_topology"
+  ],
+  "_op_pins": [
+   "pcb_patch_pins"
+  ],
+  "_op_plane_net": [
+   "pcb_assign_plane",
+   "pcb_load",
+   "pcb_planes_list"
+  ],
+  "_op_profile": [
+   "pcb_set_board_profile"
+  ],
+  "_op_review": [
+   "pcb_graph",
+   "pcb_load"
+  ],
+  "_op_rip": [
+   "pcb_rip_route"
+  ],
+  "_op_stackup": [
+   "pcb_apply_stackup_planes",
+   "pcb_check_stackup_planes",
+   "pcb_copper_list",
+   "pcb_load",
+   "pcb_planes_list",
+   "pcb_set_stackup"
+  ],
+  "delete": [
+   "pcb_delete"
+  ],
+  "get": [
+   "fetch_refs_by_ids",
+   "get_ref",
+   "list_refs",
+   "part_footprint_get",
+   "pcb_bom_availability",
+   "pcb_copper_list",
+   "pcb_features_list",
+   "pcb_fixed_copper_list",
+   "pcb_footprints_for",
+   "pcb_generators_for",
+   "pcb_graph",
+   "pcb_handles",
+   "pcb_instance_neighbors",
+   "pcb_load",
+   "pcb_local_footprints_for",
+   "pcb_measures_list",
+   "pcb_net_members",
+   "pcb_netlist_snapshot_latest",
+   "pcb_notes_list",
+   "pcb_planes_list",
+   "pcb_routes_get",
+   "tags_for"
+  ],
+  "link": [],
+  "put": [
+   "get_ref",
+   "live_slug_owner",
+   "part_footprint_get",
+   "part_footprint_put",
+   "pcb_apply",
+   "pcb_apply_planes",
+   "pcb_apply_stackup_planes",
+   "pcb_assign_plane",
+   "pcb_bind_part",
+   "pcb_check_stackup_planes",
+   "pcb_copper_list",
+   "pcb_designs_using_part",
+   "pcb_features_list",
+   "pcb_features_retire",
+   "pcb_fixed_copper_list",
+   "pcb_footprints_for",
+   "pcb_fork",
+   "pcb_fork_counts",
+   "pcb_generators_for",
+   "pcb_graph",
+   "pcb_instance_neighbors",
+   "pcb_judged_tx",
+   "pcb_load",
+   "pcb_local_footprints_for",
+   "pcb_measures_list",
+   "pcb_merge_board_meta",
+   "pcb_move_groups",
+   "pcb_move_instance",
+   "pcb_nets_with_router_copper",
+   "pcb_patch_pins",
+   "pcb_pin_remove",
+   "pcb_pin_rename",
+   "pcb_pin_topology",
+   "pcb_planes_list",
+   "pcb_rip_route",
+   "pcb_set_board_phase",
+   "pcb_set_board_profile",
+   "pcb_set_class_rules",
+   "pcb_set_stackup",
+   "pcb_upsert_net_classes",
+   "pcb_upsert_roles",
+   "tx"
+  ],
+  "search": []
+ },
+ "ops": {
+  "batch_upload_link": false,
+  "check": true,
+  "class_rules": true,
+  "corner_nuts": false,
+  "datasheets": false,
+  "footprint": false,
+  "fork": false,
+  "import_epro": false,
+  "move": true,
+  "order": false,
+  "pad": false,
+  "part": false,
+  "phase": true,
+  "pin_remove": false,
+  "pin_rename": false,
+  "pin_side": false,
+  "pins": false,
+  "place": true,
+  "plane_net": true,
+  "profile": true,
+  "review": false,
+  "rip": true,
+  "stackup": false
+ },
+ "reader_methods": [
+  "get_ref",
+  "pcb_board_ref_id",
+  "pcb_copper_list",
+  "pcb_drc_previous_run",
+  "pcb_drc_run_freshness",
+  "pcb_features_list",
+  "pcb_fixed_copper_list",
+  "pcb_footprints_for",
+  "pcb_generators_for",
+  "pcb_graph",
+  "pcb_local_footprints_for",
+  "pcb_measures_list",
+  "pcb_netlist_snapshot_latest",
+  "pcb_planes_list",
+  "pcb_route_status",
+  "pcb_write_drc_findings",
+  "recent_refs"
+ ],
+ "store_methods": {
+  "add_link": [
+   "plan_templates.py"
+  ],
+  "checklist_assignment_live": [
+   "review.py"
+  ],
+  "checklist_get": [
+   "review.py",
+   "web/quest_board.py"
+  ],
+  "checklist_items_current": [
+   "review.py",
+   "web/quest_board.py"
+  ],
+  "checklist_verdict_insert": [
+   "review.py"
+  ],
+  "checklist_verdicts_latest_for_target": [
+   "review.py",
+   "web/quest_board.py"
+  ],
+  "close": [
+   "cli/pcb.py"
+  ],
+  "ensure_part_ref": [
+   "web/pcb_parts.py"
+  ],
+  "events_for": [
+   "export_files.py"
+  ],
+  "fetch_refs_by_ids": [
+   "handler.py"
+  ],
+  "get_ref": [
+   "board_script.py",
+   "check_run.py",
+   "export_files.py",
+   "handler.py",
+   "ingest/pcb_epro.py",
+   "job_types/pcb_argue.py",
+   "job_types/pcb_place.py",
+   "job_types/pcb_review.py",
+   "web/design_chat.py",
+   "web/design_turn.py",
+   "web/pcb_design.py",
+   "web/pcb_parts.py"
+  ],
+  "list_refs": [
+   "export_files.py",
+   "handler.py"
+  ],
+  "live_slug_owner": [
+   "handler.py"
+  ],
+  "part_footprint_get": [
+   "export_files.py",
+   "handler.py"
+  ],
+  "part_footprint_put": [
+   "handler.py"
+  ],
+  "part_footprints_many": [
+   "ingest/pcb_epro.py"
+  ],
+  "part_ref_id": [
+   "board_script.py",
+   "checklist_bridge.py",
+   "review.py"
+  ],
+  "parts_by_mpns": [
+   "ingest/pcb_epro.py"
+  ],
+  "parts_in_package": [
+   "ingest/pcb_epro.py"
+  ],
+  "pcb_apply": [
+   "handler.py",
+   "ingest/pcb_epro.py"
+  ],
+  "pcb_apply_planes": [
+   "handler.py"
+  ],
+  "pcb_apply_stackup_planes": [
+   "handler.py"
+  ],
+  "pcb_archive_rows": [
+   "export_files.py"
+  ],
+  "pcb_assign_plane": [
+   "handler.py",
+   "ingest/pcb_epro.py"
+  ],
+  "pcb_backfill_part_lcscs": [
+   "ingest/pcb_epro.py"
+  ],
+  "pcb_bind_part": [
+   "handler.py"
+  ],
+  "pcb_board_ref_id": [
+   "check_run.py"
+  ],
+  "pcb_bom_availability": [
+   "handler.py",
+   "web/quest_board.py"
+  ],
+  "pcb_catalog_parts_for": [
+   "export_files.py"
+  ],
+  "pcb_check_stackup_planes": [
+   "handler.py"
+  ],
+  "pcb_copper_list": [
+   "check_run.py",
+   "checklist_bridge.py",
+   "export_files.py",
+   "handler.py",
+   "job_types/pcb_argue.py",
+   "job_types/pcb_place.py"
+  ],
+  "pcb_copper_replace": [
+   "ingest/pcb_epro.py",
+   "job_types/pcb_place.py"
+  ],
+  "pcb_delete": [
+   "handler.py"
+  ],
+  "pcb_design_revision": [
+   "export_files.py"
+  ],
+  "pcb_designs_using_part": [
+   "handler.py"
+  ],
+  "pcb_drc_findings_for_run": [
+   "export_files.py"
+  ],
+  "pcb_drc_findings_latest": [
+   "argue.py",
+   "checklist_bridge.py",
+   "hooks.py",
+   "job_types/pcb_argue.py",
+   "review.py",
+   "route_state.py",
+   "web/quest_board.py"
+  ],
+  "pcb_drc_previous_run": [
+   "check_run.py"
+  ],
+  "pcb_drc_run_freshness": [
+   "check_run.py",
+   "export_files.py"
+  ],
+  "pcb_drc_run_stale": [
+   "argue.py",
+   "checklist_bridge.py",
+   "hooks.py",
+   "job_types/pcb_argue.py",
+   "route_state.py",
+   "web/quest_board.py"
+  ],
+  "pcb_drc_runs_list": [
+   "export_files.py"
+  ],
+  "pcb_ensure_board": [
+   "ingest/pcb_epro.py"
+  ],
+  "pcb_features_list": [
+   "auto_check/placement_legal.py",
+   "board_script.py",
+   "check_run.py",
+   "checklist_bridge.py",
+   "export_files.py",
+   "handler.py",
+   "hooks.py",
+   "ingest/pcb_epro.py",
+   "job_types/pcb_argue.py",
+   "session_store.py"
+  ],
+  "pcb_features_of_type": [
+   "argue.py"
+  ],
+  "pcb_features_retire": [
+   "handler.py",
+   "ingest/pcb_epro.py"
+  ],
+  "pcb_fixed_copper_list": [
+   "check_run.py",
+   "export_files.py",
+   "handler.py",
+   "ingest/pcb_epro.py",
+   "job_types/pcb_argue.py",
+   "session_store.py"
+  ],
+  "pcb_fixed_copper_put": [
+   "ingest/pcb_epro.py"
+  ],
+  "pcb_fixed_copper_retire_ids": [
+   "job_types/pcb_place.py",
+   "run_record.py"
+  ],
+  "pcb_footprints_for": [
+   "auto_check/placement_legal.py",
+   "check_run.py",
+   "checklist_bridge.py",
+   "handler.py",
+   "job_types/pcb_argue.py",
+   "job_types/pcb_place.py"
+  ],
+  "pcb_fork": [
+   "handler.py"
+  ],
+  "pcb_fork_counts": [
+   "handler.py"
+  ],
+  "pcb_generators_for": [
+   "board_script.py",
+   "check_run.py",
+   "export_files.py",
+   "handler.py",
+   "job_types/pcb_place.py"
+  ],
+  "pcb_graph": [
+   "board_script.py",
+   "check_run.py",
+   "checklist_bridge.py",
+   "handler.py",
+   "hooks.py",
+   "ingest/pcb_epro.py",
+   "job_types/pcb_argue.py",
+   "job_types/pcb_review.py",
+   "review.py",
+   "session_store.py"
+  ],
+  "pcb_guarded_tx": [
+   "web/pcb_design.py"
+  ],
+  "pcb_handles": [
+   "argue.py",
+   "handler.py",
+   "web/routes.py"
+  ],
+  "pcb_instance_neighbors": [
+   "argue.py",
+   "checklist_bridge.py",
+   "handler.py"
+  ],
+  "pcb_judged_tx": [
+   "handler.py"
+  ],
+  "pcb_last_route_merge": [
+   "job_types/pcb_place.py"
+  ],
+  "pcb_link_parts": [
+   "cli/pcb.py"
+  ],
+  "pcb_load": [
+   "argue.py",
+   "auto_check/placement_legal.py",
+   "board_script.py",
+   "export_files.py",
+   "handler.py",
+   "job_types/pcb_argue.py",
+   "job_types/pcb_place.py",
+   "job_types/pcb_review.py"
+  ],
+  "pcb_local_footprints_for": [
+   "board_script.py",
+   "check_run.py",
+   "checklist_bridge.py",
+   "handler.py",
+   "ingest/pcb_epro.py",
+   "job_types/pcb_argue.py",
+   "job_types/pcb_place.py"
+  ],
+  "pcb_measures_list": [
+   "board_script.py",
+   "check_run.py",
+   "export_files.py",
+   "handler.py",
+   "ingest/pcb_epro.py",
+   "job_types/pcb_argue.py",
+   "session_store.py"
+  ],
+  "pcb_measures_mark_snapped": [
+   "job_types/pcb_place.py"
+  ],
+  "pcb_merge_board_meta": [
+   "handler.py"
+  ],
+  "pcb_move_groups": [
+   "handler.py"
+  ],
+  "pcb_move_instance": [
+   "handler.py",
+   "ingest/pcb_epro.py",
+   "job_types/pcb_place.py",
+   "run_record.py"
+  ],
+  "pcb_net_ids": [
+   "ingest/pcb_epro.py",
+   "job_types/pcb_place.py"
+  ],
+  "pcb_net_members": [
+   "argue.py",
+   "checklist_bridge.py",
+   "handler.py"
+  ],
+  "pcb_netlist_snapshot_latest": [
+   "check_run.py",
+   "export_files.py",
+   "handler.py",
+   "job_types/pcb_argue.py",
+   "job_types/pcb_place.py"
+  ],
+  "pcb_netlist_snapshot_write": [
+   "job_types/pcb_place.py"
+  ],
+  "pcb_nets_with_router_copper": [
+   "handler.py"
+  ],
+  "pcb_note_insert": [
+   "job_types/pcb_argue.py",
+   "web/routes.py"
+  ],
+  "pcb_notes_list": [
+   "export_files.py",
+   "handler.py",
+   "job_types/pcb_argue.py",
+   "web/routes.py"
+  ],
+  "pcb_patch_pins": [
+   "handler.py"
+  ],
+  "pcb_pin_remove": [
+   "handler.py"
+  ],
+  "pcb_pin_rename": [
+   "handler.py"
+  ],
+  "pcb_pin_topology": [
+   "handler.py"
+  ],
+  "pcb_planes_list": [
+   "board_script.py",
+   "check_run.py",
+   "handler.py",
+   "session_store.py"
+  ],
+  "pcb_retired_ref_ids": [
+   "export_files.py"
+  ],
+  "pcb_rip_route": [
+   "handler.py"
+  ],
+  "pcb_route_status": [
+   "check_run.py",
+   "job_types/pcb_place.py",
+   "route_state.py"
+  ],
+  "pcb_routes_get": [
+   "export_files.py",
+   "handler.py",
+   "session_store.py"
+  ],
+  "pcb_routes_write": [
+   "job_types/pcb_place.py"
+  ],
+  "pcb_set_board_phase": [
+   "handler.py"
+  ],
+  "pcb_set_board_profile": [
+   "handler.py"
+  ],
+  "pcb_set_class_rules": [
+   "handler.py"
+  ],
+  "pcb_set_pose": [
+   "job_types/pcb_place.py",
+   "run_record.py"
+  ],
+  "pcb_set_stackup": [
+   "handler.py",
+   "ingest/pcb_epro.py"
+  ],
+  "pcb_table_columns": [
+   "export_files.py"
+  ],
+  "pcb_upsert_net_classes": [
+   "handler.py",
+   "ingest/pcb_epro.py"
+  ],
+  "pcb_upsert_roles": [
+   "handler.py"
+  ],
+  "pcb_view_tx": [
+   "job_types/pcb_argue.py",
+   "web/pcb_design.py",
+   "web/routes.py"
+  ],
+  "pcb_write_drc_findings": [
+   "check_run.py"
+  ],
+  "recent_refs": [
+   "check_run.py",
+   "handler.py"
+  ],
+  "tags_for": [
+   "handler.py",
+   "web/quest_board.py"
+  ],
+  "tx": [
+   "handler.py",
+   "ingest/pcb_epro.py",
+   "job_types/pcb_place.py",
+   "run_record.py",
+   "web/design_turn.py",
+   "web/pcb_parts.py"
+  ]
+ },
+ "views": [
+  "availability",
+  "bom",
+  "capability",
+  "channel-map",
+  "check",
+  "congestion",
+  "cpl",
+  "crossings",
+  "drc",
+  "dsn",
+  "epro",
+  "fab",
+  "feasibility",
+  "footprint",
+  "footprints",
+  "frames",
+  "gerber",
+  "layer",
+  "links",
+  "log",
+  "measures",
+  "mechanical",
+  "netlist",
+  "notes",
+  "part",
+  "pinout",
+  "pinout-preview",
+  "placement",
+  "planes",
+  "proximity",
+  "ratsnest",
+  "raw",
+  "route-status",
+  "schematic",
+  "snippet",
+  "stackup",
+  "svg",
+  "topo",
+  "trace",
+  "wire"
+ ]
+}
