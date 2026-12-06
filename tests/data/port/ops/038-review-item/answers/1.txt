@@ -1,0 +1,5 @@
+# review op-038-review-item — enqueued (1 item(s) not checked or stale)
+created job id=66 (STATUS:queued, job_type='pcb_review', executor='job_inproc', origin='background'). poll: get {"path": "job/get", "id": 66}.
+
+The job runs a fresh check (DRC + ERC) first and quotes it by id.
+Next: get {"path": "checklist/get", "target": "pcb:op-038-review-item"} once the job lands — see precis-pcb-review-help.

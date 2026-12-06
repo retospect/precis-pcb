@@ -1,0 +1,5 @@
+# U1: footprint hole 1 removed — 0 left on this part
+
+Next:
+{if you want to	execute this call}
+the footprint holes table reflects the stored overrides	get {"path": "pcb/get", "id": "op-017-pad-hole#U1", "view": "pinout"}

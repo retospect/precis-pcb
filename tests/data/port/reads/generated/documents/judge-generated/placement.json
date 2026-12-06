@@ -1,0 +1,356 @@
+{
+ "fixed_copper": [
+  {
+   "ctype": "track",
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 1,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R0C0",
+   "segments": [
+    {
+     "end": [-0.47050000000000014, -0.47050000000000014],
+     "shape": "line",
+     "start": [-1.175, -1.175]
+    }
+   ],
+   "width_mm": 0.09
+  },
+  {
+   "ctype": "track",
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 11,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R2C0",
+   "segments": [{"end": [-0.47050000000000014, 0.47050000000000014], "shape": "line", "start": [-1.175, 1.175]}],
+   "width_mm": 0.09
+  },
+  {
+   "ctype": "track",
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 13,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R2C1",
+   "segments": [{"end": [0.0, 0.7375447686219224], "shape": "line", "start": [0.0, 1.175]}],
+   "width_mm": 0.09
+  },
+  {
+   "ctype": "track",
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 15,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R2C2",
+   "segments": [{"end": [0.47050000000000014, 0.47050000000000014], "shape": "line", "start": [1.175, 1.175]}],
+   "width_mm": 0.09
+  },
+  {
+   "ctype": "track",
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 3,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R0C1",
+   "segments": [{"end": [0.0, -0.7375447686219224], "shape": "line", "start": [0.0, -1.175]}],
+   "width_mm": 0.09
+  },
+  {
+   "ctype": "track",
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 5,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R0C2",
+   "segments": [{"end": [0.47050000000000014, -0.47050000000000014], "shape": "line", "start": [1.175, -1.175]}],
+   "width_mm": 0.09
+  },
+  {
+   "ctype": "track",
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 7,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R1C0",
+   "segments": [{"end": [-0.7375447686219224, 0.0], "shape": "line", "start": [-1.175, 0.0]}],
+   "width_mm": 0.09
+  },
+  {
+   "ctype": "track",
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 9,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R1C2",
+   "segments": [{"end": [0.7375447686219224, 0.0], "shape": "line", "start": [1.175, 0.0]}],
+   "width_mm": 0.09
+  },
+  {
+   "ctype": "via",
+   "dia_mm": 0.44999999999999996,
+   "drill_mm": 0.15,
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 10,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R1C2",
+   "span": ["F.Cu", "B.Cu"],
+   "x": 0.7375447686219224,
+   "y": 0.0
+  },
+  {
+   "ctype": "via",
+   "dia_mm": 0.44999999999999996,
+   "drill_mm": 0.15,
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 12,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R2C0",
+   "span": ["F.Cu", "B.Cu"],
+   "x": -0.47050000000000014,
+   "y": 0.47050000000000014
+  },
+  {
+   "ctype": "via",
+   "dia_mm": 0.44999999999999996,
+   "drill_mm": 0.15,
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 14,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R2C1",
+   "span": ["F.Cu", "B.Cu"],
+   "x": 0.0,
+   "y": 0.7375447686219224
+  },
+  {
+   "ctype": "via",
+   "dia_mm": 0.44999999999999996,
+   "drill_mm": 0.15,
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 16,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R2C2",
+   "span": ["F.Cu", "B.Cu"],
+   "x": 0.47050000000000014,
+   "y": 0.47050000000000014
+  },
+  {
+   "ctype": "via",
+   "dia_mm": 0.44999999999999996,
+   "drill_mm": 0.15,
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 2,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R0C0",
+   "span": ["F.Cu", "B.Cu"],
+   "x": -0.47050000000000014,
+   "y": -0.47050000000000014
+  },
+  {
+   "ctype": "via",
+   "dia_mm": 0.44999999999999996,
+   "drill_mm": 0.15,
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 4,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R0C1",
+   "span": ["F.Cu", "B.Cu"],
+   "x": 0.0,
+   "y": -0.7375447686219224
+  },
+  {
+   "ctype": "via",
+   "dia_mm": 0.44999999999999996,
+   "drill_mm": 0.15,
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 6,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R0C2",
+   "span": ["F.Cu", "B.Cu"],
+   "x": 0.47050000000000014,
+   "y": -0.47050000000000014
+  },
+  {
+   "ctype": "via",
+   "dia_mm": 0.44999999999999996,
+   "drill_mm": 0.15,
+   "envelope": {
+    "layers": 4,
+    "min_clearance_mm": 0.09,
+    "min_track_mm": 0.09,
+    "via_diameter_mm": 0.44999999999999996,
+    "via_drill_mm": 0.15
+   },
+   "fixed": true,
+   "fixed_id": 8,
+   "generator": "ewod_pad_array",
+   "generator_name": "ARR1",
+   "generator_version": "10",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "ARR1_R1C0",
+   "span": ["F.Cu", "B.Cu"],
+   "x": -0.7375447686219224,
+   "y": 0.0
+  }
+ ],
+ "form": 1,
+ "poses": {"ARR1": {"fixed": "both", "layer": "top", "rot": 0.0, "x": 0.0, "y": 0.0}}
+}

@@ -1,0 +1,21 @@
+{
+ "board_id": 30,
+ "calls": [
+  {
+   "ref_id": 64,
+   "spec": {
+    "pcb": "hook-030-route-partial",
+    "type": "route_complete"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 63,
+ "slug": "hook-030-route-partial"
+}

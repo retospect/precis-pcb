@@ -1,0 +1,3 @@
+# crossings — 1 (the pre-routing objective; plane nets excluded). ratsnest 5.65685 mm
+{net_a	wire_a	net_b	wire_b}
+N1	A-B	N2	C-D

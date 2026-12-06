@@ -1,0 +1,6 @@
+# pcb 8 - links
+
+Links:
+{related to	status	keywords	how to get	size [kB] (default 1kB)}
+serves qu9	active	Own the board build	get {"path": "quest/get", "id": "9"}	0kB
+shown 1 of 1 — complete

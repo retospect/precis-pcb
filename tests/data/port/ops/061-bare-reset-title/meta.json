@@ -1,0 +1,27 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "title": "Working title"
+   }
+  ],
+  [
+   "put",
+   {}
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 102,
+ "ref_ids": {
+  "102": "op-061-bare-reset-title"
+ },
+ "slug": "op-061-bare-reset-title"
+}

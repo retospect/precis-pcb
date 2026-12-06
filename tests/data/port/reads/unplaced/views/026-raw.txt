@@ -1,0 +1,18 @@
+# raw pcb judge-unplaced
+
+id: 1
+kind: pcb
+slug: judge-unplaced
+created_at: 2026-12-06 17:53:18.397302+00:00
+updated_at: 2026-12-06 17:53:18.397302+00:00
+
+title:
+judge-unplaced
+
+meta:
+{}
+
+Links:
+{related to	keywords	size [kB] (default 1kB)}
+contains pn2	CGHOST1	0kB
+contains pn3	CREAL1	0kB

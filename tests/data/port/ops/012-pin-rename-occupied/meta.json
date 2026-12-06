@@ -1,0 +1,27 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "pin_rename",
+     "pin": "AUX",
+     "refdes": "U1",
+     "to": "SIG"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 20,
+ "ref_ids": {
+  "20": "op-012-pin-rename-occupied"
+ },
+ "slug": "op-012-pin-rename-occupied"
+}

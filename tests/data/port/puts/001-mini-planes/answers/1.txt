@@ -1,0 +1,17 @@
+# put-001-mini-planes — created: +2 part(s), +3 net(s), +6 conn(s), +1 feature(s), +1 plane(s), +1 footprint(s), +6 pin(s) completed from the cached footprint (Slice 2 declare-all), +1 net_class(es)  (now 2 part(s), 3 net(s))
+## netlist: 3 net(s) (by class sig:1, —:2), 10 netless pin(s) (6 marked nc/unused)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+profile: prototype
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+U1	mini	—	top	@-8,0	—	—
+U2	mini	—	top	@8,0	—	—
+## nets
+{net	class	fanout	I	w}
+GND	—	2		
+SIG	sig	2		
+VDD	—	2		
+## net classes
+{class	rules}
+sig	{"clearance_mm": 0.3}
+## route status: 3 net(s): 3 unrouted

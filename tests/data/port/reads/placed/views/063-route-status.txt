@@ -1,0 +1,6 @@
+# route status — 3 net(s): 3 unrouted
+stored statuses — written by the last run (placer='topo', route=True writes them; op='route' is retired)
+{net	class	domain	status}
+GND	—	electrical	unrouted
+SIG	—	electrical	unrouted
+VDD	—	electrical	unrouted

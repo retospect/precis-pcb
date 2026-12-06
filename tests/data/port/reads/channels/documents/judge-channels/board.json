@@ -1,0 +1,29 @@
+{
+ "batch": {
+  "components": [
+   {"label": "x", "pins": [{"meta": {"client_of": {"role": "drv"}}, "name": "1"}], "refdes": "P1"},
+   {"label": "x", "pins": [{"meta": {"client_of": {"role": "drv"}}, "name": "1"}], "refdes": "P2"},
+   {"label": "x", "pins": [{"meta": {"client_of": {"role": "drv"}}, "name": "1"}], "refdes": "P3"},
+   {
+    "label": "x",
+    "pins": [{"name": "A"}, {"name": "B"}],
+    "refdes": "U1",
+    "supplies": [{"blocks": [["A"], ["B"]], "role": "drv"}]
+   }
+  ],
+  "connections": [
+   {"net": "N1", "pin": "1", "refdes": "P1"},
+   {"net": "N1", "pin": "A", "refdes": "U1"},
+   {"net": "N2", "pin": "1", "refdes": "P2"},
+   {"net": "N3", "pin": "1", "refdes": "P3"}
+  ],
+  "nets": [
+   {"domain": "electrical", "name": "N1"},
+   {"domain": "electrical", "name": "N2"},
+   {"domain": "electrical", "name": "N3"}
+  ],
+  "roles": {"drv": {"name": "drv"}}
+ },
+ "form": 1,
+ "title": "judge-channels"
+}

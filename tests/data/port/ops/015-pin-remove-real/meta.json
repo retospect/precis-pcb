@@ -1,0 +1,26 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "pin_remove",
+     "pin": "SPARE",
+     "refdes": "U1"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 25,
+ "ref_ids": {
+  "25": "op-015-pin-remove-real"
+ },
+ "slug": "op-015-pin-remove-real"
+}

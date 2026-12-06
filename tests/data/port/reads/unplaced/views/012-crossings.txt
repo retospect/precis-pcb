@@ -1,0 +1,2 @@
+# crossings — 0 (the pre-routing objective; plane nets excluded). ratsnest 0 mm
+(no crossings — planar so far ✓)

@@ -1,0 +1,96 @@
+{
+ "calls": [
+  {
+   "args": {
+    "name": "signal",
+    "op": "class_rules",
+    "rules": {
+     "clearance_mm": 0.3
+    }
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": 15,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "A"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 16,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "B"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 17,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "C"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 18,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "D"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {}
+ },
+ "ref_id": 13,
+ "slug": "write-007-class-rules-clearance"
+}

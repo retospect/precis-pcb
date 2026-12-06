@@ -1,0 +1,199 @@
+{
+ "board_id": 20,
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": {
+  "chunks": [
+   {
+    "chunk_kind": "job_summary",
+    "created_at": "2026-12-06T17:53:45.468583+00:00",
+    "density": null,
+    "embedding": null,
+    "id": 86,
+    "keywords": null,
+    "meta": {},
+    "ord": 0,
+    "ref_id": 43,
+    "slug": null,
+    "text": "job-020-review-after-move: reviewed 1 item(s)\ncheck run bbf04be5b44e: 10 finding(s)\n- current-budget-per-rail: not checkable \u2014 no datasheet facts for C1\nNext: get {\"path\": \"checklist/get\", \"target\": \"pcb:job-020-review-after-move\"}\n",
+    "token_count": null,
+    "updated_at": "2026-12-06T17:53:45.468583+00:00"
+   }
+  ],
+  "events": [],
+  "job": {
+   "alert_source": null,
+   "authors": null,
+   "auto_refresh_days": null,
+   "created_at": "2026-12-06T17:53:45.405702+00:00",
+   "doi_status": null,
+   "doi_validated_at": null,
+   "fingerprint": null,
+   "human_verified_at": null,
+   "human_verified_by": null,
+   "human_verified_note": null,
+   "id": 43,
+   "kind": "job",
+   "meta": {
+    "executor": "job_inproc",
+    "filed_by": {
+     "principal": "worker:cli"
+    },
+    "idem_key": "pcb_review:41:b3db7f411aadf5bc13e0344c",
+    "job_type": "pcb_review",
+    "origin": "background",
+    "params": {
+     "item": "current-budget-per-rail",
+     "limit": 1,
+     "pcb_ref_id": 41
+    },
+    "share_key": "pcb_review"
+   },
+   "owner_login": null,
+   "parent_id": 41,
+   "pdf_pages": null,
+   "pdf_role": null,
+   "pdf_sha256": null,
+   "prio": null,
+   "provider": null,
+   "refreshed_at": null,
+   "resolved_at": null,
+   "retired_at": null,
+   "retracted_at": null,
+   "retraction_checked_at": null,
+   "retraction_reason": null,
+   "retraction_status": null,
+   "retraction_url": null,
+   "set_by": null,
+   "slug": null,
+   "title": "pcb_review (unlinked)",
+   "updated_at": "2026-12-06T17:53:45.405702+00:00",
+   "year": null
+  },
+  "tags": [
+   "STATUS:queued"
+  ],
+  "verdicts": {
+   "pcb-mech-env": {},
+   "pcb-tapeout": {
+    "current-budget-per-rail": {
+     "anchors": [
+      "R1"
+     ],
+     "checked_at": "2026-12-06T17:53:45.467706+00:00",
+     "checked_by": "pcb_review",
+     "checklist_id": 2,
+     "evidence": {
+      "job": 43,
+      "reason": "no datasheet facts for C1"
+     },
+     "fingerprint": "f7ead042621841452dd660909da69a7040dcd258dda6c973fcba7730d0478ac6",
+     "id": 6,
+     "inputs": {
+      "margin:fixed-derating": 1
+     },
+     "item_name": "current-budget-per-rail",
+     "item_rev": 1,
+     "origin": "machine",
+     "retired_at": null,
+     "target_ref_id": 41,
+     "verdict": "not checkable"
+    }
+   }
+  }
+ },
+ "outside_before": {
+  "chunks": [],
+  "events": [],
+  "job": {
+   "alert_source": null,
+   "authors": null,
+   "auto_refresh_days": null,
+   "created_at": "2026-12-06T17:53:45.405702+00:00",
+   "doi_status": null,
+   "doi_validated_at": null,
+   "fingerprint": null,
+   "human_verified_at": null,
+   "human_verified_by": null,
+   "human_verified_note": null,
+   "id": 43,
+   "kind": "job",
+   "meta": {
+    "executor": "job_inproc",
+    "filed_by": {
+     "principal": "worker:cli"
+    },
+    "idem_key": "pcb_review:41:b3db7f411aadf5bc13e0344c",
+    "job_type": "pcb_review",
+    "origin": "background",
+    "params": {
+     "item": "current-budget-per-rail",
+     "limit": 1,
+     "pcb_ref_id": 41
+    },
+    "share_key": "pcb_review"
+   },
+   "owner_login": null,
+   "parent_id": 41,
+   "pdf_pages": null,
+   "pdf_role": null,
+   "pdf_sha256": null,
+   "prio": null,
+   "provider": null,
+   "refreshed_at": null,
+   "resolved_at": null,
+   "retired_at": null,
+   "retracted_at": null,
+   "retraction_checked_at": null,
+   "retraction_reason": null,
+   "retraction_status": null,
+   "retraction_url": null,
+   "set_by": null,
+   "slug": null,
+   "title": "pcb_review (unlinked)",
+   "updated_at": "2026-12-06T17:53:45.405702+00:00",
+   "year": null
+  },
+  "tags": [
+   "STATUS:queued"
+  ],
+  "verdicts": {
+   "pcb-mech-env": {},
+   "pcb-tapeout": {
+    "current-budget-per-rail": {
+     "anchors": [
+      "R1"
+     ],
+     "checked_at": "2026-12-06T17:53:45.340112+00:00",
+     "checked_by": "pcb_review",
+     "checklist_id": 2,
+     "evidence": {
+      "job": 42,
+      "quote": "VCC: U1.1 R1.1",
+      "reason": "decoupled"
+     },
+     "fingerprint": "795abe190de61159a61a2111c63256409826ca352f5ac8f0660db2a630d219fe",
+     "id": 5,
+     "inputs": {
+      "margin:fixed-derating": 1
+     },
+     "item_name": "current-budget-per-rail",
+     "item_rev": 1,
+     "origin": "machine",
+     "retired_at": null,
+     "target_ref_id": 41,
+     "verdict": "pass"
+    }
+   }
+  }
+ },
+ "params": {
+  "item": "current-budget-per-rail",
+  "limit": 1,
+  "pcb_ref_id": 41
+ },
+ "ref_id": 41,
+ "slug": "job-020-review-after-move"
+}

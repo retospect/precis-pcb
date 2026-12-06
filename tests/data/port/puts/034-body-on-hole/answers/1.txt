@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: this change would leave an invalid board: courtyard_hole: SNS1 <-> hole @ (10, 0)
+next: omit x/y for those parts and run create {"path": "pcb/put", "op": "place"}, or give poses clear of the named parts. Nothing was changed.

@@ -1,0 +1,394 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "missing": true,
+     "op": "footprint"
+    }
+   }
+  ],
+  [
+   "put",
+   {
+    "args": {
+     "force": true,
+     "op": "footprint",
+     "part": "C222222"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": null,
+    "description": null,
+    "discontinued": false,
+    "ewma_stock": null,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": null,
+    "package": null,
+    "params": null,
+    "part_lcsc": "C222222",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": null,
+    "description": null,
+    "discontinued": false,
+    "ewma_stock": null,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": null,
+    "package": null,
+    "params": null,
+    "part_lcsc": "C639448",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "C222222": null,
+   "C639448": null
+  }
+ },
+ "catalog_after": [
+  {
+   "availability": [
+    {
+     "basic": null,
+     "component_id": null,
+     "description": null,
+     "discontinued": false,
+     "ewma_stock": null,
+     "height_mm": null,
+     "label": null,
+     "mfr_part": null,
+     "package": null,
+     "params": null,
+     "part_lcsc": "C222222",
+     "price": null,
+     "qty": 0,
+     "refdes": [],
+     "refreshed_at": null,
+     "restock_count": null,
+     "stock": null,
+     "supply": null
+    },
+    {
+     "basic": null,
+     "component_id": null,
+     "description": null,
+     "discontinued": false,
+     "ewma_stock": null,
+     "height_mm": null,
+     "label": null,
+     "mfr_part": null,
+     "package": null,
+     "params": null,
+     "part_lcsc": "C639448",
+     "price": null,
+     "qty": 0,
+     "refdes": [],
+     "refreshed_at": null,
+     "restock_count": null,
+     "stock": null,
+     "supply": null
+    }
+   ],
+   "footprints": {
+    "C222222": {
+     "centroid": {
+      "x": 0.5,
+      "y": 0.0
+     },
+     "courtyard": {
+      "bbox": [
+       -0.25,
+       -0.25,
+       1.25,
+       0.25
+      ]
+     },
+     "escape": null,
+     "graphics": [],
+     "holes": [],
+     "kicad_mod": null,
+     "lcsc": "C222222",
+     "pads": [
+      {
+       "drill": null,
+       "h": 0.5,
+       "layer": "F.Cu",
+       "number": "1",
+       "rot": 0.0,
+       "shape": "RECT",
+       "w": 0.5,
+       "x": 0.0,
+       "y": 0.0
+      },
+      {
+       "drill": null,
+       "h": 0.5,
+       "layer": "F.Cu",
+       "number": "2",
+       "rot": 0.0,
+       "shape": "RECT",
+       "w": 0.5,
+       "x": 1.0,
+       "y": 0.0
+      }
+     ],
+     "pin_map": {
+      "1": {
+       "name": "A",
+       "tags": []
+      },
+      "2": {
+       "name": "B",
+       "tags": []
+      }
+     },
+     "raw": {},
+     "source": "easyeda:packageDetail:test"
+    },
+    "C639448": {
+     "centroid": {
+      "x": 0.5,
+      "y": 0.0
+     },
+     "courtyard": {
+      "bbox": [
+       -0.25,
+       -0.25,
+       1.25,
+       0.25
+      ]
+     },
+     "escape": null,
+     "graphics": [],
+     "holes": [],
+     "kicad_mod": null,
+     "lcsc": "C639448",
+     "pads": [
+      {
+       "drill": null,
+       "h": 0.5,
+       "layer": "F.Cu",
+       "number": "1",
+       "rot": 0.0,
+       "shape": "RECT",
+       "w": 0.5,
+       "x": 0.0,
+       "y": 0.0
+      },
+      {
+       "drill": null,
+       "h": 0.5,
+       "layer": "F.Cu",
+       "number": "2",
+       "rot": 0.0,
+       "shape": "RECT",
+       "w": 0.5,
+       "x": 1.0,
+       "y": 0.0
+      }
+     ],
+     "pin_map": {
+      "1": {
+       "name": "A",
+       "tags": []
+      },
+      "2": {
+       "name": "B",
+       "tags": []
+      }
+     },
+     "raw": {},
+     "source": "easyeda:packageDetail:test"
+    }
+   }
+  },
+  {
+   "availability": [
+    {
+     "basic": null,
+     "component_id": null,
+     "description": null,
+     "discontinued": false,
+     "ewma_stock": null,
+     "height_mm": null,
+     "label": null,
+     "mfr_part": null,
+     "package": null,
+     "params": null,
+     "part_lcsc": "C222222",
+     "price": null,
+     "qty": 0,
+     "refdes": [],
+     "refreshed_at": null,
+     "restock_count": null,
+     "stock": null,
+     "supply": null
+    },
+    {
+     "basic": null,
+     "component_id": null,
+     "description": null,
+     "discontinued": false,
+     "ewma_stock": null,
+     "height_mm": null,
+     "label": null,
+     "mfr_part": null,
+     "package": null,
+     "params": null,
+     "part_lcsc": "C639448",
+     "price": null,
+     "qty": 0,
+     "refdes": [],
+     "refreshed_at": null,
+     "restock_count": null,
+     "stock": null,
+     "supply": null
+    }
+   ],
+   "footprints": {
+    "C222222": {
+     "centroid": {
+      "x": 0.5,
+      "y": 0.0
+     },
+     "courtyard": {
+      "bbox": [
+       -0.25,
+       -0.25,
+       1.25,
+       0.25
+      ]
+     },
+     "escape": null,
+     "graphics": [],
+     "holes": [],
+     "kicad_mod": null,
+     "lcsc": "C222222",
+     "pads": [
+      {
+       "drill": null,
+       "h": 0.5,
+       "layer": "F.Cu",
+       "number": "1",
+       "rot": 0.0,
+       "shape": "RECT",
+       "w": 0.5,
+       "x": 0.0,
+       "y": 0.0
+      },
+      {
+       "drill": null,
+       "h": 0.5,
+       "layer": "F.Cu",
+       "number": "2",
+       "rot": 0.0,
+       "shape": "RECT",
+       "w": 0.5,
+       "x": 1.0,
+       "y": 0.0
+      }
+     ],
+     "pin_map": {
+      "1": {
+       "name": "A",
+       "tags": []
+      },
+      "2": {
+       "name": "B",
+       "tags": []
+      }
+     },
+     "raw": {},
+     "source": "easyeda:packageDetail:test"
+    },
+    "C639448": {
+     "centroid": {
+      "x": 0.5,
+      "y": 0.0
+     },
+     "courtyard": {
+      "bbox": [
+       -0.25,
+       -0.25,
+       1.25,
+       0.25
+      ]
+     },
+     "escape": null,
+     "graphics": [],
+     "holes": [],
+     "kicad_mod": null,
+     "lcsc": "C639448",
+     "pads": [
+      {
+       "drill": null,
+       "h": 0.5,
+       "layer": "F.Cu",
+       "number": "1",
+       "rot": 0.0,
+       "shape": "RECT",
+       "w": 0.5,
+       "x": 0.0,
+       "y": 0.0
+      },
+      {
+       "drill": null,
+       "h": 0.5,
+       "layer": "F.Cu",
+       "number": "2",
+       "rot": 0.0,
+       "shape": "RECT",
+       "w": 0.5,
+       "x": 1.0,
+       "y": 0.0
+      }
+     ],
+     "pin_map": {
+      "1": {
+       "name": "A",
+       "tags": []
+      },
+      "2": {
+       "name": "B",
+       "tags": []
+      }
+     },
+     "raw": {},
+     "source": "easyeda:packageDetail:test"
+    }
+   }
+  }
+ ],
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 40,
+ "ref_ids": {
+  "40": "op-025-footprint-missing"
+ },
+ "slug": "op-025-footprint-missing"
+}

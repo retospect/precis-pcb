@@ -1,0 +1,69 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "force": true,
+     "op": "datasheets"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": true,
+    "component_id": null,
+    "description": "test part 0402",
+    "discontinued": false,
+    "ewma_stock": 50000.0,
+    "height_mm": 0.35,
+    "label": null,
+    "mfr_part": null,
+    "package": "0402",
+    "params": {
+     "Height": "0.35mm"
+    },
+    "part_lcsc": "C9112",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": "2026-12-06T17:53:38.139608+00:00",
+    "restock_count": 0,
+    "stock": 50000,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "C9112": null
+  }
+ },
+ "jobs": [
+  [
+   {
+    "idem_key": "datasheet_pull:C9112",
+    "job_type": "datasheet_pull",
+    "params": {
+     "lcsc": "C9112"
+    },
+    "parent_id": 73,
+    "ref_id": 75
+   },
+   {
+    "idem_key": "datasheet_facts:C9112",
+    "job_type": "datasheet_facts",
+    "params": {
+     "lcsc": "C9112"
+    },
+    "parent_id": 73,
+    "ref_id": 76
+   }
+  ]
+ ],
+ "ref_id": 73,
+ "ref_ids": {
+  "73": "op-041-datasheets-force"
+ },
+ "slug": "op-041-datasheets-force"
+}

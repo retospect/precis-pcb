@@ -1,0 +1,1 @@
+"REFUSED BadInput: PCB run needs a successful schema-1 pcb manifest\nnext: create {\"path\": \"pcb/put\", \"id\": \"<slug>\", \"run\": {\"manifest.json\": \"<text>\", \"trace.json\": \"<text>\"}}"

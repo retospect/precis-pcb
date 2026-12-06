@@ -1,0 +1,32 @@
+{
+ "copper": [
+  {
+   "ctype": "track",
+   "layer": "B.Cu",
+   "net": "SIG",
+   "segments": [{"end": [5.0, 8.0], "shape": "line", "start": [-5.0, 8.0]}],
+   "width_mm": 0.2
+  },
+  {
+   "ctype": "track",
+   "layer": "B.Cu",
+   "net": "SIG",
+   "segments": [{"end": [5.0, 9.0], "shape": "line", "start": [-5.0, 9.0]}],
+   "width_mm": 0.2
+  }
+ ],
+ "for": "670c67e0728da193cff3d1f3d51f8ae3de61af2d397d07c7b0b2da6983448858",
+ "form": 1,
+ "last_route": {"failed": 0, "realized": 1},
+ "planes": [],
+ "routes": {
+  "SIG": {
+   "fail": null,
+   "layer_assign": [{"a": "U1.SIG", "b": "U2.SIG", "layer": 3}],
+   "meta": {},
+   "status": "realized",
+   "topology": [{"a": "U1.SIG", "b": "U2.SIG", "side": 1}],
+   "tree": [{"a": "U1.SIG", "b": "U2.SIG"}]
+  }
+ }
+}

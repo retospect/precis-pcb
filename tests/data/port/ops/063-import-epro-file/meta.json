@@ -1,0 +1,23 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "import_epro",
+     "source": "tiny.epro2"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": null,
+ "ref_ids": {},
+ "slug": "op-063-import-epro-file"
+}

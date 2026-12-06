@@ -1,0 +1,21 @@
+{
+ "board_id": 41,
+ "calls": [
+  {
+   "ref_id": 100,
+   "spec": {
+    "pcb": "hook-045-route-deleted-slug",
+    "type": "route_complete"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 98,
+ "slug": "hook-045-route-deleted-slug"
+}

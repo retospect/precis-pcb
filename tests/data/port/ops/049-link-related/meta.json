@@ -1,0 +1,22 @@
+{
+ "calls": [
+  [
+   "link",
+   {
+    "target": "quest:88"
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 87,
+ "ref_ids": {
+  "87": "op-049-link-related"
+ },
+ "slug": "op-049-link-related"
+}

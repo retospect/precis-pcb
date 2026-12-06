@@ -1,0 +1,41 @@
+{
+ "board": "hook-027-placement-unplaced",
+ "footprints": {
+  "CREAL1": {
+   "centroid": {"x": 0.0, "y": 0.0},
+   "courtyard": {"bbox": [-1.0, -1.0, 1.0, 1.0]},
+   "graphics": [],
+   "holes": [],
+   "pads": [
+    {
+     "h": 0.4,
+     "layer": "F.Cu",
+     "mask": "open",
+     "number": "1",
+     "paste": "full",
+     "role": "solderable",
+     "rot": 0.0,
+     "shape": "rect",
+     "w": 0.4,
+     "x": -0.5,
+     "y": 0.0
+    },
+    {
+     "h": 0.4,
+     "layer": "F.Cu",
+     "mask": "open",
+     "number": "2",
+     "paste": "full",
+     "role": "solderable",
+     "rot": 0.0,
+     "shape": "rect",
+     "w": 0.4,
+     "x": 0.5,
+     "y": 0.0
+    }
+   ],
+   "pin_map": {"1": {"name": "A", "tags": []}, "2": {"name": "B", "tags": []}}
+  }
+ },
+ "missing": ["CGHOST1"]
+}

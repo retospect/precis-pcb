@@ -1,0 +1,8 @@
+# exported judge-routed → BOM
+/tmp/judge-routed/judge-routed-bom.csv  (63 bytes)
+⚠️  2 part(s) without an LCSC number (not JLCPCB-assemblable): U1, U2
+
+```
+Comment,Designator,Footprint,LCSC Part #
+mini,"U1,U2",MINI8,
+```

@@ -1,0 +1,13 @@
+# put-005-catalog-cache-and-miss — created: +2 part(s), +1 net(s), +2 conn(s), +1 feature(s)  (now 2 part(s), 1 net(s))
+2 datasheet pull(s) queued
+2 datasheet facts extraction(s) queued
+## netlist: 1 net(s) (by class —:1), 2 netless pin(s)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+U1	cached	CREAL1	top	unplaced	—	—
+U2	miss	C999999	top	unplaced	—	—
+## nets
+{net	class	fanout	I	w}
+N1	—	2		
+## route status: 1 net(s): 1 unrouted

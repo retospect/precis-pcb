@@ -22,6 +22,7 @@ from precis_pcb.design_ops import OP_NAMES
 from precis_pcb.design_reader import RecordsRequired
 from precis_pcb.docstore import Delete, Write
 from tests.host_memory import MemoryHost
+from tests.port_data import recording
 from tests.port_ops import (
     LEFT_OUT,
     OP_DIFFERS,
@@ -263,7 +264,7 @@ def _compare(directory, case, records=None):
     return open_calls
 
 
-_RECORDING = os.environ.get("PRECIS_PCB_OPS_DIR")
+_RECORDING = recording("ops")
 
 
 @pytest.mark.skipif(

@@ -1,0 +1,21 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "ref_id": 127,
+   "spec": {
+    "pcb": 2000000000,
+    "type": "placement_legal"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-064-placement-never"
+}

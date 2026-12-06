@@ -1,0 +1,4 @@
+# footprint — 2/2 cached
+{lcsc	cached	source	n_pads	n_pins	courtyard	error}
+C222222	yes	easyeda:packageDetail:test	2	2	yes	
+C639448	yes	easyeda:packageDetail:test	2	2	yes	

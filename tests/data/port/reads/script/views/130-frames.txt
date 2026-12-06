@@ -1,0 +1,1 @@
+main.py:4 main.build → pcb.Board.part(pins=<list 1 43de3a417d75f481>,refdes=U1) · made 1 parts

@@ -1,0 +1,2 @@
+# pinned U2.SIG ↔ U1.SIG on SIG to side=-1
+Stored — takes effect on the next topo route (op='place', placer='topo', route=True).

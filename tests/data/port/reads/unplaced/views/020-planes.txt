@@ -1,0 +1,3 @@
+no plane assignments yet
+
+Next: create {"path": "pcb/put", "id": "slug", "op": "stackup", "preset": "4l-two-sided"} or "op": "plane_net", "layer": "In1.Cu", "net": "GND"

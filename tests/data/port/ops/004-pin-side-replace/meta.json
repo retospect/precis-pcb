@@ -1,0 +1,41 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "a": "U1.SIG",
+     "b": "U2.SIG",
+     "net": "SIG",
+     "op": "pin_side",
+     "side": 1
+    }
+   }
+  ],
+  [
+   "put",
+   {
+    "args": {
+     "a": "U2.SIG",
+     "b": "U1.SIG",
+     "net": "SIG",
+     "op": "pin_side",
+     "side": -1
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 7,
+ "ref_ids": {
+  "7": "op-004-pin-side-replace"
+ },
+ "slug": "op-004-pin-side-replace"
+}

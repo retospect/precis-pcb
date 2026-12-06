@@ -1,0 +1,25 @@
+# exported judge-unplaced → DSN
+/tmp/judge-unplaced/judge-unplaced.dsn  (554 bytes)
+⚠️  2 unplaced part(s) excluded: U1, U2 — run autoplace first
+
+```
+(pcb judge-unplaced
+  (parser (string_quote ") (space_in_quoted_tokens on) (host_cad "precis") (host_version "0042"))
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu (type signal) (property (index 0)))
+    (layer B.Cu (type signal) (property (index 1)))
+    (boundary (path pcb 0 0 0 200000 0 200000 200000 0 200000))
+    (via "Via[0-1]_600:0")
+    (rule (width 2500) (clearance 2000))
+  )
+  (placement
+  )
+  (library
+    (padstack Round[A]Pad_600_um (shape (circle F.Cu 3000)) (shape (circle B.Cu 3000)) (attach off))
+  )
+  (network
+  )
+)
+```

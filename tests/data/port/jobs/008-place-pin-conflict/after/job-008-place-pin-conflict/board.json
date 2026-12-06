@@ -1,0 +1,39 @@
+{
+ "batch": {
+  "components": [
+   {"label": "led", "pins": [{"name": "1"}], "refdes": "D1"},
+   {"label": "res", "pins": [{"name": "1"}, {"name": "2"}], "refdes": "R1"},
+   {
+    "label": "mcu",
+    "pin_decls": {
+     "slots": [
+      {"name": "A1", "net": "SDA", "pins": ["P1", "P2"]},
+      {"name": "A2", "net": "SDA", "pins": ["P1", "P2"]},
+      {"name": "A3", "net": "SDA", "pins": ["P1", "P2"]}
+     ]
+    },
+    "pins": [{"name": "P1"}, {"name": "P2"}, {"name": "P3"}, {"name": "P4"}],
+    "refdes": "U1"
+   },
+   {"label": "ic", "pins": [{"name": "SDA"}], "refdes": "U3"}
+  ],
+  "connections": [
+   {"net": "LED", "pin": "1", "refdes": "D1"},
+   {"net": "SDA", "pin": "1", "refdes": "R1"},
+   {"net": "SDA", "pin": "SDA", "refdes": "U3"}
+  ],
+  "features": [
+   {
+    "ftype": "outline",
+    "geom": {"path": [[0.0, 0.0], [200.0, 0.0], [200.0, 200.0], [0.0, 200.0]]},
+    "rot": 0.0
+   }
+  ],
+  "nets": [
+   {"class": "signal", "current": 0.001, "domain": "electrical", "name": "LED"},
+   {"class": "signal", "current": 0.001, "domain": "electrical", "name": "SDA"}
+  ]
+ },
+ "form": 1,
+ "title": "job-008-place-pin-conflict"
+}

@@ -1,0 +1,15 @@
+# judge-placed#U1 — pinout
+footprint: MINI8; design-local-authored
+instance: x_mm=-8.0 y_mm=0.0 side=top rotation_deg=0
+orientation: footprint-local +X right / +Y up; board top-view, CW-positive rotation; bottom mirrors local X before rotate/translate.
+Stored geometry/mapping, not vendor or mating-orientation verification.
+geometry: stored; physical pads: 8
+{pad_index	pad_number	local_x_mm	local_y_mm	board_x_mm	board_y_mm	pad_layer	board_layers	pad_rotation_deg	footprint_pin	pin_names	net_names	mapping_sources	mapping_state	duplicate_indices	geometry	notes}
+1	1	-3.0000	0.0000	-11.0000	0.0000	F.Cu	["F.Cu"]	0.0000	SIG	["SIG"]	["SIG"]	[{"nets": ["SIG"], "pin": "SIG", "sources": ["footprint-pin-map"]}]	connected	[]	available	[]
+2	2	-2.0000	0.0000	-10.0000	0.0000	F.Cu	["F.Cu"]	0.0000	SPARE	["SPARE"]	[]	[{"nets": [], "pin": "SPARE", "sources": ["footprint-pin-map"]}]	unconnected	[]	available	[]
+3	3	-1.0000	0.0000	-9.0000	0.0000	F.Cu	["F.Cu"]	0.0000	AUX	["AUX"]	[]	[{"nets": [], "pin": "AUX", "sources": ["footprint-pin-map"]}]	unconnected	[]	available	[]
+4	4	0.0000	0.0000	-8.0000	0.0000	F.Cu	["F.Cu"]	0.0000	AUX2	["AUX2"]	[]	[{"nets": [], "pin": "AUX2", "sources": ["footprint-pin-map"]}]	unconnected	[]	available	[]
+5	5	1.0000	0.0000	-7.0000	0.0000	F.Cu	["F.Cu"]	0.0000	VDD	["VDD"]	["VDD"]	[{"nets": ["VDD"], "pin": "VDD", "sources": ["footprint-pin-map"]}]	connected	[]	available	[]
+6	6	2.0000	0.0000	-6.0000	0.0000	F.Cu	["F.Cu"]	0.0000	MT	["MT"]	[]	[{"nets": [], "pin": "MT", "sources": ["footprint-pin-map"]}]	unconnected	[]	available	[]
+7	7	3.0000	0.0000	-5.0000	0.0000	F.Cu	["F.Cu"]	0.0000	NC1	["NC1"]	[]	[{"nets": [], "pin": "NC1", "sources": ["footprint-pin-map"]}]	unconnected	[]	available	[]
+8	8	4.0000	0.0000	-4.0000	0.0000	F.Cu	["F.Cu"]	0.0000	GND	["GND"]	["GND"]	[{"nets": ["GND"], "pin": "GND", "sources": ["footprint-pin-map"]}]	connected	[]	available	[]

@@ -1,0 +1,6 @@
+# U1: non-plated hole added at (4.5, 8.0) dia 0.6mm — 1 footprint hole(s) on this part
+SIG ripped: npth_clearance after this change — its stored copper stays cleared; re-route via op='place', placer='topo', route=True
+
+Next:
+{if you want to	execute this call}
+the footprint holes table reflects the stored overrides	get {"path": "pcb/get", "id": "op-017-pad-hole#U1", "view": "pinout"}

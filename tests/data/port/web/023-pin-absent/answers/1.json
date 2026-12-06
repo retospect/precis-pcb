@@ -1,0 +1,7 @@
+{
+ "body": "{\"error\":\"no instance 'absent' on 'web-023-pin-absent'\"}",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "status": 404
+}

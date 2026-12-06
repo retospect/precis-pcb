@@ -1,0 +1,67 @@
+{
+ "events": [
+  {
+   "call": "set_meta",
+   "kwargs": {
+    "run_record": {
+     "code_version": 1,
+     "footprint_digest": "f8832f1328da412d99e17b95",
+     "input_digest": "a4d345d37969b0bf016f23ce",
+     "op": "place",
+     "outcome": "committed",
+     "params": {
+      "groups": true,
+      "iters": 100,
+      "pcb_ref_id": 1,
+      "seed": 1,
+      "snap": true
+     },
+     "placement_only": true,
+     "placer": "anneal",
+     "placer_code_version": 5,
+     "poses": {
+      "C1": {
+       "rot": 0.0,
+       "side": "top",
+       "x": 12.154954519101791,
+       "y": 14.505005952407215
+      },
+      "D1": {
+       "rot": 180.0,
+       "side": "top",
+       "x": 5.4,
+       "y": 7.2
+      },
+      "R1": {
+       "rot": 0.0,
+       "side": "top",
+       "x": 8.6,
+       "y": 7.2
+      },
+      "U1": {
+       "rot": 270.0,
+       "side": "top",
+       "x": 12.14981369454286,
+       "y": 7.277625620241404
+      }
+     },
+     "result_digest": "f75e1dbbbd7eeaaad3d8f3c3",
+     "ripped_fixed_ids": [],
+     "schema": "precis_pcb-run/1",
+     "scores": {
+      "cost_after": 24.9495,
+      "cost_before": 379.8197,
+      "iters": 100
+     }
+    }
+   }
+  },
+  {
+   "call": "append_chunk",
+   "kind": "job_summary",
+   "text": "placed 4 instance(s), 100 iters \u2014 cost 379.8197 -> 24.9495, 0 pre-route DRC error(s)\n\nsupport groups: series_pair: D1,R1\n\npreferred snap: D1 @0.1mm, R1 @0.1mm\n\ntotal=24.9495 money=5.1087 risk=0.1984 before=379.8197 accepted=43/100 best_at=34/43 moves=rotate:12,swap:10,translate:21\n\n{name\tfamily\tvalue\tpeak_region\twhy}\nlayer_count\tmoney\t5.0\t\teach copper layer is a discrete lamination/drill fab step\nextended_part_fees\tmoney\t0.0\t\tJLC's flat per-line surcharge for Extended-library parts\nvia_count\tmoney\t0.0\t\teach via is a separately drilled/plated hole\nalignment\tmoney\t0.0\t\tragged placement assembles/inspects worse -- pick-and-place programming and AOI/visual inspection both read faster off a row or column of parts whose centres line up than off the same parts scattered by a fraction of a millimetre; the first COSMETIC pressure riding the MONEY family (USD) rather than the MARGIN one (fraction-of-own-budget -- docs/backlog/pcb-global-codesign-north-star.md invariant 3: a weak aesthetic pressure must never contend with real manufacturing risk on the latter's own scale, or its fraction would be measured against a physical budget it has no claim on -- see this module's own docstring)\nboard_area\tmoney\t0.09869\t\tfab price scales with panel area\nmeasures\tmoney\t0.0\t\tauthor-stated placement intent (create {\"path\": \"pcb/put\", \"measures\": [\"<measures>\"]}) \u2014 a proximity/separation/align goal between two named instances (align: or one instance and a fixed datum), priced as a linear-in-violation-mm penalty so the anneal steers toward it; 'hard' measures are priced decisively above 'soft' ones, never as a legality rejection (precis-measures-help)\ngap_capacity\tmargin\t0.066116\tR2C2\ta trace physically cannot exceed the width a gap allows \u2014 a manufacturing impossibility, not a preference\ncoupling\tmargin\t0.0\tR1C1\taggressor edge rate x victim susceptibility x proximity is the physical coupled-noise mechanism\nthermal_rise\tmargin\t1.1e-05\t\tcurrent-carrying traces heat per IPC-2221; exceeding the class budget risks yield/reliability\nboard_edge_clearance\tmargin\t0.0\tR2C2\tcopper must clear the panel edge by the fab's own margin -- the same rule drc.check_board_edge_clearance enforces as a hard/soft two-tier finding, graded here as intrusion-or-overshoot depth (fraction of the required clearance) so the optimizer has a slope to descend rather than a plateau\nlabel_room\tmargin\t0.0\tR2C2\ta part flush against the outline leaves no room for its refdes label between the courtyard and the cut edge -- the draw drops it and the silk_missing DRC error lands; the placer holds the courtyard one label height plus the silk clearance off the outline so the label spots on every side stay inside the board\ncrossings\tmargin\t0.0\tlayer0\ta same-layer crossing cannot be realized as sketched without spending a via or a reroute -- the exact thing the layered ratsnest exists to make legible and resolvable\n\n{region\tpeak_term\tpeak_penalty\tnets\tlocked}\nR2C2\tgap_capacity\t0.066116\tC1,GND,GND~VDD,VDD\t\nR1C1\tgap_capacity\t0.066116\tD1,GND~LINK,LINK,LINK~VDD,R1\t\nR2C1\tboard_edge_clearance\t0.0\tU1\t\nlayer0\tcrossings\t0.0\tlayer0\t\nlayer1\tcrossings\t0.0\tlayer1\t\nlayer2\tcrossings\t0.0\tlayer2\t\nlayer3\tcrossings\t0.0\tlayer3\t"
+  }
+ ],
+ "lease_renewals": 0,
+ "requests": []
+}

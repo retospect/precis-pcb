@@ -1,0 +1,41 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "drill": 0.6,
+     "hole": "add",
+     "op": "pad",
+     "refdes": "U1",
+     "x": 4.5,
+     "y": 8.0
+    }
+   }
+  ],
+  [
+   "put",
+   {
+    "args": {
+     "hole": "1",
+     "op": "pad",
+     "refdes": "U1",
+     "remove": true
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 28,
+ "ref_ids": {
+  "28": "op-017-pad-hole"
+ },
+ "slug": "op-017-pad-hole"
+}

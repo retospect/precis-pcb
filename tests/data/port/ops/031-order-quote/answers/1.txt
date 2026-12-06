@@ -1,0 +1,32 @@
+# order op-031-order-quote — DRY RUN (nothing created at JLCPCB)
+fab bundle: 11 file(s), 4,221 bytes
+
+create-order payload (pcbParam craft codes are JLC-internal ints — verify against the console docs before confirming):
+```
+{
+  "fileKey": "<uploaded at confirm>",
+  "orderType": 1,
+  "pcbParam": {
+    "layer": 4,
+    "length": 15.0,
+    "qty": 5,
+    "thickness": 1.6,
+    "width": 20.0
+  }
+}
+```
+⚠️  title block: title block: no spot near any outline corner (bottom-right, bottom-left, top-right, top-left) clear of a pad within 4.0mm margin -- dropped
+⚠️  silk: C1: courtyard outline leaves open 0.97mm where the facing side would sit inside the pad-clearance floor
+⚠️  silk: R1: courtyard outline leaves open 0.98mm where the facing side would sit inside the pad-clearance floor
+quote:
+```
+{
+  "code": 200,
+  "data": {
+    "currency": "USD",
+    "totalPrice": "12.34"
+  }
+}
+```
+
+Nothing was uploaded or created. To place it (unpaid order — the API has no cart or pay endpoint): create {"path": "pcb/put", "id": "op-031-order-quote", "op": "order", "dry_run": false, "confirm": "add-to-cart", "shipping_address": {}}

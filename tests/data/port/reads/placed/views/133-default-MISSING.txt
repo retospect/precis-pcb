@@ -1,0 +1,2 @@
+REFUSED NotFound: pcb net 'MISSING' not found in this design
+next: get {"path": "pcb/get", "id": "slug"} lists this design's net names

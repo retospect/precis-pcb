@@ -1,0 +1,24 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "tags": [
+     "STATUS:bogus"
+    ]
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 95,
+ "ref_ids": {
+  "95": "op-056-tags-invalid"
+ },
+ "slug": "op-056-tags-invalid"
+}

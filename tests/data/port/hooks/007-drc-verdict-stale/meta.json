@@ -1,0 +1,18 @@
+{
+ "board_id": 7,
+ "calls": [
+  {
+   "board": "pb11",
+   "ref_id": 11
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 11,
+ "slug": "hook-007-drc-verdict-stale"
+}

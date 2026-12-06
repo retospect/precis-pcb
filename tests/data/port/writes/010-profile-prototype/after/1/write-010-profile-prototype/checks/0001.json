@@ -1,0 +1,177 @@
+{
+ "at": "2026-12-06T17:53:24.674614+00:00",
+ "findings": [
+  {
+   "detail": "board geometry sits partly in negative coordinates — x and y below 0 (minimum at x=-15mm, y=-15mm); the positive-quadrant convention keeps the fab outputs and the human read of the board on one frame — shift the outline and placement so the bbox minimum lands at the origin",
+   "finding_key": "d0f4e96a6f12",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "board",
+   "margin_mm": -15.0,
+   "objects": [{"min_x_mm": -15.0, "min_y_mm": -15.0}],
+   "rule": "board_origin",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "at least one connection on net GND has no route; the board is not finished",
+   "finding_key": "344573af2263",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "net GND",
+   "margin_mm": null,
+   "objects": [{"net": "GND", "note": null}],
+   "rule": "unrouted",
+   "severity": "error",
+   "waived_by": null
+  },
+  {
+   "detail": "at least one connection on net SIG has no route; the board is not finished",
+   "finding_key": "7423a0f851af",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "net SIG",
+   "margin_mm": null,
+   "objects": [{"net": "SIG", "note": null}],
+   "rule": "unrouted",
+   "severity": "error",
+   "waived_by": null
+  },
+  {
+   "detail": "at least one connection on net VDD has no route; the board is not finished",
+   "finding_key": "11898670f503",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "net VDD",
+   "margin_mm": null,
+   "objects": [{"net": "VDD", "note": null}],
+   "rule": "unrouted",
+   "severity": "error",
+   "waived_by": null
+  },
+  {
+   "detail": "pin U1/MT is marked must_terminate and has no net — a pin that must not float is floating (the `unused` marker does not exempt it)",
+   "finding_key": "4bae789a49c5",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "pin U1/MT",
+   "margin_mm": null,
+   "objects": [{"marker": "must_terminate", "pin": "MT", "refdes": "U1"}],
+   "rule": "unconnected_pin",
+   "severity": "error",
+   "waived_by": null
+  },
+  {
+   "detail": "pin U2/MT is marked must_terminate and has no net — a pin that must not float is floating (the `unused` marker does not exempt it)",
+   "finding_key": "6d1dd5cc1ab6",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "pin U2/MT",
+   "margin_mm": null,
+   "objects": [{"marker": "must_terminate", "pin": "MT", "refdes": "U2"}],
+   "rule": "unconnected_pin",
+   "severity": "error",
+   "waived_by": null
+  },
+  {
+   "detail": "1 spare pad(s) on U1 netless and unmarked (SPARE) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them",
+   "finding_key": "fc7b2efdb934",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "part U1",
+   "margin_mm": null,
+   "objects": [{"pins": ["SPARE"], "refdes": "U1"}],
+   "rule": "unconnected_pin",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "1 spare pad(s) on U2 netless and unmarked (SPARE) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them",
+   "finding_key": "096d7e1e21f2",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "part U2",
+   "margin_mm": null,
+   "objects": [{"pins": ["SPARE"], "refdes": "U2"}],
+   "rule": "unconnected_pin",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "pin_conflict CANNOT be checked — no pin in the design declares an etype; the check is a not-checked, not a clean pass",
+   "finding_key": "ce17e9ecc444",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "pin_conflict"}],
+   "rule": "pin_conflict",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "no_driver CANNOT be checked — no pin in the design declares an etype; the check is a not-checked, not a clean pass",
+   "finding_key": "a3d01c610ea2",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "no_driver"}],
+   "rule": "no_driver",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "over_voltage CANNOT be checked — no net carries working_voltage_v and no pin carries max_voltage_v — declare a net's working_voltage_v (the nets[] 'voltage' key) or a pin's bound via op='pins' max_voltage_v to enable it; the check is a not-checked, not a clean pass",
+   "finding_key": "81bda78ae065",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "over_voltage"}],
+   "rule": "over_voltage",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "rail_crossing CANNOT be checked — no pin in the design declares a rail; the check is a not-checked, not a clean pass",
+   "finding_key": "63d5c5f0f9b1",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "rail_crossing"}],
+   "rule": "rail_crossing",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "no_decoupling CANNOT be checked — no pin in the design declares etype power_in; the check is a not-checked, not a clean pass",
+   "finding_key": "b560b4943d50",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "no_decoupling"}],
+   "rule": "no_decoupling",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "over_current CANNOT be checked — no net carries est_current_a and no pin carries max_current_a — declare a net's est_current_a (the nets[] 'current' key) or a pin's bound via op='pins' max_current_a to enable it; the check is a not-checked, not a clean pass",
+   "finding_key": "67eef1ed7fd0",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "over_current"}],
+   "rule": "over_current",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "passive_rating CANNOT be checked — no placed part parses to a rated passive — no catalog description (part_lcsc join) yields a capacitor/resistor; the check is a not-checked, not a clean pass",
+   "finding_key": "7f0b7d18c947",
+   "first_seen_at": "2026-12-06T17:53:24.674614+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "passive_rating"}],
+   "rule": "passive_rating",
+   "severity": "warn",
+   "waived_by": null
+  }
+ ],
+ "for": null,
+ "form": 1,
+ "pads_only": true,
+ "phase": "placed",
+ "routes": null,
+ "run": "c1f81664e6334b8d8cf8e68464bb3b1f",
+ "scope": "full"
+}

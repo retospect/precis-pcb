@@ -1,0 +1,23 @@
+{
+ "at": "2026-12-06T17:53:49.336624+00:00",
+ "findings": [
+  {
+   "detail": "",
+   "finding_key": null,
+   "first_seen_at": "2026-12-06T17:53:49.336624+00:00",
+   "location": null,
+   "margin_mm": null,
+   "objects": [],
+   "rule": "silk",
+   "severity": "warn",
+   "waived_by": null
+  }
+ ],
+ "for": "859c08e5590b0593eeec5b882e93b9f683c72b373d97374b96c37ddce2a27dff",
+ "form": 1,
+ "pads_only": false,
+ "phase": null,
+ "routes": null,
+ "run": "010-drc-verdict-warnings",
+ "scope": "full"
+}

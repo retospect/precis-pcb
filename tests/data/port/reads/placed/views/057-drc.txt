@@ -1,0 +1,13 @@
+# DRC — run 4177a99d — 5 error(s), 3 warn(s)
+vs run 4177a99d: 0 new, 8 still, 0 gone
+reused run 4177a99d recorded 2026-12-06 17:53Z (0s ago) — the board is unchanged since; "fresh": true re-runs inline
+(pads-only DRC — no routed copper yet)
+{id	severity	rule	where	margin_mm	delta	detail}
+344573af2263	error	unrouted	net GND		still	at least one connection on net GND has no route; the board is not finished
+7423a0f851af	error	unrouted	net SIG		still	at least one connection on net SIG has no route; the board is not finished
+11898670f503	error	unrouted	net VDD		still	at least one connection on net VDD has no route; the board is not finished
+4bae789a49c5	error	unconnected_pin	pin U1/MT		still	pin U1/MT is marked must_terminate and has no net — a pin that must not float is floating (the `unused` marker does not exempt it)
+6d1dd5cc1ab6	error	unconnected_pin	pin U2/MT		still	pin U2/MT is marked must_terminate and has no net — a pin that must not float is floating (the `unused` marker does not exempt it)
+d0f4e96a6f12	warn	board_origin	board	-15.000	still	board geometry sits partly in negative coordinates — x and y below 0 (minimum at x=-15mm, y=-15mm); the positive-quadrant convention keeps the fab outputs and the human read of the board on one frame — shift the outline and placement so the bbox minimum lands at the origin
+fc7b2efdb934	warn	unconnected_pin	part U1		still	1 spare pad(s) on U1 netless and unmarked (SPARE) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them
+096d7e1e21f2	warn	unconnected_pin	part U2		still	1 spare pad(s) on U2 netless and unmarked (SPARE) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them

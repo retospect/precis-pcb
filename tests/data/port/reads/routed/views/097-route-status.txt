@@ -1,0 +1,7 @@
+# route status — 3 net(s): 1 routed, 2 unrouted
+stored statuses — written by the last run (placer='topo', route=True writes them; op='route' is retired)
+{net	class	domain	status	len_ratio}
+GND	—	electrical	unrouted	—
+SIG	—	electrical	realized	1.25
+VDD	—	electrical	unrouted	—
+len_ratio = routed track mm / pad-to-pad spanning-tree mm (~1 = direct; large = detour, gr451277)

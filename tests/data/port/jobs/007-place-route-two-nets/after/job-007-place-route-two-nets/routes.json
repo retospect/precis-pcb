@@ -1,0 +1,44 @@
+{
+ "copper": [
+  {
+   "ctype": "track",
+   "is_dogbone": false,
+   "layer": "B.Cu",
+   "length_mm": 2.8293,
+   "net": "N1",
+   "segments": [{"end": [52.00121958, 52.151223993], "shape": "line", "start": [50.0, 50.151223993]}],
+   "width_mm": 0.15
+  },
+  {
+   "ctype": "track",
+   "is_dogbone": false,
+   "layer": "F.Cu",
+   "length_mm": 35.4846,
+   "net": "N2",
+   "segments": [{"end": [84.933150626, 58.376096724], "shape": "line", "start": [49.99878042, 52.151223993]}],
+   "width_mm": 0.15
+  }
+ ],
+ "for": "e497c2a5e240b2c17ae58eeb2708b7d79c3b166d30c6ad29123df11e2181b274",
+ "form": 1,
+ "last_route": {"dangling": 0, "digest": {"constraints": [], "failed": []}, "failed": 0, "realized": 2},
+ "planes": [],
+ "routes": {
+  "N1": {
+   "fail": null,
+   "layer_assign": [{"a": "A.1", "b": "B.1", "layer": 3}],
+   "meta": {},
+   "status": "realized",
+   "topology": [],
+   "tree": [{"a": "A.1", "b": "B.1"}]
+  },
+  "N2": {
+   "fail": null,
+   "layer_assign": [{"a": "C.1", "b": "D.1", "layer": 0}],
+   "meta": {},
+   "status": "realized",
+   "topology": [],
+   "tree": [{"a": "C.1", "b": "D.1"}]
+  }
+ }
+}

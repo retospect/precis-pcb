@@ -1,0 +1,3 @@
+{"about":[],"at":"2026-12-06T17:53:55.386309+00:00","body":"Why B.Cu?","kind":"question","name":"q1","origin":"user","re":null}
+{"about":["U1","net:SIG"],"at":"2026-12-06T17:53:55.534328+00:00","body":"Why is U1 on this net?","kind":"question","name":"q-why-is-u1-on","origin":"user","re":null}
+{"about":["U1","net:SIG"],"at":"2026-12-06T17:53:55.539804+00:00","body":"U1.SIG connects to net:SIG.","kind":"answer","name":"a-u1-sig-connects-to","origin":"proposed","re":"q-why-is-u1-on"}

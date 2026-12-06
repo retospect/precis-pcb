@@ -1,0 +1,19 @@
+{
+ "after_ref_id": 111,
+ "board_id": 45,
+ "calls": [
+  {
+   "out_dir": "run",
+   "run_job": 113
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 111,
+ "slug": "hook-051-import-existing"
+}

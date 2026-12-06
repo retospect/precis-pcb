@@ -1,0 +1,30 @@
+# judge-generated#ARR1 — capability map (ewod_pad_array, grid [3, 3], variant full)
+8/8 pads usable, 1 plaza(s)
+
+## pads
+{pin	row	col	usable	reason	plaza}
+R0C0	0	0	true		P1_1
+R0C1	0	1	true		P1_1
+R0C2	0	2	true		P1_1
+R1C0	1	0	true		P1_1
+R1C2	1	2	true		P1_1
+R2C0	2	0	true		P1_1
+R2C1	2	1	true		P1_1
+R2C2	2	2	true		P1_1
+
+## plaza slots
+{plaza	direction	status	pin}
+P1_1	C	free	
+P1_1	E	used	R1C2
+P1_1	N	used	R0C1
+P1_1	NE	used	R0C2
+P1_1	NW	used	R0C0
+P1_1	S	used	R2C1
+P1_1	SE	used	R2C2
+P1_1	SW	used	R2C0
+P1_1	W	used	R1C0
+
+## fabric
+8 emitted, 0 refused, 0 suppressed (fan-out: router)
+{tile	emitted	refused	suppressed}
+P1_1	8	0	0

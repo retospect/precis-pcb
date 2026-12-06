@@ -1,0 +1,14 @@
+{
+ "form": 1,
+ "jlc_order": {
+  "added_at": "2026-12-06T17:53:36+00:00",
+  "batch_num": "B-TEST",
+  "file_key": "fk-test-1",
+  "layers": 4,
+  "order_id": "991",
+  "qty": 10,
+  "quote": {"currency": "USD", "totalPrice": "12.34"},
+  "size_mm": [20.0, 15.0],
+  "state": "cart"
+ }
+}

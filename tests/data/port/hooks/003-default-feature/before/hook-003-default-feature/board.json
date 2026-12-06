@@ -1,0 +1,16 @@
+{
+ "batch": {
+  "components": [],
+  "connections": [],
+  "features": [
+   {
+    "ftype": "tape_mask",
+    "geom": {"kind": "parylene", "polygon": [[4, 8], [6, 8], [6, 10], [4, 10]]},
+    "rot": 0.0
+   }
+  ],
+  "nets": []
+ },
+ "form": 1,
+ "title": "hook-003-default-feature"
+}

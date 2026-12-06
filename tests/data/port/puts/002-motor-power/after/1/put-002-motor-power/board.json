@@ -1,0 +1,350 @@
+{
+ "batch": {
+  "components": [
+   {
+    "label": "CAP-ELEC-16V-100uF-THT",
+    "pins": [
+     {"meta": {"assume": "vin bulk cap", "fmax_hz": 0.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "vin bulk cap", "fmax_hz": 0.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "C1"
+   },
+   {
+    "label": "CAP-ELEC-16V-220uF-THT",
+    "pins": [
+     {"meta": {"assume": "vm rail cap", "fmax_hz": 600000.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "vm rail cap", "fmax_hz": 600000.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "C2"
+   },
+   {
+    "label": "CAP-0603-100nF",
+    "pins": [
+     {"name": "1"},
+     {"meta": {"assume": "decoupling cap", "fmax_hz": 0.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "C3"
+   },
+   {
+    "label": "CAP-0603-100nF",
+    "pins": [
+     {"meta": {"assume": "vin cap", "fmax_hz": 0.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "vin cap", "fmax_hz": 0.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "C4"
+   },
+   {
+    "label": "CAP-0402-100nF",
+    "pins": [
+     {"meta": {"assume": "bootstrap cap", "fmax_hz": 600000.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "bootstrap cap", "fmax_hz": 600000.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "C5"
+   },
+   {
+    "label": "DIODE-AXIAL-THT-FLYBACK",
+    "pins": [
+     {"meta": {"assume": "motor freewheel", "fmax_hz": 20000.0}, "name": "A", "tags": ["passive"]},
+     {"meta": {"assume": "motor freewheel", "fmax_hz": 20000.0}, "name": "K", "tags": ["passive"]}
+    ],
+    "refdes": "D1"
+   },
+   {
+    "label": "SCREW-TERM-2.54-2P",
+    "pins": [
+     {
+      "meta": {"assume": "vin barrel jack", "max_current_a": 3.0, "max_voltage_v": 20.0},
+      "name": "1",
+      "tags": ["power_in"]
+     },
+     {
+      "meta": {"assume": "vin gnd", "max_current_a": 3.0, "max_voltage_v": 20.0},
+      "name": "2",
+      "tags": ["power_in"]
+     }
+    ],
+    "refdes": "J1"
+   },
+   {
+    "label": "SCREW-TERM-2.54-2P",
+    "pins": [
+     {
+      "meta": {"assume": "motor out a", "max_current_a": 3.0, "max_voltage_v": 20.0},
+      "name": "1",
+      "tags": ["power_out"]
+     },
+     {
+      "meta": {"assume": "motor out b", "max_current_a": 3.0, "max_voltage_v": 20.0},
+      "name": "2",
+      "tags": ["power_out"]
+     }
+    ],
+    "refdes": "J2"
+   },
+   {
+    "label": "HDR-2.54-1x3",
+    "pins": [
+     {"meta": {"assume": "motor dir in1", "fmax_hz": 0.0}, "name": "1", "tags": ["input"]},
+     {"meta": {"assume": "motor dir in2", "fmax_hz": 0.0}, "name": "2", "tags": ["input"]},
+     {
+      "meta": {"assume": "ctl gnd", "max_current_a": 0.1, "max_voltage_v": 20.0},
+      "name": "3",
+      "tags": ["power_in"]
+     }
+    ],
+    "refdes": "J3"
+   },
+   {
+    "label": "IND-SMD-10uH",
+    "pins": [
+     {"meta": {"assume": "buck inductor", "fmax_hz": 600000.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "buck inductor", "fmax_hz": 600000.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "L1"
+   },
+   {
+    "label": "LED-0603-PWR",
+    "pins": [
+     {"meta": {"assume": "status led", "fmax_hz": 0.0}, "name": "A", "tags": ["passive"]},
+     {"meta": {"assume": "status led", "fmax_hz": 0.0}, "name": "K", "tags": ["passive"]}
+    ],
+    "refdes": "LED1"
+   },
+   {
+    "label": "TO-220-NPN",
+    "pins": [
+     {
+      "meta": {"assume": "aux switch drain", "max_current_a": 0.5, "max_voltage_v": 20.0},
+      "name": "1",
+      "tags": ["power_in"]
+     },
+     {"meta": {"assume": "aux gate", "fmax_hz": 0.0}, "name": "2", "tags": ["input"]},
+     {
+      "meta": {"assume": "aux switch source", "max_current_a": 0.5, "max_voltage_v": 20.0},
+      "name": "3",
+      "tags": ["power_in"]
+     }
+    ],
+    "refdes": "Q1"
+   },
+   {
+    "label": "RES-0402",
+    "pins": [
+     {"meta": {"assume": "fb divider", "fmax_hz": 0.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "fb divider", "fmax_hz": 0.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "R1"
+   },
+   {
+    "label": "RES-0402",
+    "pins": [
+     {"meta": {"assume": "fb divider", "fmax_hz": 0.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "fb divider", "fmax_hz": 0.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "R2"
+   },
+   {
+    "label": "RES-0402",
+    "pins": [
+     {"meta": {"assume": "en pullup", "fmax_hz": 0.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "en pullup", "fmax_hz": 0.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "R3"
+   },
+   {
+    "label": "RES-0603-SHUNT",
+    "pins": [
+     {"meta": {"assume": "isense pulldown", "fmax_hz": 0.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "isense pulldown", "fmax_hz": 0.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "R4"
+   },
+   {
+    "label": "RES-0402",
+    "pins": [
+     {"meta": {"assume": "led resistor", "fmax_hz": 0.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "led resistor", "fmax_hz": 0.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "R5"
+   },
+   {
+    "label": "RES-0402",
+    "pins": [
+     {"meta": {"assume": "aux enable pull", "fmax_hz": 0.0}, "name": "1", "tags": ["passive"]},
+     {"meta": {"assume": "aux enable pull", "fmax_hz": 0.0}, "name": "2", "tags": ["passive"]}
+    ],
+    "refdes": "R6"
+   },
+   {
+    "label": "TEST-POINT-THT",
+    "pins": [{"meta": {"assume": "vm test point", "fmax_hz": 0.0}, "name": "1", "tags": ["output"]}],
+    "refdes": "TP1"
+   },
+   {
+    "label": "BUCK-SO8",
+    "pins": [
+     {
+      "meta": {"assume": "buck vin", "max_current_a": 3.5, "max_voltage_v": 20.0},
+      "name": "VIN",
+      "tags": ["power_in"]
+     },
+     {
+      "meta": {"assume": "buck gnd", "max_current_a": 3.5, "max_voltage_v": 20.0},
+      "name": "GND",
+      "tags": ["power_in"]
+     },
+     {
+      "meta": {"assume": "buck sw", "max_current_a": 3.5, "max_voltage_v": 20.0},
+      "name": "SW",
+      "tags": ["power_out"]
+     },
+     {"meta": {"assume": "bootstrap pin", "fmax_hz": 600000.0}, "name": "BOOT", "tags": ["output"]},
+     {"meta": {"assume": "fb divider", "fmax_hz": 0.0}, "name": "FB", "tags": ["input"]},
+     {"meta": {"assume": "buck enable", "fmax_hz": 0.0}, "name": "EN", "tags": ["input"]}
+    ],
+    "refdes": "U1"
+   },
+   {
+    "label": "MOTOR-DRIVER-SO8",
+    "pins": [
+     {"meta": {"assume": "driver in1", "fmax_hz": 20000.0}, "name": "IN1", "tags": ["input"]},
+     {"meta": {"assume": "driver in2", "fmax_hz": 20000.0}, "name": "IN2", "tags": ["input"]},
+     {
+      "meta": {"assume": "motor rail", "max_current_a": 3.5, "max_voltage_v": 20.0},
+      "name": "VM",
+      "tags": ["power_in"]
+     },
+     {
+      "meta": {"assume": "driver gnd", "max_current_a": 3.5, "max_voltage_v": 20.0},
+      "name": "GND",
+      "tags": ["power_in"]
+     },
+     {
+      "meta": {"assume": "driver out1", "max_current_a": 3.5, "max_voltage_v": 20.0},
+      "name": "OUT1",
+      "tags": ["power_out"]
+     },
+     {
+      "meta": {"assume": "driver out2", "max_current_a": 3.5, "max_voltage_v": 20.0},
+      "name": "OUT2",
+      "tags": ["power_out"]
+     },
+     {
+      "meta": {"assume": "current sense out", "fmax_hz": 0.0},
+      "name": "ISENSE",
+      "tags": ["analog_out"]
+     }
+    ],
+    "refdes": "U2"
+   }
+  ],
+  "connections": [
+   {"net": "AUX_EN", "pin": "2", "refdes": "Q1"},
+   {"net": "AUX_EN", "pin": "2", "refdes": "R6"},
+   {"net": "BOOT", "pin": "1", "refdes": "C5"},
+   {"net": "BOOT", "pin": "BOOT", "refdes": "U1"},
+   {"net": "EN", "pin": "1", "refdes": "R3"},
+   {"net": "EN", "pin": "EN", "refdes": "U1"},
+   {"net": "FB", "pin": "2", "refdes": "R1"},
+   {"net": "FB", "pin": "1", "refdes": "R2"},
+   {"net": "FB", "pin": "FB", "refdes": "U1"},
+   {"net": "GND", "pin": "2", "refdes": "C1"},
+   {"net": "GND", "pin": "2", "refdes": "C2"},
+   {"net": "GND", "pin": "2", "refdes": "C3"},
+   {"net": "GND", "pin": "2", "refdes": "C4"},
+   {"net": "GND", "pin": "2", "refdes": "J1"},
+   {"net": "GND", "pin": "3", "refdes": "J3"},
+   {"net": "GND", "pin": "K", "refdes": "LED1"},
+   {"net": "GND", "pin": "3", "refdes": "Q1"},
+   {"net": "GND", "pin": "2", "refdes": "R2"},
+   {"net": "GND", "pin": "2", "refdes": "R4"},
+   {"net": "GND", "pin": "GND", "refdes": "U1"},
+   {"net": "GND", "pin": "GND", "refdes": "U2"},
+   {"net": "IN1", "pin": "1", "refdes": "J3"},
+   {"net": "IN1", "pin": "IN1", "refdes": "U2"},
+   {"net": "IN2", "pin": "2", "refdes": "J3"},
+   {"net": "IN2", "pin": "IN2", "refdes": "U2"},
+   {"net": "ISENSE", "pin": "1", "refdes": "R4"},
+   {"net": "ISENSE", "pin": "ISENSE", "refdes": "U2"},
+   {"net": "LED_A", "pin": "A", "refdes": "LED1"},
+   {"net": "LED_A", "pin": "2", "refdes": "R5"},
+   {"net": "OUT_A", "pin": "A", "refdes": "D1"},
+   {"net": "OUT_A", "pin": "1", "refdes": "J2"},
+   {"net": "OUT_A", "pin": "OUT1", "refdes": "U2"},
+   {"net": "OUT_B", "pin": "K", "refdes": "D1"},
+   {"net": "OUT_B", "pin": "2", "refdes": "J2"},
+   {"net": "OUT_B", "pin": "OUT2", "refdes": "U2"},
+   {"net": "SW", "pin": "2", "refdes": "C5"},
+   {"net": "SW", "pin": "1", "refdes": "L1"},
+   {"net": "SW", "pin": "SW", "refdes": "U1"},
+   {"net": "VIN", "pin": "1", "refdes": "C1"},
+   {"net": "VIN", "pin": "1", "refdes": "C4"},
+   {"net": "VIN", "pin": "1", "refdes": "J1"},
+   {"net": "VIN", "pin": "2", "refdes": "R3"},
+   {"net": "VIN", "pin": "1", "refdes": "R6"},
+   {"net": "VIN", "pin": "VIN", "refdes": "U1"},
+   {"net": "VM", "pin": "1", "refdes": "C2"},
+   {"net": "VM", "pin": "2", "refdes": "L1"},
+   {"net": "VM", "pin": "1", "refdes": "Q1"},
+   {"net": "VM", "pin": "1", "refdes": "R1"},
+   {"net": "VM", "pin": "1", "refdes": "R5"},
+   {"net": "VM", "pin": "VM", "refdes": "U2"},
+   {"net": "VM_TP", "pin": "1", "refdes": "TP1"}
+  ],
+  "features": [
+   {
+    "ftype": "outline",
+    "geom": {"corner_radius_mm": 3.0, "path": [[0, 0], [70, 0], [70, 50], [0, 50], [0, 0]]},
+    "rot": 0.0
+   },
+   {
+    "ftype": "mounting_hole",
+    "geom": {"diameter": 5.6, "plated": true, "ring_dia_mm": 8.0, "style": "solder_nut_m4"},
+    "rot": 0.0,
+    "x": 6.0,
+    "y": 6.0
+   },
+   {
+    "ftype": "mounting_hole",
+    "geom": {"diameter": 5.6, "plated": true, "ring_dia_mm": 8.0, "style": "solder_nut_m4"},
+    "rot": 0.0,
+    "x": 64.0,
+    "y": 6.0
+   },
+   {
+    "ftype": "mounting_hole",
+    "geom": {"diameter": 5.6, "plated": true, "ring_dia_mm": 8.0, "style": "solder_nut_m4"},
+    "rot": 0.0,
+    "x": 6.0,
+    "y": 44.0
+   },
+   {
+    "ftype": "mounting_hole",
+    "geom": {"diameter": 5.6, "plated": true, "ring_dia_mm": 8.0, "style": "solder_nut_m4"},
+    "rot": 0.0,
+    "x": 64.0,
+    "y": 44.0
+   }
+  ],
+  "nets": [
+   {"current": 0.001, "domain": "electrical", "name": "AUX_EN"},
+   {"current": 0.001, "domain": "electrical", "name": "BOOT"},
+   {"current": 0.001, "domain": "electrical", "name": "EN"},
+   {"current": 0.001, "domain": "electrical", "name": "FB"},
+   {"class": "ground", "current": 3.0, "domain": "electrical", "name": "GND"},
+   {"current": 0.001, "domain": "electrical", "name": "IN1"},
+   {"current": 0.001, "domain": "electrical", "name": "IN2"},
+   {"current": 0.001, "domain": "electrical", "name": "ISENSE"},
+   {"current": 0.001, "domain": "electrical", "name": "LED_A"},
+   {"class": "power", "current": 3.0, "domain": "electrical", "name": "OUT_A"},
+   {"class": "power", "current": 3.0, "domain": "electrical", "name": "OUT_B"},
+   {"class": "power", "current": 0.001, "domain": "electrical", "name": "SW"},
+   {"class": "power", "current": 3.0, "domain": "electrical", "name": "VIN"},
+   {"class": "power", "current": 3.5, "domain": "electrical", "name": "VM"},
+   {"current": 0.001, "domain": "electrical", "name": "VM_TP"}
+  ],
+  "planes": [{"layer": "B.Cu", "net": "GND"}, {"layer": "F.Cu", "net": "GND"}]
+ },
+ "form": 1,
+ "title": "put-002-motor-power"
+}

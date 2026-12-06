@@ -1,0 +1,166 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "dry_run": false,
+     "op": "order",
+     "shipping_address": {
+      "cellOrMobileNumber": "+41000000000",
+      "city": "Zurich",
+      "country": "CH",
+      "firstName": "A",
+      "lastName": "B",
+      "postalCode": "8000",
+      "streetAddress": "1 Main St"
+     }
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": null,
+    "description": null,
+    "discontinued": false,
+    "ewma_stock": null,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": null,
+    "package": null,
+    "params": null,
+    "part_lcsc": "C1525",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": null,
+    "description": null,
+    "discontinued": false,
+    "ewma_stock": null,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": null,
+    "package": null,
+    "params": null,
+    "part_lcsc": "C25900",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "C1525": {
+    "centroid": null,
+    "courtyard": null,
+    "escape": null,
+    "graphics": [],
+    "holes": [],
+    "kicad_mod": null,
+    "lcsc": "C1525",
+    "pads": [
+     {
+      "drill": null,
+      "h": 0.4,
+      "layer": "F.Cu",
+      "number": "1",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.4,
+      "x": -0.5,
+      "y": 0.0
+     },
+     {
+      "drill": null,
+      "h": 0.4,
+      "layer": "F.Cu",
+      "number": "2",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.4,
+      "x": 0.5,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {
+     "1": {
+      "name": "1",
+      "tags": []
+     },
+     "2": {
+      "name": "2",
+      "tags": []
+     }
+    },
+    "raw": null,
+    "source": null
+   },
+   "C25900": {
+    "centroid": null,
+    "courtyard": null,
+    "escape": null,
+    "graphics": [],
+    "holes": [],
+    "kicad_mod": null,
+    "lcsc": "C25900",
+    "pads": [
+     {
+      "drill": null,
+      "h": 0.4,
+      "layer": "F.Cu",
+      "number": "1",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.4,
+      "x": -0.5,
+      "y": 0.0
+     },
+     {
+      "drill": null,
+      "h": 0.4,
+      "layer": "F.Cu",
+      "number": "2",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.4,
+      "x": 0.5,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {
+     "1": {
+      "name": "1",
+      "tags": []
+     },
+     "2": {
+      "name": "2",
+      "tags": []
+     }
+    },
+    "raw": null,
+    "source": null
+   }
+  }
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 56,
+ "ref_ids": {
+  "56": "op-033-order-confirm"
+ },
+ "slug": "op-033-order-confirm"
+}

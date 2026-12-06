@@ -1,0 +1,7 @@
+# pcb 1 - links
+
+Links:
+{related to	keywords	how to get	size [kB] (default 1kB)}
+contains pn2	CGHOST1	get {"path": "part/get", "id": "'CGHOST1'"}	0kB
+contains pn3	CREAL1	get {"path": "part/get", "id": "'CREAL1'"}	0kB
+shown 2 of 2 — complete

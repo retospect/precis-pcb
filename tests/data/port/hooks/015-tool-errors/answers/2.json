@@ -1,0 +1,15 @@
+{
+ "evidence": {
+  "counts": {
+   "unrouted": 3
+  },
+  "nets": 3,
+  "pending": [
+   "GND",
+   "SIG",
+   "VDD"
+  ]
+ },
+ "reason": null,
+ "verdict": "fail"
+}

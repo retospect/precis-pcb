@@ -1,0 +1,21 @@
+{
+ "board_id": 35,
+ "calls": [
+  {
+   "ref_id": 78,
+   "spec": {
+    "pcb": "hook-035-netlist-waived",
+    "type": "netlist_drc_clean"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 76,
+ "slug": "hook-035-netlist-waived"
+}

@@ -1,0 +1,193 @@
+{
+ "board_id": 23,
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": {
+  "chunks": [
+   {
+    "chunk_kind": "job_summary",
+    "created_at": "2026-12-06T17:53:45.892004+00:00",
+    "density": null,
+    "embedding": null,
+    "id": 92,
+    "keywords": null,
+    "meta": {},
+    "ord": 0,
+    "ref_id": 49,
+    "slug": null,
+    "text": "pre-route DRC gate OVERRIDDEN (force=True): wrote a placement with 6 error(s) over a stored one with 0\npre-route DRC: 6 placement error(s) \u2014 unmanufacturable as placed, before a single trace is routed (run view='drc' for the full check):\n  \u2717 outline_containment: pad[GND] on F.Cu (-2.155mm) \u2014 pad[GND] on F.Cu lies entirely outside the board outline \u2014 2.155mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: pad[GND] on F.Cu (-2.884mm) \u2014 pad[GND] on F.Cu lies entirely outside the board outline \u2014 2.884mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: pad[VDD] on F.Cu (-2.155mm) \u2014 pad[VDD] on F.Cu lies entirely outside the board outline \u2014 2.155mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: pad[VDD] on F.Cu (-1.884mm) \u2014 pad[VDD] on F.Cu lies entirely outside the board outline \u2014 1.884mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: part C1 (-2.130mm) \u2014 part C1 lies entirely outside the board outline \u2014 2.130mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: part U1 (-1.859mm) \u2014 part U1 lies entirely outside the board outline \u2014 1.859mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  violator(s) you can pin or move: C1, U1\n\nplaced 2 instance(s), 50 iters \u2014 cost 89.0874 -> 5.0363, 6 pre-route DRC error(s) (stored placement had 0)\n\ntotal=5.0363 money=5.0115 risk=0.0002 before=89.0874 accepted=20/50 best_at=12/20 moves=rotate:3,swap:8,translate:9\n\n{name\tfamily\tvalue\tpeak_region\twhy}\nlayer_count\tmoney\t5.0\t\teach copper layer is a discrete lamination/drill fab step\nextended_part_fees\tmoney\t0.0\t\tJLC's flat per-line surcharge for Extended-library parts\nvia_count\tmoney\t0.0\t\teach via is a separately drilled/plated hole\nalignment\tmoney\t0.000763\t\tragged placement assembles/inspects worse -- pick-and-place programming and AOI/visual inspection both read faster off a row or column of parts whose centres line up than off the same parts scattered by a fraction of a millimetre; the first COSMETIC pressure riding the MONEY family (USD) rather than the MARGIN one (fraction-of-own-budget -- docs/backlog/pcb-global-codesign-north-star.md invariant 3: a weak aesthetic pressure must never contend with real manufacturing risk on the latter's own scale, or its fraction would be measured against a physical budget it has no claim on -- see this module's own docstring)\nboard_area\tmoney\t0.008\t\tfab price scales with panel area\nmeasures\tmoney\t0.0\t\tauthor-stated placement intent (create {\"path\": \"pcb/put\", \"measures\": [\"<measures>\"]}) \u2014 a proximity/separation/align goal between two named instances (align: or one instance and a fixed datum), priced as a linear-in-violation-mm penalty so the anneal steers toward it; 'hard' measures are priced decisively above 'soft' ones, never as a legality rejection (precis-measures-help)\ngap_capacity\tmargin\t0.000113\tR2C2\ta trace physically cannot exceed the width a gap allows \u2014 a manufacturing impossibility, not a preference\ncoupling\tmargin\t0.0\tR2C2\taggressor edge rate x victim susceptibility x proximity is the physical coupled-noise mechanism\nthermal_rise\tmargin\t1.1e-05\t\tcurrent-carrying traces heat per IPC-2221; exceeding the class budget risks yield/reliability\nboard_edge_clearance\tmargin\t0.0\tR2C2\tcopper must clear the panel edge by the fab's own margin -- the same rule drc.check_board_edge_clearance enforces as a hard/soft two-tier finding, graded here as intrusion-or-overshoot depth (fraction of the required clearance) so the optimizer has a slope to descend rather than a plateau\nlabel_room\tmargin\t0.0\tR2C2\ta part flush against the outline leaves no room for its refdes label between the courtyard and the cut edge -- the draw drops it and the silk_missing DRC error lands; the placer holds the courtyard one label height plus the silk clearance off the outline so the label spots on every side stay inside the board\ncrossings\tmargin\t0.0\tlayer0\ta same-layer crossing cannot be realized as sketched without spending a via or a reroute -- the exact thing the layered ratsnest exists to make legible and resolvable\n\n{region\tpeak_term\tpeak_penalty\tnets\tlocked}\nR2C2\tgap_capacity\t0.000113\tC1,GND,GND~VDD,VDD\t\nR2C1\tboard_edge_clearance\t0.0\tU1\t\nlayer0\tcrossings\t0.0\tlayer0\t\nlayer1\tcrossings\t0.0\tlayer1\t\nlayer2\tcrossings\t0.0\tlayer2\t\nlayer3\tcrossings\t0.0\tlayer3\t",
+    "token_count": null,
+    "updated_at": "2026-12-06T17:53:45.892004+00:00"
+   }
+  ],
+  "events": [],
+  "job": {
+   "alert_source": null,
+   "authors": null,
+   "auto_refresh_days": null,
+   "created_at": "2026-12-06T17:53:45.770135+00:00",
+   "doi_status": null,
+   "doi_validated_at": null,
+   "fingerprint": null,
+   "human_verified_at": null,
+   "human_verified_by": null,
+   "human_verified_note": null,
+   "id": 49,
+   "kind": "job",
+   "meta": {
+    "executor": "job_inproc",
+    "filed_by": {
+     "principal": "worker:cli"
+    },
+    "idem_key": "pcb_place:48:4088a1514eeabbabb6fd3d48",
+    "job_type": "pcb_place",
+    "origin": "background",
+    "params": {
+     "force": true,
+     "iters": 50,
+     "pcb_ref_id": 48,
+     "seed": 1
+    },
+    "run_record": {
+     "code_version": 1,
+     "footprint_digest": "d05e2715f9b71d0ecf754def",
+     "input_digest": "4088a1514eeabbabb6fd3d48",
+     "op": "place",
+     "outcome": "committed",
+     "params": {
+      "force": true,
+      "iters": 50,
+      "pcb_ref_id": 48,
+      "seed": 1
+     },
+     "placement_only": true,
+     "placer": "anneal",
+     "placer_code_version": 5,
+     "poses": {
+      "C1": {
+       "rot": 90.0,
+       "side": "top",
+       "x": 12.594778888418219,
+       "y": 12.16462073014521
+      },
+      "U1": {
+       "rot": 180.0,
+       "side": "top",
+       "x": 12.365764960989793,
+       "y": 9.97880844423382
+      }
+     },
+     "result_digest": "4ae613d404b05b875f9b9672",
+     "ripped_fixed_ids": [],
+     "schema": "precis_pcb-run/1",
+     "scores": {
+      "cost_after": 5.0363,
+      "cost_before": 89.0874,
+      "iters": 50
+     }
+    },
+    "share_key": "pcb_place",
+    "size": {
+     "name": "iters",
+     "value": 50
+    }
+   },
+   "owner_login": null,
+   "parent_id": 48,
+   "pdf_pages": null,
+   "pdf_role": null,
+   "pdf_sha256": null,
+   "prio": null,
+   "provider": null,
+   "refreshed_at": null,
+   "resolved_at": null,
+   "retired_at": null,
+   "retracted_at": null,
+   "retraction_checked_at": null,
+   "retraction_reason": null,
+   "retraction_status": null,
+   "retraction_url": null,
+   "set_by": null,
+   "slug": null,
+   "title": "pcb_place (unlinked)",
+   "updated_at": "2026-12-06T17:53:45.770135+00:00",
+   "year": null
+  },
+  "snapshot": null,
+  "tags": [
+   "STATUS:queued"
+  ]
+ },
+ "outside_before": {
+  "chunks": [],
+  "events": [],
+  "job": {
+   "alert_source": null,
+   "authors": null,
+   "auto_refresh_days": null,
+   "created_at": "2026-12-06T17:53:45.770135+00:00",
+   "doi_status": null,
+   "doi_validated_at": null,
+   "fingerprint": null,
+   "human_verified_at": null,
+   "human_verified_by": null,
+   "human_verified_note": null,
+   "id": 49,
+   "kind": "job",
+   "meta": {
+    "executor": "job_inproc",
+    "filed_by": {
+     "principal": "worker:cli"
+    },
+    "idem_key": "pcb_place:48:4088a1514eeabbabb6fd3d48",
+    "job_type": "pcb_place",
+    "origin": "background",
+    "params": {
+     "force": true,
+     "iters": 50,
+     "pcb_ref_id": 48,
+     "seed": 1
+    },
+    "share_key": "pcb_place",
+    "size": {
+     "name": "iters",
+     "value": 50
+    }
+   },
+   "owner_login": null,
+   "parent_id": 48,
+   "pdf_pages": null,
+   "pdf_role": null,
+   "pdf_sha256": null,
+   "prio": null,
+   "provider": null,
+   "refreshed_at": null,
+   "resolved_at": null,
+   "retired_at": null,
+   "retracted_at": null,
+   "retraction_checked_at": null,
+   "retraction_reason": null,
+   "retraction_status": null,
+   "retraction_url": null,
+   "set_by": null,
+   "slug": null,
+   "title": "pcb_place (unlinked)",
+   "updated_at": "2026-12-06T17:53:45.770135+00:00",
+   "year": null
+  },
+  "snapshot": null,
+  "tags": [
+   "STATUS:queued"
+  ]
+ },
+ "params": {
+  "force": true,
+  "iters": 50,
+  "pcb_ref_id": 48,
+  "seed": 1
+ },
+ "ref_id": 48,
+ "slug": "job-023-place-force-worse"
+}

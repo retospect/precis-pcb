@@ -1,0 +1,12 @@
+{
+ "body": {
+  "length": 10,
+  "sha256": "66ee9d4862a1b30a14eb19b578110d5bfbe26de728620a706d0af09c150ebcb7"
+ },
+ "headers": {
+  "cache-control": "private, max-age=86400",
+  "content-type": "image/png",
+  "x-content-type-options": "nosniff"
+ },
+ "status": 200
+}

@@ -1,0 +1,21 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "ref_id": 86,
+   "spec": {
+    "pcb": true,
+    "type": "placement_legal"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-039-placement-bool"
+}

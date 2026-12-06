@@ -1,0 +1,11 @@
+{
+ "events": [
+  {
+   "call": "record_failure",
+   "kwargs": {},
+   "message": "A1, A2, A3 need [P1,P2]: 3 signals, 2 pins"
+  }
+ ],
+ "lease_renewals": 0,
+ "requests": []
+}

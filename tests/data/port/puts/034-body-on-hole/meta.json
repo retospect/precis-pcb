@@ -1,0 +1,66 @@
+{
+ "calls": [
+  {
+   "args": {
+    "components": [
+     {
+      "footprint": "sns-comb",
+      "label": "comb",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "SNS1",
+      "x": 12.0,
+      "y": 0.0
+     }
+    ],
+    "connections": [],
+    "features": [
+     {
+      "ftype": "mounting_hole",
+      "geom": {
+       "diameter": 3.2
+      },
+      "x": 10.0,
+      "y": 0.0
+     }
+    ],
+    "footprints": [
+     {
+      "name": "sns-comb",
+      "pads": [
+       {
+        "h": 0.8,
+        "pin": "1",
+        "shape": "rect",
+        "w": 1.0,
+        "x": 0.0,
+        "y": -0.4
+       },
+       {
+        "h": 0.8,
+        "pin": "2",
+        "shape": "rect",
+        "w": 1.0,
+        "x": 0.0,
+        "y": 0.4
+       }
+      ]
+     }
+    ],
+    "nets": []
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": null,
+ "slug": "put-034-body-on-hole"
+}

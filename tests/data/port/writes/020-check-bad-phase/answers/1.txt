@@ -1,0 +1,2 @@
+REFUSED BadInput: view='check' args.phase='maybe' not recognized
+options: netlist, placed, routed, fab

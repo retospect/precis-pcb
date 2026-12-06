@@ -1,0 +1,15 @@
+{
+ "body": {
+  "members": {
+   "web-016-fab-download-bom.csv": "5bdd3cdfdceb509608a3d88cf5ffa9b3fa9baf8378eb05a0f5733fe5f524f2cb",
+   "web-016-fab-download-cpl.csv": "2317e794e44b553be87e126887e641708da6a113e0ab9d64a9971ecc9c30b0f9",
+   "web-016-fab-download-fab.zip": "a80814e1e04a2a31ec0b1559b1be2c1abc84f97221133ccc2b7d9900c64b6e85"
+  }
+ },
+ "headers": {
+  "cache-control": "no-store",
+  "content-disposition": "attachment; filename=\"web-016-fab-download-fab-package.zip\"",
+  "content-type": "application/zip"
+ },
+ "status": 200
+}

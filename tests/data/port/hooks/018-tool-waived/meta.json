@@ -1,0 +1,18 @@
+{
+ "board_id": 18,
+ "calls": [
+  {
+   "item_name": "drc-clean",
+   "ref_id": 32
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 32,
+ "slug": "hook-018-tool-waived"
+}

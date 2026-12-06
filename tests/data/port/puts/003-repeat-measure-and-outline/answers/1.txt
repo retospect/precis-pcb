@@ -1,0 +1,12 @@
+# put-003-repeat-measure-and-outline — created: +2 part(s), +2 net(s), +4 conn(s), +1 measure(s), +1 feature(s)  (now 2 part(s), 2 net(s))
+## netlist: 2 net(s) (by class —:2), 0 netless pin(s)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+R1	R 10k	—	top	@5,5	—	—
+R2	R 10k	—	top	@12,5	—	—
+## nets
+{net	class	fanout	I	w}
+A	—	2		
+B	—	2		
+## route status: 2 net(s): 2 unrouted

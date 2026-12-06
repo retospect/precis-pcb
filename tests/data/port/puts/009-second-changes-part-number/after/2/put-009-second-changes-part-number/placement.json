@@ -1,0 +1,8 @@
+{
+ "fixed_copper": [],
+ "form": 1,
+ "poses": {
+  "R1": {"layer": "top", "rot": 0.0, "x": 13.0, "y": 10.0},
+  "R2": {"layer": "top", "rot": 0.0, "x": 16.0, "y": 10.0}
+ }
+}

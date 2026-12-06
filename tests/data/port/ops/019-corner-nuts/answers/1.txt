@@ -1,0 +1,2 @@
+op-019-corner-nuts: 4 corner nuts at (5 mm, 5 mm) from each corner, corner_radius_mm = 5 (0 earlier corner nut(s) replaced)
+Next: get {"path": "pcb/get", "id": "op-019-corner-nuts", "view": "check"}

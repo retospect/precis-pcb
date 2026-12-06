@@ -1,0 +1,20 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "ref_id": 101,
+   "spec": {
+    "type": "netlist_drc_clean"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-046-netlist-no-design"
+}

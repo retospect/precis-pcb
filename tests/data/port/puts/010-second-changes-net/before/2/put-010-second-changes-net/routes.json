@@ -1,0 +1,25 @@
+{
+ "copper": [
+  {
+   "ctype": "track",
+   "layer": "B.Cu",
+   "net": "N1",
+   "segments": [{"end": [5.0, 9.0], "shape": "line", "start": [-5.0, 9.0]}],
+   "width_mm": 0.2
+  },
+  {
+   "ctype": "track",
+   "layer": "B.Cu",
+   "net": "N2",
+   "segments": [{"end": [5.0, 8.4], "shape": "line", "start": [-5.0, 8.4]}],
+   "width_mm": 0.2
+  }
+ ],
+ "for": "f0cf9348508912889cebf260da160aa680aef489af8b914748e87857f89bf346",
+ "form": 1,
+ "planes": [],
+ "routes": {
+  "N1": {"fail": null, "layer_assign": [], "meta": {}, "status": "realized", "topology": [], "tree": []},
+  "N2": {"fail": null, "layer_assign": [], "meta": {}, "status": "realized", "topology": [], "tree": []}
+ }
+}

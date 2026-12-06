@@ -1,0 +1,3 @@
+# trace from GND
+GND
+ends: U1.GND, U2.GND

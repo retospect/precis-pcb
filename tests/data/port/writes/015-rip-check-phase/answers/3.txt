@@ -1,0 +1,2 @@
+write-015-rip-check-phase: phase = fab (authored — pcb_boards.meta['phase'])
+Next: get {"path": "pcb/get", "id": "write-015-rip-check-phase", "view": "check"}

@@ -1,0 +1,30 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "drill": 0.6,
+     "hole": "add",
+     "op": "pad",
+     "pad": "1",
+     "refdes": "U1",
+     "x": 0.5,
+     "y": 1.0
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 29,
+ "ref_ids": {
+  "29": "op-018-pad-ambiguous"
+ },
+ "slug": "op-018-pad-ambiguous"
+}

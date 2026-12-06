@@ -1,0 +1,1 @@
+# net class 'signal' rules set: {'clearance_mm': 0.3}

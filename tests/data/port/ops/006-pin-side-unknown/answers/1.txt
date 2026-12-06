@@ -1,0 +1,2 @@
+REFUSED NotFound: net 'NOPE' not found in 'op-006-pin-side-unknown'
+next: get {"path": "pcb/get", "id": "op-006-pin-side-unknown"} lists this design's nets

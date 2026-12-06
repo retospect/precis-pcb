@@ -1,0 +1,1 @@
+"REFUSED BadInput: PCB run differs from an existing board; this import does not replace or retire board rows\nnext: create {\"path\": \"pcb/put\", \"id\": \"<new-slug>\", \"run\": {\"manifest.json\": \"<text>\", \"trace.json\": \"<text>\"}}"

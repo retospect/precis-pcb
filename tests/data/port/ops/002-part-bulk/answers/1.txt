@@ -1,0 +1,5 @@
+# part — 2 bound
+{refdes	part	previous	stamped	value	label}
+R1	C9001	(prev —)	courtyard, footprint, height_mm	10k	Sense
+R2	C9002	(prev —)	courtyard, footprint, height_mm	—	R 10k 0402 1%warn: R2: catalog row C9002 names no value — stored value and label 'R 10k 0402 1%' kept; the label may be stale (label=/value= can set it)
+

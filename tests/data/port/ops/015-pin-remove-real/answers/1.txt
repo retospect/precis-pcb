@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: component U1: pin 'SPARE' is a pad of the cached footprint, not a ghost; mark it unused with op='pins' (pins=[{'name':'SPARE','unused':true}]) instead
+next: fix the named pin and retry; nothing was changed

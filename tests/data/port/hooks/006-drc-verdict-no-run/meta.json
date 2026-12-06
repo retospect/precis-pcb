@@ -1,0 +1,18 @@
+{
+ "board_id": 6,
+ "calls": [
+  {
+   "board": "pb9",
+   "ref_id": 9
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 9,
+ "slug": "hook-006-drc-verdict-no-run"
+}

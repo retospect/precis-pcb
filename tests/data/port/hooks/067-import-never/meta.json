@@ -1,0 +1,19 @@
+{
+ "after_ref_id": null,
+ "board_id": null,
+ "calls": [
+  {
+   "out_dir": "run",
+   "run_job": 2000000000
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-067-import-never"
+}

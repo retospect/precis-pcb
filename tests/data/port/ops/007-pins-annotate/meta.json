@@ -1,0 +1,32 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "pins",
+     "pins": [
+      {
+       "etype": "power_in",
+       "name": "VDD",
+       "rail": "vcc"
+      }
+     ],
+     "refdes": "U1"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 10,
+ "ref_ids": {
+  "10": "op-007-pins-annotate"
+ },
+ "slug": "op-007-pins-annotate"
+}

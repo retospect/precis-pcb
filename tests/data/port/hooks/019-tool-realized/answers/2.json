@@ -1,0 +1,10 @@
+{
+ "evidence": {
+  "dangling_net_count": 0,
+  "dangling_nets": [],
+  "unconnected_pin_count": 0,
+  "unconnected_pins": []
+ },
+ "reason": null,
+ "verdict": "pass"
+}

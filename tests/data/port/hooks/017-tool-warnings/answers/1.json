@@ -1,0 +1,10 @@
+{
+ "evidence": {
+  "by_rule": {},
+  "errors": 0,
+  "run_id": "017-tool-warnings",
+  "warnings": 1
+ },
+ "reason": null,
+ "verdict": "pass"
+}

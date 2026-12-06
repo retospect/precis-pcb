@@ -1,0 +1,20 @@
+{
+ "calls": [
+  {
+   "args": {
+    "components": [
+     {
+      "footprint": "taz_comb_s1_c",
+      "refdes": "E1"
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": null,
+ "slug": "put-027-missing-local-footprint"
+}

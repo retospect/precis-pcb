@@ -1,0 +1,24 @@
+{
+ "batch": {
+  "components": [
+   {"label": "ic", "pins": [{"name": "1"}], "refdes": "A"},
+   {"label": "ic", "pins": [{"name": "1"}], "refdes": "B"},
+   {"label": "ic", "pins": [{"name": "1"}], "refdes": "C"},
+   {"label": "ic", "pins": [{"name": "1"}], "refdes": "D"}
+  ],
+  "connections": [
+   {"net": "N1", "pin": "1", "refdes": "B"},
+   {"net": "N2", "pin": "1", "refdes": "A"},
+   {"net": "N2", "pin": "1", "refdes": "C"},
+   {"net": "N2", "pin": "1", "refdes": "D"}
+  ],
+  "net_classes": {"wide": {"clearance_mm": 0.8}},
+  "nets": [
+   {"class": "wide", "current": 0.001, "domain": "electrical", "name": "N1", "width_mm": 0.3},
+   {"class": "signal", "current": 0.001, "domain": "electrical", "name": "N2"}
+  ]
+ },
+ "form": 1,
+ "phase": "routed",
+ "title": "put-010-second-changes-net"
+}

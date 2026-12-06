@@ -1,0 +1,1 @@
+channel-map: no clients - declare client_of on pins and supplies on the supplying part's components entry

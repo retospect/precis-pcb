@@ -1,0 +1,1 @@
+write-013-phase-clear: phase claim cleared — the check surface derives it (netlist/placed/routed from board state; fab is never derived)

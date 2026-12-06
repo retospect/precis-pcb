@@ -1,0 +1,28 @@
+{
+ "batch": {
+  "components": [
+   {
+    "frame": 2,
+    "label": "U1",
+    "pins": [{"meta": {"assume": "fixture pin", "fmax_hz": 0.0}, "name": "1", "tags": ["bidi"]}],
+    "refdes": "U1"
+   },
+   {
+    "frame": 3,
+    "label": "U2",
+    "pins": [{"meta": {"assume": "fixture pin", "fmax_hz": 0.0}, "name": "1", "tags": ["bidi"]}],
+    "refdes": "U2"
+   }
+  ],
+  "connections": [{"net": "VCC", "pin": "1", "refdes": "U1"}, {"net": "VCC", "pin": "1", "refdes": "U2"}],
+  "meta": {
+   "generated": {
+    "pcb_batch_sha": "a6fba21ad3dd8f262efd5f81427056c268c63b6bc69f8eeb3ba170deade90244",
+    "trace": {"root": "74f19a7707f0cfb3", "run_job": 116}
+   }
+  },
+  "nets": [{"domain": "electrical", "meta": {"frame": 5}, "name": "VCC"}]
+ },
+ "form": 1,
+ "title": "hook-052-import-deleted"
+}

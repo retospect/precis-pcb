@@ -1,0 +1,5 @@
+# route feasibility (estimate, not real routing)
+airwires: 0  (H 0 / V 0)
+residual same-layer crossings: 0
+≈ vias needed: 0 (crossings only)
+Note: a coarse H/V Manhattan estimate; the rented router (Slice 6) is authoritative.

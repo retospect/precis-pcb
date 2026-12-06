@@ -1,0 +1,15 @@
+{
+ "checks": 0,
+ "documents": {
+  "board.json": "c9b0acf3cadeeeb7fbfb7d7532c27666dd04ea472c0ecf68e4a268b94149aa4c",
+  "notes.jsonl": "e8460ee7c5c9cdc8aab9da2c5f70ce9ccff18b906fba4b289a10196c3d78b9a3",
+  "placement.json": "03428a300c6fbc11f44c37b587cba69acc7693264c8d442aea1fbfe7a517e27b"
+ },
+ "form": 1,
+ "n": 1,
+ "op": "put",
+ "previous": null,
+ "revision": "5d9a7dd043a9d82f149ec465ae416740804b5252787c226984209f3448fc0f79",
+ "snapshots": 0,
+ "state": 1
+}

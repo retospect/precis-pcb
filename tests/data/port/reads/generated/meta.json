@@ -1,0 +1,51 @@
+{
+ "cases": [
+  {
+   "args": null,
+   "id": "",
+   "name": "120-capability",
+   "view": "capability"
+  },
+  {
+   "args": {
+    "format": "ledger",
+    "name": "ARR1"
+   },
+   "id": "",
+   "name": "121-capability",
+   "view": "capability"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "122-measures",
+   "view": "measures"
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": 7,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "EWOD pad array (3x3 full)",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "ARR1"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {}
+ },
+ "ref_id": 11,
+ "slug": "judge-generated"
+}

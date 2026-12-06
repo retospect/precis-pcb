@@ -1,0 +1,1 @@
+no construction trace bound to judge-placed — bindings land via a batch put carrying args={'trace': <run's trace.json>} (meta.generated.trace)

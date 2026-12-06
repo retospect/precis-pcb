@@ -1,0 +1,24 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "model_requests": [
+  []
+ ],
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "requests": [
+  [
+   "GET",
+   "/pcb/web-008-detail-unknown",
+   {}
+  ]
+ ],
+ "slug": "web-008-detail-unknown"
+}

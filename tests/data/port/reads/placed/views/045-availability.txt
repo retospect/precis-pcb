@@ -1,0 +1,5 @@
+# availability — 2 BOM line(s)
+2 line(s) have no LCSC number (not orderable at JLCPCB)
+{refdes	qty	lcsc	mfr_part	lib	stock	$ea	lifecycle	fetched}
+U1	1	—	—	—	—	—	ok	—
+U2	1	—	—	—	—	—	ok	—

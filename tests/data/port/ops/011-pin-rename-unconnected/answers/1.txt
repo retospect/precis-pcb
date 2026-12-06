@@ -1,0 +1,2 @@
+# U1: pin SPARE renamed to SPARE2
+Next: get {"path": "pcb/get", "id": "op-011-pin-rename-unconnected", "view": "footprints"} — the pin-name warning no longer lists it.

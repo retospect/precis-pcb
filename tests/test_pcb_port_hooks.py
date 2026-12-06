@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from precis_pcb.hooks import PcbKindHooks
+from tests.port_data import recording
 from tests.port_hooks import (
     HOOK_DIFFERS,
     HOOK_LIVE_ONLY,
@@ -59,7 +60,7 @@ def test_the_hooks_are_recorded(store):
     dump_hooks(store, Path(os.environ["PRECIS_PCB_HOOKS_OUT"]))
 
 
-_RECORDING = os.environ.get("PRECIS_PCB_HOOKS_DIR")
+_RECORDING = recording("hooks")
 
 
 class _Records:

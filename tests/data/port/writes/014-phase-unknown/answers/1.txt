@@ -1,0 +1,2 @@
+REFUSED BadInput: op='phase' phase='maybe' not recognized
+options: netlist, placed, routed, fab

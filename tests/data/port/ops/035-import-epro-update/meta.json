@@ -1,0 +1,28 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "import_epro",
+     "report": true,
+     "source": "export:pb58"
+    },
+    "id": "op-035-import-epro-update-copy"
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 58,
+ "ref_ids": {
+  "58": "op-035-import-epro-update",
+  "59": "op-035-import-epro-update-copy"
+ },
+ "slug": "op-035-import-epro-update"
+}

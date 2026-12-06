@@ -1,0 +1,7 @@
+⚠️  DEPRECATED: the autoplace argument now ENQUEUES a worker job instead of computing inline — use create {"path": "pcb/put", "op": "place"} directly (same params, same job); this alias will be removed. See precis-pcb-help.
+
+# place put-018-autoplace-job — enqueued
+created job ref_id=34 (job_type='pcb_place', queued on this store)
+
+No live worker on this store — nothing claims the job until something drains it in-process (precis.workers.executors.job_inproc.run_job_inproc_pass), which runs the draining process's own code.
+Next: get {"path": "pcb/get", "id": "put-018-autoplace-job", "view": "crossings"} to check progress once the job lands.

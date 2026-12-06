@@ -1,0 +1,24 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "corner_nuts"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 30,
+ "ref_ids": {
+  "30": "op-019-corner-nuts"
+ },
+ "slug": "op-019-corner-nuts"
+}

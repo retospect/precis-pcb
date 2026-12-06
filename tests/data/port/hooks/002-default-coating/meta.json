@@ -1,0 +1,20 @@
+{
+ "board_id": 2,
+ "calls": [
+  {
+   "checklist": {
+    "name": "pcb-mech-env"
+   },
+   "ref_id": 3
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 3,
+ "slug": "hook-002-default-coating"
+}

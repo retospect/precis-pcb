@@ -1,0 +1,38 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "from": "op-028-fork-edit",
+     "op": "fork"
+    },
+    "id": "op-028-fork-edit-copy"
+   }
+  ],
+  [
+   "put",
+   {
+    "args": {
+     "net": "SIG",
+     "op": "rip"
+    },
+    "id": "op-028-fork-edit-copy"
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 46,
+ "ref_ids": {
+  "46": "op-028-fork-edit",
+  "47": "op-028-fork-edit-copy"
+ },
+ "slug": "op-028-fork-edit"
+}

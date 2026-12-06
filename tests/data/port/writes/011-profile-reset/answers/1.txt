@@ -1,0 +1,2 @@
+write-011-profile-reset: profile = prototype — prototype board, hand assembled, probed and reworked (authored — pcb_boards.meta['profile'])
+Next: get {"path": "pcb/get", "id": "write-011-profile-reset", "view": "check"}

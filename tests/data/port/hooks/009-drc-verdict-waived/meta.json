@@ -1,0 +1,18 @@
+{
+ "board_id": 9,
+ "calls": [
+  {
+   "board": "pb15",
+   "ref_id": 15
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 15,
+ "slug": "hook-009-drc-verdict-waived"
+}

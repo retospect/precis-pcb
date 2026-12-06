@@ -1,0 +1,26 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "part",
+     "part": "100k 0402",
+     "refdes": "U1"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 6,
+ "ref_ids": {
+  "6": "op-003-part-bad-number"
+ },
+ "slug": "op-003-part-bad-number"
+}

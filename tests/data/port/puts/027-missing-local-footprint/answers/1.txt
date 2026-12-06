@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb component 'E1': footprint 'taz_comb_s1_c' names no footprint on this board — the part would get no pads
+next: author it in the same put — args={'footprints': [{'name': 'taz_comb_s1_c', 'pads': [...]}]} — or, in a board script, register it with b.footprint(pcb.Footprint('taz_comb_s1_c', [...])) before b.part(); footprint rows are per-board — re-author one carried by another board under this put

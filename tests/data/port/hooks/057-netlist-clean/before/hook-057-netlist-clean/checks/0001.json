@@ -1,0 +1,11 @@
+{
+ "at": "2026-12-06T17:53:54.192475+00:00",
+ "findings": [],
+ "for": "0f8dd2deeb00ab8dd3d298460f33eaa343397fc2f76472f250bc8f2c89586384",
+ "form": 1,
+ "pads_only": false,
+ "phase": null,
+ "routes": null,
+ "run": "057-netlist-clean",
+ "scope": "full"
+}

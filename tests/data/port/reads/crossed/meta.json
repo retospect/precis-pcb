@@ -1,0 +1,114 @@
+{
+ "cases": [
+  {
+   "args": null,
+   "id": "",
+   "name": "123-crossings",
+   "view": "crossings"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "124-feasibility",
+   "view": "feasibility"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "125-topo",
+   "view": "topo"
+  },
+  {
+   "args": {
+    "part": "pairs",
+    "run": "latest"
+   },
+   "id": "",
+   "name": "126-topo",
+   "view": "topo"
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": 8,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "A"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 9,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "B"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 10,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "C"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 11,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "D"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {}
+ },
+ "ref_id": 12,
+ "slug": "judge-crossed"
+}

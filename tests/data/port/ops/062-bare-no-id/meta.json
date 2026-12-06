@@ -1,0 +1,20 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "id": ""
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": null,
+ "ref_ids": {},
+ "slug": "op-062-bare-no-id"
+}

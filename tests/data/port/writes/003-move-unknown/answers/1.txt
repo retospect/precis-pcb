@@ -1,0 +1,2 @@
+REFUSED NotFound: pcb instance 'NOPE' not found in 'write-003-move-unknown'
+next: get {"path": "pcb/get", "id": "write-003-move-unknown"} lists this design's refdes

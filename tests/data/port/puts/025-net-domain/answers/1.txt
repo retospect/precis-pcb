@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: net 'COOLANT_IN' has domain='fluidic' — v1 routes electrical nets only; fluidic/thermal are schema-reserved
+next: omit 'domain' (defaults to electrical) or use domain='electrical'

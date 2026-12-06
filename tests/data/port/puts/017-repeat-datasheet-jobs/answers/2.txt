@@ -1,0 +1,10 @@
+# put-017-repeat-datasheet-jobs — extended: +0 part(s), +0 net(s), +0 conn(s), +1 footprint(s)  (now 3 part(s), 0 net(s))
+## netlist: 0 net(s), 6 netless pin(s)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+R1	res	C25900	top	@13,10	—	—
+R2	res	C1525	top	@16,10	—	—
+R3	res	C25900	top	@19,10	—	—
+## nets
+{net	class	fanout	I	w}

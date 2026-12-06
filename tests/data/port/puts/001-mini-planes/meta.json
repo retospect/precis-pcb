@@ -1,0 +1,241 @@
+{
+ "calls": [
+  {
+   "args": {
+    "components": [
+     {
+      "footprint": "MINI8",
+      "label": "mini",
+      "pins": [
+       {
+        "name": "SIG"
+       },
+       {
+        "name": "VDD"
+       },
+       {
+        "name": "GND"
+       },
+       {
+        "name": "AUX",
+        "unused": true
+       },
+       {
+        "name": "AUX2",
+        "unused": true
+       }
+      ],
+      "refdes": "U1",
+      "x": -8.0,
+      "y": 0.0
+     },
+     {
+      "footprint": "MINI8",
+      "label": "mini",
+      "pins": [
+       {
+        "name": "SIG"
+       },
+       {
+        "name": "VDD"
+       },
+       {
+        "name": "GND"
+       },
+       {
+        "name": "AUX",
+        "unused": true
+       },
+       {
+        "name": "AUX2",
+        "unused": true
+       }
+      ],
+      "refdes": "U2",
+      "x": 8.0,
+      "y": 0.0
+     }
+    ],
+    "connections": [
+     {
+      "net": "SIG",
+      "pin": "SIG",
+      "refdes": "U1"
+     },
+     {
+      "net": "SIG",
+      "pin": "SIG",
+      "refdes": "U2"
+     },
+     {
+      "net": "VDD",
+      "pin": "VDD",
+      "refdes": "U1"
+     },
+     {
+      "net": "VDD",
+      "pin": "VDD",
+      "refdes": "U2"
+     },
+     {
+      "net": "GND",
+      "pin": "GND",
+      "refdes": "U1"
+     },
+     {
+      "net": "GND",
+      "pin": "GND",
+      "refdes": "U2"
+     }
+    ],
+    "features": [
+     {
+      "ftype": "outline",
+      "geom": {
+       "path": [
+        [
+         -15,
+         -15
+        ],
+        [
+         15,
+         -15
+        ],
+        [
+         15,
+         15
+        ],
+        [
+         -15,
+         15
+        ]
+       ]
+      }
+     }
+    ],
+    "footprints": [
+     {
+      "name": "MINI8",
+      "pads": [
+       {
+        "h": 0.6,
+        "number": "1",
+        "shape": "rect",
+        "w": 0.6,
+        "x": -3.0,
+        "y": 0
+       },
+       {
+        "h": 0.6,
+        "number": "2",
+        "shape": "rect",
+        "w": 0.6,
+        "x": -2.0,
+        "y": 0
+       },
+       {
+        "h": 0.6,
+        "number": "3",
+        "shape": "rect",
+        "w": 0.6,
+        "x": -1.0,
+        "y": 0
+       },
+       {
+        "h": 0.6,
+        "number": "4",
+        "shape": "rect",
+        "w": 0.6,
+        "x": 0.0,
+        "y": 0
+       },
+       {
+        "h": 0.6,
+        "number": "5",
+        "shape": "rect",
+        "w": 0.6,
+        "x": 1.0,
+        "y": 0
+       },
+       {
+        "h": 0.6,
+        "number": "6",
+        "shape": "rect",
+        "w": 0.6,
+        "x": 2.0,
+        "y": 0
+       },
+       {
+        "h": 0.6,
+        "number": "7",
+        "shape": "rect",
+        "w": 0.6,
+        "x": 3.0,
+        "y": 0
+       },
+       {
+        "h": 0.6,
+        "number": "8",
+        "shape": "rect",
+        "w": 0.6,
+        "x": 4.0,
+        "y": 0
+       }
+      ],
+      "pin_map": {
+       "1": "SIG",
+       "2": "SPARE",
+       "3": "AUX",
+       "4": "AUX2",
+       "5": "VDD",
+       "6": {
+        "name": "MT",
+        "tags": [
+         "must_terminate"
+        ]
+       },
+       "7": {
+        "name": "NC1",
+        "tags": [
+         "nc"
+        ]
+       },
+       "8": "GND"
+      }
+     }
+    ],
+    "net_classes": {
+     "sig": {
+      "clearance_mm": 0.3
+     }
+    },
+    "nets": [
+     {
+      "class": "sig",
+      "name": "SIG"
+     },
+     {
+      "name": "VDD"
+     },
+     {
+      "name": "GND"
+     }
+    ],
+    "planes": [
+     {
+      "layer": "In1.Cu",
+      "net": "GND",
+      "priority": 7
+     }
+    ],
+    "profile": "prototype"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": 1,
+ "slug": "put-001-mini-planes"
+}

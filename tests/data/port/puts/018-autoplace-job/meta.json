@@ -1,0 +1,118 @@
+{
+ "calls": [
+  {
+   "args": {
+    "components": [
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "A",
+      "x": 0.0,
+      "y": 0.0
+     },
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "B",
+      "x": 2.0,
+      "y": 2.0
+     },
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "C",
+      "x": 0.0,
+      "y": 2.0
+     },
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "D",
+      "x": 2.0,
+      "y": 0.0
+     }
+    ],
+    "connections": [
+     {
+      "net": "N1",
+      "pin": "1",
+      "refdes": "A"
+     },
+     {
+      "net": "N1",
+      "pin": "1",
+      "refdes": "B"
+     },
+     {
+      "net": "N2",
+      "pin": "1",
+      "refdes": "C"
+     },
+     {
+      "net": "N2",
+      "pin": "1",
+      "refdes": "D"
+     }
+    ],
+    "nets": [
+     {
+      "class": "signal",
+      "current": 0.001,
+      "name": "N1"
+     },
+     {
+      "class": "signal",
+      "current": 0.001,
+      "name": "N2"
+     }
+    ]
+   }
+  },
+  {
+   "args": {
+    "autoplace": {
+     "iters": 2000,
+     "seed": 1
+    }
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs_after": [
+  [],
+  [
+   {
+    "idem_key": "pcb_place:33:7a4fd8a27d121ad1a94b852b",
+    "job_type": "pcb_place",
+    "params": {
+     "iters": 2000,
+     "pcb_ref_id": 33,
+     "seed": 1
+    },
+    "parent_id": 33,
+    "ref_id": 34
+   }
+  ]
+ ],
+ "ref_id": 33,
+ "slug": "put-018-autoplace-job"
+}

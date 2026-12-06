@@ -1,0 +1,649 @@
+{
+ "board_id": 4,
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": {
+  "chunks": [
+   {
+    "chunk_kind": "job_summary",
+    "created_at": "2026-12-06T17:53:42.994147+00:00",
+    "density": null,
+    "embedding": null,
+    "id": 8,
+    "keywords": null,
+    "meta": {},
+    "ord": 0,
+    "ref_id": 8,
+    "slug": null,
+    "text": "topo-place: wrote 4 instance(s) (+2 side flip(s)), 0 proxy crossing(s), airwire 2 mm, 230 evals, 0 pre-route DRC error(s) (stored placement had 0)\nrun files: this job's meta.topo_run (get {\"path\": \"pcb/get\", \"id\": \"<slug>\", \"view\": \"topo\"})\n\nside flips: R1->bottom, U3->bottom\n\nflex slots: wired 2 pin(s) onto their slot net(s) \u2014 U1.P4\u2192SDA, U1.P3\u2192LED\n\n\ntopo-place \u2014 job-004-place-route-after-slots\nverdict: routable on 2 layers (proxy)\ncrossings 0 \u2192 0, airwire 12 \u2192 2 mm, area 73\u00d720 mm\u00b2\nvia bracket: n/a (slice 2); corridor overflow: n/a (slice 4); certificates: n/a (slice 2)\nrun: 230 evals, 1 restart(s), seed 1, effort 200, objective crossings 0.50/ratsnest 0.18/overlap 0.20/spread 0.05/measures 0.00/vias 0.00/backtrack 0.00/direction 0.00/silkroom 0.00/margin 0.00\nelites: 8 (cost median 0.0499, p90 0.1853); best cost 0.2184\nplateau: last improvement 90% of evals \u2014 still improving at the cutoff \u2014 more effort may help\nelite agreement: 0 stable, 4 undetermined: D1, R1, U1, U3\npair map: 1 pairs, best-crossings mean 0.00 p95 0; worst: R1\u2013U3 \u00d70\npin assignment:\n  name            refdes  pin   net\n  LED             U1      P3    LED\n  SDA             U1      P4    SDA\n  crossings vs declaration order: -1\n",
+    "token_count": null,
+    "updated_at": "2026-12-06T17:53:42.994147+00:00"
+   }
+  ],
+  "events": [],
+  "job": {
+   "alert_source": null,
+   "authors": null,
+   "auto_refresh_days": null,
+   "created_at": "2026-12-06T17:53:42.829351+00:00",
+   "doi_status": null,
+   "doi_validated_at": null,
+   "fingerprint": null,
+   "human_verified_at": null,
+   "human_verified_by": null,
+   "human_verified_note": null,
+   "id": 8,
+   "kind": "job",
+   "meta": {
+    "executor": "job_inproc",
+    "filed_by": {
+     "principal": "worker:cli"
+    },
+    "idem_key": "pcb_place:7:d85ed1b6009529ad9c684a5f",
+    "job_type": "pcb_place",
+    "origin": "background",
+    "params": {
+     "iters": 200,
+     "pcb_ref_id": 7,
+     "placer": "topo",
+     "seed": 1
+    },
+    "run_record": {
+     "code_version": 1,
+     "elites": {
+      "topo_run": "elites.json"
+     },
+     "footprint_digest": "54bf8b1d98963852ec50ff8f",
+     "input_digest": "d85ed1b6009529ad9c684a5f",
+     "op": "place",
+     "outcome": "committed",
+     "params": {
+      "iters": 200,
+      "pcb_ref_id": 7,
+      "placer": "topo",
+      "seed": 1
+     },
+     "placement_only": true,
+     "placer": "topo",
+     "placer_code_version": 11,
+     "poses": {
+      "D1": {
+       "rot": 180.0,
+       "side": "top",
+       "x": 51.53099595760974,
+       "y": 8.327982025320278
+      },
+      "R1": {
+       "rot": 90.0,
+       "side": "bottom",
+       "x": 75.71908049887418,
+       "y": 27.863149915607142
+      },
+      "U1": {
+       "rot": 270.0,
+       "side": "top",
+       "x": 124.1447114721312,
+       "y": 9.519898457954815
+      },
+      "U3": {
+       "rot": 180.0,
+       "side": "bottom",
+       "x": 75.17878847121138,
+       "y": 25.736924915607144
+      }
+     },
+     "result_digest": "8e528341127aaf168f453f85",
+     "ripped_fixed_ids": [],
+     "schema": "precis_pcb-run/1",
+     "scores": {
+      "cost_after": 0.2184,
+      "crossings": 0,
+      "evals": 230,
+      "placer": "topo"
+     }
+    },
+    "share_key": "pcb_place",
+    "size": {
+     "name": "iters",
+     "value": 200
+    },
+    "topo_run": {
+     "files": {
+      "elites.json": {
+       "elites": [
+        {
+         "cost": 0.030962778965396315,
+         "pose": [
+          [
+           51.53099595760974,
+           8.327982025320278,
+           2.0,
+           0.0
+          ],
+          [
+           75.71908049887418,
+           27.863149915607142,
+           1.0,
+           1.0
+          ],
+          [
+           124.1447114721312,
+           9.519898457954815,
+           3.0,
+           0.0
+          ],
+          [
+           75.17878847121138,
+           25.85003977216169,
+           2.0,
+           1.0
+          ]
+         ]
+        },
+        {
+         "cost": 0.03428689885609923,
+         "pose": [
+          [
+           51.80546666882199,
+           8.642670724118634,
+           3.0,
+           0.0
+          ],
+          [
+           75.71908049887418,
+           27.863149915607142,
+           1.0,
+           1.0
+          ],
+          [
+           124.47583812147091,
+           10.359314689148013,
+           3.0,
+           0.0
+          ],
+          [
+           75.6148244551079,
+           25.52832360279164,
+           1.0,
+           1.0
+          ]
+         ]
+        },
+        {
+         "cost": 0.04442413232393197,
+         "pose": [
+          [
+           51.21771037578082,
+           8.062562449641268,
+           3.0,
+           0.0
+          ],
+          [
+           75.71908049887418,
+           27.863149915607142,
+           1.0,
+           1.0
+          ],
+          [
+           123.29871244829309,
+           10.739668598296905,
+           3.0,
+           1.0
+          ],
+          [
+           75.6148244551079,
+           25.52832360279164,
+           1.0,
+           1.0
+          ]
+         ]
+        },
+        {
+         "cost": 0.04797670352518291,
+         "pose": [
+          [
+           57.34864170692227,
+           6.586239465533171,
+           3.0,
+           0.0
+          ],
+          [
+           77.50507346470968,
+           26.075191360518474,
+           0.0,
+           1.0
+          ],
+          [
+           113.94464895862026,
+           12.87850087151219,
+           0.0,
+           1.0
+          ],
+          [
+           76.56261590399231,
+           24.701211869544256,
+           0.0,
+           0.0
+          ]
+         ]
+        },
+        {
+         "cost": 0.05188731141986244,
+         "pose": [
+          [
+           67.25765524384754,
+           5.274933021519779,
+           3.0,
+           0.0
+          ],
+          [
+           77.99819719373872,
+           25.872065196240946,
+           0.0,
+           1.0
+          ],
+          [
+           114.69244486555765,
+           7.041546844548472,
+           0.0,
+           1.0
+          ],
+          [
+           76.56261590399231,
+           24.701211869544256,
+           0.0,
+           0.0
+          ]
+         ]
+        },
+        {
+         "cost": 0.07713707475367185,
+         "pose": [
+          [
+           77.48315923647478,
+           90.37898035300955,
+           0.0,
+           1.0
+          ],
+          [
+           81.80122423530226,
+           56.37627330560468,
+           0.0,
+           1.0
+          ],
+          [
+           60.0,
+           60.0,
+           0.0,
+           0.0
+          ],
+          [
+           84.0,
+           60.0,
+           0.0,
+           0.0
+          ]
+         ]
+        },
+        {
+         "cost": 0.185213236358239,
+         "pose": [
+          [
+           77.48315923647478,
+           90.37898035300955,
+           0.0,
+           1.0
+          ],
+          [
+           72.0,
+           60.0,
+           0.0,
+           1.0
+          ],
+          [
+           60.0,
+           60.0,
+           0.0,
+           0.0
+          ],
+          [
+           84.0,
+           60.0,
+           0.0,
+           0.0
+          ]
+         ]
+        },
+        {
+         "cost": 0.18554163719565764,
+         "pose": [
+          [
+           60.0,
+           72.0,
+           0.0,
+           1.0
+          ],
+          [
+           72.0,
+           60.0,
+           0.0,
+           1.0
+          ],
+          [
+           60.0,
+           60.0,
+           0.0,
+           0.0
+          ],
+          [
+           84.0,
+           60.0,
+           0.0,
+           0.0
+          ]
+         ]
+        }
+       ]
+      },
+      "label_spots.json": {
+       "D1": "bottom",
+       "R1": "top-left",
+       "U1": "bottom",
+       "U3": "bottom"
+      },
+      "manifest.json": {
+       "board_hash": "eaaddc4423074550",
+       "code_version": 11,
+       "effort": 200,
+       "footprints": {},
+       "job": "jo8",
+       "label": "job-004-place-route-after-slots",
+       "objective": {
+        "backtrack": 0.0,
+        "crossings": 0.5,
+        "cutcap": 0.03,
+        "direction": 0.0,
+        "fanout": 0.04,
+        "margin": 0.0,
+        "measures": 0.0,
+        "overlap": 0.2,
+        "ratsnest": 0.18,
+        "silkroom": 0.0,
+        "spread": 0.05,
+        "vias": 0.0
+       },
+       "parts": [
+        {
+         "lcsc": null,
+         "refdes": "D1",
+         "source": "script-defined"
+        },
+        {
+         "lcsc": null,
+         "refdes": "R1",
+         "source": "script-defined"
+        },
+        {
+         "lcsc": null,
+         "refdes": "U1",
+         "source": "script-defined"
+        },
+        {
+         "lcsc": null,
+         "refdes": "U3",
+         "source": "script-defined"
+        }
+       ],
+       "result": {
+        "cost": 0.21840986732402384,
+        "crossings": 0,
+        "evals": 230,
+        "last_improve_eval": 207,
+        "legalize": {
+         "moved_mm": 0.0,
+         "noted": 0,
+         "remaining": 0,
+         "resolved": true,
+         "rounds": 2
+        },
+        "length_mm": 1.7136286720818412,
+        "ref": "seed",
+        "ref_values": {
+         "backtrack": 1.0,
+         "crossings": 1.0,
+         "cutcap": 1.0,
+         "direction": 1.0,
+         "fanout": 1.0,
+         "margin": 1.0,
+         "measures": 1.0,
+         "overlap": 1.0,
+         "ratsnest": 12.5,
+         "silkroom": 1.0,
+         "spread": 4.907605960602315,
+         "vias": 1.0
+        },
+        "restarts": 1,
+        "shove": {
+         "mesh_error": "",
+         "mesh_errors": 0,
+         "moved_mm": 0.1131,
+         "noted": 0,
+         "reason": "",
+         "remaining": 0,
+         "resolved": true,
+         "rounds": 1
+        }
+       },
+       "run_hash": "f4f87f9bd5fbd5d5",
+       "schema": "precis.topo-run/9",
+       "seed": 1,
+       "wheel_version": "0.1.0"
+      },
+      "pairs.json": {
+       "pairs": [
+        {
+         "a": "R1",
+         "b": "U3",
+         "best_crossings": 0,
+         "best_rot": [
+          0,
+          0
+         ],
+         "strength": 1.0
+        }
+       ],
+       "stats": {
+        "mean": 0.0,
+        "p95": 0.0,
+        "pairs": 1,
+        "worst": [
+         {
+          "a": "R1",
+          "b": "U3",
+          "crossings": 0
+         }
+        ]
+       }
+      },
+      "pins.json": {
+       "pins": {
+        "LED": {
+         "pin": "P3",
+         "refdes": "U1"
+        },
+        "SDA": {
+         "pin": "P4",
+         "refdes": "U1"
+        }
+       },
+       "schema": "precis.pins-lock/1",
+       "swaps": []
+      },
+      "placement.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-2.00 -2.00 204.00 204.00\"><polygon points=\"0.00,0.00 200.00,0.00 200.00,200.00 0.00,200.00\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.3\"/><line x1=\"75.72\" y1=\"27.36\" x2=\"75.18\" y2=\"25.74\" stroke=\"#e02020\" stroke-width=\"0.25\" stroke-opacity=\"0.8\"/><polygon points=\"50.63,9.23 52.43,9.23 52.43,7.43 50.63,7.43 50.63,9.23\" fill=\"#1f77b4\" fill-opacity=\"0.3\" stroke=\"#1f77b4\" stroke-width=\"0.1\"/><text x=\"51.53\" y=\"8.33\" font-size=\"1.6\" font-family=\"sans-serif\" text-anchor=\"middle\">D1</text><polygon points=\"75.09,26.84 76.34,26.84 76.34,27.84 76.34,27.89 76.34,28.89 75.09,28.89 75.09,27.89 75.09,27.84 75.09,26.84\" fill=\"#ff7f0e\" fill-opacity=\"0.3\" stroke=\"#ff7f0e\" stroke-width=\"0.1\"/><text x=\"75.72\" y=\"27.86\" font-size=\"1.6\" font-family=\"sans-serif\" text-anchor=\"middle\">R1</text><polygon points=\"123.43,6.98 123.43,12.06 124.86,12.06 124.86,10.88 123.50,10.88 123.50,10.76 124.86,10.76 124.86,9.58 123.50,9.58 123.50,9.46 124.86,9.46 124.86,8.28 123.50,8.28 123.50,8.16 124.86,8.16 124.86,6.98 123.43,6.98\" fill=\"#1f77b4\" fill-opacity=\"0.3\" stroke=\"#1f77b4\" stroke-width=\"0.1\"/><text x=\"124.17\" y=\"9.52\" font-size=\"1.6\" font-family=\"sans-serif\" text-anchor=\"middle\">U1</text><polygon points=\"76.08,26.64 74.28,26.64 74.28,24.84 76.08,24.84 76.08,26.64\" fill=\"#ff7f0e\" fill-opacity=\"0.3\" stroke=\"#ff7f0e\" stroke-width=\"0.1\"/><text x=\"75.18\" y=\"25.74\" font-size=\"1.6\" font-family=\"sans-serif\" text-anchor=\"middle\">U3</text></svg>\n",
+      "summary.txt": "topo-place \u2014 job-004-place-route-after-slots\nverdict: routable on 2 layers (proxy)\ncrossings 0 \u2192 0, airwire 12 \u2192 2 mm, area 73\u00d720 mm\u00b2\nvia bracket: n/a (slice 2); corridor overflow: n/a (slice 4); certificates: n/a (slice 2)\nrun: 230 evals, 1 restart(s), seed 1, effort 200, objective crossings 0.50/ratsnest 0.18/overlap 0.20/spread 0.05/measures 0.00/vias 0.00/backtrack 0.00/direction 0.00/silkroom 0.00/margin 0.00\nelites: 8 (cost median 0.0499, p90 0.1853); best cost 0.2184\nplateau: last improvement 90% of evals \u2014 still improving at the cutoff \u2014 more effort may help\nelite agreement: 0 stable, 4 undetermined: D1, R1, U1, U3\npair map: 1 pairs, best-crossings mean 0.00 p95 0; worst: R1\u2013U3 \u00d70\npin assignment:\n  name            refdes  pin   net\n  LED             U1      P3    LED\n  SDA             U1      P4    SDA\n  crossings vs declaration order: -1\n"
+     }
+    }
+   },
+   "owner_login": null,
+   "parent_id": 7,
+   "pdf_pages": null,
+   "pdf_role": null,
+   "pdf_sha256": null,
+   "prio": null,
+   "provider": null,
+   "refreshed_at": null,
+   "resolved_at": null,
+   "retired_at": null,
+   "retracted_at": null,
+   "retraction_checked_at": null,
+   "retraction_reason": null,
+   "retraction_status": null,
+   "retraction_url": null,
+   "set_by": null,
+   "slug": null,
+   "title": "pcb_place (unlinked)",
+   "updated_at": "2026-12-06T17:53:42.829351+00:00",
+   "year": null
+  },
+  "snapshot": {
+   "content_hash": "c6b27d13a0bf6480fa98e58a",
+   "created_at": "2026-12-06T17:53:42.984796+00:00",
+   "meta": {
+    "job": 8,
+    "slots": 2,
+    "source": "topo_place"
+   },
+   "pins": [
+    {
+     "declared": "LED",
+     "net": "LED",
+     "pin": "1",
+     "refdes": "D1"
+    },
+    {
+     "declared": "SDA",
+     "net": "SDA",
+     "pin": "1",
+     "refdes": "R1"
+    },
+    {
+     "declared": null,
+     "net": null,
+     "pin": "2",
+     "refdes": "R1"
+    },
+    {
+     "declared": null,
+     "net": null,
+     "pin": "P1",
+     "refdes": "U1"
+    },
+    {
+     "declared": null,
+     "net": null,
+     "pin": "P2",
+     "refdes": "U1"
+    },
+    {
+     "declared": null,
+     "net": "LED",
+     "pin": "P3",
+     "refdes": "U1",
+     "solver_created": true,
+     "source": "topo"
+    },
+    {
+     "declared": null,
+     "net": "SDA",
+     "pin": "P4",
+     "refdes": "U1",
+     "solver_created": true,
+     "source": "topo"
+    },
+    {
+     "declared": "SDA",
+     "net": "SDA",
+     "pin": "SDA",
+     "refdes": "U3"
+    }
+   ],
+   "prior": [],
+   "snapshot_id": 2
+  },
+  "tags": [
+   "STATUS:queued"
+  ]
+ },
+ "outside_before": {
+  "chunks": [],
+  "events": [],
+  "job": {
+   "alert_source": null,
+   "authors": null,
+   "auto_refresh_days": null,
+   "created_at": "2026-12-06T17:53:42.829351+00:00",
+   "doi_status": null,
+   "doi_validated_at": null,
+   "fingerprint": null,
+   "human_verified_at": null,
+   "human_verified_by": null,
+   "human_verified_note": null,
+   "id": 8,
+   "kind": "job",
+   "meta": {
+    "executor": "job_inproc",
+    "filed_by": {
+     "principal": "worker:cli"
+    },
+    "idem_key": "pcb_place:7:d85ed1b6009529ad9c684a5f",
+    "job_type": "pcb_place",
+    "origin": "background",
+    "params": {
+     "iters": 200,
+     "pcb_ref_id": 7,
+     "placer": "topo",
+     "seed": 1
+    },
+    "share_key": "pcb_place",
+    "size": {
+     "name": "iters",
+     "value": 200
+    }
+   },
+   "owner_login": null,
+   "parent_id": 7,
+   "pdf_pages": null,
+   "pdf_role": null,
+   "pdf_sha256": null,
+   "prio": null,
+   "provider": null,
+   "refreshed_at": null,
+   "resolved_at": null,
+   "retired_at": null,
+   "retracted_at": null,
+   "retraction_checked_at": null,
+   "retraction_reason": null,
+   "retraction_status": null,
+   "retraction_url": null,
+   "set_by": null,
+   "slug": null,
+   "title": "pcb_place (unlinked)",
+   "updated_at": "2026-12-06T17:53:42.829351+00:00",
+   "year": null
+  },
+  "snapshot": null,
+  "tags": [
+   "STATUS:queued"
+  ]
+ },
+ "params": {
+  "iters": 200,
+  "pcb_ref_id": 7,
+  "placer": "topo",
+  "seed": 1
+ },
+ "ref_id": 7,
+ "slug": "job-004-place-route-after-slots"
+}

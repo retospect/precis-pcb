@@ -1,0 +1,32 @@
+{
+ "calls": [
+  {
+   "args": {
+    "components": [
+     {
+      "pins": [
+       {
+        "name": "A"
+       }
+      ],
+      "refdes": "U1",
+      "supplies": {
+       "blocks": [
+        [
+         "Z"
+        ]
+       ],
+       "role": "r"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": null,
+ "slug": "put-023-undeclared-supply-pin"
+}

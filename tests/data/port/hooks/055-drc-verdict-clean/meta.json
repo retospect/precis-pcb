@@ -1,0 +1,18 @@
+{
+ "board_id": 48,
+ "calls": [
+  {
+   "board": "pb120",
+   "ref_id": 120
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 120,
+ "slug": "hook-055-drc-verdict-clean"
+}

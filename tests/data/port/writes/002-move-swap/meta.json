@@ -1,0 +1,104 @@
+{
+ "calls": [
+  {
+   "args": {
+    "moves": [
+     {
+      "refdes": "A",
+      "x": 2.0,
+      "y": 2.0
+     },
+     {
+      "refdes": "B",
+      "x": 0.0,
+      "y": 0.0
+     }
+    ],
+    "op": "move"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": 3,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "A"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 4,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "B"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 5,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "C"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 6,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "ic",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "D"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {}
+ },
+ "ref_id": 3,
+ "slug": "write-002-move-swap"
+}

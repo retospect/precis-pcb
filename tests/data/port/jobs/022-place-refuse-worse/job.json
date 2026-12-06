@@ -1,0 +1,38 @@
+{
+ "events": [
+  {
+   "call": "set_meta",
+   "kwargs": {
+    "run_record": {
+     "code_version": 1,
+     "footprint_digest": "d05e2715f9b71d0ecf754def",
+     "input_digest": "f17f4f0ab99011b2e9b1d83f",
+     "op": "place",
+     "outcome": "refused",
+     "params": {
+      "iters": 50,
+      "pcb_ref_id": 46,
+      "seed": 1
+     },
+     "placer": "anneal",
+     "placer_code_version": 5,
+     "refusal": {
+      "failure_class": "non-convergence",
+      "verdict": "refusing to commit \u2014 the new placement has 6 pre-route DRC error(s), the stored one has 0; nothing written.\npre-route DRC: 6 placement error(s) \u2014 unmanufacturable as placed, before a single trace is routed (run view='drc' for the full check):\n  \u2717 outline_containment: pad[GND] on F.Cu (-2.155mm) \u2014 pad[GND] on F.Cu lies entirely outside the board outline \u2014 2.155mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: pad[GND] on F.Cu (-2.884mm) \u2014 pad[GND] on F.Cu lies entirely outside the board outline \u2014 2.884mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: pad[VDD] on F.Cu (-2.155mm) \u2014 pad[VDD] on F.Cu lies entirely outside the board outline \u2014 2.155mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: pad[VDD] on F.Cu (-1.884mm) \u2014 pad[VDD] on F.Cu lies entirely outside the board outline \u2014 1.884mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: part C1 (-2.130mm) \u2014 part C1 lies entirely outside the board outline \u2014 2.130mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: part U1 (-1.859mm) \u2014 part U1 lies entirely outside the board outline \u2014 1.859mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  violator(s) you can pin or move: C1, U1\nPin the parts that must not move (fixed='both', or keep the source placement of an imported board), try another seed, or pass force=True to write it anyway."
+     },
+     "result_digest": null,
+     "schema": "precis_pcb-run/1"
+    }
+   }
+  },
+  {
+   "call": "record_failure",
+   "kwargs": {
+    "failure_class": "non-convergence"
+   },
+   "message": "pcb_place: refusing to commit \u2014 the new placement has 6 pre-route DRC error(s), the stored one has 0; nothing written.\npre-route DRC: 6 placement error(s) \u2014 unmanufacturable as placed, before a single trace is routed (run view='drc' for the full check):\n  \u2717 outline_containment: pad[GND] on F.Cu (-2.155mm) \u2014 pad[GND] on F.Cu lies entirely outside the board outline \u2014 2.155mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: pad[GND] on F.Cu (-2.884mm) \u2014 pad[GND] on F.Cu lies entirely outside the board outline \u2014 2.884mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: pad[VDD] on F.Cu (-2.155mm) \u2014 pad[VDD] on F.Cu lies entirely outside the board outline \u2014 2.155mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: pad[VDD] on F.Cu (-1.884mm) \u2014 pad[VDD] on F.Cu lies entirely outside the board outline \u2014 1.884mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: part C1 (-2.130mm) \u2014 part C1 lies entirely outside the board outline \u2014 2.130mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: part U1 (-1.859mm) \u2014 part U1 lies entirely outside the board outline \u2014 1.859mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  violator(s) you can pin or move: C1, U1\nPin the parts that must not move (fixed='both', or keep the source placement of an imported board), try another seed, or pass force=True to write it anyway."
+  }
+ ],
+ "lease_renewals": 0,
+ "requests": []
+}

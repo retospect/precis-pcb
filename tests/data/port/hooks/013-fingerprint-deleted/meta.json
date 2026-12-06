@@ -1,0 +1,26 @@
+{
+ "board_id": 13,
+ "calls": [
+  {
+   "anchors": [],
+   "ref_id": 23
+  },
+  {
+   "anchors": [
+    "U1",
+    "SIG"
+   ],
+   "ref_id": 23
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {},
+  {}
+ ],
+ "ref_id": 23,
+ "slug": "hook-013-fingerprint-deleted"
+}

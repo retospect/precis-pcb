@@ -1,0 +1,2 @@
+# A: pin 1 removed, its connection to N1 dropped
+Next: get {"path": "pcb/get", "id": "op-013-pin-remove-connected", "view": "footprints"} — the pin-name warning no longer lists it.

@@ -1,0 +1,3 @@
+judge-unplaced wire | mm | rows 0/2
+net N1 class=-
+no placed pin geometry; stored copper only

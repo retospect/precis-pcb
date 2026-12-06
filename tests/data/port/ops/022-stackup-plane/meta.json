@@ -1,0 +1,55 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "layers": [
+      {
+       "name": "F.Cu",
+       "role": "signal"
+      },
+      {
+       "name": "In1.Cu",
+       "plane_net": "GND",
+       "role": "plane"
+      },
+      {
+       "name": "In2.Cu",
+       "role": "signal"
+      },
+      {
+       "name": "B.Cu",
+       "role": "signal"
+      }
+     ],
+     "op": "stackup"
+    }
+   }
+  ],
+  [
+   "put",
+   {
+    "args": {
+     "layer": "In1.Cu",
+     "net": "GND",
+     "op": "plane_net",
+     "priority": 3
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 36,
+ "ref_ids": {
+  "36": "op-022-stackup-plane"
+ },
+ "slug": "op-022-stackup-plane"
+}

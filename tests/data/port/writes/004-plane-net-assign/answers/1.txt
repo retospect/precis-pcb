@@ -1,0 +1,2 @@
+# VDD assigned to plane layer In2.Cu
+Stored — takes effect on the next topo route (op='place', placer='topo', route=True): its pins fan out (dog-bone) instead of routing.

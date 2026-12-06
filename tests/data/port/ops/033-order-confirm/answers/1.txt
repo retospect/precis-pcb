@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: op='order' with dry_run=False requires confirm='add-to-cart' verbatim — nothing was sent
+next: create {"path": "pcb/put", "id": "op-033-order-confirm", "op": "order", "dry_run": false, "confirm": "add-to-cart", "shipping_address": {}}

@@ -1,0 +1,9 @@
+# exported judge-routed → CPL
+/tmp/judge-routed/judge-routed-cpl.csv  (88 bytes)
+⚠️  2 part(s) without an LCSC number (not JLCPCB-assemblable): U1, U2
+
+```
+Designator,Mid X,Mid Y,Layer,Rotation
+U1,-8.0000,0.0000,Top,0
+U2,8.0000,0.0000,Top,0
+```

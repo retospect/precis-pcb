@@ -1,0 +1,18 @@
+{
+ "board_id": 11,
+ "calls": [
+  {
+   "board": "pb19",
+   "ref_id": 19
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 19,
+ "slug": "hook-011-drc-verdict-deleted"
+}

@@ -1,0 +1,13 @@
+# check — unrecorded run — phase placed (args) — 2 error(s), 3 warn(s), 3 todo
+vs run 4177a99d: 0 new, 15 still, 0 resolved
+(pads-only check — no routed copper in scope)
+not fully checked — 7 rule(s) could not reach a verdict (info rows)
+by rule: unconnected_pin 2 error, unconnected_pin 2 warn, board_origin 1 warn, unrouted 3 todo, no_decoupling 1 info, no_driver 1 info, over_current 1 info, over_voltage 1 info, passive_rating 1 info, pin_conflict 1 info, rail_crossing 1 info
+by net: GND 1, SIG 1, VDD 1
+filtered: showing 3 of 15 finding(s)
+{id	severity	rule	where	margin_mm	delta	detail}
+d0f4e96a6f12	warn	board_origin	board	-15.000	still	board geometry sits partly in negative coordinates — x and y below 0 (minimum at x=-15mm, y=-15mm); the positive-quadrant convention keeps the fab outputs and the human read of the board on one frame — shift the outline and placement so the bbox minimum lands at the origin
+fc7b2efdb934	warn	unconnected_pin	part U1		still	1 spare pad(s) on U1 netless and unmarked (SPARE) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them
+096d7e1e21f2	warn	unconnected_pin	part U2		still	1 spare pad(s) on U2 netless and unmarked (SPARE) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them
+
+This view records nothing; the delta is against the last recorded run. To record one: create {"path": "pcb/put", "id": "judge-placed", "op": "check"}

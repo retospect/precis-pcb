@@ -1,0 +1,37 @@
+# exported judge-unplaced → EPRO2 (EasyEDA Pro)
+/tmp/judge-unplaced/judge-unplaced.epro2  (4,552 bytes zipped)
+sha256: 30bb22f6592d67814382a268d5b564cf6c6c6301a60a0f36da2703c40f04c02f
+download (web UI, a human's browser): /pcb/judge-unplaced/export.epro2?sha=30bb22f6592d6781&allow_synthesized=1
+components: 0  pads: 0  nets: 1
+No schematic is included, on purpose: Pro will report the import succeeded but show NO schematic pages — that is expected, this file carries the board only. Do NOT run 'Update PCB from schematic' in Pro — it would rewrite the netlist and destroy the board.
+copper: none — the file carries the outline, parts, pads and nets only (no copper stored — run op='place', placer='topo', route=True).
+Verified: Reto opened a file from this writer in EasyEDA Pro on 2026-10-14 — import clean, parts and board content all present. Pour zones carry the source's cached fill; run rebuild copper after any edits.
+⚠️  1 net(s) have no component to declare against and are not in the file: N1
+⚠️  2 unplaced part(s) omitted: U1, U2
+⚠️  1 silk region fill(s) and 5 knockout (clear-polarity) stroke(s) are NOT exported — no observed Pro record carries them
+⚠️  no copper stored — run op='place', placer='topo', route=True; the gerbers carry pads/outline/drills only
+⚠️  title block: title block: no spot near any outline corner (bottom-right, bottom-left, top-right, top-left) clear of a pad within 4.0mm margin -- dropped
+
+## verify — this file re-read through the importer's reader, diffed against the board
+FAIL nets 1 named -> 0 declared in the file (missing N1)
+  ok parts 0 -> 0
+  ok part positions worst 0.000 um
+  ok part rotation and side
+  ok part LCSC numbers
+  ok pads 0 in the model, 0 written -> 0 read
+  ok pad positions worst 0.000 um
+  ok pad nets
+  ok pad shape, size and drill
+  ok copper segments 0 in the model, 0 written -> 0 read
+  ok copper positions worst 0.000 um
+  ok vias 0 in the model, 0 written -> 0 read
+  ok via positions worst 0.000 um
+  ok pour zones 0 written -> 0 read
+  ok fiducial pads 6 in the model, 6 written -> 6 read
+  ok outline 4 vertices, worst 0.001 um
+verify: 15 ok, 1 FAIL — the file does NOT carry the board as listed
+
+```
+judge-unplaced.epru
+project2.json
+```

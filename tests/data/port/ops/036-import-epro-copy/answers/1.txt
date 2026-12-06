@@ -1,0 +1,2 @@
+REFUSED BadInput: op='import_epro' refuses a board-to-board copy — the .epro2 round-trip drops part/LCSC fields, routed copper and nets under two pins
+next: create {"path": "pcb/put", "id": "op-036-import-epro-copy-copy", "op": "fork", "from_": "op-036-import-epro-copy"} copies the board losslessly

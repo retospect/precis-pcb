@@ -1,0 +1,19 @@
+{
+ "after_ref_id": null,
+ "board_id": null,
+ "calls": [
+  {
+   "out_dir": "empty",
+   "run_job": 118
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-053-import-no-run"
+}

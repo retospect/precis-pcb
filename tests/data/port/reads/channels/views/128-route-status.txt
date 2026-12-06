@@ -1,0 +1,9 @@
+# route status — 3 net(s): 3 unrouted
+stored statuses — written by the last run (placer='topo', route=True writes them; op='route' is retired)
+{net	class	domain	status}
+N1	—	electrical	unrouted
+N2	—	electrical	unrouted
+N3	—	electrical	unrouted
+clients: 3 (1 bound, 1 unresolved, 1 unmatched)
+  unmatched (error: no admissible supplier terminal): P3/1
+  unresolved (no supplier terminal on its net yet): P2/1

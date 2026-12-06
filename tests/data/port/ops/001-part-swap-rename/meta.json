@@ -1,0 +1,194 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "part",
+     "part": "C9004",
+     "refdes": "R1"
+    }
+   }
+  ],
+  [
+   "put",
+   {
+    "args": {
+     "op": "pin_rename",
+     "pin": "1",
+     "refdes": "R1",
+     "to": "SENSE"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": true,
+    "component_id": null,
+    "description": "test part 0402",
+    "discontinued": false,
+    "ewma_stock": 50000.0,
+    "height_mm": 0.35,
+    "label": null,
+    "mfr_part": null,
+    "package": "0402",
+    "params": {
+     "Height": "0.35mm"
+    },
+    "part_lcsc": "C9003",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": "2026-12-06T17:53:28.445032+00:00",
+    "restock_count": 0,
+    "stock": 50000,
+    "supply": null
+   },
+   {
+    "basic": true,
+    "component_id": null,
+    "description": "test part 0402",
+    "discontinued": false,
+    "ewma_stock": 50000.0,
+    "height_mm": 0.35,
+    "label": null,
+    "mfr_part": null,
+    "package": "0402",
+    "params": {
+     "Height": "0.35mm"
+    },
+    "part_lcsc": "C9004",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": "2026-12-06T17:53:28.447755+00:00",
+    "restock_count": 0,
+    "stock": 50000,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "C9003": {
+    "centroid": {
+     "x": 0.5,
+     "y": 0.0
+    },
+    "courtyard": {
+     "bbox": [
+      -0.25,
+      -0.25,
+      1.25,
+      0.25
+     ]
+    },
+    "escape": null,
+    "graphics": [],
+    "holes": [],
+    "kicad_mod": null,
+    "lcsc": "C9003",
+    "pads": [
+     {
+      "drill": null,
+      "h": 0.5,
+      "layer": "F.Cu",
+      "number": "1",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.5,
+      "x": 0.0,
+      "y": 0.0
+     },
+     {
+      "drill": null,
+      "h": 0.5,
+      "layer": "F.Cu",
+      "number": "2",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.5,
+      "x": 1.0,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {
+     "1": {
+      "name": "1",
+      "tags": []
+     },
+     "2": {
+      "name": "2",
+      "tags": []
+     }
+    },
+    "raw": {},
+    "source": "easyeda:packageDetail:test"
+   },
+   "C9004": {
+    "centroid": {
+     "x": 0.5,
+     "y": 0.0
+    },
+    "courtyard": {
+     "bbox": [
+      -0.25,
+      -0.25,
+      1.25,
+      0.25
+     ]
+    },
+    "escape": null,
+    "graphics": [],
+    "holes": [],
+    "kicad_mod": null,
+    "lcsc": "C9004",
+    "pads": [
+     {
+      "drill": null,
+      "h": 0.5,
+      "layer": "F.Cu",
+      "number": "1",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.5,
+      "x": 0.0,
+      "y": 0.0
+     },
+     {
+      "drill": null,
+      "h": 0.5,
+      "layer": "F.Cu",
+      "number": "2",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.5,
+      "x": 1.0,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {
+     "1": {
+      "name": "SENSE",
+      "tags": []
+     },
+     "2": {
+      "name": "2",
+      "tags": []
+     }
+    },
+    "raw": {},
+    "source": "easyeda:packageDetail:test"
+   }
+  }
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 1,
+ "ref_ids": {
+  "1": "op-001-part-swap-rename"
+ },
+ "slug": "op-001-part-swap-rename"
+}

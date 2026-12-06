@@ -1,0 +1,11 @@
+# exported judge-unplaced → BOM
+/tmp/judge-unplaced/judge-unplaced-bom.csv  (79 bytes)
+datasheets:
+  CGHOST1: queued
+  CREAL1: queued
+
+```
+Comment,Designator,Footprint,LCSC Part #
+cached,U1,,CREAL1
+miss,U2,,CGHOST1
+```

@@ -1,0 +1,21 @@
+{
+ "calls": [
+  {
+   "title": "Staged"
+  },
+  {
+   "args": {
+    "batch_ref": "a4c1b3447f910958276be3bcaca626d6bcf0ea338e0907962a18dd1e1ea19feb"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": 37,
+ "slug": "put-021-unknown-batch-key",
+ "staged": {
+  "a4c1b3447f910958276be3bcaca626d6bcf0ea338e0907962a18dd1e1ea19feb": "{\"components\":[{\"refdes\":\"R1\",\"label\":\"R 10k\",\"x\":5.0,\"y\":5.0,\"pins\":[{\"name\":\"1\"},{\"name\":\"2\"}]},{\"refdes\":\"R2\",\"label\":\"R 10k\",\"x\":12.0,\"y\":5.0,\"pins\":[{\"name\":\"1\"},{\"name\":\"2\"}]}],\"nets\":[{\"name\":\"A\"},{\"name\":\"B\"}],\"connections\":[{\"net\":\"A\",\"refdes\":\"R1\",\"pin\":\"1\"},{\"net\":\"A\",\"refdes\":\"R2\",\"pin\":\"1\"},{\"net\":\"B\",\"refdes\":\"R1\",\"pin\":\"2\"},{\"net\":\"B\",\"refdes\":\"R2\",\"pin\":\"2\"}],\"measures\":[{\"metric\":\"near\",\"operands\":[\"R1\",\"R2\"],\"bound\":9.0,\"hard\":true,\"weight\":1.0}],\"features\":[{\"ftype\":\"outline\",\"geom\":{\"path\":[[0,0],[20,0],[20,10],[0,10]]}}],\"tags\":[\"x\"]}"
+ }
+}

@@ -1,0 +1,119 @@
+{
+ "board_id": 27,
+ "calls": [
+  {
+   "ref_id": 57,
+   "spec": {
+    "pcb": "hook-027-placement-unplaced",
+    "type": "placement_legal"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": false,
+    "component_id": null,
+    "description": "",
+    "discontinued": false,
+    "ewma_stock": 5.0,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": null,
+    "package": null,
+    "params": null,
+    "part_lcsc": "CGHOST1",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": "2026-12-06T17:53:51.575215+00:00",
+    "restock_count": 0,
+    "stock": 5,
+    "supply": null
+   },
+   {
+    "basic": false,
+    "component_id": null,
+    "description": "",
+    "discontinued": false,
+    "ewma_stock": 5.0,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": null,
+    "package": null,
+    "params": null,
+    "part_lcsc": "CREAL1",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": "2026-12-06T17:53:51.575215+00:00",
+    "restock_count": 0,
+    "stock": 5,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "CGHOST1": null,
+   "CREAL1": {
+    "centroid": {
+     "x": 0.0,
+     "y": 0.0
+    },
+    "courtyard": {
+     "bbox": [
+      -1.0,
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "escape": null,
+    "graphics": [],
+    "holes": [],
+    "kicad_mod": null,
+    "lcsc": "CREAL1",
+    "pads": [
+     {
+      "drill": null,
+      "h": 0.4,
+      "layer": "F.Cu",
+      "number": "1",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.4,
+      "x": -0.5,
+      "y": 0.0
+     },
+     {
+      "drill": null,
+      "h": 0.4,
+      "layer": "F.Cu",
+      "number": "2",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.4,
+      "x": 0.5,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {
+     "1": {
+      "name": "A",
+      "tags": []
+     },
+     "2": {
+      "name": "B",
+      "tags": []
+     }
+    },
+    "raw": null,
+    "source": null
+   }
+  }
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 50,
+ "slug": "hook-027-placement-unplaced"
+}

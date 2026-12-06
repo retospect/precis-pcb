@@ -1,0 +1,403 @@
+{
+ "cases": [
+  {
+   "args": null,
+   "id": "",
+   "name": "042-default",
+   "view": null
+  },
+  {
+   "args": null,
+   "id": "#U1",
+   "name": "043-default-U1",
+   "view": null
+  },
+  {
+   "args": null,
+   "id": "@GND",
+   "name": "044-default-GND",
+   "view": null
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "045-availability",
+   "view": "availability"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "046-bom",
+   "view": "bom"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "047-cpl",
+   "view": "cpl"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "048-netlist",
+   "view": "netlist"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "049-dsn",
+   "view": "dsn"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "050-mechanical",
+   "view": "mechanical"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "051-gerber",
+   "view": "gerber"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "052-fab",
+   "view": "fab"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "053-crossings",
+   "view": "crossings"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "054-ratsnest",
+   "view": "ratsnest"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "055-feasibility",
+   "view": "feasibility"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "056-measures",
+   "view": "measures"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "057-drc",
+   "view": "drc"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "058-check",
+   "view": "check"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "059-placement",
+   "view": "placement"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "060-stackup",
+   "view": "stackup"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "061-planes",
+   "view": "planes"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "062-congestion",
+   "view": "congestion"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "063-route-status",
+   "view": "route-status"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "064-channel-map",
+   "view": "channel-map"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "065-notes",
+   "view": "notes"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "066-log",
+   "view": "log"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "067-raw",
+   "view": "raw"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "068-links",
+   "view": "links"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "069-frames",
+   "view": "frames"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "070-footprints",
+   "view": "footprints"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "071-svg",
+   "view": "svg"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "072-schematic",
+   "view": "schematic"
+  },
+  {
+   "args": {
+    "allow_synthesized": true,
+    "verify": true
+   },
+   "id": "",
+   "name": "073-epro",
+   "view": "epro"
+  },
+  {
+   "args": {
+    "a": "U1",
+    "b": "U2"
+   },
+   "id": "",
+   "name": "074-proximity",
+   "view": "proximity"
+  },
+  {
+   "args": {
+    "net": "GND"
+   },
+   "id": "",
+   "name": "075-trace",
+   "view": "trace"
+  },
+  {
+   "args": null,
+   "id": "#U1",
+   "name": "076-footprint-U1",
+   "view": "footprint"
+  },
+  {
+   "args": null,
+   "id": "#U1",
+   "name": "077-pinout-U1",
+   "view": "pinout"
+  },
+  {
+   "args": {
+    "pins": [
+     {
+      "name": "SIG",
+      "pad": "1"
+     }
+    ]
+   },
+   "id": "#U1",
+   "name": "078-pinout-preview-U1",
+   "view": "pinout-preview"
+  },
+  {
+   "args": {
+    "net": "GND"
+   },
+   "id": "",
+   "name": "079-wire",
+   "view": "wire"
+  },
+  {
+   "args": {
+    "refdes": "U1"
+   },
+   "id": "",
+   "name": "080-part",
+   "view": "part"
+  },
+  {
+   "args": {
+    "layer": "F.Cu"
+   },
+   "id": "",
+   "name": "081-layer",
+   "view": "layer"
+  },
+  {
+   "args": {
+    "bbox": [
+     -15,
+     -15,
+     15,
+     15
+    ]
+   },
+   "id": "",
+   "name": "082-snippet",
+   "view": "snippet"
+  },
+  {
+   "args": {
+    "limit": 1
+   },
+   "id": "",
+   "name": "091-links",
+   "view": "links"
+  },
+  {
+   "args": {
+    "focus": "U1",
+    "only": true
+   },
+   "id": "",
+   "name": "092-schematic",
+   "view": "schematic"
+  },
+  {
+   "args": {
+    "phase": "placed",
+    "severity": "warn"
+   },
+   "id": "",
+   "name": "093-check",
+   "view": "check"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "117-easyeda",
+   "view": "easyeda"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "118-easyeda-pro",
+   "view": "easyeda-pro"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "119-epro2",
+   "view": "epro2"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "131-netlst",
+   "view": "netlst"
+  },
+  {
+   "args": null,
+   "id": "#MISSING",
+   "name": "132-default-MISSING",
+   "view": null
+  },
+  {
+   "args": null,
+   "id": "@MISSING",
+   "name": "133-default-MISSING",
+   "view": null
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "134-proximity",
+   "view": "proximity"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "135-pinout",
+   "view": "pinout"
+  },
+  {
+   "args": null,
+   "id": "-missing",
+   "name": "136-default-missing",
+   "view": null
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": 3,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "mini",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U1"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 4,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "mini",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U2"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {}
+ },
+ "ref_id": 8,
+ "slug": "judge-placed"
+}

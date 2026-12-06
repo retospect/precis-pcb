@@ -1,0 +1,8 @@
+# judge-unplaced#U1 — footprint
+footprint: CREAL1; catalog-cache; source=unknown
+instance: x_mm=None y_mm=None side=top rotation_deg=0
+orientation: footprint-local +X right / +Y up; board top-view, CW-positive rotation; bottom mirrors local X before rotate/translate.
+Inspectable only — graphics bind nothing (a keepout region is recorded, not yet enforced).
+graphics: 0
+board coordinates: unavailable (unplaced/invalid pose)
+{graphic_index	kind	layer	keepout	width_mm	local_mm	board_mm	text}

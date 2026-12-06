@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: pcb role 'r': fanout must be a positive integer or null
+next: correct the named argument and retry the same put — nothing was stored

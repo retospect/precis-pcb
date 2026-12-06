@@ -1,0 +1,2 @@
+# notes — none yet
+Argue with the design on its board page (/pcb/<slug>): click parts and pads to drop their handles into the text box.

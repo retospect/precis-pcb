@@ -1,0 +1,4 @@
+# net GND (class —) — 2 pin(s)
+{refdes	pin	tags}
+U1	GND	—
+U2	GND	—

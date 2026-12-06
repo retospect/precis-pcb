@@ -1,0 +1,20 @@
+{
+ "batch": {
+  "components": [
+   {
+    "footprint": "0402",
+    "height_mm": 0.35,
+    "label": "R 100k 0402 1%",
+    "part": "C9004",
+    "pins": [{"name": "1"}, {"name": "2"}],
+    "refdes": "R1"
+   },
+   {"label": "R 10k 0402 1%", "pins": [{"name": "1"}, {"name": "2"}], "refdes": "R2"}
+  ],
+  "connections": [{"net": "N1", "pin": "1", "refdes": "R1"}, {"net": "N2", "pin": "1", "refdes": "R2"}],
+  "nets": [{"domain": "electrical", "name": "N1"}, {"domain": "electrical", "name": "N2"}]
+ },
+ "form": 1,
+ "phase": "routed",
+ "title": "op-001-part-swap-rename"
+}

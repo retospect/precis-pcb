@@ -1,0 +1,60 @@
+{
+ "calls": [
+  {
+   "args": {
+    "name": "signal",
+    "op": "class_rules",
+    "rules": {
+     "layers": [
+      "In1.Cu"
+     ]
+    }
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": 21,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "mini",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U1"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 22,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "mini",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U2"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {}
+ },
+ "ref_id": 17,
+ "slug": "write-009-class-rules-plane"
+}

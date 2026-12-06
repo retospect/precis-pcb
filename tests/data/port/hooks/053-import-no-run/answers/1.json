@@ -1,0 +1,1 @@
+"REFUSED BadInput: PCB run needs a regular manifest.json\nnext: create {\"path\": \"pcb/put\", \"id\": \"<slug>\", \"run\": {\"manifest.json\": \"<text>\", \"trace.json\": \"<text>\"}}"

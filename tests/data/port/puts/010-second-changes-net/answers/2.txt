@@ -1,0 +1,19 @@
+# put-010-second-changes-net — extended: +0 part(s), +0 net(s), +1 conn(s), 1 net(s) patched, +1 net_class(es)  (now 4 part(s), 2 net(s))
+N1 ripped: clearance after this change — its stored copper stays cleared; re-route via op='place', placer='topo', route=True
+N2 ripped: clearance after this change — its stored copper stays cleared; re-route via op='place', placer='topo', route=True
+## netlist: 2 net(s) (by class signal:1, wide:1), 0 netless pin(s)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+A	ic	—	top	@0,0	—	—
+B	ic	—	top	@2,2	—	—
+C	ic	—	top	@0,2	—	—
+D	ic	—	top	@2,0	—	—
+## nets
+{net	class	fanout	I	w}
+N2	signal	3	0.001A	
+N1	wide	1	0.001A	0.3mm
+## net classes
+{class	rules}
+wide	{"clearance_mm": 0.8}
+## route status: 2 net(s): 2 unrouted

@@ -1,0 +1,7 @@
+# exported judge-routed → FAB PACKAGE
+/tmp/judge-routed/judge-routed-fab.zip  (5,276 bytes)
+/tmp/judge-routed/judge-routed-bom.csv  (63 bytes)
+/tmp/judge-routed/judge-routed-cpl.csv  (88 bytes)
+⚠️  2 part(s) without an LCSC number (not JLCPCB-assemblable): U1, U2
+
+Next: create {"path": "pcb/put", "id": "judge-routed", "op": "order"} dry-runs the JLCPCB order; the BOM/CPL attach at checkout.

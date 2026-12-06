@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: no generators on this design — view='capability' needs a generators:[...] call (e.g. 'ewod_pad_array') applied first
+next: create {"path": "pcb/put", "id": "slug", "generators": [{"name": "ARR1", "generator": "ewod_pad_array", "params": {"grid": [9, 9]}}]}

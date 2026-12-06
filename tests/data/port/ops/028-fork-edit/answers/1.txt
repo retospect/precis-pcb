@@ -1,0 +1,16 @@
+# fork op-028-fork-edit → op-028-fork-edit-copy (pb47): copied 51 row(s)
+pcb_boards: 1
+pcb_components: 2
+pcb_pins: 16
+pcb_features: 1
+pcb_instances: 2
+pcb_nets: 3
+pcb_netconns: 6
+pcb_local_footprints: 1
+pcb_routes: 1
+pcb_copper: 2
+pcb_drc_runs: 1
+pcb_drc_findings: 15
+title: op-028-fork-edit (fork)
+provenance: derived-from → op-028-fork-edit; meta.forked_from stamped
+Next: get {"path": "pcb/get", "id": "op-028-fork-edit-copy"}.

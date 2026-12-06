@@ -1,0 +1,6 @@
+# footprints — 1/2 catalog-part instance(s) cached
+
+Next: create {"path": "pcb/put", "id": "slug", "op": "footprint", "part": "<C-number>"} for each uncached part
+{refdes	lcsc	cached	source	n_pads	synthesized	overrides}
+U1	CREAL1	yes		2	no	-
+U2	CGHOST1	no			yes	-

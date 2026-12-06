@@ -16,6 +16,7 @@ from precis.batch_door import BATCH_KEYS
 from precis_pcb.design_reader import RecordsRequired
 from precis_pcb.docstore import Delete, Write, canonical_json
 from tests.host_memory import MemoryHost
+from tests.port_data import recording
 from tests.port_puts import (
     PUT_DIFFERS,
     PUT_LIVE_ONLY,
@@ -298,7 +299,7 @@ def _compare(directory, case, records=None, *, catalog_seeds=None):
         pytest.xfail("\n".join(open_calls))
 
 
-_RECORDING = os.environ.get("PRECIS_PCB_PUTS_DIR")
+_RECORDING = recording("puts")
 
 
 @pytest.mark.skipif(

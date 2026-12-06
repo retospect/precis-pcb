@@ -1,0 +1,286 @@
+{
+ "calls": [
+  {
+   "args": {
+    "components": [
+     {
+      "footprint": "0402",
+      "label": "res",
+      "part": "C25900",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R1",
+      "x": 13.0,
+      "y": 10.0
+     },
+     {
+      "footprint": "0402",
+      "label": "res",
+      "part": "C1525",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R2",
+      "x": 16.0,
+      "y": 10.0
+     },
+     {
+      "footprint": "0402",
+      "label": "res",
+      "part": "C25900",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R3",
+      "x": 19.0,
+      "y": 10.0
+     }
+    ],
+    "footprints": [
+     {
+      "name": "0402",
+      "pads": [
+       {
+        "h": 0.9,
+        "pin": "1",
+        "shape": "rect",
+        "w": 0.8,
+        "x": -0.5,
+        "y": 0.0
+       },
+       {
+        "h": 0.9,
+        "pin": "2",
+        "shape": "rect",
+        "w": 0.8,
+        "x": 0.5,
+        "y": 0.0
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "args": {
+    "components": [
+     {
+      "footprint": "0402",
+      "label": "res",
+      "part": "C25900",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R1",
+      "x": 13.0,
+      "y": 10.0
+     },
+     {
+      "footprint": "0402",
+      "label": "res",
+      "part": "C1525",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R2",
+      "x": 16.0,
+      "y": 10.0
+     },
+     {
+      "footprint": "0402",
+      "label": "res",
+      "part": "C25900",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R3",
+      "x": 19.0,
+      "y": 10.0
+     }
+    ],
+    "footprints": [
+     {
+      "name": "0402",
+      "pads": [
+       {
+        "h": 0.9,
+        "pin": "1",
+        "shape": "rect",
+        "w": 0.8,
+        "x": -0.5,
+        "y": 0.0
+       },
+       {
+        "h": 0.9,
+        "pin": "2",
+        "shape": "rect",
+        "w": 0.8,
+        "x": 0.5,
+        "y": 0.0
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": true,
+    "component_id": null,
+    "description": "10k 0402 resistor",
+    "discontinued": false,
+    "ewma_stock": 100.0,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": "ACME1525",
+    "package": "0402",
+    "params": {},
+    "part_lcsc": "C1525",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": "2026-12-06T17:53:29.462172+00:00",
+    "restock_count": 0,
+    "stock": 100,
+    "supply": null
+   },
+   {
+    "basic": true,
+    "component_id": null,
+    "description": "10k 0402 resistor",
+    "discontinued": false,
+    "ewma_stock": 100.0,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": "ACME25900",
+    "package": "0402",
+    "params": {},
+    "part_lcsc": "C25900",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": "2026-12-06T17:53:29.462172+00:00",
+    "restock_count": 0,
+    "stock": 100,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "C1525": null,
+   "C25900": null
+  }
+ },
+ "jobs_after": [
+  [
+   {
+    "idem_key": "datasheet_pull:C1525",
+    "job_type": "datasheet_pull",
+    "params": {
+     "lcsc": "C1525"
+    },
+    "parent_id": 26,
+    "ref_id": 29
+   },
+   {
+    "idem_key": "datasheet_pull:C25900",
+    "job_type": "datasheet_pull",
+    "params": {
+     "lcsc": "C25900"
+    },
+    "parent_id": 26,
+    "ref_id": 30
+   },
+   {
+    "idem_key": "datasheet_facts:C1525",
+    "job_type": "datasheet_facts",
+    "params": {
+     "lcsc": "C1525"
+    },
+    "parent_id": 26,
+    "ref_id": 31
+   },
+   {
+    "idem_key": "datasheet_facts:C25900",
+    "job_type": "datasheet_facts",
+    "params": {
+     "lcsc": "C25900"
+    },
+    "parent_id": 26,
+    "ref_id": 32
+   }
+  ],
+  [
+   {
+    "idem_key": "datasheet_pull:C1525",
+    "job_type": "datasheet_pull",
+    "params": {
+     "lcsc": "C1525"
+    },
+    "parent_id": 26,
+    "ref_id": 29
+   },
+   {
+    "idem_key": "datasheet_pull:C25900",
+    "job_type": "datasheet_pull",
+    "params": {
+     "lcsc": "C25900"
+    },
+    "parent_id": 26,
+    "ref_id": 30
+   },
+   {
+    "idem_key": "datasheet_facts:C1525",
+    "job_type": "datasheet_facts",
+    "params": {
+     "lcsc": "C1525"
+    },
+    "parent_id": 26,
+    "ref_id": 31
+   },
+   {
+    "idem_key": "datasheet_facts:C25900",
+    "job_type": "datasheet_facts",
+    "params": {
+     "lcsc": "C25900"
+    },
+    "parent_id": 26,
+    "ref_id": 32
+   }
+  ]
+ ],
+ "ref_id": 26,
+ "slug": "put-017-repeat-datasheet-jobs"
+}

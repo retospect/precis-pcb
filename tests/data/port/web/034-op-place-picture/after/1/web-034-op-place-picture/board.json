@@ -1,0 +1,81 @@
+{
+ "batch": {
+  "components": [
+   {"footprint": "P2", "label": "p2", "pins": [{"name": "1"}, {"name": "2"}], "refdes": "C1"},
+   {"footprint": "P2", "label": "D1", "pins": [{"name": "1"}, {"name": "2"}], "refdes": "D1"},
+   {"footprint": "P2", "label": "R1", "pins": [{"name": "1"}, {"name": "2"}], "refdes": "R1"},
+   {"footprint": "P2", "label": "p2", "pins": [{"name": "1"}, {"name": "2"}], "refdes": "U1"}
+  ],
+  "connections": [
+   {"net": "GND", "pin": "2", "refdes": "C1"},
+   {"net": "GND", "pin": "2", "refdes": "U1"},
+   {"net": "LINK", "pin": "1", "refdes": "D1"},
+   {"net": "LINK", "pin": "1", "refdes": "R1"},
+   {"net": "MINUS", "pin": "2", "refdes": "D1"},
+   {"net": "PLUS", "pin": "2", "refdes": "R1"},
+   {"net": "VDD", "pin": "1", "refdes": "C1"},
+   {"net": "VDD", "pin": "1", "refdes": "U1"}
+  ],
+  "features": [
+   {
+    "ftype": "outline",
+    "geom": {"path": [[0.0, 0.0], [30.0, 0.0], [30.0, 30.0], [0.0, 30.0]]},
+    "rot": 0.0
+   }
+  ],
+  "footprints": [
+   {
+    "centroid": {"x": 0.0, "y": 0.0},
+    "courtyard": {"bbox": [-0.75, -0.25, 0.75, 0.25]},
+    "name": "P2",
+    "pads": [
+     {
+      "h": 0.5,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "1",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.5,
+      "x": -0.5,
+      "y": 0.0
+     },
+     {
+      "h": 0.5,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "2",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.5,
+      "x": 0.5,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {"1": {"name": "1", "tags": []}, "2": {"name": "2", "tags": []}}
+   }
+  ],
+  "measures": [
+   {
+    "goal": 0.05,
+    "meta": {"axis": "x"},
+    "metric": "align",
+    "operands": [{"instance": "C1"}, {"instance": "U1"}],
+    "strength": "hard"
+   }
+  ],
+  "nets": [
+   {"current": 0.001, "domain": "electrical", "name": "GND"},
+   {"current": 0.001, "domain": "electrical", "name": "LINK"},
+   {"current": 0.001, "domain": "electrical", "name": "MINUS"},
+   {"current": 0.001, "domain": "electrical", "name": "PLUS"},
+   {"current": 0.001, "domain": "electrical", "name": "VDD"}
+  ]
+ },
+ "form": 1,
+ "title": "web-034-op-place-picture"
+}

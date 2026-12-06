@@ -1,0 +1,27 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "import_epro",
+     "report": true,
+     "source": "export:op-034-import-epro-fresh"
+    },
+    "id": "op-034-import-epro-fresh-copy"
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 57,
+ "ref_ids": {
+  "57": "op-034-import-epro-fresh"
+ },
+ "slug": "op-034-import-epro-fresh"
+}

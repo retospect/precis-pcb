@@ -1,0 +1,33 @@
+{
+ "board_id": 21,
+ "calls": [
+  {
+   "item_name": "drc-clean",
+   "ref_id": 37
+  },
+  {
+   "item_name": "all-nets-routed",
+   "ref_id": 37
+  },
+  {
+   "item_name": "netlist-exceptions-clean",
+   "ref_id": 37
+  },
+  {
+   "item_name": "unknown",
+   "ref_id": 37
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {},
+  {},
+  {},
+  {}
+ ],
+ "ref_id": 37,
+ "slug": "hook-021-tool-deleted"
+}

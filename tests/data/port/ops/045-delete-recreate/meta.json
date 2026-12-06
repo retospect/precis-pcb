@@ -1,0 +1,30 @@
+{
+ "calls": [
+  [
+   "delete",
+   {
+    "reason": "start over"
+   }
+  ],
+  [
+   "put",
+   {
+    "title": "Replacement"
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 81,
+ "ref_ids": {
+  "81": "op-045-delete-recreate",
+  "82": "op-045-delete-recreate"
+ },
+ "slug": "op-045-delete-recreate"
+}

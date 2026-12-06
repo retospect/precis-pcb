@@ -1,0 +1,7 @@
+{
+ "body": "{\"error\":\"handles must be a list of strings\"}",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "status": 400
+}

@@ -1,0 +1,19 @@
+{
+ "after_ref_id": null,
+ "board_id": null,
+ "calls": [
+  {
+   "out_dir": "other-kind",
+   "run_job": 119
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-054-import-other-kind"
+}

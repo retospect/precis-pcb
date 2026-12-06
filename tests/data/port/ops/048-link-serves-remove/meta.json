@@ -1,0 +1,32 @@
+{
+ "calls": [
+  [
+   "link",
+   {
+    "rel": "serves",
+    "target": "quest:86"
+   }
+  ],
+  [
+   "link",
+   {
+    "mode": "remove",
+    "rel": "serves",
+    "target": "quest:86"
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 85,
+ "ref_ids": {
+  "85": "op-048-link-serves-remove"
+ },
+ "slug": "op-048-link-serves-remove"
+}

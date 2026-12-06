@@ -1,0 +1,49 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "pins",
+     "pins": [
+      {
+       "etype": "power_in",
+       "name": "VDD",
+       "rail": "vcc"
+      }
+     ],
+     "refdes": "U1"
+    }
+   }
+  ],
+  [
+   "put",
+   {
+    "args": {
+     "op": "pins",
+     "pins": [
+      {
+       "etype": null,
+       "name": "VDD",
+       "rail": null
+      }
+     ],
+     "refdes": "U1"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 12,
+ "ref_ids": {
+  "12": "op-008-pins-clear"
+ },
+ "slug": "op-008-pins-clear"
+}

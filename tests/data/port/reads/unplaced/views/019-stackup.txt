@@ -1,0 +1,7 @@
+# stackup — main, 4 layer(s)
+{layer	role	plane	src	routable	pourable}
+F.Cu	signal	—	—	yes	no
+In1.Cu	signal	—	—	yes	no
+In2.Cu	signal	—	—	yes	no
+B.Cu	signal	—	—	yes	no
+router skips: none — every net routes as traces

@@ -1,0 +1,18 @@
+{
+ "board_id": 25,
+ "calls": [
+  {
+   "name": "pcb:mech-env",
+   "ref_id": 45
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 45,
+ "slug": "hook-025-input-deleted"
+}

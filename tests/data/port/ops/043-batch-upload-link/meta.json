@@ -1,0 +1,24 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "batch_upload_link"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 77,
+ "ref_ids": {
+  "77": "op-043-batch-upload-link"
+ },
+ "slug": "op-043-batch-upload-link"
+}

@@ -1,0 +1,2 @@
+REFUSED BadInput: op='pad': name pad OR hole, not both
+next: "op": "pad", "refdes": "J1", "pad": "3", "dx": 0.2 or "op": "pad", "refdes": "J1", "hole": "2", "remove": true

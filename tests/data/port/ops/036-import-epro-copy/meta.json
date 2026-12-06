@@ -1,0 +1,26 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "import_epro",
+     "source": "export:op-036-import-epro-copy"
+    },
+    "id": "op-036-import-epro-copy-copy"
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 60,
+ "ref_ids": {
+  "60": "op-036-import-epro-copy"
+ },
+ "slug": "op-036-import-epro-copy"
+}

@@ -1,0 +1,2 @@
+REFUSED BadInput: op='footprint' needs args.part (one C-number) or args.parts (a list), args.missing=True to bulk-fetch a board's uncached catalog parts, or args.footprint to author one
+next: create {"path": "pcb/put", "id": "slug", "op": "footprint", "part": "C639448"}

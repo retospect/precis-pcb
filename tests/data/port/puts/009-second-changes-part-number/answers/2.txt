@@ -1,0 +1,13 @@
+# put-009-second-changes-part-number — extended: +0 part(s), +0 net(s), +0 conn(s), +1 footprint(s)  (now 2 part(s), 0 net(s))
+
+## ignored on re-put — an existing refdes keeps what it has (create-or-extend, never an edit):
+- R1: part → op='part'
+(insert-only = no op edits it after authoring; a wrong pin name is op='pin_rename'/'pin_remove', and re-authoring anything else means a new design — delete + put)
+## netlist: 0 net(s), 4 netless pin(s)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+R1	res	C5446	top	@13,10	—	—
+R2	res	—	top	@16,10	—	—
+## nets
+{net	class	fanout	I	w}

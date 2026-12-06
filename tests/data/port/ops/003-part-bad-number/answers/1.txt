@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: op='part' part must be an LCSC C-number (got '100k 0402')
+next: search {"t": "part", "q": "<value package>"} finds one

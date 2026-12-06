@@ -1,0 +1,2 @@
+REFUSED BadInput: planes In1.Cu: no net 'NOPE' — author the net in this batch (nets=[{'name': ...}]) before declaring a plane for it, or drop the declaration; nothing was stored
+next: create {"path": "pcb/put", "op": "plane_net", "layer": "In1.Cu", "net": "NOPE"} once the net exists

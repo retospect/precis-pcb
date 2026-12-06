@@ -1,0 +1,2 @@
+REFUSED BadInput: stackup: ['In1.Cu'] still carries copper or a plane assignment on this board
+next: create {"path": "pcb/put", "op": "rip"} to clear routed copper first, or keep those layers in the stackup

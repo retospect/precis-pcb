@@ -1,0 +1,18 @@
+{
+ "board_id": 16,
+ "calls": [
+  {
+   "item_name": "drc-clean",
+   "ref_id": 28
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 28,
+ "slug": "hook-016-tool-stale"
+}

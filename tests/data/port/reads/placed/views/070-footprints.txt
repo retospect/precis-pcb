@@ -1,0 +1,1 @@
+no catalog-part instances on this board (every component is a design-local footprint, or has neither)

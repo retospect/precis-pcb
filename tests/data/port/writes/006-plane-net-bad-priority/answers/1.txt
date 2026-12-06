@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: priority must be an integer (got 'hi')
+next: "op": "plane_net", "layer": "In1.Cu", "net": "GND", "priority": 10

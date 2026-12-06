@@ -1,0 +1,5 @@
+{
+ "evidence": {},
+ "reason": "stale, re-check \u2014 the board changed since DRC run 2f9384f32e58; create {\"path\": \"pcb/put\", \"id\": \"<id>\", \"op\": \"check\"}",
+ "verdict": null
+}

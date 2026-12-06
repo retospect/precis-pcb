@@ -1,0 +1,18 @@
+{
+ "board_id": 49,
+ "calls": [
+  {
+   "item_name": "drc-clean",
+   "ref_id": 122
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 122,
+ "slug": "hook-056-tool-clean"
+}

@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: component U1: no pin 'VCC' — the component's pins are ['AUX', 'AUX2', 'GND', 'MT', 'NC1', 'SIG', 'SPARE', 'VDD']
+next: fix the named pin or field and retry — the message lists the component's real pins

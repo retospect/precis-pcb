@@ -1,0 +1,18 @@
+{
+ "board_id": 20,
+ "calls": [
+  {
+   "item_name": "all-nets-routed",
+   "ref_id": 36
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 36,
+ "slug": "hook-020-tool-partial"
+}

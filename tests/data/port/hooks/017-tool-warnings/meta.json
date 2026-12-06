@@ -1,0 +1,18 @@
+{
+ "board_id": 17,
+ "calls": [
+  {
+   "item_name": "drc-clean",
+   "ref_id": 30
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 30,
+ "slug": "hook-017-tool-warnings"
+}

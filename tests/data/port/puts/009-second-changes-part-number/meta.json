@@ -1,0 +1,216 @@
+{
+ "calls": [
+  {
+   "args": {
+    "components": [
+     {
+      "footprint": "0402",
+      "label": "res",
+      "part": "C5446",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R1",
+      "x": 13.0,
+      "y": 10.0
+     },
+     {
+      "footprint": "0402",
+      "label": "res",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R2",
+      "x": 16.0,
+      "y": 10.0
+     }
+    ],
+    "footprints": [
+     {
+      "name": "0402",
+      "pads": [
+       {
+        "h": 0.9,
+        "pin": "1",
+        "shape": "rect",
+        "w": 0.8,
+        "x": -0.5,
+        "y": 0.0
+       },
+       {
+        "h": 0.9,
+        "pin": "2",
+        "shape": "rect",
+        "w": 0.8,
+        "x": 0.5,
+        "y": 0.0
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "args": {
+    "components": [
+     {
+      "footprint": "0402",
+      "label": "res",
+      "part": "C1234",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R1",
+      "x": 13.0,
+      "y": 10.0
+     },
+     {
+      "footprint": "0402",
+      "label": "res",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R2",
+      "x": 16.0,
+      "y": 10.0
+     }
+    ],
+    "footprints": [
+     {
+      "name": "0402",
+      "pads": [
+       {
+        "h": 0.9,
+        "pin": "1",
+        "shape": "rect",
+        "w": 0.8,
+        "x": -0.5,
+        "y": 0.0
+       },
+       {
+        "h": 0.9,
+        "pin": "2",
+        "shape": "rect",
+        "w": 0.8,
+        "x": 0.5,
+        "y": 0.0
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": true,
+    "component_id": null,
+    "description": "10k 0402 resistor",
+    "discontinued": false,
+    "ewma_stock": 100.0,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": "ACME1234",
+    "package": "0402",
+    "params": {},
+    "part_lcsc": "C1234",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": "2026-12-06T17:53:25.146018+00:00",
+    "restock_count": 0,
+    "stock": 100,
+    "supply": null
+   },
+   {
+    "basic": true,
+    "component_id": null,
+    "description": "10k 0402 resistor",
+    "discontinued": false,
+    "ewma_stock": 100.0,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": "ACME5446",
+    "package": "0402",
+    "params": {},
+    "part_lcsc": "C5446",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": "2026-12-06T17:53:25.146018+00:00",
+    "restock_count": 0,
+    "stock": 100,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "C1234": null,
+   "C5446": null
+  }
+ },
+ "jobs_after": [
+  [
+   {
+    "idem_key": "datasheet_pull:C5446",
+    "job_type": "datasheet_pull",
+    "params": {
+     "lcsc": "C5446"
+    },
+    "parent_id": 14,
+    "ref_id": 16
+   },
+   {
+    "idem_key": "datasheet_facts:C5446",
+    "job_type": "datasheet_facts",
+    "params": {
+     "lcsc": "C5446"
+    },
+    "parent_id": 14,
+    "ref_id": 17
+   }
+  ],
+  [
+   {
+    "idem_key": "datasheet_pull:C5446",
+    "job_type": "datasheet_pull",
+    "params": {
+     "lcsc": "C5446"
+    },
+    "parent_id": 14,
+    "ref_id": 16
+   },
+   {
+    "idem_key": "datasheet_facts:C5446",
+    "job_type": "datasheet_facts",
+    "params": {
+     "lcsc": "C5446"
+    },
+    "parent_id": 14,
+    "ref_id": 17
+   }
+  ]
+ ],
+ "ref_id": 14,
+ "slug": "put-009-second-changes-part-number"
+}

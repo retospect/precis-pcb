@@ -1,0 +1,22 @@
+{
+ "batch": {
+  "components": [
+   {"label": "r", "pins": [{"name": "1"}], "refdes": "R1"},
+   {"label": "r", "pins": [{"name": "1"}], "refdes": "U1"},
+   {"label": "r", "pins": [{"name": "1"}], "refdes": "U2"},
+   {"label": "r", "pins": [{"name": "1"}], "refdes": "U3"}
+  ],
+  "connections": [
+   {"net": "N1", "pin": "1", "refdes": "R1"},
+   {"net": "N1", "pin": "1", "refdes": "U1"},
+   {"net": "N2", "pin": "1", "refdes": "U2"},
+   {"net": "N2", "pin": "1", "refdes": "U3"}
+  ],
+  "nets": [
+   {"class": "signal", "current": 0.001, "domain": "electrical", "name": "N1"},
+   {"class": "signal", "current": 0.001, "domain": "electrical", "name": "N2"}
+  ]
+ },
+ "form": 1,
+ "title": "job-002-place-rip-fixed"
+}

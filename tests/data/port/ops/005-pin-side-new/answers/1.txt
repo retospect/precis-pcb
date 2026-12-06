@@ -1,0 +1,2 @@
+# pinned U1.GND ↔ U2.GND on GND to side=-1
+Stored — takes effect on the next topo route (op='place', placer='topo', route=True).

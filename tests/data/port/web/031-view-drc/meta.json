@@ -1,0 +1,60 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "model_requests": [
+  []
+ ],
+ "outside": [
+  {
+   "tool_calls": [
+    {
+     "agentlog_id": null,
+     "arg_sample": {
+      "id": "web-031-view-drc",
+      "kind": "pcb",
+      "view": "drc"
+     },
+     "call_id": 5,
+     "client": null,
+     "error_head": null,
+     "error_next_concrete": null,
+     "error_next_kind": null,
+     "error_next_verb": null,
+     "error_type": null,
+     "input_keys": [
+      "id",
+      "kind",
+      "view"
+     ],
+     "kind": "pcb",
+     "latency_ms": 3,
+     "outcome": "ok",
+     "profile": "typed",
+     "result_bytes": 1955,
+     "result_count": null,
+     "result_ids": null,
+     "result_tokens_est": 488,
+     "seq": null,
+     "session_id": null,
+     "source": null,
+     "ts": "2026-12-06T17:54:00.212745+00:00",
+     "verb": "get"
+    }
+   ]
+  }
+ ],
+ "ref_id": 45,
+ "requests": [
+  [
+   "GET",
+   "/pcb/web-031-view-drc/view/drc",
+   {}
+  ]
+ ],
+ "slug": "web-031-view-drc"
+}

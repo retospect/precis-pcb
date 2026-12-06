@@ -1,0 +1,3 @@
+REFUSED BadInput: pcb measure 'proximity': bound 9.0 and goal 3.0 disagree — a stored measure holds one limit
+next: create {"path": "pcb/put", "id": "<slug>", "measures": [{"metric": "proximity", "operands": [{"instance": "C1", "pin": "1"}, {"instance": "U1", "pin": "VDD"}], "goal": 2.0, "strength": "soft"}]}
+next: get {"path": "skill/get", "id": "precis-measures-help"}

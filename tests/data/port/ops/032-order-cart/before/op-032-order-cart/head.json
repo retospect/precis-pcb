@@ -1,0 +1,17 @@
+{
+ "checks": 0,
+ "documents": {
+  "board.json": "4a2451d2b20f594422e081d9a4b03b28a7bc893981b4292423738c6fcbc3d72d",
+  "footprints.json": "9ec08235c1c05d2efbd173d1f185c457a7a3fb91772c4f71d76fc1868c0f473d",
+  "parts.json": "e42d593c9644205c683dbe23a03bd537081b892091ecbea96276b189fd474cbe",
+  "placement.json": "04a8f091452d1f54b5ada74ac9fb3125b884f22d1bcad5da1301ab31295bcf38",
+  "routes.json": "4c8f94932b1dff0f4ada29d20bf2f76b858580c86647f843200000964e14ed10"
+ },
+ "form": 1,
+ "n": 1,
+ "op": "put",
+ "previous": null,
+ "revision": "07cfdd4773c33223d57fc2f7f20b27493fbd03ce21a5a958e11be85326501105",
+ "snapshots": 0,
+ "state": 1
+}

@@ -1,0 +1,2 @@
+# ripped SIG — sketch cleared, back to unrouted
+The cleared state stands until a re-route (op='place', placer='topo', route=True); "op": "pin_side" still edits the stored topology.

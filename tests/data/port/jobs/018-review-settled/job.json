@@ -1,0 +1,11 @@
+{
+ "events": [
+  {
+   "call": "append_chunk",
+   "kind": "job_summary",
+   "text": "job-018-review-settled: nothing to review \u2014 3 item(s) settled, 0 not checkable at the current inputs; no model call\n"
+  }
+ ],
+ "lease_renewals": 0,
+ "requests": []
+}

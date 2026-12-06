@@ -1,0 +1,25 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "tags": [
+     "prototype",
+     "assembly"
+    ]
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 93,
+ "ref_ids": {
+  "93": "op-055-tags-add"
+ },
+ "slug": "op-055-tags-add"
+}

@@ -1,0 +1,277 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  [],
+  [],
+  []
+ ],
+ "model_requests": [
+  [],
+  [
+   {
+    "accept": null,
+    "admit_attempt": null,
+    "allow_agent_container": true,
+    "consequence": null,
+    "cwd": null,
+    "degraded_from": null,
+    "disallowed_tools": [
+     "WebFetch",
+     "WebSearch"
+    ],
+    "effort": null,
+    "endpoint": null,
+    "env_overlay": null,
+    "extra_args": [],
+    "features": null,
+    "images": [],
+    "keyword_rule": null,
+    "local_reasoning_effort": null,
+    "local_url": null,
+    "log_blobs": true,
+    "log_call": true,
+    "log_event": null,
+    "max_tokens": null,
+    "max_turns": 20,
+    "max_usd": null,
+    "mcp_config": null,
+    "messages": null,
+    "model": null,
+    "on_event": null,
+    "on_process_group": null,
+    "openai_tool_allowlist": null,
+    "output_format": "stream-json",
+    "permission_mode": null,
+    "placement": null,
+    "privacy_class": "default",
+    "profile": null,
+    "prompt": "You are the design partner in a molecule/mechanism workbench. You edit a design ONLY by returning typed ops from the listed vocabulary. You have no tools and cannot read or write anything yourself: a sentence like create {\"path\": \"<kind>/put\", \"id\": \"<id>\"} or create {\"path\": \"<kind>/edit\", \"id\": \"<id>\", \"ops\": [{\"op\": \"<name>\"}]} is not an action and will be rejected. Reply with ONE JSON object and nothing else:\n{\"ops\": [{\"op\": \"<name>\", ...}, ...], \"rationale\": \"one or two sentences on what these ops do and why\"}\nIf the request cannot be expressed with the listed ops, reply {\"ops\": [], \"rationale\": \"cannot be expressed as ops because ...\"} \u2014 that is a valid, welcome answer. Never invent op names or keys, never pass raw coordinate tables; refer to blocks/atoms by the names and labels in the digest. Do not wrap the JSON in prose or markdown fences.\n\n# Current design (pcb)\n{\"board\": {\"ref_id\": 34, \"slug\": \"web-026-apply-move-picture\"}, \"instances\": [{\"footprint\": {\"available\": true, \"id\": {\"name\": \"MINI8\", \"ref_id\": 34}, \"label\": \"MINI8\", \"part_lcsc\": null, \"scheme\": \"pcb-local\"}, \"instance_id\": 36, \"key\": \"instance:36\", \"kind\": \"instance\", \"pose\": {\"fixed\": null, \"layer\": \"top\", \"rot\": 0, \"x\": -8, \"y\": 0}, \"refdes\": \"U1\"}, {\"footprint\": {\"available\": true, \"id\": {\"name\": \"MINI8\", \"ref_id\": 34}, \"label\": \"MINI8\", \"part_lcsc\": null, \"scheme\": \"pcb-local\"}, \"instance_id\": 37, \"key\": \"instance:37\", \"kind\": \"instance\", \"pose\": {\"fixed\": null, \"layer\": \"top\", \"rot\": 0, \"x\": 8, \"y\": 0}, \"refdes\": \"U2\"}], \"selected\": {\"footprint\": {\"available\": true, \"id\": {\"name\": \"MINI8\", \"ref_id\": 34}, \"label\": \"MINI8\", \"part_lcsc\": null, \"scheme\": \"pcb-local\"}, \"instance_id\": 36, \"key\": \"instance:36\", \"kind\": \"instance\", \"refdes\": \"U1\"}, \"shown\": {\"revision\": null, \"snapshot\": \"pcb-view-v1:985f69448926e87d6d0ad882113a51399f4a7ba488384cc611a5f6336580c5e4\"}}\n\n# Op vocabulary\nExplicit proposal/Apply only: move{refdes,x?:mm,y?:mm,rot?:degrees,fixed?:null|xy|rot|both}. Exactly one selected instance, no other keys or changes. Selections of a pad, via, silkscreen, outline segment, fiducial or net are discussion-only: ops must be empty.\n\n# Clicked handles\n(none)\n\n# Message\nMove U1 up two millimetres.\n\n# Output contract\nONE JSON object: {\"ops\": [...], \"rationale\": \"...\"} \u2014 ops only from the pcb vocabulary above.\n# Exact shown selection\n{\"board\": {\"ref_id\": 34, \"slug\": \"web-026-apply-move-picture\"}, \"selected\": [{\"footprint\": {\"available\": true, \"id\": {\"name\": \"MINI8\", \"ref_id\": 34}, \"label\": \"MINI8\", \"part_lcsc\": null, \"scheme\": \"pcb-local\"}, \"instance_id\": 36, \"key\": \"instance:36\", \"kind\": \"instance\", \"refdes\": \"U1\"}], \"shown\": {\"revision\": null, \"snapshot\": \"pcb-view-v1:985f69448926e87d6d0ad882113a51399f4a7ba488384cc611a5f6336580c5e4\"}}",
+    "ref_id": 34,
+    "require_transport": null,
+    "settings_extra": null,
+    "source": "design-chat",
+    "stream": false,
+    "stream_rung": null,
+    "system_prompt": null,
+    "task_kind": null,
+    "temperature": null,
+    "thinking": null,
+    "thinking_explicit": null,
+    "tier": "big",
+    "timeout_s": 120.0,
+    "tools_needed": false,
+    "work_class": null
+   }
+  ],
+  [],
+  []
+ ],
+ "outside": [
+  {},
+  {
+   "design": {
+    "chunks": [],
+    "identifiers": [
+     [
+      "cite_key",
+      "web-026-apply-move-picture",
+      ""
+     ]
+    ],
+    "links": [
+     {
+      "created_at": "2026-12-06T17:53:58.326587+00:00",
+      "dst_chunk_id": null,
+      "dst_ord": null,
+      "dst_ref_id": 35,
+      "id": 13,
+      "meta": {},
+      "relation": "serves",
+      "set_by": "agent",
+      "src_chunk_id": null,
+      "src_ord": null,
+      "src_ref_id": 34
+     },
+     {
+      "created_at": "2026-12-06T17:53:58.554952+00:00",
+      "dst_chunk_id": null,
+      "dst_ord": null,
+      "dst_ref_id": 34,
+      "id": 14,
+      "meta": {},
+      "relation": "related-to",
+      "set_by": "agent",
+      "src_chunk_id": null,
+      "src_ord": null,
+      "src_ref_id": 36
+     }
+    ],
+    "tags": []
+   },
+   "transcript": {
+    "chunks": [
+     {
+      "chunk_kind": "conv_message",
+      "created_at": "2026-12-06T17:53:58.554952+00:00",
+      "density": null,
+      "embedding": null,
+      "id": 33,
+      "keywords": null,
+      "meta": {
+       "author": "design-chat",
+       "context": {
+        "board": {
+         "ref_id": 34,
+         "slug": "web-026-apply-move-picture"
+        },
+        "selected": [
+         {
+          "footprint": {
+           "available": true,
+           "id": {
+            "name": "MINI8",
+            "ref_id": 34
+           },
+           "label": "MINI8",
+           "part_lcsc": null,
+           "scheme": "pcb-local"
+          },
+          "instance_id": 36,
+          "key": "instance:36",
+          "kind": "instance",
+          "refdes": "U1"
+         }
+        ],
+        "shown": {
+         "revision": null,
+         "snapshot": "pcb-view-v1:985f69448926e87d6d0ad882113a51399f4a7ba488384cc611a5f6336580c5e4"
+        }
+       },
+       "design": "web-026-apply-move-picture",
+       "design_kind": "pcb",
+       "handles": [],
+       "message": "Move U1 up two millimetres.",
+       "ops": [
+        {
+         "op": "move",
+         "refdes": "U1",
+         "y": 2.0
+        }
+       ],
+       "outcome": "proposal (1 op(s), valid)",
+       "rationale": "Move the selected part."
+      },
+      "ord": 0,
+      "ref_id": 36,
+      "slug": null,
+      "text": "**user:** Move U1 up two millimetres.\nhandles: (none)\n**model:** Move the selected part.\nops: [{\"op\": \"move\", \"refdes\": \"U1\", \"y\": 2.0}]\noutcome: proposal (1 op(s), valid)",
+      "token_count": null,
+      "updated_at": "2026-12-06T17:53:58.554952+00:00"
+     }
+    ],
+    "events": [],
+    "identifiers": [
+     [
+      "cite_key",
+      "pcb-design-chat-web-026-apply-move-picture",
+      ""
+     ]
+    ],
+    "links": [
+     {
+      "created_at": "2026-12-06T17:53:58.554952+00:00",
+      "dst_chunk_id": null,
+      "dst_ord": null,
+      "dst_ref_id": 34,
+      "id": 14,
+      "meta": {},
+      "relation": "related-to",
+      "set_by": "agent",
+      "src_chunk_id": null,
+      "src_ord": null,
+      "src_ref_id": 36
+     }
+    ],
+    "ref": {
+     "alert_source": null,
+     "authors": null,
+     "auto_refresh_days": null,
+     "created_at": "2026-12-06T17:53:58.554952+00:00",
+     "doi_status": null,
+     "doi_validated_at": null,
+     "fingerprint": null,
+     "human_verified_at": null,
+     "human_verified_by": null,
+     "human_verified_note": null,
+     "id": 36,
+     "kind": "conv",
+     "meta": {
+      "design": "web-026-apply-move-picture",
+      "design_kind": "pcb"
+     },
+     "owner_login": null,
+     "parent_id": null,
+     "pdf_pages": null,
+     "pdf_role": null,
+     "pdf_sha256": null,
+     "prio": null,
+     "provider": null,
+     "refreshed_at": null,
+     "resolved_at": null,
+     "retired_at": null,
+     "retracted_at": null,
+     "retraction_checked_at": null,
+     "retraction_reason": null,
+     "retraction_status": null,
+     "retraction_url": null,
+     "set_by": null,
+     "slug": "pcb-design-chat-web-026-apply-move-picture",
+     "title": "design chat \u2014 pcb web-026-apply-move-picture",
+     "updated_at": "2026-12-06T17:53:58.554952+00:00",
+     "year": null
+    },
+    "tags": []
+   }
+  },
+  {},
+  {}
+ ],
+ "ref_id": 34,
+ "requests": [
+  [
+   "GET",
+   "/pcb/web-026-apply-move-picture/board.svg",
+   {}
+  ],
+  [
+   "POST",
+   "/pcb/web-026-apply-move-picture/chat",
+   {
+    "data": {
+     "context": "{\"board\": {\"ref_id\": 34, \"slug\": \"web-026-apply-move-picture\"}, \"shown\": {\"snapshot\": \"pcb-view-v1:985f69448926e87d6d0ad882113a51399f4a7ba488384cc611a5f6336580c5e4\", \"revision\": null}, \"selected\": [{\"kind\": \"instance\", \"key\": \"instance:36\", \"instance_id\": 36, \"refdes\": \"U1\", \"footprint\": {\"scheme\": \"pcb-local\", \"id\": {\"ref_id\": 34, \"name\": \"MINI8\"}, \"part_lcsc\": null, \"label\": \"MINI8\", \"available\": true}}]}",
+     "message": "Move U1 up two millimetres."
+    }
+   }
+  ],
+  [
+   "POST",
+   "/pcb/web-026-apply-move-picture/chat/apply",
+   {
+    "data": {
+     "shown": "pcb-view-v1:985f69448926e87d6d0ad882113a51399f4a7ba488384cc611a5f6336580c5e4",
+     "turn": "pcb-design-chat-web-026-apply-move-picture~0"
+    }
+   }
+  ],
+  [
+   "GET",
+   "/pcb/web-026-apply-move-picture/board.svg",
+   {}
+  ]
+ ],
+ "slug": "web-026-apply-move-picture"
+}

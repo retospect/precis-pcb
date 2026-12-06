@@ -1,0 +1,17 @@
+# import_epro export:op-034-import-epro-fresh → op-034-import-epro-fresh-copy: intake census (dry run — nothing was written)
+intake census:
+  nets: 4 created (0 copper-only), 0 matched, 0 merged
+    created: CURVE, GND, SIG, TEE
+  parts: 2 footprint-resolved, 0 synthesized
+  pads orphaned (no net): 3
+    R1.2, R1.3, U1.GND_3
+  B.Cu: 1 track(s), 1 via(s), extent (5.08, 2.54) -> (17.78, 7.62) mm
+  F.Cu: 4 track(s), 1 via(s), extent (2.54, 5.08) -> (15.24, 10.16) mm
+  In1.Cu: 3 track(s), 0 via(s), extent (10.16, 3.81) -> (15.24, 6.35) mm
+  source bbox: (0.00, 0.00) -> (25.40, 12.70) mm
+  stored bbox: matches the source
+source sha256: 4de828a6ab414c1aa3c74d511d9bf6b5407b54bf8b695628670351312a382548 (the bytes view='epro' writes)
+
+Next:
+{if you want to	execute this call}
+copy op-034-import-epro-fresh losslessly	create {"path": "pcb/put", "id": "op-034-import-epro-fresh-copy", "op": "fork", "from_": "op-034-import-epro-fresh"}

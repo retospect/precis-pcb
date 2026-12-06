@@ -1,0 +1,14 @@
+# put-011-second-removes-net — created: +4 part(s), +2 net(s), +4 conn(s)  (now 4 part(s), 2 net(s))
+## netlist: 2 net(s) (by class signal:2), 0 netless pin(s)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+A	ic	—	top	@0,0	—	—
+B	ic	—	top	@2,2	—	—
+C	ic	—	top	@0,2	—	—
+D	ic	—	top	@2,0	—	—
+## nets
+{net	class	fanout	I	w}
+N1	signal	2	0.001A	
+N2	signal	2	0.001A	
+## route status: 2 net(s): 2 unrouted

@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: component J_UNPLACED: pad '2' is claimed by pins 'CLK' and 'OTHER'; use one canonical name for this physical pad in pins and connections, or correct the erroneous pad number
+next: correct the named argument and retry the same put — nothing was stored

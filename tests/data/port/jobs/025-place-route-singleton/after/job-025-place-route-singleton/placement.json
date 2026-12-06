@@ -1,0 +1,6 @@
+{
+ "fixed_copper": [],
+ "form": 1,
+ "last_place": {"cost_after": 0.0, "crossings": 0, "evals": 80, "placer": "topo"},
+ "poses": {"A": {"layer": "top", "rot": 0.0, "x": 50.0, "y": 50.0}}
+}

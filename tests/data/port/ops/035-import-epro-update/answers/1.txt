@@ -1,0 +1,15 @@
+# import_epro export:op-035-import-epro-update → op-035-import-epro-update-copy: intake census (dry run — nothing was written)
+intake census:
+  nets: 0 created (0 copper-only), 0 matched, 0 merged
+  parts: 0 footprint-resolved, 0 synthesized
+  pads orphaned (no net): 0
+  B.Cu: 1 track(s), 1 via(s), extent (5.08, 2.54) -> (17.78, 7.62) mm
+  F.Cu: 4 track(s), 1 via(s), extent (2.54, 5.08) -> (15.24, 10.16) mm
+  In1.Cu: 3 track(s), 0 via(s), extent (10.16, 3.81) -> (15.24, 6.35) mm
+  source bbox: (0.00, 0.00) -> (25.40, 12.70) mm
+  stored bbox: matches the source
+source sha256: 8108b3215d2988040b4eb660f8bb7beb8106b3b19c015cef76c00bc34d39c87d (the bytes view='epro' writes)
+
+Next:
+{if you want to	execute this call}
+copy pb58 losslessly	create {"path": "pcb/put", "id": "op-035-import-epro-update-copy", "op": "fork", "from_": "pb58"}

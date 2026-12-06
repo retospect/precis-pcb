@@ -1,0 +1,11 @@
+# check — unrecorded run — phase routed (args) — 5 error(s), 3 warn(s)
+vs run adbb7e45: 0 new, 15 still, 0 resolved
+not fully checked — 7 rule(s) could not reach a verdict (info rows)
+by rule: unconnected_pin 2 error, unrouted 2 error, connectivity 1 error, unconnected_pin 2 warn, board_origin 1 warn, no_decoupling 1 info, no_driver 1 info, over_current 1 info, over_voltage 1 info, passive_rating 1 info, pin_conflict 1 info, rail_crossing 1 info
+by net: GND 1, SIG 1, VDD 1
+filtered: showing 2 of 15 finding(s)
+{id	severity	rule	where	margin_mm	delta	detail}
+344573af2263	error	unrouted	net GND		still	at least one connection on net GND has no route; the board is not finished
+11898670f503	error	unrouted	net VDD		still	at least one connection on net VDD has no route; the board is not finished
+
+This view records nothing; the delta is against the last recorded run. To record one: create {"path": "pcb/put", "id": "judge-routed", "op": "check"}

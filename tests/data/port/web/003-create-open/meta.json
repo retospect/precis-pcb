@@ -1,0 +1,87 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "model_requests": [
+  [],
+  []
+ ],
+ "outside": [
+  {
+   "design": {
+    "chunks": [],
+    "identifiers": [
+     [
+      "cite_key",
+      "web-003-create-open",
+      ""
+     ]
+    ],
+    "links": [],
+    "tags": []
+   },
+   "tool_calls": [
+    {
+     "agentlog_id": null,
+     "arg_sample": {
+      "args": {},
+      "id": "web-003-create-open",
+      "kind": "pcb",
+      "title": "<9 chars>"
+     },
+     "call_id": 1,
+     "client": null,
+     "error_head": null,
+     "error_next_concrete": null,
+     "error_next_kind": null,
+     "error_next_verb": null,
+     "error_type": null,
+     "input_keys": [
+      "args",
+      "id",
+      "kind",
+      "title"
+     ],
+     "kind": "pcb",
+     "latency_ms": 23,
+     "outcome": "ok",
+     "profile": "typed",
+     "result_bytes": 269,
+     "result_count": null,
+     "result_ids": null,
+     "result_tokens_est": 67,
+     "seq": null,
+     "session_id": null,
+     "source": null,
+     "ts": "2026-12-06T17:53:54.627890+00:00",
+     "verb": "put"
+    }
+   ]
+  },
+  {}
+ ],
+ "ref_id": 1,
+ "requests": [
+  [
+   "POST",
+   "/pcb/create",
+   {
+    "data": {
+     "slug": "web-003-create-open",
+     "title": "New board"
+    }
+   }
+  ],
+  [
+   "GET",
+   "/pcb/web-003-create-open",
+   {}
+  ]
+ ],
+ "slug": "web-003-create-open"
+}

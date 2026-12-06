@@ -1,0 +1,2 @@
+REFUSED BadInput: view='proximity' needs args.a and args.b (refdes)
+next: get {"path": "pcb/get", "id": "slug", "view": "proximity", "a": "U1", "b": "C1"}

@@ -1,0 +1,7 @@
+{
+ "body": "{\"ok\":true,\"refdes\":\"U1\",\"pinned\":true}",
+ "headers": {
+  "content-type": "application/json"
+ },
+ "status": 200
+}

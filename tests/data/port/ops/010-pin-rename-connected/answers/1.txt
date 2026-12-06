@@ -1,0 +1,2 @@
+# A: pin 1 renamed to X1 (net N1)
+Next: get {"path": "pcb/get", "id": "op-010-pin-rename-connected", "view": "footprints"} — the pin-name warning no longer lists it.

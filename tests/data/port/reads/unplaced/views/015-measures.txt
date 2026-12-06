@@ -1,0 +1,3 @@
+no measures on this design
+
+Next: add them via create {"path": "pcb/put", "id": "slug", "measures": [{"metric": "separation", "operands": [{"role": "sensitive"}, {"role": "noisy"}], "goal": 10, "strength": "soft", "reason": "keep the opamp off the FET"}]}

@@ -1,0 +1,23 @@
+{
+ "at": "2026-12-06T17:53:52.187660+00:00",
+ "findings": [
+  {
+   "detail": "",
+   "finding_key": null,
+   "first_seen_at": "2026-12-06T17:53:52.187660+00:00",
+   "location": null,
+   "margin_mm": null,
+   "objects": [],
+   "rule": "silk",
+   "severity": "warn",
+   "waived_by": null
+  }
+ ],
+ "for": "e99a64da21509c10cd7310c2fcfcea02651c5c50b98e67ce500e9ed4250472b6",
+ "form": 1,
+ "pads_only": false,
+ "phase": null,
+ "routes": null,
+ "run": "034-netlist-warnings",
+ "scope": "full"
+}

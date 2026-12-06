@@ -1,0 +1,23 @@
+{
+ "at": "2026-12-06T17:53:50.406810+00:00",
+ "findings": [
+  {
+   "detail": "",
+   "finding_key": null,
+   "first_seen_at": "2026-12-06T17:53:50.406810+00:00",
+   "location": null,
+   "margin_mm": null,
+   "objects": [],
+   "rule": "clearance",
+   "severity": "error",
+   "waived_by": "reviewer"
+  }
+ ],
+ "for": "e2b9de189f592d7293a403f9a6dc86aee3cc7cf3696223ee88588692aaaec133",
+ "form": 1,
+ "pads_only": false,
+ "phase": null,
+ "routes": null,
+ "run": "018-tool-waived",
+ "scope": "full"
+}

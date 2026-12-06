@@ -1,0 +1,21 @@
+{
+ "board_id": 39,
+ "calls": [
+  {
+   "ref_id": 92,
+   "spec": {
+    "pcb": "hook-041-placement-deleted-slug",
+    "type": "placement_legal"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 90,
+ "slug": "hook-041-placement-deleted-slug"
+}

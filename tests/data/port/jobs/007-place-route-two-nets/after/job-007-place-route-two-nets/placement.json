@@ -1,0 +1,11 @@
+{
+ "fixed_copper": [],
+ "form": 1,
+ "last_place": {"cost_after": 0.18, "crossings": 0, "evals": 230, "placer": "topo"},
+ "poses": {
+  "A": {"layer": "bottom", "rot": 0.0, "x": 50.0, "y": 50.0},
+  "B": {"layer": "bottom", "rot": 0.0, "x": 52.0, "y": 52.0},
+  "C": {"layer": "top", "rot": 0.0, "x": 50.0, "y": 52.0},
+  "D": {"layer": "top", "rot": 0.0, "x": 84.93315062576484, "y": 58.22487273106049}
+ }
+}

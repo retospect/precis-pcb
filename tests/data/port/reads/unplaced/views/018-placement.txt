@@ -1,0 +1,4 @@
+# placement — 2 part(s)
+{refdes	pose	side	lock	flags}
+U1	unplaced	top	free	—
+U2	unplaced	top	free	—

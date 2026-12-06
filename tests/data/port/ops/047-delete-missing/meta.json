@@ -1,0 +1,18 @@
+{
+ "calls": [
+  [
+   "delete",
+   {}
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": null,
+ "ref_ids": {},
+ "slug": "op-047-delete-missing"
+}

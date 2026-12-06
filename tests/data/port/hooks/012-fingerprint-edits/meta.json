@@ -1,0 +1,192 @@
+{
+ "board_id": 12,
+ "calls": [
+  {
+   "anchors": [],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "B"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "N1"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "A"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "E"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "N2"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "B",
+    "N1",
+    "E"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "B"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "N1"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "A"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "E"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "N2"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "B",
+    "N1",
+    "E"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "B"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "N1"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "A"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "E"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "N2"
+   ],
+   "ref_id": 21
+  },
+  {
+   "anchors": [
+    "B",
+    "N1",
+    "E"
+   ],
+   "ref_id": 21
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "edits_before_call": {
+  "15": [
+   "put",
+   {
+    "title": "Revised title"
+   }
+  ],
+  "8": [
+   "put",
+   {
+    "args": {
+     "components": [
+      {
+       "pins": [
+        {
+         "name": "1"
+        }
+       ],
+       "refdes": "E"
+      }
+     ],
+     "connections": [
+      {
+       "net": "N1",
+       "pin": "1",
+       "refdes": "E"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "outside": [
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {},
+  {}
+ ],
+ "ref_id": 21,
+ "slug": "hook-012-fingerprint-edits"
+}

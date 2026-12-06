@@ -1,0 +1,7 @@
+# stackup — main, 4 layer(s)
+{layer	role	plane	src	routable	pourable}
+F.Cu	signal	—	—	yes	no
+In1.Cu	plane	GND	authored	no	yes
+In2.Cu	signal	—	—	yes	no
+B.Cu	signal	—	—	yes	no
+router skips (a plane/pour carries them): GND (In1.Cu, authored)

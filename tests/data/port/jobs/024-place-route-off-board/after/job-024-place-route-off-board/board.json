@@ -1,0 +1,23 @@
+{
+ "batch": {
+  "components": [
+   {"label": "ic", "pins": [{"name": "1"}], "refdes": "A"},
+   {"label": "ic", "label_spot": "top-right", "pins": [{"name": "1"}], "refdes": "B"},
+   {"label": "ic", "label_spot": "bottom", "pins": [{"name": "1"}], "refdes": "C"},
+   {"label": "ic", "label_spot": "bottom", "pins": [{"name": "1"}], "refdes": "D"}
+  ],
+  "connections": [
+   {"net": "N1", "pin": "1", "refdes": "A"},
+   {"net": "N1", "pin": "1", "refdes": "B"},
+   {"net": "N2", "pin": "1", "refdes": "C"},
+   {"net": "N2", "pin": "1", "refdes": "D"}
+  ],
+  "features": [{"ftype": "outline", "geom": {"path": [[0, 0], [60, 0], [60, 60], [0, 60]]}, "rot": 0.0}],
+  "nets": [
+   {"class": "signal", "current": 0.001, "domain": "electrical", "name": "N1"},
+   {"class": "signal", "current": 0.001, "domain": "electrical", "name": "N2"}
+  ]
+ },
+ "form": 1,
+ "title": "job-024-place-route-off-board"
+}

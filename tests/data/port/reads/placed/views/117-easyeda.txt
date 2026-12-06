@@ -1,0 +1,19 @@
+interpreted: view='easyeda' read as view='epro'
+# exported judge-placed → EPRO2 (EasyEDA Pro)
+/tmp/judge-placed/judge-placed.epro2  (11,168 bytes zipped)
+sha256: 7eb6080bf5711cf755d6031f877661f87e4710c281edf2d7a33118310fe861d5
+download (web UI, a human's browser): /pcb/judge-placed/export.epro2?sha=7eb6080bf5711cf7
+components: 2  pads: 16  nets: 3
+No schematic is included, on purpose: Pro will report the import succeeded but show NO schematic pages — that is expected, this file carries the board only. Do NOT run 'Update PCB from schematic' in Pro — it would rewrite the netlist and destroy the board.
+copper: 0 line(s), 0 arc(s), 0 via(s) on 0 track(s), 1 pour zone(s) with cached fill where the source had it (rebuild copper in Pro after edits).
+Verified: Reto opened a file from this writer in EasyEDA Pro on 2026-10-14 — import clean, parts and board content all present. Pour zones carry the source's cached fill; run rebuild copper after any edits.
+⚠️  1 pour(s)/plane(s) written as POUR zones with the source's cached POURed fill where it existed — the cache is stale if copper moved since import; run rebuild copper in Pro after edits (antipads, islands, interior holes, thermals are Pro's own then)
+⚠️  4 refdes silk stroke(s) suppressed: designators travel as editable ATTR text (2 anchored where the silk pass put them, the rest at their part origin) — Pro renders them with its own font, not precis' stroke glyphs
+⚠️  1 silk region fill(s) and 5 knockout (clear-polarity) stroke(s) are NOT exported — no observed Pro record carries them
+⚠️  no copper stored — run op='place', placer='topo', route=True; the gerbers carry pads/outline/drills only
+The file is on the server, not readable through the MCP; "verify": true re-reads it and diffs it against the board, and create {"path": "pcb/put", "id": "<new-slug>", "op": "fork", "from_": "judge-placed"} copies the board losslessly.
+
+```
+judge-placed.epru
+project2.json
+```

@@ -1,0 +1,2 @@
+REFUSED BadInput: pinout requires one board#REFDES selector
+next: get {"path": "pcb/get", "id": "<board>#<REFDES>", "view": "pinout"}

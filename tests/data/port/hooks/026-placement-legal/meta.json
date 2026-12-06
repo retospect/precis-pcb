@@ -1,0 +1,21 @@
+{
+ "board_id": 26,
+ "calls": [
+  {
+   "ref_id": 49,
+   "spec": {
+    "pcb": "hook-026-placement-legal",
+    "type": "placement_legal"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 47,
+ "slug": "hook-026-placement-legal"
+}

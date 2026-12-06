@@ -1,0 +1,33 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "tags": [
+     "prototype"
+    ]
+   }
+  ],
+  [
+   "put",
+   {
+    "untags": [
+     "prototype"
+    ]
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 97,
+ "ref_ids": {
+  "97": "op-057-untags-remove"
+ },
+ "slug": "op-057-untags-remove"
+}

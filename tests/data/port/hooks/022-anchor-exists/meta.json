@@ -1,0 +1,28 @@
+{
+ "board_id": 22,
+ "calls": [
+  {
+   "anchor": "U1",
+   "ref_id": 39
+  },
+  {
+   "anchor": "SIG",
+   "ref_id": 39
+  },
+  {
+   "anchor": "missing",
+   "ref_id": 39
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {},
+  {},
+  {}
+ ],
+ "ref_id": 39,
+ "slug": "hook-022-anchor-exists"
+}

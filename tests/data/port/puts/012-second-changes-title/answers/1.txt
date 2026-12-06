@@ -1,0 +1,30 @@
+# put-012-second-changes-title — created: +1 part(s), +8 net(s), +8 conn(s), +5 measure(s), +1 feature(s), +1 footprint(s), 1 generator(s) applied  (now 1 part(s), 8 net(s))
+now visible (class requirement, not refused): clearance via[ARR1_R0C0] <-> via[ARR1_R0C1] on F.Cu
+now visible (class requirement, not refused): clearance via[ARR1_R0C0] <-> via[ARR1_R1C0] on F.Cu
+now visible (class requirement, not refused): clearance via[ARR1_R0C1] <-> via[ARR1_R0C2] on F.Cu
+now visible (class requirement, not refused): clearance via[ARR1_R0C2] <-> via[ARR1_R1C2] on F.Cu
+now visible (class requirement, not refused): clearance via[ARR1_R1C0] <-> via[ARR1_R2C0] on F.Cu
+now visible (class requirement, not refused): clearance via[ARR1_R1C2] <-> via[ARR1_R2C2] on F.Cu
+now visible (class requirement, not refused): clearance via[ARR1_R2C0] <-> via[ARR1_R2C1] on F.Cu
+now visible (class requirement, not refused): clearance via[ARR1_R2C1] <-> via[ARR1_R2C2] on F.Cu
++16 more
+## netlist: 8 net(s) (by class ewod_ARR1_escape:8), 0 netless pin(s)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+ARR1	EWOD pad array (3x3 full)	—	top	@0,0 📌both	both	ewod_array
+## nets
+{net	class	fanout	I	w}
+ARR1_R0C0	ewod_ARR1_escape	1		
+ARR1_R0C1	ewod_ARR1_escape	1		
+ARR1_R0C2	ewod_ARR1_escape	1		
+ARR1_R1C0	ewod_ARR1_escape	1		
+ARR1_R1C2	ewod_ARR1_escape	1		
+ARR1_R2C0	ewod_ARR1_escape	1		
+ARR1_R2C1	ewod_ARR1_escape	1		
+ARR1_R2C2	ewod_ARR1_escape	1		
+## net classes
+{class	rules}
+ewod_ARR1	{"clearance_mm": 0.099}
+ewod_ARR1_escape	{"layers": ["B.Cu"], "clearance_mm": 0.099}
+## route status: 8 net(s): 8 unrouted

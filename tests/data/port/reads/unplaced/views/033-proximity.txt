@@ -1,0 +1,2 @@
+REFUSED BadInput: 'unplaced or unknown: U1, U2'
+next: get {"path": "pcb/get", "id": "slug"} lists this design's refdes

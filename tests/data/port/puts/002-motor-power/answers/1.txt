@@ -1,0 +1,44 @@
+# put-002-motor-power — created: +21 part(s), +15 net(s), +51 conn(s), +5 feature(s), +2 plane(s)  (now 21 part(s), 15 net(s))
+## netlist: 15 net(s) (by class ground:1, power:5, —:9), 1 netless pin(s)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+C1	CAP-ELEC-16V-100uF-THT	—	top	unplaced	—	—
+C2	CAP-ELEC-16V-220uF-THT	—	top	unplaced	—	—
+C3	CAP-0603-100nF	—	top	unplaced	—	—
+C4	CAP-0603-100nF	—	top	unplaced	—	—
+C5	CAP-0402-100nF	—	top	unplaced	—	—
+D1	DIODE-AXIAL-THT-FLYBACK	—	top	unplaced	—	—
+J1	SCREW-TERM-2.54-2P	—	top	unplaced	—	—
+J2	SCREW-TERM-2.54-2P	—	top	unplaced	—	—
+J3	HDR-2.54-1x3	—	top	unplaced	—	—
+L1	IND-SMD-10uH	—	top	unplaced	—	—
+LED1	LED-0603-PWR	—	top	unplaced	—	—
+Q1	TO-220-NPN	—	top	unplaced	—	—
+R1	RES-0402	—	top	unplaced	—	—
+R2	RES-0402	—	top	unplaced	—	—
+R3	RES-0402	—	top	unplaced	—	—
+R4	RES-0603-SHUNT	—	top	unplaced	—	—
+R5	RES-0402	—	top	unplaced	—	—
+R6	RES-0402	—	top	unplaced	—	—
+TP1	TEST-POINT-THT	—	top	unplaced	—	—
+U1	BUCK-SO8	—	top	unplaced	—	—
+U2	MOTOR-DRIVER-SO8	—	top	unplaced	—	—
+## nets
+{net	class	fanout	I	w}
+GND	ground	12	3A	
+VIN	power	6	3A	
+VM	power	6	3.5A	
+FB	—	3	0.001A	
+OUT_A	power	3	3A	
+OUT_B	power	3	3A	
+SW	power	3	0.001A	
+AUX_EN	—	2	0.001A	
+BOOT	—	2	0.001A	
+EN	—	2	0.001A	
+IN1	—	2	0.001A	
+IN2	—	2	0.001A	
+ISENSE	—	2	0.001A	
+LED_A	—	2	0.001A	
+VM_TP	—	1	0.001A	
+## route status: 15 net(s): 15 unrouted

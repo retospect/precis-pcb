@@ -1,0 +1,18 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "board": "pb2000000000",
+   "ref_id": 2000000000
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-059-drc-verdict-never"
+}

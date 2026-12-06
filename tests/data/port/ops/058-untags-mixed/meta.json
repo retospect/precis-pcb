@@ -1,0 +1,34 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "tags": [
+     "prototype"
+    ]
+   }
+  ],
+  [
+   "put",
+   {
+    "untags": [
+     "prototype",
+     "assembly"
+    ]
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 98,
+ "ref_ids": {
+  "98": "op-058-untags-mixed"
+ },
+ "slug": "op-058-untags-mixed"
+}

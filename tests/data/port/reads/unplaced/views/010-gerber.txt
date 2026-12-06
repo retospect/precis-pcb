@@ -1,0 +1,29 @@
+████████████████████████████████████████████████████████████████████████
+██  DRC FAILED — 2 ERROR(S) (pads-only — no routed copper yet)
+██  THIS BOARD IS NOT MANUFACTURABLE AS EXPORTED. DO NOT SEND IT TO A FAB.
+██  unrecorded run · unconnected_pin 2
+████████████████████████████████████████████████████████████████████████
+first errors:
+  unconnected_pin: pin U1/B
+  unconnected_pin: pin U2/B
+Full list: get {"path": "pcb/get", "id": "judge-unplaced", "view": "check", "phase": "fab"}
+
+# exported judge-unplaced → GERBER (fab bundle)
+/tmp/judge-unplaced/judge-unplaced-fab.zip  (3,636 bytes zipped, 11 file(s))
+pads: 12  drills: 0  via holes: 0  copper item(s): 0
+⚠️  no copper stored — run op='place', placer='topo', route=True; the gerbers carry pads/outline/drills only
+⚠️  title block: title block: no spot near any outline corner (bottom-right, bottom-left, top-right, top-left) clear of a pad within 4.0mm margin -- dropped
+
+```
+judge-unplaced-B_Cu.gbr
+judge-unplaced-B_Mask.gbr
+judge-unplaced-B_Paste.gbr
+judge-unplaced-B_Silkscreen.gbr
+judge-unplaced-Edge_Cuts.gbr
+judge-unplaced-F_Cu.gbr
+judge-unplaced-F_Mask.gbr
+judge-unplaced-F_Paste.gbr
+judge-unplaced-F_Silkscreen.gbr
+judge-unplaced-In1_Cu.gbr
+judge-unplaced-In2_Cu.gbr
+```

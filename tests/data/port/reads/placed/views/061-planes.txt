@@ -1,0 +1,5 @@
+# planes — 1 assignment(s)
+{layer	net	source	region	priority	area_mm2}
+In1.Cu	GND	authored	whole board	0	—
+
+no pours stored yet — pours come from the topo realiser; run op='place', placer='topo', route=True

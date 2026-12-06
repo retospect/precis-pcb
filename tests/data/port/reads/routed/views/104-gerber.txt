@@ -1,0 +1,33 @@
+PREVIEW - 0 synthesized pad net(s), not fabricable
+████████████████████████████████████████████████████████████████████████
+██  DRC FAILED — 7 ERROR(S)
+██  THIS BOARD IS NOT MANUFACTURABLE AS EXPORTED. DO NOT SEND IT TO A FAB.
+██  unrecorded run · unconnected_pin 4 · unrouted 2 · connectivity 1
+████████████████████████████████████████████████████████████████████████
+first errors:
+  connectivity: net SIG
+  unrouted: net GND
+  unrouted: net VDD
+  unconnected_pin: pin U1/MT
+  unconnected_pin: pin U1/SPARE
+  unconnected_pin: pin U2/MT
+  unconnected_pin: pin U2/SPARE
+Full list: get {"path": "pcb/get", "id": "judge-routed", "view": "check", "phase": "fab"}
+
+# exported judge-routed → GERBER (fab bundle)
+/tmp/judge-routed/judge-routed-preview.zip  (5,276 bytes zipped, 11 file(s))
+pads: 28  drills: 0  via holes: 0  copper item(s): 2
+
+```
+judge-routed-B_Cu.gbr
+judge-routed-B_Mask.gbr
+judge-routed-B_Paste.gbr
+judge-routed-B_Silkscreen.gbr
+judge-routed-Edge_Cuts.gbr
+judge-routed-F_Cu.gbr
+judge-routed-F_Mask.gbr
+judge-routed-F_Paste.gbr
+judge-routed-F_Silkscreen.gbr
+judge-routed-In1_Cu.gbr
+judge-routed-In2_Cu.gbr
+```

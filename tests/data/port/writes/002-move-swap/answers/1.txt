@@ -1,0 +1,4 @@
+# moved 2 part(s) together — A, B
+A: (2, 2, rot 0)
+B: (0, 0, rot 0)
+0 fixed-copper row(s) carried with them

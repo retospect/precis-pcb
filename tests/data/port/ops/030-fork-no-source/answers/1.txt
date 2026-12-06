@@ -1,0 +1,2 @@
+REFUSED BadInput: op='fork' needs from='<board slug>'
+next: create {"path": "pcb/put", "id": "op-030-fork-no-source", "op": "fork", "from_": "<existing board slug or pb<id>>"}

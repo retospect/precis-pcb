@@ -1,0 +1,21 @@
+{
+ "board_id": 28,
+ "calls": [
+  {
+   "ref_id": 59,
+   "spec": {
+    "pcb": 58,
+    "type": "placement_legal"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 58,
+ "slug": "hook-028-placement-empty"
+}

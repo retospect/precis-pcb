@@ -1,0 +1,20 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "checklist": {
+    "name": "pcb-mech-env"
+   },
+   "ref_id": 2000000000
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-058-default-never"
+}

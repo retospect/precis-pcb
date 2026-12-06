@@ -24,6 +24,7 @@ from precis_pcb.job_types import _job_store, pcb_place
 from precis_pcb.session import content_hash
 from precis_pcb.session_store import load_snapshot
 from precis_pcb.topoplace.runstore import manifest_run_hash
+from tests.port_data import recording
 from tests.port_jobs import (
     JOB_DIFFERS,
     JOB_LIVE_ONLY,
@@ -318,7 +319,7 @@ def _clock(patch, module, at):
     patch.setattr(module + ".datetime", FixedClock)
 
 
-_RECORDING = os.environ.get("PRECIS_PCB_JOBS_DIR")
+_RECORDING = recording("jobs")
 
 
 @pytest.mark.skipif(

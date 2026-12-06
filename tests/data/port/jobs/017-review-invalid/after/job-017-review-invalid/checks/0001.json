@@ -1,0 +1,89 @@
+{
+ "at": "2026-12-06T17:53:45.123780+00:00",
+ "findings": [
+  {
+   "detail": "pin_conflict CANNOT be checked — no pin in the design declares an etype; the check is a not-checked, not a clean pass",
+   "finding_key": "ce17e9ecc444",
+   "first_seen_at": "2026-12-06T17:53:45.123780+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "pin_conflict"}],
+   "rule": "pin_conflict",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "no_driver CANNOT be checked — no pin in the design declares an etype; the check is a not-checked, not a clean pass",
+   "finding_key": "a3d01c610ea2",
+   "first_seen_at": "2026-12-06T17:53:45.123780+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "no_driver"}],
+   "rule": "no_driver",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "over_voltage CANNOT be checked — no net carries working_voltage_v and no pin carries max_voltage_v — declare a net's working_voltage_v (the nets[] 'voltage' key) or a pin's bound via op='pins' max_voltage_v to enable it; the check is a not-checked, not a clean pass",
+   "finding_key": "81bda78ae065",
+   "first_seen_at": "2026-12-06T17:53:45.123780+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "over_voltage"}],
+   "rule": "over_voltage",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "rail_crossing CANNOT be checked — no pin in the design declares a rail; the check is a not-checked, not a clean pass",
+   "finding_key": "63d5c5f0f9b1",
+   "first_seen_at": "2026-12-06T17:53:45.123780+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "rail_crossing"}],
+   "rule": "rail_crossing",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "no_decoupling CANNOT be checked — no pin in the design declares etype power_in; the check is a not-checked, not a clean pass",
+   "finding_key": "b560b4943d50",
+   "first_seen_at": "2026-12-06T17:53:45.123780+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "no_decoupling"}],
+   "rule": "no_decoupling",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "over_current CANNOT be checked — no net carries est_current_a and no pin carries max_current_a — declare a net's est_current_a (the nets[] 'current' key) or a pin's bound via op='pins' max_current_a to enable it; the check is a not-checked, not a clean pass",
+   "finding_key": "67eef1ed7fd0",
+   "first_seen_at": "2026-12-06T17:53:45.123780+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "over_current"}],
+   "rule": "over_current",
+   "severity": "warn",
+   "waived_by": null
+  },
+  {
+   "detail": "passive_rating CANNOT be checked — no placed part parses to a rated passive — no catalog description (part_lcsc join) yields a capacitor/resistor; the check is a not-checked, not a clean pass",
+   "finding_key": "7f0b7d18c947",
+   "first_seen_at": "2026-12-06T17:53:45.123780+00:00",
+   "location": "netlist",
+   "margin_mm": null,
+   "objects": [{"not_checked": true, "rule": "passive_rating"}],
+   "rule": "passive_rating",
+   "severity": "warn",
+   "waived_by": null
+  }
+ ],
+ "for": "f3fe67568346d195d490f393197c06ac9c8503a1980f8d0e5b14f7b1c603a348",
+ "form": 1,
+ "pads_only": true,
+ "phase": "netlist",
+ "routes": null,
+ "run": "0f91fe8735ec4b6385c3cb6b9769b90e",
+ "scope": "full"
+}

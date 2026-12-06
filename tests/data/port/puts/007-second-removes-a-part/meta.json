@@ -1,0 +1,162 @@
+{
+ "calls": [
+  {
+   "args": {
+    "components": [
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "A",
+      "x": 0.0,
+      "y": 0.0
+     },
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "B",
+      "x": 2.0,
+      "y": 2.0
+     },
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "C",
+      "x": 0.0,
+      "y": 2.0
+     },
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "D",
+      "x": 2.0,
+      "y": 0.0
+     }
+    ],
+    "connections": [
+     {
+      "net": "N1",
+      "pin": "1",
+      "refdes": "A"
+     },
+     {
+      "net": "N1",
+      "pin": "1",
+      "refdes": "B"
+     },
+     {
+      "net": "N2",
+      "pin": "1",
+      "refdes": "C"
+     },
+     {
+      "net": "N2",
+      "pin": "1",
+      "refdes": "D"
+     }
+    ],
+    "nets": [
+     {
+      "class": "signal",
+      "current": 0.001,
+      "name": "N1"
+     },
+     {
+      "class": "signal",
+      "current": 0.001,
+      "name": "N2"
+     }
+    ]
+   }
+  },
+  {
+   "args": {
+    "components": [
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "A",
+      "x": 0.0,
+      "y": 0.0
+     },
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "B",
+      "x": 2.0,
+      "y": 2.0
+     },
+     {
+      "label": "ic",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "C",
+      "x": 0.0,
+      "y": 2.0
+     }
+    ],
+    "connections": [
+     {
+      "net": "N1",
+      "pin": "1",
+      "refdes": "A"
+     },
+     {
+      "net": "N1",
+      "pin": "1",
+      "refdes": "B"
+     },
+     {
+      "net": "N2",
+      "pin": "1",
+      "refdes": "C"
+     }
+    ],
+    "nets": [
+     {
+      "class": "signal",
+      "current": 0.001,
+      "name": "N1"
+     },
+     {
+      "class": "signal",
+      "current": 0.001,
+      "name": "N2"
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": 12,
+ "slug": "put-007-second-removes-a-part"
+}

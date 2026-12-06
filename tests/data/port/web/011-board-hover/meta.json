@@ -1,0 +1,41 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "model_requests": [
+  [],
+  []
+ ],
+ "outside": [
+  {},
+  {}
+ ],
+ "ref_id": 11,
+ "requests": [
+  [
+   "GET",
+   "/pcb/web-011-board-hover/board.svg",
+   {
+    "params": {
+     "shown": "pcb-view-v1:ed0e5f6c7d87683fffb3b3cc930073d6abc7555c7fbc5a34849cc02272a89af6"
+    }
+   }
+  ],
+  [
+   "GET",
+   "/pcb/web-011-board-hover/board.svg",
+   {
+    "params": {
+     "flip": "1",
+     "shown": "pcb-view-v1:ed0e5f6c7d87683fffb3b3cc930073d6abc7555c7fbc5a34849cc02272a89af6"
+    }
+   }
+  ]
+ ],
+ "slug": "web-011-board-hover"
+}

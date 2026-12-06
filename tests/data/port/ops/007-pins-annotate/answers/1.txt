@@ -1,0 +1,3 @@
+# U1: 1 pin(s) annotated
+changed: VDD
+Next: get {"path": "pcb/get", "id": "op-007-pins-annotate", "view": "check", "phase": "netlist"} — the ERC rules now read this pin.

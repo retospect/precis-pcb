@@ -1,0 +1,28 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "model_requests": [
+  []
+ ],
+ "outside": [
+  {}
+ ],
+ "ref_id": 2,
+ "requests": [
+  [
+   "POST",
+   "/pcb/create",
+   {
+    "data": {
+     "slug": "web-004-create-taken"
+    }
+   }
+  ]
+ ],
+ "slug": "web-004-create-taken"
+}

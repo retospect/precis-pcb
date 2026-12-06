@@ -1,0 +1,23 @@
+{
+ "at": "2026-12-06T17:53:52.244604+00:00",
+ "findings": [
+  {
+   "detail": "",
+   "finding_key": null,
+   "first_seen_at": "2026-12-06T17:53:52.244604+00:00",
+   "location": null,
+   "margin_mm": null,
+   "objects": [],
+   "rule": "clearance",
+   "severity": "error",
+   "waived_by": "reviewer"
+  }
+ ],
+ "for": "e5c640f0a335cc467888bff7b6df652177139fbc6471749259fb29465aecdf73",
+ "form": 1,
+ "pads_only": false,
+ "phase": null,
+ "routes": null,
+ "run": "035-netlist-waived",
+ "scope": "full"
+}

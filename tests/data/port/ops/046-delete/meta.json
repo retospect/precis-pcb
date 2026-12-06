@@ -1,0 +1,20 @@
+{
+ "calls": [
+  [
+   "delete",
+   {}
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 83,
+ "ref_ids": {
+  "83": "op-046-delete"
+ },
+ "slug": "op-046-delete"
+}

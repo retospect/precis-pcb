@@ -1,0 +1,60 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "model_requests": [
+  []
+ ],
+ "outside": [
+  {
+   "tool_calls": [
+    {
+     "agentlog_id": null,
+     "arg_sample": {
+      "id": "web-028-view-route-status",
+      "kind": "pcb",
+      "view": "route-status"
+     },
+     "call_id": 2,
+     "client": null,
+     "error_head": null,
+     "error_next_concrete": null,
+     "error_next_kind": null,
+     "error_next_verb": null,
+     "error_type": null,
+     "input_keys": [
+      "id",
+      "kind",
+      "view"
+     ],
+     "kind": "pcb",
+     "latency_ms": 7,
+     "outcome": "ok",
+     "profile": "typed",
+     "result_bytes": 387,
+     "result_count": null,
+     "result_ids": null,
+     "result_tokens_est": 96,
+     "seq": null,
+     "session_id": null,
+     "source": null,
+     "ts": "2026-12-06T17:53:59.672016+00:00",
+     "verb": "get"
+    }
+   ]
+  }
+ ],
+ "ref_id": 42,
+ "requests": [
+  [
+   "GET",
+   "/pcb/web-028-view-route-status/view/route-status",
+   {}
+  ]
+ ],
+ "slug": "web-028-view-route-status"
+}

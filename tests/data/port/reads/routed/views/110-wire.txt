@@ -1,0 +1,5 @@
+judge-routed wire | mm | rows 0/4
+net SIG class=-
+pin U1.SIG
+  endpoint: no stored track touches this pin
+disconnected copper: 5 graph sites not reached from selected pins

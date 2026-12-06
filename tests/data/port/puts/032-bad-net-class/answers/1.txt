@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: pcb net_class needs a name
+next: correct the named argument and retry the same put — nothing was stored

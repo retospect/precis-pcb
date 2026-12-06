@@ -1,0 +1,268 @@
+{
+ "cases": [
+  {
+   "args": {
+    "dir": "/tmp/judge-routed"
+   },
+   "id": "",
+   "name": "083-bom",
+   "view": "bom"
+  },
+  {
+   "args": {
+    "dir": "/tmp/judge-routed"
+   },
+   "id": "",
+   "name": "084-cpl",
+   "view": "cpl"
+  },
+  {
+   "args": {
+    "dir": "/tmp/judge-routed"
+   },
+   "id": "",
+   "name": "085-netlist",
+   "view": "netlist"
+  },
+  {
+   "args": {
+    "dir": "/tmp/judge-routed"
+   },
+   "id": "",
+   "name": "086-dsn",
+   "view": "dsn"
+  },
+  {
+   "args": {
+    "dir": "/tmp/judge-routed"
+   },
+   "id": "",
+   "name": "087-mechanical",
+   "view": "mechanical"
+  },
+  {
+   "args": {
+    "severity": "error"
+   },
+   "id": "",
+   "name": "094-drc",
+   "view": "drc"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "095-check",
+   "view": "check"
+  },
+  {
+   "args": {
+    "fresh": true,
+    "phase": "routed",
+    "rule": "unrouted"
+   },
+   "id": "",
+   "name": "096-check",
+   "view": "check"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "097-route-status",
+   "view": "route-status"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "098-congestion",
+   "view": "congestion"
+  },
+  {
+   "args": {
+    "meta_key": "last_route"
+   },
+   "id": "",
+   "name": "099-raw",
+   "view": "raw"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "100-log",
+   "view": "log"
+  },
+  {
+   "args": {
+    "layers": [
+     "B.Cu"
+    ],
+    "level": "board"
+   },
+   "id": "",
+   "name": "101-svg",
+   "view": "svg"
+  },
+  {
+   "args": {
+    "level": "sketch"
+   },
+   "id": "",
+   "name": "102-svg",
+   "view": "svg"
+  },
+  {
+   "args": {
+    "level": "fab",
+    "margin": 2,
+    "refdes": [
+     "U1"
+    ]
+   },
+   "id": "",
+   "name": "103-svg",
+   "view": "svg"
+  },
+  {
+   "args": {
+    "allow_synthesized": true
+   },
+   "id": "",
+   "name": "104-gerber",
+   "view": "gerber"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "105-fab",
+   "view": "fab"
+  },
+  {
+   "args": {
+    "verify": true
+   },
+   "id": "",
+   "name": "106-epro",
+   "view": "epro"
+  },
+  {
+   "args": null,
+   "id": "@SIG",
+   "name": "107-wire-SIG",
+   "view": "wire"
+  },
+  {
+   "args": {
+    "net": "SIG"
+   },
+   "id": "",
+   "name": "108-wire",
+   "view": "wire"
+  },
+  {
+   "args": null,
+   "id": "#U1.SIG",
+   "name": "109-wire-U1.SIG",
+   "view": "wire"
+  },
+  {
+   "args": {
+    "pin": "U1.SIG"
+   },
+   "id": "",
+   "name": "110-wire",
+   "view": "wire"
+  },
+  {
+   "args": null,
+   "id": "#U1",
+   "name": "111-part-U1",
+   "view": "part"
+  },
+  {
+   "args": {
+    "refdes": "U1"
+   },
+   "id": "",
+   "name": "112-part",
+   "view": "part"
+  },
+  {
+   "args": {
+    "layer": "B.Cu"
+   },
+   "id": "@SIG",
+   "name": "113-layer-SIG",
+   "view": "layer"
+  },
+  {
+   "args": {
+    "layer": "B.Cu",
+    "net": "SIG"
+   },
+   "id": "",
+   "name": "114-layer",
+   "view": "layer"
+  },
+  {
+   "args": {
+    "margin": 1
+   },
+   "id": "#U1",
+   "name": "115-snippet-U1",
+   "view": "snippet"
+  },
+  {
+   "args": {
+    "margin": 1,
+    "refdes": "U1"
+   },
+   "id": "",
+   "name": "116-snippet",
+   "view": "snippet"
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": 5,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "mini",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U1"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 6,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "mini",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U2"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {}
+ },
+ "ref_id": 10,
+ "slug": "judge-routed"
+}

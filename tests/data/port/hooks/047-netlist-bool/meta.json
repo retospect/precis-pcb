@@ -1,0 +1,21 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "ref_id": 102,
+   "spec": {
+    "pcb": true,
+    "type": "netlist_drc_clean"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-047-netlist-bool"
+}

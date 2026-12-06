@@ -1,0 +1,7 @@
+# op-023-stackup-preset stackup set — 4 layers (preset 4l-top-only)
+- F.Cu: role=signal, routable, fill=GND, dir=h
+- In1.Cu: role=plane, routable, pourable, plane=GND, dir=h, cost=2.5x
+- In2.Cu: role=plane, pourable, fill=GND, power regions, dir=v
+- B.Cu: role=signal, routable, fill=GND, dir=v
+
+Routable: ['F.Cu', 'In1.Cu', 'B.Cu']. Stored — takes effect on the next topo route (op='place', placer='topo', route=True).

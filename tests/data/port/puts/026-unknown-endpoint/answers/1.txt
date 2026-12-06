@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: pcb connection references unknown refdes 'MISSING'
+next: correct the named argument and retry the same put — nothing was stored

@@ -1,0 +1,112 @@
+{
+ "calls": [
+  {
+   "args": {
+    "op": "check",
+    "phase": "netlist"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": false,
+    "component_id": 39,
+    "discontinued": false,
+    "ewma_stock": 5.0,
+    "label": "cached",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": "CREAL1",
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U1"
+    ],
+    "refreshed_at": "2026-12-06T17:53:26.560064+00:00",
+    "restock_count": 0,
+    "stock": 5,
+    "supply": null
+   },
+   {
+    "basic": false,
+    "component_id": 40,
+    "discontinued": false,
+    "ewma_stock": 5.0,
+    "label": "miss",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": "CGHOST1",
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U2"
+    ],
+    "refreshed_at": "2026-12-06T17:53:26.560064+00:00",
+    "restock_count": 0,
+    "stock": 5,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "CGHOST1": null,
+   "CREAL1": {
+    "centroid": {
+     "x": 0.0,
+     "y": 0.0
+    },
+    "courtyard": {
+     "bbox": [
+      -1.0,
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "escape": null,
+    "graphics": [],
+    "holes": [],
+    "kicad_mod": null,
+    "lcsc": "CREAL1",
+    "pads": [
+     {
+      "drill": null,
+      "h": 0.4,
+      "layer": "F.Cu",
+      "number": "1",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.4,
+      "x": -0.5,
+      "y": 0.0
+     },
+     {
+      "drill": null,
+      "h": 0.4,
+      "layer": "F.Cu",
+      "number": "2",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.4,
+      "x": 0.5,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {
+     "1": {
+      "name": "A",
+      "tags": []
+     },
+     "2": {
+      "name": "B",
+      "tags": []
+     }
+    },
+    "raw": null,
+    "source": null
+   }
+  }
+ },
+ "ref_id": 31,
+ "slug": "write-018-check-netlist"
+}

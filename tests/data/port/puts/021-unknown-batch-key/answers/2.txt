@@ -1,0 +1,3 @@
+REFUSED BadInput: the batch carries keys a batch put does not take: ['tags']
+next: keep only ['components', 'connections', 'features', 'footprints', 'generators', 'measures', 'meta', 'net_classes', 'nets', 'planes', 'profile', 'roles', 'run_job', 'trace'] in the file — ops and title=/tags= ride their own call, e.g. create {"path": "pcb/put", "id": "put-021-unknown-batch-key", "batch_ref": "<sha256>"}
+options: components, connections, features, footprints, generators, measures, meta, net_classes, nets, planes, profile, roles, run_job, trace

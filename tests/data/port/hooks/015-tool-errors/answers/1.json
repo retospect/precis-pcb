@@ -1,0 +1,13 @@
+{
+ "evidence": {
+  "by_rule": {
+   "unconnected_pin": 2,
+   "unrouted": 3
+  },
+  "errors": 5,
+  "run_id": "e7f24c7422ec499b9d9de423f226e1b5",
+  "warnings": 10
+ },
+ "reason": null,
+ "verdict": "fail"
+}

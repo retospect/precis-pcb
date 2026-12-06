@@ -1,0 +1,15 @@
+{
+ "calls": [
+  {
+   "args": {
+    "profile": "unknown"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": null,
+ "slug": "put-033-bad-profile"
+}

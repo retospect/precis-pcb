@@ -1,0 +1,24 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "tags": [
+     "prototype"
+    ]
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 92,
+ "ref_ids": {
+  "92": "op-054-tags-create"
+ },
+ "slug": "op-054-tags-create"
+}

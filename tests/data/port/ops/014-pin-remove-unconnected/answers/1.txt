@@ -1,0 +1,2 @@
+# U1: pin BOGUS removed
+Next: get {"path": "pcb/get", "id": "op-014-pin-remove-unconnected", "view": "footprints"} — the pin-name warning no longer lists it.

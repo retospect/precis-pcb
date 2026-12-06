@@ -1,0 +1,53 @@
+{
+ "batch": {
+  "components": [
+   {"footprint": "0402", "label": "10k", "pins": [{"name": "1"}, {"name": "2"}], "refdes": "R1"},
+   {"label": "MCU", "pins": [{"name": "1"}, {"name": "2"}], "refdes": "U1"}
+  ],
+  "connections": [
+   {"net": "GND", "pin": "2", "refdes": "R1"},
+   {"net": "GND", "pin": "2", "refdes": "U1"},
+   {"net": "VCC", "pin": "1", "refdes": "R1"},
+   {"net": "VCC", "pin": "1", "refdes": "U1"}
+  ],
+  "footprints": [
+   {
+    "centroid": {"x": 0.0, "y": 0.0},
+    "courtyard": {"bbox": [-0.9, -0.45, 0.9, 0.45]},
+    "name": "0402",
+    "pads": [
+     {
+      "h": 0.9,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "1",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.8,
+      "x": -0.5,
+      "y": 0.0
+     },
+     {
+      "h": 0.9,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "2",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.8,
+      "x": 0.5,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {"1": {"name": "1", "tags": []}, "2": {"name": "2", "tags": []}}
+   }
+  ],
+  "nets": [{"domain": "electrical", "name": "GND"}, {"domain": "electrical", "name": "VCC"}]
+ },
+ "form": 1,
+ "title": "job-020-review-after-move"
+}

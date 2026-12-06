@@ -19,6 +19,7 @@ from precis_pcb.design_reader import RecordsRequired
 from precis_pcb.docstore import DirectoryStore
 from precis_pcb.handler import _VIEW_ALIASES
 from tests.host_memory import MemoryHost
+from tests.port_data import recording
 from tests.port_reads import (
     CASES,
     DIFFERS,
@@ -214,7 +215,7 @@ def test_the_judge_is_recorded(store):
     dump(store, Path(os.environ["PRECIS_PCB_JUDGE_OUT"]))
 
 
-_JUDGE = os.environ.get("PRECIS_PCB_JUDGE_DIR")
+_JUDGE = recording("reads")
 
 
 def _compare(directory, case, monkeypatch, *, records=None, export_root=None):

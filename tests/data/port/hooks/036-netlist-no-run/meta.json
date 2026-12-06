@@ -1,0 +1,21 @@
+{
+ "board_id": 36,
+ "calls": [
+  {
+   "ref_id": 81,
+   "spec": {
+    "pcb": 79,
+    "type": "netlist_drc_clean"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 79,
+ "slug": "hook-036-netlist-no-run"
+}

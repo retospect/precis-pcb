@@ -1,0 +1,5 @@
+# U1 pad 1: override stored (1 overridden pad(s) on this part)
+
+Next:
+{if you want to	execute this call}
+the pad's row and head reflect the stored overrides	get {"path": "pcb/get", "id": "op-016-pad-edit-check#U1", "view": "pinout"}

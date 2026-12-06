@@ -1,0 +1,26 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "anchors": [],
+   "ref_id": 2000000000
+  },
+  {
+   "anchors": [
+    "U1",
+    "SIG"
+   ],
+   "ref_id": 2000000000
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {},
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-060-fingerprint-never"
+}

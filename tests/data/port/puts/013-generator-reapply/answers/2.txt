@@ -1,0 +1,21 @@
+# put-013-generator-reapply — extended: +0 part(s), +0 net(s), +0 conn(s)  (now 1 part(s), 8 net(s))
+## netlist: 8 net(s) (by class ewod_ARR1_escape:8), 0 netless pin(s)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+ARR1	EWOD pad array (3x3 full)	—	top	@0,0 📌both	both	ewod_array
+## nets
+{net	class	fanout	I	w}
+ARR1_R0C0	ewod_ARR1_escape	1		
+ARR1_R0C1	ewod_ARR1_escape	1		
+ARR1_R0C2	ewod_ARR1_escape	1		
+ARR1_R1C0	ewod_ARR1_escape	1		
+ARR1_R1C2	ewod_ARR1_escape	1		
+ARR1_R2C0	ewod_ARR1_escape	1		
+ARR1_R2C1	ewod_ARR1_escape	1		
+ARR1_R2C2	ewod_ARR1_escape	1		
+## net classes
+{class	rules}
+ewod_ARR1	{"clearance_mm": 0.099}
+ewod_ARR1_escape	{"layers": ["B.Cu"], "clearance_mm": 0.099}
+## route status: 8 net(s): 8 unrouted

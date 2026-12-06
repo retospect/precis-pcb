@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: component U1: pin 'SIG' already exists, so 'AUX' cannot take its name; remove 'AUX' with op='pin_remove' and re-put its connection on 'SIG'
+next: fix the named pin and retry; nothing was changed

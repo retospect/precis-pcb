@@ -1,0 +1,30 @@
+{
+ "calls": [
+  {
+   "args": {
+    "generators": [
+     {
+      "generator": "ewod_pad_array",
+      "name": "ARR1",
+      "params": {
+       "grid": [
+        3,
+        3
+       ]
+      }
+     }
+    ]
+   },
+   "title": "Array"
+  },
+  {
+   "title": "Electrode array"
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": 20,
+ "slug": "put-012-second-changes-title"
+}

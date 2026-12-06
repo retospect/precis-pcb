@@ -1,0 +1,14 @@
+{
+ "checks": 0,
+ "documents": {
+  "board.json": "04af0f61caf0d76cdd81d5a55c4e8ed9be520c7f3e645f75dc3d29474abb29cc",
+  "placement.json": "a3e26fcee3e8d99de0cdc8e6f6c19a4c09f7d886fbad012036dc10d0e998f87a"
+ },
+ "form": 1,
+ "n": 1,
+ "op": "put",
+ "previous": null,
+ "revision": "5c01b531f4cbd10afc74a31dfcfd9d054634bc11d47b870debbfa3508ddde5fb",
+ "snapshots": 0,
+ "state": 1
+}

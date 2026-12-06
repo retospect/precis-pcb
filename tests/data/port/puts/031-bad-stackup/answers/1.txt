@@ -1,0 +1,2 @@
+REFUSED BadInput: meta.stackup_preset '6l' is not a stackup preset
+next: meta.stackup_preset takes one of 2l, 4l-top-only, 4l-two-sided

@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: routing is retired for op='route' — the vector router (vroute) was deleted (tag vroute-final); topological routing is the only router
+next: create {"path": "pcb/put", "op": "place", "placer": "topo", "route": true} places and routes via topo; offline: pcb.local.route(board)

@@ -1,0 +1,7 @@
+{
+ "body": "malformed sha \u2014 the link carries the 16-hex sha256 prefix (now 7a1e42e43bca6eca); copy it from the view='epro' download line",
+ "headers": {
+  "content-type": "text/plain; charset=utf-8"
+ },
+ "status": 400
+}

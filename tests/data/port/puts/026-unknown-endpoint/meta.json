@@ -1,0 +1,21 @@
+{
+ "calls": [
+  {
+   "args": {
+    "connections": [
+     {
+      "net": "N1",
+      "pin": "1",
+      "refdes": "MISSING"
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": null,
+ "slug": "put-026-unknown-endpoint"
+}

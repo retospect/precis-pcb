@@ -1,0 +1,45 @@
+# exported judge-routed → MECHANICAL
+/tmp/judge-routed/judge-routed.json  (487 bytes)
+
+```
+{
+  "units": "mm",
+  "thickness_mm": 1.6,
+  "outline": [
+    [
+      -15.0,
+      -15.0
+    ],
+    [
+      15.0,
+      -15.0
+    ],
+    [
+      15.0,
+      15.0
+    ],
+    [
+      -15.0,
+      15.0
+    ]
+  ],
+  "holes": [],
+  "blocks": [
+    {
+      "refdes": "U1",
+      "x": -8.0,
+      "y": 0.0,
+      "layer": "top",
+      "height_mm": null
+    },
+    {
+      "refdes": "U2",
+      "x": 8.0,
+      "y": 0.0,
+      "layer": "top",
+      "height_mm": null
+    }
+  ],
+  "keepouts": []
+}
+```

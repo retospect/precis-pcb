@@ -1,0 +1,212 @@
+{
+ "calls": [
+  {
+   "args": {
+    "components": [
+     {
+      "label": "R 10k",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R1",
+      "x": 5.0,
+      "y": 5.0
+     },
+     {
+      "label": "R 10k",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R2",
+      "x": 12.0,
+      "y": 5.0
+     }
+    ],
+    "connections": [
+     {
+      "net": "A",
+      "pin": "1",
+      "refdes": "R1"
+     },
+     {
+      "net": "A",
+      "pin": "1",
+      "refdes": "R2"
+     },
+     {
+      "net": "B",
+      "pin": "2",
+      "refdes": "R1"
+     },
+     {
+      "net": "B",
+      "pin": "2",
+      "refdes": "R2"
+     }
+    ],
+    "features": [
+     {
+      "ftype": "outline",
+      "geom": {
+       "path": [
+        [
+         0,
+         0
+        ],
+        [
+         20,
+         0
+        ],
+        [
+         20,
+         10
+        ],
+        [
+         0,
+         10
+        ]
+       ]
+      }
+     }
+    ],
+    "measures": [
+     {
+      "bound": 9.0,
+      "hard": true,
+      "metric": "near",
+      "operands": [
+       "R1",
+       "R2"
+      ],
+      "weight": 1.0
+     }
+    ],
+    "nets": [
+     {
+      "name": "A"
+     },
+     {
+      "name": "B"
+     }
+    ]
+   }
+  },
+  {
+   "args": {
+    "components": [
+     {
+      "label": "R 10k",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R1",
+      "x": 5.0,
+      "y": 5.0
+     },
+     {
+      "label": "R 10k",
+      "pins": [
+       {
+        "name": "1"
+       },
+       {
+        "name": "2"
+       }
+      ],
+      "refdes": "R2",
+      "x": 12.0,
+      "y": 5.0
+     }
+    ],
+    "connections": [
+     {
+      "net": "A",
+      "pin": "1",
+      "refdes": "R1"
+     },
+     {
+      "net": "A",
+      "pin": "1",
+      "refdes": "R2"
+     },
+     {
+      "net": "B",
+      "pin": "2",
+      "refdes": "R1"
+     },
+     {
+      "net": "B",
+      "pin": "2",
+      "refdes": "R2"
+     }
+    ],
+    "features": [
+     {
+      "ftype": "outline",
+      "geom": {
+       "path": [
+        [
+         0,
+         0
+        ],
+        [
+         20,
+         0
+        ],
+        [
+         20,
+         10
+        ],
+        [
+         0,
+         10
+        ]
+       ]
+      }
+     }
+    ],
+    "measures": [
+     {
+      "bound": 9.0,
+      "hard": true,
+      "metric": "near",
+      "operands": [
+       "R1",
+       "R2"
+      ],
+      "weight": 1.0
+     }
+    ],
+    "nets": [
+     {
+      "name": "A"
+     },
+     {
+      "name": "B"
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": 3,
+ "slug": "put-003-repeat-measure-and-outline"
+}

@@ -1,0 +1,17 @@
+{
+ "calls": [
+  {
+   "args": {
+    "meta": {
+     "stackup_preset": "6l"
+    }
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": null,
+ "slug": "put-031-bad-stackup"
+}

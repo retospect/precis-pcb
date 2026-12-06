@@ -1,0 +1,25 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "stackup",
+     "preset": "2l"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 38,
+ "ref_ids": {
+  "38": "op-024-stackup-stranded"
+ },
+ "slug": "op-024-stackup-stranded"
+}

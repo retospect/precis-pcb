@@ -1,0 +1,101 @@
+{
+ "cases": [
+  {
+   "args": {
+    "format": "json"
+   },
+   "id": "",
+   "name": "127-channel-map",
+   "view": "channel-map"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "128-route-status",
+   "view": "route-status"
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": 13,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "x",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "P1"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 14,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "x",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "P2"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 15,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "x",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "P3"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 12,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "x",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U1"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {}
+ },
+ "ref_id": 14,
+ "slug": "judge-channels"
+}

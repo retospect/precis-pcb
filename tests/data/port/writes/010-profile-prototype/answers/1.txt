@@ -1,0 +1,2 @@
+write-010-profile-prototype: profile = prototype — prototype board, hand assembled, probed and reworked (authored — pcb_boards.meta['profile'])
+Next: get {"path": "pcb/get", "id": "write-010-profile-prototype", "view": "check"}

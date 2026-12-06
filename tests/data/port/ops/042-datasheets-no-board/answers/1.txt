@@ -1,0 +1,2 @@
+REFUSED NotFound: pcb slug 'op-042-datasheets-no-board' not found
+next: search {"t": "pcb", "q": "..."} to find existing

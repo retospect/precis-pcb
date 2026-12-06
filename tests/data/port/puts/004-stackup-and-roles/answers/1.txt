@@ -1,0 +1,19 @@
+# put-004-stackup-and-roles — created: +4 part(s), +4 net(s), +4 conn(s)  (now 4 part(s), 4 net(s))
+## supply roles
+{role	voltage_v	fanout	supplied_by	clients}
+drv	—	1	U1(2 block(s))	3
+## netlist: 4 net(s) (by class —:4), 1 netless pin(s)
+## board: main — 2 layers: F.Cu/B.Cu, GND fill on F.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+P1	x	—	top	unplaced	—	—
+P2	x	—	top	unplaced	—	—
+P3	x	—	top	unplaced	—	—
+U1	x	—	top	unplaced	—	—
+## nets
+{net	class	fanout	I	w}
+N1	—	2		
+N2	—	1		
+N3	—	1		
+GND	—	0		
+## route status: 4 net(s): 4 unrouted

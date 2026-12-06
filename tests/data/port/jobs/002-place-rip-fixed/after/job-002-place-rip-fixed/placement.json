@@ -1,0 +1,26 @@
+{
+ "fixed_copper": [
+  {
+   "ctype": "track",
+   "envelope": {},
+   "fixed": true,
+   "fixed_id": 2,
+   "generator": "epro",
+   "generator_name": "SRC",
+   "generator_version": "1",
+   "layer": "F.Cu",
+   "meta": {},
+   "net": "N2",
+   "segments": [{"end": [12.0, 0.0], "shape": "line", "start": [10.0, 0.0]}],
+   "width_mm": 0.2
+  }
+ ],
+ "form": 1,
+ "last_place": {"cost_after": 95.9778, "cost_before": 185.991, "iters": 100},
+ "poses": {
+  "R1": {"layer": "top", "rot": 0.0, "x": 1.2727922061357855, "y": 5.21724759309139},
+  "U1": {"fixed": "both", "layer": "top", "rot": 0.0, "x": 0.0, "y": 0.0},
+  "U2": {"fixed": "both", "layer": "top", "rot": 0.0, "x": 10.0, "y": 0.0},
+  "U3": {"fixed": "both", "layer": "top", "rot": 0.0, "x": 12.0, "y": 0.0}
+ }
+}

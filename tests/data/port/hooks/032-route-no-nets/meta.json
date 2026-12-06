@@ -1,0 +1,21 @@
+{
+ "board_id": 32,
+ "calls": [
+  {
+   "ref_id": 69,
+   "spec": {
+    "pcb": 68,
+    "type": "route_complete"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 68,
+ "slug": "hook-032-route-no-nets"
+}

@@ -1,0 +1,2 @@
+REFUSED BadInput: op='batch_upload_link' writes nothing — title=/tags= belong on the put that reads the upload
+next: create {"path": "pcb/put", "id": "op-044-batch-upload-link-title", "batch_ref": "<sha256>"} with title=/tags=

@@ -1,0 +1,28 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "a": "U1.SIG",
+     "b": "U2.SIG",
+     "net": "NOPE",
+     "op": "pin_side",
+     "side": 1
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 9,
+ "ref_ids": {
+  "9": "op-006-pin-side-unknown"
+ },
+ "slug": "op-006-pin-side-unknown"
+}

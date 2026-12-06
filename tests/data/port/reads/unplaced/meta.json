@@ -1,0 +1,402 @@
+{
+ "cases": [
+  {
+   "args": null,
+   "id": "",
+   "name": "001-default",
+   "view": null
+  },
+  {
+   "args": null,
+   "id": "#U1",
+   "name": "002-default-U1",
+   "view": null
+  },
+  {
+   "args": null,
+   "id": "@N1",
+   "name": "003-default-N1",
+   "view": null
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "004-availability",
+   "view": "availability"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "005-bom",
+   "view": "bom"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "006-cpl",
+   "view": "cpl"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "007-netlist",
+   "view": "netlist"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "008-dsn",
+   "view": "dsn"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "009-mechanical",
+   "view": "mechanical"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "010-gerber",
+   "view": "gerber"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "011-fab",
+   "view": "fab"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "012-crossings",
+   "view": "crossings"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "013-ratsnest",
+   "view": "ratsnest"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "014-feasibility",
+   "view": "feasibility"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "015-measures",
+   "view": "measures"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "016-drc",
+   "view": "drc"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "017-check",
+   "view": "check"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "018-placement",
+   "view": "placement"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "019-stackup",
+   "view": "stackup"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "020-planes",
+   "view": "planes"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "021-congestion",
+   "view": "congestion"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "022-route-status",
+   "view": "route-status"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "023-channel-map",
+   "view": "channel-map"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "024-notes",
+   "view": "notes"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "025-log",
+   "view": "log"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "026-raw",
+   "view": "raw"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "027-links",
+   "view": "links"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "028-frames",
+   "view": "frames"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "029-footprints",
+   "view": "footprints"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "030-svg",
+   "view": "svg"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "031-schematic",
+   "view": "schematic"
+  },
+  {
+   "args": {
+    "allow_synthesized": true,
+    "verify": true
+   },
+   "id": "",
+   "name": "032-epro",
+   "view": "epro"
+  },
+  {
+   "args": {
+    "a": "U1",
+    "b": "U2"
+   },
+   "id": "",
+   "name": "033-proximity",
+   "view": "proximity"
+  },
+  {
+   "args": {
+    "net": "N1"
+   },
+   "id": "",
+   "name": "034-trace",
+   "view": "trace"
+  },
+  {
+   "args": null,
+   "id": "#U1",
+   "name": "035-footprint-U1",
+   "view": "footprint"
+  },
+  {
+   "args": null,
+   "id": "#U1",
+   "name": "036-pinout-U1",
+   "view": "pinout"
+  },
+  {
+   "args": {
+    "pins": [
+     {
+      "name": "A",
+      "pad": "1"
+     }
+    ]
+   },
+   "id": "#U1",
+   "name": "037-pinout-preview-U1",
+   "view": "pinout-preview"
+  },
+  {
+   "args": {
+    "net": "N1"
+   },
+   "id": "",
+   "name": "038-wire",
+   "view": "wire"
+  },
+  {
+   "args": {
+    "refdes": "U1"
+   },
+   "id": "",
+   "name": "039-part",
+   "view": "part"
+  },
+  {
+   "args": {
+    "layer": "F.Cu"
+   },
+   "id": "",
+   "name": "040-layer",
+   "view": "layer"
+  },
+  {
+   "args": {
+    "bbox": [
+     -15,
+     -15,
+     15,
+     15
+    ]
+   },
+   "id": "",
+   "name": "041-snippet",
+   "view": "snippet"
+  },
+  {
+   "args": {
+    "format": "json"
+   },
+   "id": "",
+   "name": "088-footprints",
+   "view": "footprints"
+  },
+  {
+   "args": null,
+   "id": "",
+   "name": "089-capability",
+   "view": "capability"
+  },
+  {
+   "args": {
+    "run": "latest"
+   },
+   "id": "",
+   "name": "090-topo",
+   "view": "topo"
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": false,
+    "component_id": 1,
+    "discontinued": false,
+    "ewma_stock": 5.0,
+    "label": "cached",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": "CREAL1",
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U1"
+    ],
+    "refreshed_at": "2026-12-06T17:53:18.392834+00:00",
+    "restock_count": 0,
+    "stock": 5,
+    "supply": null
+   },
+   {
+    "basic": false,
+    "component_id": 2,
+    "discontinued": false,
+    "ewma_stock": 5.0,
+    "label": "miss",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": "CGHOST1",
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U2"
+    ],
+    "refreshed_at": "2026-12-06T17:53:18.392834+00:00",
+    "restock_count": 0,
+    "stock": 5,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "CGHOST1": null,
+   "CREAL1": {
+    "centroid": {
+     "x": 0.0,
+     "y": 0.0
+    },
+    "courtyard": {
+     "bbox": [
+      -1.0,
+      -1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "escape": null,
+    "graphics": [],
+    "holes": [],
+    "kicad_mod": null,
+    "lcsc": "CREAL1",
+    "pads": [
+     {
+      "drill": null,
+      "h": 0.4,
+      "layer": "F.Cu",
+      "number": "1",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.4,
+      "x": -0.5,
+      "y": 0.0
+     },
+     {
+      "drill": null,
+      "h": 0.4,
+      "layer": "F.Cu",
+      "number": "2",
+      "rot": 0.0,
+      "shape": "RECT",
+      "w": 0.4,
+      "x": 0.5,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {
+     "1": {
+      "name": "A",
+      "tags": []
+     },
+     "2": {
+      "name": "B",
+      "tags": []
+     }
+    },
+    "raw": null,
+    "source": null
+   }
+  }
+ },
+ "ref_id": 1,
+ "slug": "judge-unplaced"
+}

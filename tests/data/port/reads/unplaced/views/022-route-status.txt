@@ -1,0 +1,4 @@
+# route status — 1 net(s): 1 unrouted
+stored statuses — written by the last run (placer='topo', route=True writes them; op='route' is retired)
+{net	class	domain	status}
+N1	—	electrical	unrouted

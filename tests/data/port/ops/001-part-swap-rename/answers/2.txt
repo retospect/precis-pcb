@@ -1,0 +1,2 @@
+# R1: pin 1 renamed to SENSE (net N1)
+Next: get {"path": "pcb/get", "id": "op-001-part-swap-rename", "view": "footprints"} — the pin-name warning no longer lists it.

@@ -1,0 +1,68 @@
+{
+ "calls": [
+  {
+   "args": {
+    "net": "SIG",
+    "op": "rip"
+   }
+  },
+  {
+   "args": {
+    "fresh": true,
+    "op": "check",
+    "phase": "routed"
+   }
+  },
+  {
+   "args": {
+    "op": "phase",
+    "phase": "fab"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": 33,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "mini",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U1"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": 34,
+    "discontinued": false,
+    "ewma_stock": null,
+    "label": "mini",
+    "mfr_part": null,
+    "params": null,
+    "part_lcsc": null,
+    "price": null,
+    "qty": 1,
+    "refdes": [
+     "U2"
+    ],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {}
+ },
+ "ref_id": 28,
+ "slug": "write-015-rip-check-phase"
+}

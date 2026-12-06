@@ -1,0 +1,33 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "item_name": "drc-clean",
+   "ref_id": 2000000000
+  },
+  {
+   "item_name": "all-nets-routed",
+   "ref_id": 2000000000
+  },
+  {
+   "item_name": "netlist-exceptions-clean",
+   "ref_id": 2000000000
+  },
+  {
+   "item_name": "unknown",
+   "ref_id": 2000000000
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {},
+  {},
+  {},
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-061-tool-never"
+}

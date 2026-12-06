@@ -1,0 +1,21 @@
+{
+ "board_id": 37,
+ "calls": [
+  {
+   "ref_id": 84,
+   "spec": {
+    "pcb": "hook-037-netlist-stale",
+    "type": "netlist_drc_clean"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 82,
+ "slug": "hook-037-netlist-stale"
+}

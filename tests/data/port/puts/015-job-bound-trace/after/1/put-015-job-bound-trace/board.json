@@ -1,0 +1,23 @@
+{
+ "batch": {
+  "components": [
+   {
+    "frame": 2,
+    "label": "U1",
+    "pins": [{"meta": {"assume": "fixture pin", "fmax_hz": 0.0}, "name": "1", "tags": ["bidi"]}],
+    "refdes": "U1"
+   },
+   {
+    "frame": 3,
+    "label": "U2",
+    "pins": [{"meta": {"assume": "fixture pin", "fmax_hz": 0.0}, "name": "1", "tags": ["bidi"]}],
+    "refdes": "U2"
+   }
+  ],
+  "connections": [{"net": "VCC", "pin": "1", "refdes": "U1"}, {"net": "VCC", "pin": "1", "refdes": "U2"}],
+  "meta": {"generated": {"trace": {"root": "74f19a7707f0cfb3", "run_job": 23}}},
+  "nets": [{"domain": "electrical", "meta": {"frame": 5}, "name": "VCC"}]
+ },
+ "form": 1,
+ "title": "put-015-job-bound-trace"
+}

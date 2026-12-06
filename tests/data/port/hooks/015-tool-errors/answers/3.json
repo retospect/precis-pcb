@@ -1,0 +1,21 @@
+{
+ "evidence": {
+  "dangling_net_count": 0,
+  "dangling_nets": [],
+  "unconnected_pin_count": 10,
+  "unconnected_pins": [
+   "U1.AUX",
+   "U1.AUX2",
+   "U1.MT",
+   "U1.NC1",
+   "U1.SPARE",
+   "U2.AUX",
+   "U2.AUX2",
+   "U2.MT",
+   "U2.NC1",
+   "U2.SPARE"
+  ]
+ },
+ "reason": null,
+ "verdict": "fail"
+}

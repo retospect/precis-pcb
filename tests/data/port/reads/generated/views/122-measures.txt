@@ -1,0 +1,7 @@
+# measures — 5
+{metric	strength	goal	value	verdict	reason	detail}
+via_per_electrode	invariant	0	0	ok	one via per electrode, regardless of pad	
+no_via_in_pad	invariant	0	0	ok	no via-in-pad anywhere — a fab cost adde	
+pad_covers_plaza	invariant	0	0	ok	a merged pad may never cover a plaza — t	
+hv_pitch_floor	invariant	1.3766	2.25	ok	HV separation sets the pitch floor — the	pitch 2.25mm vs derived floor 1.377mm (gap 0.1, via_dia 0.45, hv_separation 0.09)
+stub_length_match	invariant	0.02	0	ok	matched stub lengths per escape class, f	

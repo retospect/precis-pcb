@@ -1,0 +1,38 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "dx": -0.2,
+     "dy": -0.1,
+     "op": "pad",
+     "pad": "1",
+     "refdes": "U1"
+    }
+   }
+  ],
+  [
+   "put",
+   {
+    "args": {
+     "fresh": true,
+     "op": "check"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 27,
+ "ref_ids": {
+  "27": "op-016-pad-edit-check"
+ },
+ "slug": "op-016-pad-edit-check"
+}

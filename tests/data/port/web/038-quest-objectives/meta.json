@@ -1,0 +1,141 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "model_requests": [
+  []
+ ],
+ "outside": [
+  {
+   "quest_reads": {
+    "last_recalled_at": "2026-12-06T17:54:01.972444+00:00",
+    "ref_reads": {
+     "first_read_at": "2026-12-06T17:54:01.973155+00:00",
+     "last_agent_at": "2026-12-06T17:54:02.040325+00:00",
+     "last_agent_reader": "agent",
+     "last_human_at": null,
+     "last_human_reader": null,
+     "n_agent": 1,
+     "n_human": 0,
+     "prev_agent_at": "2026-12-06T17:54:02.033099+00:00",
+     "prev_human_at": null,
+     "ref_id": 58
+    }
+   },
+   "tool_calls": [
+    {
+     "agentlog_id": null,
+     "arg_sample": {
+      "extent": "fisheye+1hop",
+      "id": 58,
+      "kind": "quest"
+     },
+     "call_id": 11,
+     "client": null,
+     "error_head": null,
+     "error_next_concrete": null,
+     "error_next_kind": null,
+     "error_next_verb": null,
+     "error_type": null,
+     "input_keys": [
+      "extent",
+      "id",
+      "kind"
+     ],
+     "kind": "quest",
+     "latency_ms": 12,
+     "outcome": "ok",
+     "profile": "typed",
+     "result_bytes": 252,
+     "result_count": null,
+     "result_ids": null,
+     "result_tokens_est": 63,
+     "seq": null,
+     "session_id": null,
+     "source": null,
+     "ts": "2026-12-06T17:54:01.973881+00:00",
+     "verb": "get"
+    },
+    {
+     "agentlog_id": null,
+     "arg_sample": {
+      "id": 58,
+      "kind": "quest",
+      "view": "frontier"
+     },
+     "call_id": 12,
+     "client": null,
+     "error_head": null,
+     "error_next_concrete": null,
+     "error_next_kind": null,
+     "error_next_verb": null,
+     "error_type": null,
+     "input_keys": [
+      "id",
+      "kind",
+      "view"
+     ],
+     "kind": "quest",
+     "latency_ms": 58,
+     "outcome": "ok",
+     "profile": "typed",
+     "result_bytes": 187,
+     "result_count": null,
+     "result_ids": null,
+     "result_tokens_est": 46,
+     "seq": null,
+     "session_id": null,
+     "source": null,
+     "ts": "2026-12-06T17:54:02.033675+00:00",
+     "verb": "get"
+    },
+    {
+     "agentlog_id": null,
+     "arg_sample": {
+      "id": 58,
+      "kind": "quest",
+      "view": "gaps"
+     },
+     "call_id": 13,
+     "client": null,
+     "error_head": null,
+     "error_next_concrete": null,
+     "error_next_kind": null,
+     "error_next_verb": null,
+     "error_type": null,
+     "input_keys": [
+      "id",
+      "kind",
+      "view"
+     ],
+     "kind": "quest",
+     "latency_ms": 6,
+     "outcome": "ok",
+     "profile": "typed",
+     "result_bytes": 364,
+     "result_count": null,
+     "result_ids": null,
+     "result_tokens_est": 91,
+     "seq": null,
+     "session_id": null,
+     "source": null,
+     "ts": "2026-12-06T17:54:02.040917+00:00",
+     "verb": "get"
+    }
+   ]
+  }
+ ],
+ "ref_id": 57,
+ "requests": [
+  [
+   "GET",
+   "/refs/quest/58",
+   {}
+  ]
+ ],
+ "slug": "web-038-quest-objectives"
+}

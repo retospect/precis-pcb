@@ -1,0 +1,24 @@
+{
+ "events": [
+  {
+   "call": "model_request",
+   "index": 0
+  },
+  {
+   "call": "append_chunk",
+   "kind": "job_summary",
+   "text": "job-011-argue-verification: answered 1 open argument question(s) \u2014 each landed as an 'answer' note re its question, origin='proposed'\n"
+  }
+ ],
+ "lease_renewals": 0,
+ "requests": [
+  {
+   "max_usd": 0.25,
+   "prompt": "You are acting on a printed-circuit-board design named 'job-011-argue-verification': a human left arguments on it (naming parts, pads and nets by HANDLE \u2014 REFDES (a part), REFDES.PIN (one pad), net:NAME (a net), feature:TYPE (board features), and the board viewer's selection keys for objects with no name: via:X:Y (a VIA), silk:LAYER:ROLE:REFDES (a SILK label), outline:N (an OUTLINE segment), fiducial:N (a FIDUCIAL)). This argument was recorded verbatim as a question; your reply is stored as the answer note anchored to the same handles \u2014 write it for the human who reads the ledger.\n\nPlaybook \u2014 classify the argument, then answer its own kind:\n\n(a) CHANGE REQUEST -> say concretely what should change (which handle, what edit) and what it would affect. You change nothing yourself: the answer is stored origin='proposed' for a human to accept.\n(b) INTERFERENCE / GEOMETRY CONCERN -> answer from the machinery's numbers below (a FRESH placement-DRC pass over the board as it stands now \u2014 placement-drc lines \u2014 plus the last full geometric run's routed-copper numbers where one exists \u2014 full-drc lines \u2014 plus authored measures and part-pair distances). Quote the number, never approximate one.\n(c) VERIFICATION QUESTION -> answer from the evidence; when the question exceeds what the machinery checked or the context shows, say so plainly and name the backlog item it waits on \u2014 never a confabulated yes.\n\nDesign vitals:\n- n_parts: 2\n- n_nets: 1\n- route_status: {'unrouted': 1}\n- drc: {}\n\nHandles and their context:\n- outline:0 (object): {'kind': 'outline', 'key': 'outline:0', 'layer': 'Edge_Cuts', 'index': 0, 'start': [0.0, 0.0], 'end': [40.0, 0.0]}\n- net:SIG (net): {'name': 'SIG', 'net_class': None, 'est_current_a': None, 'width_mm': None, 'working_voltage_v': None, 'edge_rate_v_per_ns': None, 'impedance_ohm': None, 'function_hint': None, 'members': [{'refdes': 'R1', 'pin': '1', 'tags': []}]}\n\nMachinery evidence for these handles:\n- (no machinery covered these handles \u2014 say so, do not guess)\n\nThe argument:\nCan outline:0 and net:SIG withstand vibration?\n\nAnswer in plain prose, at most 200 words, naming handles exactly as given. If the evidence section is thin for this argument, say what was not checked rather than guessing.\n",
+   "ref_id": 23,
+   "source": "pcb-argue",
+   "tier": "medium",
+   "timeout_s": 90.0
+  }
+ ]
+}

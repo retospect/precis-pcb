@@ -1,0 +1,24 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "model_requests": [
+  []
+ ],
+ "outside": [
+  {}
+ ],
+ "ref_id": 12,
+ "requests": [
+  [
+   "GET",
+   "/pcb/web-012-board-svg-routed/board.svg",
+   {}
+  ]
+ ],
+ "slug": "web-012-board-svg-routed"
+}

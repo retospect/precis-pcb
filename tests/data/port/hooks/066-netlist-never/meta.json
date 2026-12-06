@@ -1,0 +1,21 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "ref_id": 129,
+   "spec": {
+    "pcb": 2000000000,
+    "type": "netlist_drc_clean"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-066-netlist-never"
+}

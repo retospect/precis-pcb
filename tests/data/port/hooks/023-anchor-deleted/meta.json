@@ -1,0 +1,18 @@
+{
+ "board_id": 23,
+ "calls": [
+  {
+   "anchor": "U1",
+   "ref_id": 41
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 41,
+ "slug": "hook-023-anchor-deleted"
+}

@@ -1,0 +1,2 @@
+# ratsnest — 0 airwire(s), 0 mm total (2 unplaced part(s) excluded)
+{net	from	to	len_mm}

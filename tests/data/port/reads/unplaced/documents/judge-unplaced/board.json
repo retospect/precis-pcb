@@ -1,0 +1,13 @@
+{
+ "batch": {
+  "components": [
+   {"label": "cached", "part": "CREAL1", "pins": [{"name": "A"}, {"name": "B"}], "refdes": "U1"},
+   {"label": "miss", "part": "CGHOST1", "pins": [{"name": "A"}, {"name": "B"}], "refdes": "U2"}
+  ],
+  "connections": [{"net": "N1", "pin": "A", "refdes": "U1"}, {"net": "N1", "pin": "A", "refdes": "U2"}],
+  "features": [{"ftype": "outline", "geom": {"path": [[0, 0], [20, 0], [20, 20], [0, 20]]}, "rot": 0.0}],
+  "nets": [{"domain": "electrical", "name": "N1"}]
+ },
+ "form": 1,
+ "title": "judge-unplaced"
+}

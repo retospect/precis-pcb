@@ -1,0 +1,19 @@
+judge-routed snippet | mm | rows 0/18
+snippet bbox (-12.72,-1.73)..(-2.27,1.73)
+part U1 courtyard (-11.72,-0.72)..(-3.27,0.72)
+pad U1.GND F.Cu net=GND bbox=(-4.30,-0.30)..(-3.70,0.30)
+pad U1.SIG F.Cu net=SIG bbox=(-11.30,-0.30)..(-10.70,0.30)
+pad U1.VDD F.Cu net=VDD bbox=(-7.30,-0.30)..(-6.70,0.30)
+pad U1.AUX F.Cu net=- bbox=(-9.30,-0.30)..(-8.70,0.30)
+pad U1.AUX2 F.Cu net=- bbox=(-8.30,-0.30)..(-7.70,0.30)
+pad U1.MT F.Cu net=- bbox=(-6.30,-0.30)..(-5.70,0.30)
+pad U1.NC1 F.Cu net=- bbox=(-5.30,-0.30)..(-4.70,0.30)
+pad U1.SPARE F.Cu net=- bbox=(-10.30,-0.30)..(-9.70,0.30)
+silk U1 F.Silkscreen net=- bbox=(-11.67,-0.68)..(-3.32,0.68)
+silk U1 F.Silkscreen net=- bbox=(-3.02,-0.22)..(-2.57,0.22)
+text U1 F.Silkscreen net=- bbox=(-8.38,-2.12)..(-6.85,-0.98)
+silk census U1 courtyard top: placed
+silk census U1 pin1 top: placed
+silk census U1 refdes top: placed (-8.50,-2.05)
+finding error unconnected_pin: pin U1/MT pin U1/MT is marked must_terminate and has no net — a pin that must not float is floating (the `unused` marker does not exempt it)
+finding warn unconnected_pin: part U1 1 spare pad(s) on U1 netless and unmarked (SPARE) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them

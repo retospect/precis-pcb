@@ -1,0 +1,84 @@
+{
+ "copper": [
+  {
+   "ctype": "track",
+   "is_dogbone": false,
+   "layer": "B.Cu",
+   "length_mm": 1.7136,
+   "net": "SDA",
+   "segments": [{"end": [75.178788471, 25.888148906], "shape": "line", "start": [75.719080499, 27.514373906]}],
+   "width_mm": 0.15
+  },
+  {
+   "ctype": "track",
+   "is_dogbone": false,
+   "layer": "B.Cu",
+   "length_mm": 25.1297,
+   "net": "SDA",
+   "segments": [
+    {
+     "end": [99.88564598549999, 20.623998178500003],
+     "shape": "line",
+     "start": [75.719080499, 27.514373906]
+    }
+   ],
+   "width_mm": 0.15
+  },
+  {
+   "ctype": "track",
+   "is_dogbone": false,
+   "layer": "F.Cu",
+   "length_mm": 25.8757,
+   "net": "SDA",
+   "segments": [
+    {
+     "end": [124.144711472, 11.621122451],
+     "shape": "line",
+     "start": [99.88564598549999, 20.623998178500003]
+    }
+   ],
+   "width_mm": 0.15
+  },
+  {
+   "ctype": "track",
+   "is_dogbone": false,
+   "layer": "F.Cu",
+   "length_mm": 72.6371,
+   "net": "LED",
+   "segments": [{"end": [124.144711472, 10.321122451], "shape": "line", "start": [51.530995958, 8.479206019]}],
+   "width_mm": 0.15
+  },
+  {
+   "ctype": "via",
+   "dia_mm": 0.44999999999999996,
+   "drill_mm": 0.14999999999999997,
+   "layer": "F.Cu",
+   "net": "SDA",
+   "span": ["F.Cu", "B.Cu"],
+   "x": 99.88564598549999,
+   "y": 20.623998178500003
+  }
+ ],
+ "for": "1017f37d72fb205bc82dd14ecd72ced5e208c998d24592802edd59ecb2584d52",
+ "form": 1,
+ "last_route": {"dangling": 0, "digest": {"constraints": [], "failed": []}, "failed": 0, "realized": 2},
+ "planes": [],
+ "routes": {
+  "LED": {
+   "fail": null,
+   "layer_assign": [{"a": "D1.1", "b": "U1.P3", "layer": 0}],
+   "meta": {},
+   "status": "realized",
+   "topology": [],
+   "tree": [{"a": "D1.1", "b": "U1.P3"}]
+  },
+  "SDA": {
+   "fail": null,
+   "layer_assign": [{"a": "R1.1", "b": "U3.SDA", "layer": 3}, {"a": "R1.1", "b": "U1.P4", "layer": 3}],
+   "meta": {},
+   "status": "realized",
+   "topology": [],
+   "tree": [{"a": "R1.1", "b": "U3.SDA"}, {"a": "R1.1", "b": "U1.P4"}]
+  }
+ }
+}

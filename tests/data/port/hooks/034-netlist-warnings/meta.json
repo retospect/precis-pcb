@@ -1,0 +1,21 @@
+{
+ "board_id": 34,
+ "calls": [
+  {
+   "ref_id": 75,
+   "spec": {
+    "pcb": "hook-034-netlist-warnings",
+    "type": "netlist_drc_clean"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 73,
+ "slug": "hook-034-netlist-warnings"
+}

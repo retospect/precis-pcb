@@ -1,0 +1,20 @@
+{
+ "board_id": 5,
+ "calls": [
+  {
+   "checklist": {
+    "name": "pcb-mech-env"
+   },
+   "ref_id": 7
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 7,
+ "slug": "hook-005-default-deleted"
+}

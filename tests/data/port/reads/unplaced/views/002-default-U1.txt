@@ -1,0 +1,5 @@
+# U1 — 2 pin(s)
+catalog: CREAL1 (no catalogue row yet)
+{pin	pad	tags	net	neighbors}
+A	—	—	N1	U2
+B	—	—	(nc)	—

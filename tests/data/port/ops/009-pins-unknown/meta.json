@@ -1,0 +1,30 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "pins",
+     "pins": [
+      {
+       "name": "VCC"
+      }
+     ],
+     "refdes": "U1"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 14,
+ "ref_ids": {
+  "14": "op-009-pins-unknown"
+ },
+ "slug": "op-009-pins-unknown"
+}

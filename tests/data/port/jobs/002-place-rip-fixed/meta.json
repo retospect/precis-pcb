@@ -1,0 +1,207 @@
+{
+ "board_id": 2,
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": {
+  "chunks": [
+   {
+    "chunk_kind": "job_summary",
+    "created_at": "2026-12-06T17:53:42.524022+00:00",
+    "density": null,
+    "embedding": null,
+    "id": 4,
+    "keywords": null,
+    "meta": {},
+    "ord": 0,
+    "ref_id": 4,
+    "slug": null,
+    "text": "pre-route DRC: 1 placement error(s) \u2014 unmanufacturable as placed, before a single trace is routed (run view='drc' for the full check):\n  \u2717 outline_missing: board outline \u2014 the board has no outline. Fix: add a closed outline \u2014 create {\"path\": \"pcb/put\", \"id\": \"<slug>\", \"features\": [{\"ftype\": \"outline\", \"geom\": {\"path\": [[0, 0], [40, 0], [40, 30], [0, 30]]}}]} \u2014 a closed polygon of at least 3 points that does not cross itself\n\nplaced 4 instance(s), 100 iters \u2014 cost 185.9910 -> 95.9778, 1 pre-route DRC error(s) (stored placement had 1)\n\nripped up 1 fixed-copper row(s) attached to moved parts, 1 net(s): N1 \u2014 their connections are unrouted work\n\nmoved 1 part(s) off an illegal starting position before annealing: R1\n\ntotal=95.9778 money=5.1296 risk=0.9085 before=185.9910 accepted=71/100 best_at=24/71 moves=rotate:15,translate:56\n\n{name\tfamily\tvalue\tpeak_region\twhy}\nlayer_count\tmoney\t5.0\t\teach copper layer is a discrete lamination/drill fab step\nextended_part_fees\tmoney\t0.0\t\tJLC's flat per-line surcharge for Extended-library parts\nvia_count\tmoney\t0.0\t\teach via is a separately drilled/plated hole\nalignment\tmoney\t0.0\t\tragged placement assembles/inspects worse -- pick-and-place programming and AOI/visual inspection both read faster off a row or column of parts whose centres line up than off the same parts scattered by a fraction of a millimetre; the first COSMETIC pressure riding the MONEY family (USD) rather than the MARGIN one (fraction-of-own-budget -- docs/backlog/pcb-global-codesign-north-star.md invariant 3: a weak aesthetic pressure must never contend with real manufacturing risk on the latter's own scale, or its fraction would be measured against a physical budget it has no claim on -- see this module's own docstring)\nboard_area\tmoney\t0.125214\t\tfab price scales with panel area\nmeasures\tmoney\t0.0\t\tauthor-stated placement intent (create {\"path\": \"pcb/put\", \"measures\": [\"<measures>\"]}) \u2014 a proximity/separation/align goal between two named instances (align: or one instance and a fixed datum), priced as a linear-in-violation-mm penalty so the anneal steers toward it; 'hard' measures are priced decisively above 'soft' ones, never as a legality rejection (precis-measures-help)\ngap_capacity\tmargin\t0.007346\tR0C0\ta trace physically cannot exceed the width a gap allows \u2014 a manufacturing impossibility, not a preference\ncoupling\tmargin\t0.0\tR1C0\taggressor edge rate x victim susceptibility x proximity is the physical coupled-noise mechanism\nthermal_rise\tmargin\t1.1e-05\t\tcurrent-carrying traces heat per IPC-2221; exceeding the class budget risks yield/reliability\ncrossings\tmargin\t0.0\tlayer0\ta same-layer crossing cannot be realized as sketched without spending a via or a reroute -- the exact thing the layered ratsnest exists to make legible and resolvable\ncourtyard_overlap\tmargin\t0.893766\tR2C0\tthe router needs at least one routing corridor (track width + clearance, config.default_pitch_mm) between any two parts' courtyards to escape between them -- graded as the shortfall of the true polygon-to-polygon separation below that corridor, reaching 'at budget' (1.0) exactly where drc.check_courtyard_overlap and OptimizeEngine._placement_is_legal draw the hard line (contact), and growing past 1.0 with penetration depth beyond it\n\n{region\tpeak_term\tpeak_penalty\tnets\tlocked}\nR2C0\tcourtyard_overlap\t0.893766\tN2,U3~U2\tU2,U3\nR0C0\tgap_capacity\t0.007346\tN1\tU1\nR1C0\tcoupling\t0.0\tN1~N2\t\nlayer0\tcrossings\t0.0\tlayer0\t\nlayer1\tcrossings\t0.0\tlayer1\t\nlayer2\tcrossings\t0.0\tlayer2\t\nlayer3\tcrossings\t0.0\tlayer3\t",
+    "token_count": null,
+    "updated_at": "2026-12-06T17:53:42.524022+00:00"
+   }
+  ],
+  "events": [],
+  "job": {
+   "alert_source": null,
+   "authors": null,
+   "auto_refresh_days": null,
+   "created_at": "2026-12-06T17:53:42.442805+00:00",
+   "doi_status": null,
+   "doi_validated_at": null,
+   "fingerprint": null,
+   "human_verified_at": null,
+   "human_verified_by": null,
+   "human_verified_note": null,
+   "id": 4,
+   "kind": "job",
+   "meta": {
+    "executor": "job_inproc",
+    "filed_by": {
+     "principal": "worker:cli"
+    },
+    "idem_key": "pcb_place:3:4243ec7f903a4c65b9609b3d",
+    "job_type": "pcb_place",
+    "origin": "background",
+    "params": {
+     "force": true,
+     "iters": 100,
+     "pcb_ref_id": 3,
+     "seed": 1
+    },
+    "run_record": {
+     "code_version": 1,
+     "footprint_digest": "bfc41fb031a66883715da20a",
+     "input_digest": "4243ec7f903a4c65b9609b3d",
+     "op": "place",
+     "outcome": "committed",
+     "params": {
+      "force": true,
+      "iters": 100,
+      "pcb_ref_id": 3,
+      "seed": 1
+     },
+     "placement_only": true,
+     "placer": "anneal",
+     "placer_code_version": 5,
+     "poses": {
+      "R1": {
+       "rot": 0.0,
+       "side": "top",
+       "x": 1.2727922061357855,
+       "y": 5.21724759309139
+      },
+      "U1": {
+       "rot": 0.0,
+       "side": "top",
+       "x": 0.0,
+       "y": 0.0
+      },
+      "U2": {
+       "rot": 0.0,
+       "side": "top",
+       "x": 10.0,
+       "y": 0.0
+      },
+      "U3": {
+       "rot": 0.0,
+       "side": "top",
+       "x": 12.0,
+       "y": 0.0
+      }
+     },
+     "result_digest": "546340cc32ad08af8b48552d",
+     "ripped_fixed_ids": [
+      1
+     ],
+     "schema": "precis_pcb-run/1",
+     "scores": {
+      "cost_after": 95.9778,
+      "cost_before": 185.991,
+      "iters": 100
+     }
+    },
+    "share_key": "pcb_place",
+    "size": {
+     "name": "iters",
+     "value": 100
+    }
+   },
+   "owner_login": null,
+   "parent_id": 3,
+   "pdf_pages": null,
+   "pdf_role": null,
+   "pdf_sha256": null,
+   "prio": null,
+   "provider": null,
+   "refreshed_at": null,
+   "resolved_at": null,
+   "retired_at": null,
+   "retracted_at": null,
+   "retraction_checked_at": null,
+   "retraction_reason": null,
+   "retraction_status": null,
+   "retraction_url": null,
+   "set_by": null,
+   "slug": null,
+   "title": "pcb_place (unlinked)",
+   "updated_at": "2026-12-06T17:53:42.442805+00:00",
+   "year": null
+  },
+  "snapshot": null,
+  "tags": [
+   "STATUS:queued"
+  ]
+ },
+ "outside_before": {
+  "chunks": [],
+  "events": [],
+  "job": {
+   "alert_source": null,
+   "authors": null,
+   "auto_refresh_days": null,
+   "created_at": "2026-12-06T17:53:42.442805+00:00",
+   "doi_status": null,
+   "doi_validated_at": null,
+   "fingerprint": null,
+   "human_verified_at": null,
+   "human_verified_by": null,
+   "human_verified_note": null,
+   "id": 4,
+   "kind": "job",
+   "meta": {
+    "executor": "job_inproc",
+    "filed_by": {
+     "principal": "worker:cli"
+    },
+    "idem_key": "pcb_place:3:4243ec7f903a4c65b9609b3d",
+    "job_type": "pcb_place",
+    "origin": "background",
+    "params": {
+     "force": true,
+     "iters": 100,
+     "pcb_ref_id": 3,
+     "seed": 1
+    },
+    "share_key": "pcb_place",
+    "size": {
+     "name": "iters",
+     "value": 100
+    }
+   },
+   "owner_login": null,
+   "parent_id": 3,
+   "pdf_pages": null,
+   "pdf_role": null,
+   "pdf_sha256": null,
+   "prio": null,
+   "provider": null,
+   "refreshed_at": null,
+   "resolved_at": null,
+   "retired_at": null,
+   "retracted_at": null,
+   "retraction_checked_at": null,
+   "retraction_reason": null,
+   "retraction_status": null,
+   "retraction_url": null,
+   "set_by": null,
+   "slug": null,
+   "title": "pcb_place (unlinked)",
+   "updated_at": "2026-12-06T17:53:42.442805+00:00",
+   "year": null
+  },
+  "snapshot": null,
+  "tags": [
+   "STATUS:queued"
+  ]
+ },
+ "params": {
+  "force": true,
+  "iters": 100,
+  "pcb_ref_id": 3,
+  "seed": 1
+ },
+ "ref_id": 3,
+ "slug": "job-002-place-rip-fixed"
+}

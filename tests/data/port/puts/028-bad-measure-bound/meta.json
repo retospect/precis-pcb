@@ -1,0 +1,27 @@
+{
+ "calls": [
+  {
+   "args": {
+    "measures": [
+     {
+      "bound": 9.0,
+      "goal": 3.0,
+      "hard": true,
+      "metric": "near",
+      "operands": [
+       "R1",
+       "R2"
+      ],
+      "weight": 1.0
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": null,
+ "slug": "put-028-bad-measure-bound"
+}

@@ -1,0 +1,14 @@
+# judge-unplaced#U1 — pinout-preview
+footprint: CREAL1; catalog-cache; source=unknown
+instance: x_mm=None y_mm=None side=top rotation_deg=0
+orientation: footprint-local +X right / +Y up; board top-view, CW-positive rotation; bottom mirrors local X before rotate/translate.
+Stored geometry/mapping, not vendor or mating-orientation verification.
+Unsaved read-only proposal; proposed labels are not canonical pins or net assignments. Mating orientation, vendor numbering and proposed nets/NC semantics: unknown.
+geometry: stored; physical pads: 2
+board coordinates: unavailable (unplaced/invalid pose)
+{pad_index	pad_number	local_x_mm	local_y_mm	board_x_mm	board_y_mm	pad_layer	board_layers	pad_rotation_deg	footprint_pin	pin_names	net_names	mapping_sources	mapping_state	duplicate_indices	geometry	notes	proposed_names	proposal_indices	proposal_provenance	proposal_state	proposal_notes}
+1	1	-0.5000	0.0000	unavailable	unavailable	F.Cu	["F.Cu"]	0.0000	A	["A"]	["N1"]	[{"nets": ["N1"], "pin": "A", "sources": ["footprint-pin-map"]}]	connected	[]	available	[]	["A"]	[1]	proposed-explicit	proposed	[]
+2	2	0.5000	0.0000	unavailable	unavailable	F.Cu	["F.Cu"]	0.0000	B	["B"]	[]	[{"nets": [], "pin": "B", "sources": ["footprint-pin-map"]}]	unconnected	[]	available	[]	[]	[]	none	not-proposed	[]
+unsaved proposed entries:
+{entry_index	name	pad	provenance	state	notes}
+1	A	1	proposed-explicit	proposed	[]

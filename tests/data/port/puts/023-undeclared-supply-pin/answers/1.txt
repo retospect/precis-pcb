@@ -1,0 +1,2 @@
+REFUSED BadInput: pcb: component U1: supplies role 'r' names undeclared pin(s) ['Z']; declare them in 'pins'
+next: correct the named argument and retry the same put — nothing was stored

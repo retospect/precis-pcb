@@ -1,0 +1,34 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "corner_nuts"
+    }
+   }
+  ],
+  [
+   "put",
+   {
+    "args": {
+     "op": "corner_nuts",
+     "radius_mm": 6.0
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "ref_id": 32,
+ "ref_ids": {
+  "32": "op-020-corner-nuts-resize"
+ },
+ "slug": "op-020-corner-nuts-resize"
+}

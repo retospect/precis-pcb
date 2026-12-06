@@ -1,0 +1,24 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "untags": [
+     "STATUS:bogus"
+    ]
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 99,
+ "ref_ids": {
+  "99": "op-059-untags-invalid"
+ },
+ "slug": "op-059-untags-invalid"
+}

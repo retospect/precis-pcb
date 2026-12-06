@@ -1,0 +1,10 @@
+{
+ "evidence": {
+  "by_rule": {},
+  "errors": 0,
+  "run_id": "018-tool-waived",
+  "warnings": 0
+ },
+ "reason": null,
+ "verdict": "pass"
+}

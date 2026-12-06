@@ -1,0 +1,186 @@
+{
+ "batch": {
+  "components": [
+   {
+    "footprint": "R0603",
+    "label": "R1",
+    "pins": [{"name": "1", "pad": "1"}, {"name": "2", "pad": "2"}, {"name": "3", "pad": "3"}],
+    "refdes": "R1"
+   },
+   {
+    "footprint": "SOT-23-3_L2.9-W1.3-P0.95",
+    "label": "U1",
+    "pins": [{"name": "VDD", "pad": "1"}, {"name": "GND", "pad": "2"}, {"name": "GND_3", "pad": "3"}],
+    "refdes": "U1"
+   }
+  ],
+  "connections": [
+   {"net": "GND", "pin": "GND", "refdes": "U1"},
+   {"net": "SIG", "pin": "1", "refdes": "R1"},
+   {"net": "SIG", "pin": "VDD", "refdes": "U1"}
+  ],
+  "features": [
+   {
+    "ftype": "outline",
+    "geom": {"path": [[0.0, 12.7], [25.4, 12.7], [25.4, 0.0], [0.0, 0.0], [0.0, 12.7]]},
+    "rot": 0.0
+   },
+   {"ftype": "mounting_hole", "geom": {"diameter": 6.000001}, "rot": 0.0, "x": 1.27, "y": 1.27}
+  ],
+  "footprints": [
+   {
+    "centroid": {"x": 0.0, "y": -0.2117},
+    "courtyard": {"bbox": [-1.524, -1.651, 1.524, 1.016]},
+    "graphics": [
+     {
+      "kind": "polygon",
+      "layer": "F.CrtYd",
+      "points": [[-1.524, 1.016], [1.524, 1.016], [1.524, -1.651], [-1.524, -1.651], [-1.524, 1.016]],
+      "width_mm": 0.0508
+     },
+     {
+      "center": [1.016, -0.508],
+      "kind": "circle",
+      "layer": "Edge.Cuts",
+      "radius_mm": 0.254,
+      "width_mm": 0.0051
+     }
+    ],
+    "holes": [{"dia_mm": 0.508, "x": 1.016, "y": -0.508}],
+    "name": "R0603",
+    "pads": [
+     {
+      "h": 1.524,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "1",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 1.016,
+      "x": -0.762,
+      "y": 0.0
+     },
+     {
+      "h": 1.524,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "2",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 1.016,
+      "x": 0.762,
+      "y": 0.0
+     },
+     {
+      "h": 1.524,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "3",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 1.016,
+      "x": 0.0,
+      "y": -0.635
+     }
+    ],
+    "pin_map": {"1": {"name": "1", "tags": []}, "2": {"name": "2", "tags": []}, "3": {"name": "3", "tags": []}}
+   },
+   {
+    "centroid": {"x": 0.0, "y": 0.0423},
+    "courtyard": {"bbox": [-1.774, -1.52, 1.901, 1.52]},
+    "name": "SOT-23-3_L2.9-W1.3-P0.95",
+    "pads": [
+     {
+      "h": 1.524,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "1",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 1.016,
+      "x": -1.016,
+      "y": 0.508
+     },
+     {
+      "drill": 0.635,
+      "h": 1.27,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "2",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "circle",
+      "w": 1.27,
+      "x": 1.016,
+      "y": 0.508
+     },
+     {
+      "h": 0.762,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "3",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "obround",
+      "w": 1.524,
+      "x": 0.0,
+      "y": -0.889
+     }
+    ],
+    "pin_map": {
+     "1": {"name": "VDD", "tags": []},
+     "2": {"name": "GND", "tags": []},
+     "3": {"name": "GND_3", "tags": []}
+    }
+   }
+  ],
+  "meta": {
+   "epro": {
+    "board_uuid": "tiny0000000000pcb",
+    "copper_mode": "fixed",
+    "editor_version": "3.2.149",
+    "imported_at": "2026-12-06T17:53:36.587254+00:00",
+    "project_title": "epro_tiny",
+    "reader_version": 1,
+    "source_name": null,
+    "source_sha256": "5e7feb023e9e6e89202fc3ff5c0d0ad5f97417d441ab1a95afcefcaddc5527ca"
+   },
+   "epro_board": [],
+   "epro_pours": [
+    {
+     "keep_island": false,
+     "layer": "B.Cu",
+     "name": "POUR1",
+     "net": "GND",
+     "polygon": [[0.0, 12.7], [25.4, 12.7], [25.4, 0.0], [0.0, 0.0]]
+    }
+   ],
+   "epro_rules": [],
+   "stackup_layers": [
+    {"name": "F.Cu", "role": "signal"},
+    {"name": "In1.Cu", "role": "signal"},
+    {"name": "In2.Cu", "role": "signal"},
+    {"name": "B.Cu", "pour_nets": ["GND"], "role": "signal"}
+   ]
+  },
+  "nets": [
+   {"domain": "electrical", "name": "CURVE"},
+   {"domain": "electrical", "name": "GND"},
+   {"domain": "electrical", "name": "SIG"},
+   {"domain": "electrical", "name": "TEE"}
+  ],
+  "planes": [{"layer": "B.Cu", "net": "GND"}]
+ },
+ "form": 1,
+ "title": "Tiny"
+}

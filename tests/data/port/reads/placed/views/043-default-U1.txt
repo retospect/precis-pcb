@@ -1,0 +1,10 @@
+# U1 — 8 pin(s)
+{pin	pad	tags	net	neighbors}
+AUX	—	—	(nc)	—
+AUX2	—	—	(nc)	—
+GND	—	—	GND	U2
+MT	—	must_terminate	(nc)	—
+NC1	—	nc	(nc)	—
+SIG	—	—	SIG	U2
+SPARE	—	—	(nc)	—
+VDD	—	—	VDD	U2

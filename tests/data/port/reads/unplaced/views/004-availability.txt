@@ -1,0 +1,4 @@
+# availability — 2 BOM line(s)
+{refdes	qty	lcsc	mfr_part	lib	stock	$ea	lifecycle	fetched}
+U1	1	CREAL1	—	ext	5	—	ok	0m
+U2	1	CGHOST1	—	ext	5	—	ok	0m

@@ -1,0 +1,4 @@
+trace — workspace None, 6 frames
+bound entities: 2 parts, 1 nets
+  ?
+asks: "refdes": "<refdes>" or "net": "<name>" or "frame": "<key|id>"

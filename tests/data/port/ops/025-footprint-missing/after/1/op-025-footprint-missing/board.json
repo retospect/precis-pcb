@@ -1,0 +1,28 @@
+{
+ "batch": {
+  "components": [
+   {
+    "label": "part under test",
+    "part": "C639448",
+    "pins": [{"name": "A"}, {"name": "B"}],
+    "refdes": "U1"
+   },
+   {
+    "label": "part under test",
+    "part": "C222222",
+    "pins": [{"name": "A"}, {"name": "B"}],
+    "refdes": "U2"
+   }
+  ],
+  "connections": [
+   {"net": "N1", "pin": "A", "refdes": "U1"},
+   {"net": "N1", "pin": "A", "refdes": "U2"},
+   {"net": "N2", "pin": "B", "refdes": "U1"},
+   {"net": "N2", "pin": "B", "refdes": "U2"}
+  ],
+  "nets": [{"domain": "electrical", "name": "N1"}, {"domain": "electrical", "name": "N2"}]
+ },
+ "form": 1,
+ "phase": "routed",
+ "title": "op-025-footprint-missing"
+}

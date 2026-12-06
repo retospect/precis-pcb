@@ -1,0 +1,24 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "footprint"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 45,
+ "ref_ids": {
+  "45": "op-027-footprint-no-parts"
+ },
+ "slug": "op-027-footprint-no-parts"
+}

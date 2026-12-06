@@ -1,0 +1,6 @@
+judge-placed wire | mm | rows 0/5
+net GND class=-
+pin U1.GND
+  endpoint: no stored track touches this pin
+pin U2.GND
+  endpoint: no stored track touches this pin

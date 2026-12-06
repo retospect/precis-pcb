@@ -1,0 +1,18 @@
+{
+ "board_id": 8,
+ "calls": [
+  {
+   "board": "pb13",
+   "ref_id": 13
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 13,
+ "slug": "hook-008-drc-verdict-errors"
+}

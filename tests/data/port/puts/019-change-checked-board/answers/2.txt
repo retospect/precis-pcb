@@ -1,0 +1,2 @@
+put-019-change-checked-board: phase = placed (authored — pcb_boards.meta['phase'])
+Next: get {"path": "pcb/get", "id": "put-019-change-checked-board", "view": "check"}

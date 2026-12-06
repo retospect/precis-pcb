@@ -1,0 +1,92 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "model_requests": [
+  [
+   {
+    "accept": null,
+    "admit_attempt": null,
+    "allow_agent_container": true,
+    "consequence": null,
+    "cwd": null,
+    "degraded_from": null,
+    "disallowed_tools": [],
+    "effort": null,
+    "endpoint": null,
+    "env_overlay": null,
+    "extra_args": [],
+    "features": null,
+    "images": [],
+    "keyword_rule": null,
+    "local_reasoning_effort": null,
+    "local_url": null,
+    "log_blobs": true,
+    "log_call": true,
+    "log_event": null,
+    "max_tokens": null,
+    "max_turns": 20,
+    "max_usd": 0.25,
+    "mcp_config": null,
+    "messages": null,
+    "model": null,
+    "on_event": null,
+    "on_process_group": null,
+    "openai_tool_allowlist": null,
+    "output_format": "stream-json",
+    "permission_mode": null,
+    "placement": null,
+    "privacy_class": "default",
+    "profile": null,
+    "prompt": "You are reviewing a printed-circuit-board design named 'web-009-note-open' with a human who is arguing with it. The human names parts, pads and nets by HANDLE: REFDES (a part), REFDES.PIN (one pad), net:NAME (a net), feature:TYPE (board features), and the board viewer's selection keys for objects with no name: via:X:Y (a VIA), silk:LAYER:ROLE:REFDES (a SILK label), outline:N (an OUTLINE segment), fiducial:N (a FIDUCIAL). Every handle in the argument is listed below with what the design database says about it. Rely on that context and the vitals; do not invent parts, pins, nets or numbers that are not in it.\n\nDesign vitals:\n- n_parts: 2\n- n_nets: 3\n- route_status: {'unrouted': 3}\n- drc: {'unconnected_pin': 2, 'unrouted': 3}\n\nHandles and their context:\n- U1 (part): {'instance': {'label': 'mini', 'footprint': 'MINI8', 'layer': 'top', 'x': -8.0, 'y': 0.0, 'rot': 0.0, 'roles': [], 'note': None}, 'pins': [{'pin': 'AUX', 'pad': None, 'tags': [], 'net': None, 'neighbors': []}, {'pin': 'AUX2', 'pad': None, 'tags': [], 'net': None, 'neighbors': []}, {'pin': 'GND', 'pad': None, 'tags': [], 'net': 'GND', 'neighbors': ['U2']}, {'pin': 'MT', 'pad': None, 'tags': ['must_terminate'], 'net': None, 'neighbors': []}, {'pin': 'NC1', 'pad': None, 'tags': ['nc'], 'net': None, 'neighbors': []}, {'pin': 'SIG', 'pad': None, 'tags': [], 'net': 'SIG', 'neighbors': ['U2']}, {'pin': 'SPARE', 'pad': None, 'tags': [], 'net': None, 'neighbors': []}, {'pin': 'VDD', 'pad': None, 'tags': [], 'net': 'VDD', 'neighbors': ['U2']}]}\n- net:SIG (net): {'name': 'SIG', 'net_class': None, 'est_current_a': None, 'width_mm': None, 'working_voltage_v': None, 'edge_rate_v_per_ns': None, 'impedance_ohm': None, 'function_hint': None, 'members': [{'refdes': 'U1', 'pin': 'SIG', 'tags': []}, {'refdes': 'U2', 'pin': 'SIG', 'tags': []}]}\n\nThe argument:\nWhy is U1 on this net?\n\nAnswer in plain prose, at most 200 words, naming handles exactly as given. If it is a change request, say concretely what should change (which handle, what edit) and what it would affect. If it is a geometry or interference concern, say which check settles it and what the context already shows. If it is a question the context cannot settle, say so plainly \u2014 never guess a yes.\n",
+    "ref_id": 7,
+    "require_transport": null,
+    "settings_extra": null,
+    "source": "pcb-argue",
+    "stream": false,
+    "stream_rung": null,
+    "system_prompt": null,
+    "task_kind": null,
+    "temperature": null,
+    "thinking": null,
+    "thinking_explicit": null,
+    "tier": "medium",
+    "timeout_s": 90.0,
+    "tools_needed": false,
+    "work_class": null
+   }
+  ],
+  []
+ ],
+ "outside": [
+  {},
+  {}
+ ],
+ "ref_id": 7,
+ "requests": [
+  [
+   "POST",
+   "/pcb/web-009-note-open/note",
+   {
+    "json": {
+     "handles": [
+      "U1",
+      "net:SIG"
+     ],
+     "text": "Why is U1 on this net?"
+    }
+   }
+  ],
+  [
+   "GET",
+   "/pcb/web-009-note-open",
+   {}
+  ]
+ ],
+ "slug": "web-009-note-open"
+}

@@ -1,0 +1,33 @@
+{
+ "batch": {
+  "components": [
+   {
+    "footprint": "0402",
+    "label": "100nF 0402",
+    "part": "C1525",
+    "pins": [{"name": "1"}, {"name": "2"}],
+    "refdes": "C1"
+   },
+   {
+    "footprint": "0402",
+    "label": "4.7k 0402",
+    "part": "C25900",
+    "pins": [{"name": "1"}, {"name": "2"}],
+    "refdes": "R1"
+   }
+  ],
+  "connections": [
+   {"net": "GND", "pin": "2", "refdes": "C1"},
+   {"net": "GND", "pin": "2", "refdes": "R1"},
+   {"net": "VCC3V3", "pin": "1", "refdes": "C1"},
+   {"net": "VCC3V3", "pin": "1", "refdes": "R1"}
+  ],
+  "features": [{"ftype": "outline", "geom": {"path": [[0, 0], [20, 0], [20, 15], [0, 15]]}, "rot": 0.0}],
+  "nets": [
+   {"class": "gnd", "domain": "electrical", "name": "GND"},
+   {"class": "power", "domain": "electrical", "name": "VCC3V3"}
+  ]
+ },
+ "form": 1,
+ "title": "op-032-order-cart"
+}

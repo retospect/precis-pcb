@@ -1,0 +1,28 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "model_requests": [
+  []
+ ],
+ "outside": [
+  {}
+ ],
+ "ref_id": 13,
+ "requests": [
+  [
+   "GET",
+   "/pcb/web-013-board-stale/board.svg",
+   {
+    "params": {
+     "shown": "stale"
+    }
+   }
+  ]
+ ],
+ "slug": "web-013-board-stale"
+}

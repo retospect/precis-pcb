@@ -1,0 +1,61 @@
+{
+ "board": {
+  "components": [
+   {
+    "frame": 2,
+    "pins": [
+     {
+      "etype": "bidi",
+      "meta": {
+       "assume": "fixture pin",
+       "fmax_hz": 0.0
+      },
+      "name": "1"
+     }
+    ],
+    "refdes": "U1"
+   },
+   {
+    "frame": 3,
+    "pins": [
+     {
+      "etype": "bidi",
+      "meta": {
+       "assume": "fixture pin",
+       "fmax_hz": 0.0
+      },
+      "name": "1"
+     }
+    ],
+    "refdes": "U2"
+   }
+  ],
+  "connections": [
+   {
+    "net": "VCC",
+    "pin": "1",
+    "refdes": "U1"
+   },
+   {
+    "net": "VCC",
+    "pin": "1",
+    "refdes": "U2"
+   }
+  ],
+  "nets": [
+   {
+    "frame": 5,
+    "name": "VCC"
+   }
+  ]
+ },
+ "check": "not run",
+ "kind": "pcb",
+ "parts": [],
+ "precis_geom": {
+  "version": "0+unknown"
+ },
+ "requests": [],
+ "schema": 1,
+ "slug": "hook-050-import-new-replay"
+}

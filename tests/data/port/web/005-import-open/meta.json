@@ -1,0 +1,54 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "model_requests": [
+  [],
+  []
+ ],
+ "outside": [
+  {
+   "design": {
+    "chunks": [],
+    "identifiers": [
+     [
+      "cite_key",
+      "web-005-import-open",
+      ""
+     ]
+    ],
+    "links": [],
+    "tags": []
+   }
+  },
+  {}
+ ],
+ "ref_id": 4,
+ "requests": [
+  [
+   "POST",
+   "/pcb/import",
+   {
+    "data": {
+     "slug": "web-005-import-open"
+    },
+    "file": [
+     "tests/fixtures/pcb_epro_tiny/board.epru",
+     "tiny.epro2",
+     "application/zip"
+    ]
+   }
+  ],
+  [
+   "GET",
+   "/pcb/web-005-import-open",
+   {}
+  ]
+ ],
+ "slug": "web-005-import-open"
+}

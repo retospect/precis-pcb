@@ -1,0 +1,146 @@
+{
+ "fixed_copper": [
+  {
+   "ctype": "track",
+   "envelope": {},
+   "fixed": true,
+   "fixed_id": 10,
+   "generator": "epro_import",
+   "generator_name": "__epro_source",
+   "generator_version": "1",
+   "layer": "F.Cu",
+   "meta": {"source_sha256": "5e7feb023e9e6e89202fc3ff5c0d0ad5f97417d441ab1a95afcefcaddc5527ca"},
+   "net": "CURVE",
+   "segments": [{"end": [15.24, 10.16], "shape": "line", "start": [12.7, 10.16]}],
+   "width_mm": 0.254
+  },
+  {
+   "ctype": "track",
+   "envelope": {},
+   "fixed": true,
+   "fixed_id": 11,
+   "generator": "epro_import",
+   "generator_name": "__epro_source",
+   "generator_version": "1",
+   "layer": "F.Cu",
+   "meta": {"source_sha256": "5e7feb023e9e6e89202fc3ff5c0d0ad5f97417d441ab1a95afcefcaddc5527ca"},
+   "net": "CURVE",
+   "segments": [
+    {
+     "center": [15.24, 7.62],
+     "cw": true,
+     "end": [15.24, 5.08],
+     "shape": "arc",
+     "start": [15.24, 10.16]
+    }
+   ],
+   "width_mm": 0.254
+  },
+  {
+   "ctype": "track",
+   "envelope": {},
+   "fixed": true,
+   "fixed_id": 12,
+   "generator": "epro_import",
+   "generator_name": "__epro_source",
+   "generator_version": "1",
+   "layer": "B.Cu",
+   "meta": {"source_sha256": "5e7feb023e9e6e89202fc3ff5c0d0ad5f97417d441ab1a95afcefcaddc5527ca"},
+   "net": "GND",
+   "segments": [{"end": [17.78, 2.54], "shape": "line", "start": [7.62, 2.54]}],
+   "width_mm": 1.000001
+  },
+  {
+   "ctype": "track",
+   "envelope": {},
+   "fixed": true,
+   "fixed_id": 13,
+   "generator": "epro_import",
+   "generator_name": "__epro_source",
+   "generator_version": "1",
+   "layer": "F.Cu",
+   "meta": {"source_sha256": "5e7feb023e9e6e89202fc3ff5c0d0ad5f97417d441ab1a95afcefcaddc5527ca"},
+   "net": "SIG",
+   "segments": [{"end": [5.08, 10.16], "shape": "line", "start": [2.54, 10.16]}],
+   "width_mm": 0.254
+  },
+  {
+   "ctype": "track",
+   "envelope": {},
+   "fixed": true,
+   "fixed_id": 14,
+   "generator": "epro_import",
+   "generator_name": "__epro_source",
+   "generator_version": "1",
+   "layer": "F.Cu",
+   "meta": {"source_sha256": "5e7feb023e9e6e89202fc3ff5c0d0ad5f97417d441ab1a95afcefcaddc5527ca"},
+   "net": "SIG",
+   "segments": [{"end": [5.08, 7.62], "shape": "line", "start": [5.08, 10.16]}],
+   "width_mm": 0.254
+  },
+  {
+   "ctype": "track",
+   "envelope": {},
+   "fixed": true,
+   "fixed_id": 15,
+   "generator": "epro_import",
+   "generator_name": "__epro_source",
+   "generator_version": "1",
+   "layer": "In1.Cu",
+   "meta": {"source_sha256": "5e7feb023e9e6e89202fc3ff5c0d0ad5f97417d441ab1a95afcefcaddc5527ca"},
+   "net": "TEE",
+   "segments": [{"end": [12.7, 6.35], "shape": "line", "start": [10.16, 6.35]}],
+   "width_mm": 0.254
+  },
+  {
+   "ctype": "track",
+   "envelope": {},
+   "fixed": true,
+   "fixed_id": 16,
+   "generator": "epro_import",
+   "generator_name": "__epro_source",
+   "generator_version": "1",
+   "layer": "In1.Cu",
+   "meta": {"source_sha256": "5e7feb023e9e6e89202fc3ff5c0d0ad5f97417d441ab1a95afcefcaddc5527ca"},
+   "net": "TEE",
+   "segments": [{"end": [15.24, 6.35], "shape": "line", "start": [12.7, 6.35]}],
+   "width_mm": 0.254
+  },
+  {
+   "ctype": "track",
+   "envelope": {},
+   "fixed": true,
+   "fixed_id": 17,
+   "generator": "epro_import",
+   "generator_name": "__epro_source",
+   "generator_version": "1",
+   "layer": "In1.Cu",
+   "meta": {"source_sha256": "5e7feb023e9e6e89202fc3ff5c0d0ad5f97417d441ab1a95afcefcaddc5527ca"},
+   "net": "TEE",
+   "segments": [{"end": [12.7, 3.81], "shape": "line", "start": [12.7, 6.35]}],
+   "width_mm": 0.254
+  },
+  {
+   "ctype": "via",
+   "dia_mm": 0.610001,
+   "drill_mm": 0.304998,
+   "envelope": {},
+   "fixed": true,
+   "fixed_id": 18,
+   "generator": "epro_import",
+   "generator_name": "__epro_source",
+   "generator_version": "1",
+   "layer": "F.Cu",
+   "meta": {"source_sha256": "5e7feb023e9e6e89202fc3ff5c0d0ad5f97417d441ab1a95afcefcaddc5527ca"},
+   "net": "SIG",
+   "span": ["F.Cu", "B.Cu"],
+   "x": 5.08,
+   "y": 7.62
+  }
+ ],
+ "form": 1,
+ "poses": {
+  "R1": {"layer": "top", "rot": 90.0, "x": 7.62, "y": 8.89},
+  "U1": {"layer": "bottom", "rot": 270.0, "x": 12.7, "y": 5.08}
+ }
+}

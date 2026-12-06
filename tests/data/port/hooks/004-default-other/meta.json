@@ -1,0 +1,20 @@
+{
+ "board_id": 4,
+ "calls": [
+  {
+   "checklist": {
+    "name": "pcb-tapeout"
+   },
+   "ref_id": 5
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 5,
+ "slug": "hook-004-default-other"
+}

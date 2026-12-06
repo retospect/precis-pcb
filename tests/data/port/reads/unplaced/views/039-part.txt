@@ -1,0 +1,5 @@
+judge-unplaced part | mm | rows 0/4
+part U1: unplaced top rot=0.00
+  nets: N1
+  courtyard unavailable
+finding warn unconnected_pin: part U1 1 spare pad(s) on U1 netless and unmarked (B) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them

@@ -1,0 +1,27 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "pin_rename",
+     "pin": "SPARE",
+     "refdes": "U1",
+     "to": "SPARE2"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 18,
+ "ref_ids": {
+  "18": "op-011-pin-rename-unconnected"
+ },
+ "slug": "op-011-pin-rename-unconnected"
+}

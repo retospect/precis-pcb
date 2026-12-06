@@ -1,0 +1,121 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 514 178"
+ width="514" height="178" role="img" aria-label="judge-placed">
+<title>judge-placed — 2 part(s), 3 net(s), net-label style</title>
+<style>
+  text { font: 12px ui-monospace, monospace; }
+  .refdes { font-weight: 700; }
+  .plabel { font-size: 9px; fill: #666; }
+  .pin { font-size: 10px; fill: #333; }
+  .pinno { font-size: 8px; fill: #888; }
+  .netlabel { font-size: 11px; font-weight: 600; }
+  .part { fill: #fdfdf6; stroke: #222; stroke-width: 1.4; rx: 3; }
+  .stub { stroke: #444; stroke-width: 1.3; fill: none; }
+  .nc { fill: none; stroke: #999; stroke-width: 1.3; }
+  /* the §1i direction marks at mid-stub (gr520809) — '?' is text, so it
+     gets its own fill rule (the paths are all stroke, no fill) */
+  .pindir { stroke: #666; stroke-width: 1.1; fill: none; }
+  .pindirt { font-size: 9px; fill: #666; }
+  /* off-sheet connector destinations are clickable (pcb-crossprobe.js
+     reads data-sheet) — underline marks them as links. */
+  .offsheet-dest { text-decoration: underline; cursor: pointer; }
+  /* focus mode: the one-hop neighbourhood stays bright, the rest dims in
+     place (static/pcb-focus.js reloads the schematic with a focus query). */
+  .sch-part.dimmed { opacity: 0.16; }
+  .sch-part.focused > rect.part { stroke: #1558b0; stroke-width: 2.6; }
+  /* the placement-lock pushpin */
+  .pin-mark circle { fill: #b26a00; stroke: none; }
+  .pin-mark path { stroke: #b26a00; stroke-width: 1.5; fill: none; }
+</style>
+<rect x="0" y="0" width="514" height="178" fill="#ffffff"/>
+<text x="24" y="18" class="plabel">judge-placed — 2 part(s), 3 net(s), net-label style</text>
+<g class="sch-part" data-handle="U1" data-pcb-part="U1">
+<rect x="77.6" y="42.0" width="112.0" height="112.0" class="part"/>
+<text x="133.6" y="56.0" text-anchor="middle" class="refdes">U1</text>
+<text x="133.6" y="67.0" text-anchor="middle" class="plabel">mini</text>
+<g data-handle="U1.AUX" data-pcb-part="U1" data-pcb-pad="AUX"><title>U1.AUX — no connect
+U1.AUX (pad 3) — direction unknown</title><path d="M 77.6 81.0 H 55.6" class="stub"/><text x="67.6" y="84.0" text-anchor="middle" class="pindirt">?</text>
+<circle cx="55.6" cy="81.0" r="2.6" class="nc"/>
+<text x="75.6" y="77.5" text-anchor="end" class="pinno">3</text>
+<text x="82.6" y="84.5" text-anchor="start" class="pin">AUX</text></g>
+<g data-handle="U1.AUX2" data-pcb-part="U1" data-pcb-pad="AUX2"><title>U1.AUX2 — no connect
+U1.AUX2 (pad 4) — direction unknown</title><path d="M 77.6 99.0 H 55.6" class="stub"/><text x="67.6" y="102.0" text-anchor="middle" class="pindirt">?</text>
+<circle cx="55.6" cy="99.0" r="2.6" class="nc"/>
+<text x="75.6" y="95.5" text-anchor="end" class="pinno">4</text>
+<text x="82.6" y="102.5" text-anchor="start" class="pin">AUX2</text></g>
+<g data-handle="U1.GND" data-pcb-part="U1" data-pcb-pad="GND" data-pcb-net="GND" data-net-class=""><title>net GND — U1.GND, U2.GND
+U1.GND (pad 8) — direction unknown</title><path d="M 77.6 117.0 H 55.6" class="stub"/><text x="67.6" y="120.0" text-anchor="middle" class="pindirt">?</text>
+<g data-handle="net:GND" data-pcb-net="GND" data-net-class=""><g stroke="#111" stroke-width="1.6" fill="none"><path d="M 55.6 117.0 v 5"/><path d="M 48.6 122.0 h 14"/><path d="M 51.1 125.5 h 9"/><path d="M 53.6 129.0 h 4"/></g></g>
+<text x="75.6" y="113.5" text-anchor="end" class="pinno">8</text>
+<text x="82.6" y="120.5" text-anchor="start" class="pin">GND</text></g>
+<g data-handle="U1.MT" data-pcb-part="U1" data-pcb-pad="MT"><title>U1.MT — no connect
+U1.MT (pad 6) — direction unknown</title><path d="M 77.6 135.0 H 55.6" class="stub"/><text x="67.6" y="138.0" text-anchor="middle" class="pindirt">?</text>
+<circle cx="55.6" cy="135.0" r="2.6" class="nc"/>
+<text x="75.6" y="131.5" text-anchor="end" class="pinno">6</text>
+<text x="82.6" y="138.5" text-anchor="start" class="pin">MT</text></g>
+<g data-handle="U1.NC1" data-pcb-part="U1" data-pcb-pad="NC1"><title>U1.NC1 — no connect
+U1.NC1 (pad 7) — nc</title><path d="M 189.6 81.0 H 211.6" class="stub"/><path d="M 196.6 78.0 L 202.6 84.0 M 202.6 78.0 L 196.6 84.0" class="pindir"/>
+<circle cx="211.6" cy="81.0" r="2.6" class="nc"/>
+<text x="191.6" y="77.5" text-anchor="start" class="pinno">7</text>
+<text x="184.6" y="84.5" text-anchor="end" class="pin">NC1</text></g>
+<g data-handle="U1.SIG" data-pcb-part="U1" data-pcb-pad="SIG" data-pcb-net="SIG" data-net-class=""><title>net SIG — U1.SIG, U2.SIG
+U1.SIG (pad 1) — direction unknown</title><path d="M 189.6 99.0 H 211.6" class="stub"/><text x="199.6" y="102.0" text-anchor="middle" class="pindirt">?</text>
+<g data-handle="net:SIG" data-pcb-net="SIG" data-net-class=""><text x="215.6" y="103.0" text-anchor="start" class="netlabel" fill="hsl(164,55%,38%)">SIG</text></g>
+<text x="191.6" y="95.5" text-anchor="start" class="pinno">1</text>
+<text x="184.6" y="102.5" text-anchor="end" class="pin">SIG</text></g>
+<g data-handle="U1.SPARE" data-pcb-part="U1" data-pcb-pad="SPARE"><title>U1.SPARE — no connect
+U1.SPARE (pad 2) — direction unknown</title><path d="M 189.6 117.0 H 211.6" class="stub"/><text x="199.6" y="120.0" text-anchor="middle" class="pindirt">?</text>
+<circle cx="211.6" cy="117.0" r="2.6" class="nc"/>
+<text x="191.6" y="113.5" text-anchor="start" class="pinno">2</text>
+<text x="184.6" y="120.5" text-anchor="end" class="pin">SPARE</text></g>
+<g data-handle="U1.VDD" data-pcb-part="U1" data-pcb-pad="VDD" data-pcb-net="VDD" data-net-class=""><title>net VDD — U1.VDD, U2.VDD
+U1.VDD (pad 5) — direction unknown</title><path d="M 189.6 135.0 H 211.6" class="stub"/><text x="199.6" y="138.0" text-anchor="middle" class="pindirt">?</text>
+<g data-handle="net:VDD" data-pcb-net="VDD" data-net-class=""><text x="215.6" y="139.0" text-anchor="start" class="netlabel" fill="hsl(280,55%,38%)">VDD</text></g>
+<text x="191.6" y="131.5" text-anchor="start" class="pinno">5</text>
+<text x="184.6" y="138.5" text-anchor="end" class="pin">VDD</text></g>
+</g>
+<g class="sch-part" data-handle="U2" data-pcb-part="U2">
+<rect x="324.8" y="42.0" width="112.0" height="112.0" class="part"/>
+<text x="380.8" y="56.0" text-anchor="middle" class="refdes">U2</text>
+<text x="380.8" y="67.0" text-anchor="middle" class="plabel">mini</text>
+<g data-handle="U2.AUX" data-pcb-part="U2" data-pcb-pad="AUX"><title>U2.AUX — no connect
+U2.AUX (pad 3) — direction unknown</title><path d="M 324.8 81.0 H 302.8" class="stub"/><text x="314.8" y="84.0" text-anchor="middle" class="pindirt">?</text>
+<circle cx="302.8" cy="81.0" r="2.6" class="nc"/>
+<text x="322.8" y="77.5" text-anchor="end" class="pinno">3</text>
+<text x="329.8" y="84.5" text-anchor="start" class="pin">AUX</text></g>
+<g data-handle="U2.AUX2" data-pcb-part="U2" data-pcb-pad="AUX2"><title>U2.AUX2 — no connect
+U2.AUX2 (pad 4) — direction unknown</title><path d="M 324.8 99.0 H 302.8" class="stub"/><text x="314.8" y="102.0" text-anchor="middle" class="pindirt">?</text>
+<circle cx="302.8" cy="99.0" r="2.6" class="nc"/>
+<text x="322.8" y="95.5" text-anchor="end" class="pinno">4</text>
+<text x="329.8" y="102.5" text-anchor="start" class="pin">AUX2</text></g>
+<g data-handle="U2.GND" data-pcb-part="U2" data-pcb-pad="GND" data-pcb-net="GND" data-net-class=""><title>net GND — U1.GND, U2.GND
+U2.GND (pad 8) — direction unknown</title><path d="M 324.8 117.0 H 302.8" class="stub"/><text x="314.8" y="120.0" text-anchor="middle" class="pindirt">?</text>
+<g data-handle="net:GND" data-pcb-net="GND" data-net-class=""><g stroke="#111" stroke-width="1.6" fill="none"><path d="M 302.8 117.0 v 5"/><path d="M 295.8 122.0 h 14"/><path d="M 298.3 125.5 h 9"/><path d="M 300.8 129.0 h 4"/></g></g>
+<text x="322.8" y="113.5" text-anchor="end" class="pinno">8</text>
+<text x="329.8" y="120.5" text-anchor="start" class="pin">GND</text></g>
+<g data-handle="U2.MT" data-pcb-part="U2" data-pcb-pad="MT"><title>U2.MT — no connect
+U2.MT (pad 6) — direction unknown</title><path d="M 324.8 135.0 H 302.8" class="stub"/><text x="314.8" y="138.0" text-anchor="middle" class="pindirt">?</text>
+<circle cx="302.8" cy="135.0" r="2.6" class="nc"/>
+<text x="322.8" y="131.5" text-anchor="end" class="pinno">6</text>
+<text x="329.8" y="138.5" text-anchor="start" class="pin">MT</text></g>
+<g data-handle="U2.NC1" data-pcb-part="U2" data-pcb-pad="NC1"><title>U2.NC1 — no connect
+U2.NC1 (pad 7) — nc</title><path d="M 436.8 81.0 H 458.8" class="stub"/><path d="M 443.8 78.0 L 449.8 84.0 M 449.8 78.0 L 443.8 84.0" class="pindir"/>
+<circle cx="458.8" cy="81.0" r="2.6" class="nc"/>
+<text x="438.8" y="77.5" text-anchor="start" class="pinno">7</text>
+<text x="431.8" y="84.5" text-anchor="end" class="pin">NC1</text></g>
+<g data-handle="U2.SIG" data-pcb-part="U2" data-pcb-pad="SIG" data-pcb-net="SIG" data-net-class=""><title>net SIG — U1.SIG, U2.SIG
+U2.SIG (pad 1) — direction unknown</title><path d="M 436.8 99.0 H 458.8" class="stub"/><text x="446.8" y="102.0" text-anchor="middle" class="pindirt">?</text>
+<g data-handle="net:SIG" data-pcb-net="SIG" data-net-class=""><text x="462.8" y="103.0" text-anchor="start" class="netlabel" fill="hsl(164,55%,38%)">SIG</text></g>
+<text x="438.8" y="95.5" text-anchor="start" class="pinno">1</text>
+<text x="431.8" y="102.5" text-anchor="end" class="pin">SIG</text></g>
+<g data-handle="U2.SPARE" data-pcb-part="U2" data-pcb-pad="SPARE"><title>U2.SPARE — no connect
+U2.SPARE (pad 2) — direction unknown</title><path d="M 436.8 117.0 H 458.8" class="stub"/><text x="446.8" y="120.0" text-anchor="middle" class="pindirt">?</text>
+<circle cx="458.8" cy="117.0" r="2.6" class="nc"/>
+<text x="438.8" y="113.5" text-anchor="start" class="pinno">2</text>
+<text x="431.8" y="120.5" text-anchor="end" class="pin">SPARE</text></g>
+<g data-handle="U2.VDD" data-pcb-part="U2" data-pcb-pad="VDD" data-pcb-net="VDD" data-net-class=""><title>net VDD — U1.VDD, U2.VDD
+U2.VDD (pad 5) — direction unknown</title><path d="M 436.8 135.0 H 458.8" class="stub"/><text x="446.8" y="138.0" text-anchor="middle" class="pindirt">?</text>
+<g data-handle="net:VDD" data-pcb-net="VDD" data-net-class=""><text x="462.8" y="139.0" text-anchor="start" class="netlabel" fill="hsl(280,55%,38%)">VDD</text></g>
+<text x="438.8" y="131.5" text-anchor="start" class="pinno">5</text>
+<text x="431.8" y="138.5" text-anchor="end" class="pin">VDD</text></g>
+</g>
+</svg>

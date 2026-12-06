@@ -1,0 +1,11 @@
+{
+ "events": [
+  {
+   "call": "append_chunk",
+   "kind": "job_summary",
+   "text": "job-013-argue-no-questions: no open argument questions\n"
+  }
+ ],
+ "lease_renewals": 0,
+ "requests": []
+}

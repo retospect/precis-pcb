@@ -1,0 +1,202 @@
+{
+ "batch": {
+  "components": [
+   {
+    "footprint": "MINI8",
+    "label": "mini",
+    "pins": [
+     {"name": "SIG"},
+     {"name": "VDD"},
+     {"name": "GND"},
+     {"meta": {"unused": true}, "name": "AUX"},
+     {"meta": {"unused": true}, "name": "AUX2"},
+     {"meta": {"completed_from_footprint": true}, "name": "SPARE"},
+     {"meta": {"completed_from_footprint": true}, "name": "MT", "tags": ["must_terminate"]},
+     {"meta": {"completed_from_footprint": true}, "name": "NC1", "tags": ["nc"]}
+    ],
+    "refdes": "U1"
+   },
+   {
+    "footprint": "MINI8",
+    "label": "mini",
+    "pins": [
+     {"name": "SIG"},
+     {"name": "VDD"},
+     {"name": "GND"},
+     {"meta": {"unused": true}, "name": "AUX"},
+     {"meta": {"unused": true}, "name": "AUX2"},
+     {"meta": {"completed_from_footprint": true}, "name": "SPARE"},
+     {"meta": {"completed_from_footprint": true}, "name": "MT", "tags": ["must_terminate"]},
+     {"meta": {"completed_from_footprint": true}, "name": "NC1", "tags": ["nc"]}
+    ],
+    "refdes": "U2"
+   }
+  ],
+  "connections": [
+   {"net": "GND", "pin": "GND", "refdes": "U1"},
+   {"net": "GND", "pin": "GND", "refdes": "U2"},
+   {"net": "SIG", "pin": "SIG", "refdes": "U1"},
+   {"net": "SIG", "pin": "SIG", "refdes": "U2"},
+   {"net": "VDD", "pin": "VDD", "refdes": "U1"},
+   {"net": "VDD", "pin": "VDD", "refdes": "U2"}
+  ],
+  "features": [{"ftype": "outline", "geom": {"path": [[-15, -15], [15, -15], [15, 15], [-15, 15]]}, "rot": 0.0}],
+  "footprints": [
+   {
+    "centroid": {"x": 0.5, "y": 0.0},
+    "courtyard": {"bbox": [-3.3, -0.3, 4.3, 0.3]},
+    "graphics": [
+     {
+      "kind": "polygon",
+      "layer": "F.SilkS",
+      "points": [[-3.0, -2.0], [4.0, -2.0], [4.0, 2.0], [-3.0, -2.0]],
+      "width_mm": 0.1
+     }
+    ],
+    "name": "MINI8",
+    "pads": [
+     {
+      "h": 0.6,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "1",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.6,
+      "x": -3.0,
+      "y": 0.0
+     },
+     {
+      "h": 0.6,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "2",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.6,
+      "x": -2.0,
+      "y": 0.0
+     },
+     {
+      "h": 0.6,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "3",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.6,
+      "x": -1.0,
+      "y": 0.0
+     },
+     {
+      "h": 0.6,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "4",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.6,
+      "x": 0.0,
+      "y": 0.0
+     },
+     {
+      "h": 0.6,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "5",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.6,
+      "x": 1.0,
+      "y": 0.0
+     },
+     {
+      "h": 0.6,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "6",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.6,
+      "x": 2.0,
+      "y": 0.0
+     },
+     {
+      "h": 0.6,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "7",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.6,
+      "x": 3.0,
+      "y": 0.0
+     },
+     {
+      "h": 0.6,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "8",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.6,
+      "x": 4.0,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {
+     "1": {"name": "SIG", "tags": []},
+     "2": {"name": "SPARE", "tags": []},
+     "3": {"name": "AUX", "tags": []},
+     "4": {"name": "AUX2", "tags": []},
+     "5": {"name": "VDD", "tags": []},
+     "6": {"name": "MT", "tags": ["must_terminate"]},
+     "7": {"name": "NC1", "tags": ["nc"]},
+     "8": {"name": "GND", "tags": []}
+    }
+   }
+  ],
+  "measures": [
+   {
+    "goal": 10.0,
+    "meta": {},
+    "metric": "separation",
+    "operands": [{"refdes": "U1"}, {"refdes": "U2"}],
+    "reason": "keep the two apart",
+    "strength": "soft"
+   }
+  ],
+  "meta": {
+   "stackup_layers": [
+    {"name": "F.Cu", "role": "signal"},
+    {"name": "In1.Cu", "plane_net": "GND", "role": "plane"},
+    {"name": "In2.Cu", "role": "signal"},
+    {"name": "B.Cu", "role": "signal"}
+   ]
+  },
+  "nets": [
+   {"domain": "electrical", "name": "GND"},
+   {"domain": "electrical", "name": "SIG"},
+   {"domain": "electrical", "name": "VDD"}
+  ],
+  "planes": [{"layer": "In1.Cu", "net": "GND"}]
+ },
+ "form": 1,
+ "title": "op-059-untags-invalid"
+}

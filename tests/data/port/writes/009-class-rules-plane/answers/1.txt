@@ -1,0 +1,3 @@
+REFUSED BadInput: class 'signal' names layer(s) ['In1.Cu'] that this board's stackup does not route on (routable: ['F.Cu', 'In2.Cu', 'B.Cu']); the router would silently drop them
+next: create {"path": "pcb/put", "op": "stackup"} to make the layer a signal layer first, or name only routable layers
+options: F.Cu, In2.Cu, B.Cu

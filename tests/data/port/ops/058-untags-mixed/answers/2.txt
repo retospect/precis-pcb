@@ -1,0 +1,15 @@
+# op-058-untags-mixed — extended: +0 part(s), +0 net(s), +0 conn(s)  (now 2 part(s), 3 net(s))
+
+tags: +0, -2
+## netlist: 3 net(s) (by class —:3), 10 netless pin(s) (6 marked nc/unused)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+U1	mini	—	top	@-8,0	—	—
+U2	mini	—	top	@8,0	—	—
+## nets
+{net	class	fanout	I	w}
+GND	—	2		
+SIG	—	2		
+VDD	—	2		
+## route status: 3 net(s): 1 routed, 2 unrouted

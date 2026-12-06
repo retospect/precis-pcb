@@ -1,0 +1,9 @@
+no route run yet
+
+This view reads stored runs — run op='place', placer='topo', route=True to produce one.
+
+# capacity map — portal model
+# portal map — CDT of free space (probe: kernel bodies drawn outward 5 µm, modal-class lanes)
+- F.Cu: 162 triangles, 177 portals, 84 take no track, capacity median 1
+- In2.Cu: 2 triangles, 1 portals, 0 take no track, capacity median 140
+- B.Cu: 2 triangles, 1 portals, 0 take no track, capacity median 140

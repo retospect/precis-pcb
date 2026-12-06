@@ -1,0 +1,1 @@
+# net class 'signal' rules set: {'layers': ['B.Cu']}

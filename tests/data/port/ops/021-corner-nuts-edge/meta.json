@@ -1,0 +1,25 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "corner_nuts",
+     "radius_mm": 2.0
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 34,
+ "ref_ids": {
+  "34": "op-021-corner-nuts-edge"
+ },
+ "slug": "op-021-corner-nuts-edge"
+}

@@ -1,0 +1,23 @@
+{
+ "at": "2026-12-06T17:53:50.302542+00:00",
+ "findings": [
+  {
+   "detail": "",
+   "finding_key": null,
+   "first_seen_at": "2026-12-06T17:53:50.302542+00:00",
+   "location": null,
+   "margin_mm": null,
+   "objects": [],
+   "rule": "silk",
+   "severity": "warn",
+   "waived_by": null
+  }
+ ],
+ "for": "0e03d0a2465af8082f72a601e013cd05f90bde9052114ba4ac30e4ed765e6d97",
+ "form": 1,
+ "pads_only": false,
+ "phase": null,
+ "routes": null,
+ "run": "017-tool-warnings",
+ "scope": "full"
+}

@@ -1,0 +1,13 @@
+{
+ "events": [
+  {
+   "call": "record_failure",
+   "kwargs": {
+    "failure_class": "infra"
+   },
+   "message": "pcb_argue: job-021-argue-missing-question has no open question named 'gone'"
+  }
+ ],
+ "lease_renewals": 0,
+ "requests": []
+}

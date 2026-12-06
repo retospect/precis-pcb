@@ -1,0 +1,63 @@
+{
+ "batch": {
+  "components": [
+   {"footprint": "P2", "label": "p2", "pins": [{"name": "1"}, {"name": "2"}], "refdes": "C1"},
+   {"footprint": "P2", "label": "p2", "pins": [{"name": "1"}, {"name": "2"}], "refdes": "U1"}
+  ],
+  "connections": [
+   {"net": "GND", "pin": "2", "refdes": "C1"},
+   {"net": "GND", "pin": "2", "refdes": "U1"},
+   {"net": "VDD", "pin": "1", "refdes": "C1"},
+   {"net": "VDD", "pin": "1", "refdes": "U1"}
+  ],
+  "features": [
+   {
+    "ftype": "outline",
+    "geom": {"path": [[0, 0], [20, 0], [20, 20], [15, 20], [15, 5], [5, 5], [5, 20], [0, 20]]},
+    "rot": 0.0
+   }
+  ],
+  "footprints": [
+   {
+    "centroid": {"x": 0.0, "y": 0.0},
+    "courtyard": {"bbox": [-0.75, -0.25, 0.75, 0.25]},
+    "name": "P2",
+    "pads": [
+     {
+      "h": 0.5,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "1",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.5,
+      "x": -0.5,
+      "y": 0.0
+     },
+     {
+      "h": 0.5,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "2",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 0.5,
+      "x": 0.5,
+      "y": 0.0
+     }
+    ],
+    "pin_map": {"1": {"name": "1", "tags": []}, "2": {"name": "2", "tags": []}}
+   }
+  ],
+  "nets": [
+   {"current": 0.001, "domain": "electrical", "name": "GND"},
+   {"current": 0.001, "domain": "electrical", "name": "VDD"}
+  ]
+ },
+ "form": 1,
+ "title": "job-023-place-force-worse"
+}

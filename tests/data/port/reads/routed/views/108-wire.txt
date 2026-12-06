@@ -1,0 +1,10 @@
+judge-routed wire | mm | rows 0/9
+net SIG class=-
+pin U1.SIG
+  endpoint: no stored track touches this pin
+pin U2.SIG
+  endpoint: no stored track touches this pin
+copper B.Cu (-5.00,8.00) (no pin)
+  segment B.Cu len=10.00 cum=10.00 (-5.00,8.00)->(5.00,8.00)
+copper B.Cu (-5.00,9.00) (no pin)
+  segment B.Cu len=10.00 cum=10.00 (-5.00,9.00)->(5.00,9.00)

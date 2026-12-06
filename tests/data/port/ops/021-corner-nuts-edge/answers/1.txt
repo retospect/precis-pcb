@@ -1,0 +1,2 @@
+REFUSED BadInput: op='corner_nuts': radius 2 mm leaves the 6.2 mm nut land over the board edge; raise radius_mm
+next: radius_mm / ring_dia_mm / body_dia_mm: mm sizes that fit the board; the outline must be a plain rectangle

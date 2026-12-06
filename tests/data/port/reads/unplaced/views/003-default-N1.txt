@@ -1,0 +1,4 @@
+# net N1 (class —) — 2 pin(s)
+{refdes	pin	tags}
+U1	A	—
+U2	A	—

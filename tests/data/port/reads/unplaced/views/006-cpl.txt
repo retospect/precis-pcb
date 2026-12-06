@@ -1,0 +1,7 @@
+# exported judge-unplaced → CPL
+/tmp/judge-unplaced/judge-unplaced-cpl.csv  (39 bytes)
+⚠️  2 unplaced part(s) excluded: U1, U2 — run autoplace first
+
+```
+Designator,Mid X,Mid Y,Layer,Rotation
+```

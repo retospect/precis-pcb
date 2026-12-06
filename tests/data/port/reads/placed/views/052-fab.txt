@@ -1,0 +1,8 @@
+# exported judge-placed → FAB PACKAGE
+/tmp/judge-placed/judge-placed-fab.zip  (5,217 bytes)
+/tmp/judge-placed/judge-placed-bom.csv  (63 bytes)
+/tmp/judge-placed/judge-placed-cpl.csv  (88 bytes)
+⚠️  no copper stored — run op='place', placer='topo', route=True; the gerbers carry pads/outline/drills only
+⚠️  2 part(s) without an LCSC number (not JLCPCB-assemblable): U1, U2
+
+Next: create {"path": "pcb/put", "id": "judge-placed", "op": "order"} dry-runs the JLCPCB order; the BOM/CPL attach at checkout.

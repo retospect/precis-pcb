@@ -1,0 +1,37 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [],
+  []
+ ],
+ "model_requests": [
+  [],
+  []
+ ],
+ "outside": [
+  {},
+  {}
+ ],
+ "ref_id": 25,
+ "requests": [
+  [
+   "POST",
+   "/pcb/web-022-pin-schematic/pin",
+   {
+    "data": {
+     "pinned": "1",
+     "refdes": "U1"
+    }
+   }
+  ],
+  [
+   "GET",
+   "/pcb/web-022-pin-schematic/schematic.svg",
+   {}
+  ]
+ ],
+ "slug": "web-022-pin-schematic"
+}

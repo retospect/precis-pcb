@@ -1,0 +1,2 @@
+REFUSED BadInput: create {"path": "pcb/put"} requires id= (the design slug)
+next: create {"path": "pcb/put", "id": "sensor-node", "components": [{"refdes": "U1", "label": "ESP32-C3", "pins": [{"name": "SCL"}, {"name": "SDA"}]}], "nets": [{"name": "I2C_SCL", "class": "i2c"}], "connections": [{"net": "I2C_SCL", "refdes": "U1", "pin": "SCL"}]}

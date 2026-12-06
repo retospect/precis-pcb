@@ -1,0 +1,79 @@
+{
+ "calls": [
+  {
+   "args": {
+    "components": [
+     {
+      "footprint": "PAD2",
+      "pins": [
+       {
+        "name": "CLK",
+        "pad": "2"
+       }
+      ],
+      "refdes": "J_UNPLACED"
+     },
+     {
+      "footprint": "PAD2",
+      "pins": [
+       {
+        "name": "OTHER",
+        "pad": "2"
+       }
+      ],
+      "refdes": "J_UNPLACED"
+     }
+    ],
+    "connections": [
+     {
+      "net": "CLK_NET",
+      "pin": "CLK",
+      "refdes": "J_UNPLACED"
+     },
+     {
+      "net": "OTHER_NET",
+      "pin": "OTHER",
+      "refdes": "J_UNPLACED"
+     }
+    ],
+    "footprints": [
+     {
+      "name": "PAD2",
+      "pads": [
+       {
+        "h": 0.8,
+        "layer": "F.Cu",
+        "pin": "2",
+        "shape": "RECT",
+        "w": 0.6,
+        "x": 0,
+        "y": 1
+       },
+       {
+        "h": 0.8,
+        "layer": "F.Cu",
+        "pin": "2",
+        "shape": "RECT",
+        "w": 0.6,
+        "x": 1,
+        "y": 1
+       }
+      ],
+      "pin_map": {
+       "2": {
+        "name": "CLK"
+       }
+      }
+     }
+    ],
+    "nets": []
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": null,
+ "slug": "put-024-duplicate-refdes-pad-conflict"
+}

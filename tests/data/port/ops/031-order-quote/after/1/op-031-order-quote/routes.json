@@ -1,0 +1,17 @@
+{
+ "copper": [
+  {
+   "ctype": "track",
+   "layer": "B.Cu",
+   "net": "GND",
+   "segments": [{"end": [12, 7], "shape": "line", "start": [10, 7]}],
+   "width_mm": 0.2
+  }
+ ],
+ "for": "b74f432cb47f16239a095598ba540b1871dd764ec054f2f023c6152f26ff16ca",
+ "form": 1,
+ "planes": [],
+ "routes": {
+  "GND": {"fail": null, "layer_assign": [], "meta": {}, "status": "realized", "topology": [], "tree": []}
+ }
+}

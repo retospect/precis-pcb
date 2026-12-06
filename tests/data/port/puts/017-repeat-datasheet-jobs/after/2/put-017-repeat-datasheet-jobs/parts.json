@@ -1,0 +1,8 @@
+{
+ "form": 1,
+ "missing": [],
+ "parts": {
+  "C1525": {"basic": true, "description": "10k 0402 resistor", "params": {}},
+  "C25900": {"basic": true, "description": "10k 0402 resistor", "params": {}}
+ }
+}

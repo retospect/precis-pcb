@@ -1,0 +1,30 @@
+# exported judge-unplaced → MECHANICAL
+/tmp/judge-unplaced/judge-unplaced.json  (250 bytes)
+
+```
+{
+  "units": "mm",
+  "thickness_mm": 1.6,
+  "outline": [
+    [
+      0.0,
+      0.0
+    ],
+    [
+      20.0,
+      0.0
+    ],
+    [
+      20.0,
+      20.0
+    ],
+    [
+      0.0,
+      20.0
+    ]
+  ],
+  "holes": [],
+  "blocks": [],
+  "keepouts": []
+}
+```

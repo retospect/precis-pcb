@@ -1,0 +1,5 @@
+# ratsnest — 3 airwire(s), 48 mm total (0 unplaced part(s) excluded)
+{net	from	to	len_mm}
+GND	U1	U2	16
+SIG	U1	U2	16
+VDD	U1	U2	16

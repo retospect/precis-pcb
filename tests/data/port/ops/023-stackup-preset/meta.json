@@ -1,0 +1,25 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "stackup",
+     "preset": "4l-top-only"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 37,
+ "ref_ids": {
+  "37": "op-023-stackup-preset"
+ },
+ "slug": "op-023-stackup-preset"
+}

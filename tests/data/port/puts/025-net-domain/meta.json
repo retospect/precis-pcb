@@ -1,0 +1,20 @@
+{
+ "calls": [
+  {
+   "args": {
+    "nets": [
+     {
+      "domain": "fluidic",
+      "name": "COOLANT_IN"
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": null,
+ "slug": "put-025-net-domain"
+}

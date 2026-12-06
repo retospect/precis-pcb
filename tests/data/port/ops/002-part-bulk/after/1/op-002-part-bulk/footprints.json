@@ -1,0 +1,75 @@
+{
+ "board": "op-002-part-bulk",
+ "footprints": {
+  "C9001": {
+   "centroid": {"x": 0.5, "y": 0.0},
+   "courtyard": {"bbox": [-0.25, -0.25, 1.25, 0.25]},
+   "graphics": [],
+   "holes": [],
+   "pads": [
+    {
+     "h": 0.5,
+     "layer": "F.Cu",
+     "mask": "open",
+     "number": "1",
+     "paste": "full",
+     "role": "solderable",
+     "rot": 0.0,
+     "shape": "rect",
+     "w": 0.5,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "h": 0.5,
+     "layer": "F.Cu",
+     "mask": "open",
+     "number": "2",
+     "paste": "full",
+     "role": "solderable",
+     "rot": 0.0,
+     "shape": "rect",
+     "w": 0.5,
+     "x": 1.0,
+     "y": 0.0
+    }
+   ],
+   "pin_map": {"1": {"name": "1", "tags": []}, "2": {"name": "2", "tags": []}}
+  },
+  "C9002": {
+   "centroid": {"x": 0.5, "y": 0.0},
+   "courtyard": {"bbox": [-0.25, -0.25, 1.25, 0.25]},
+   "graphics": [],
+   "holes": [],
+   "pads": [
+    {
+     "h": 0.5,
+     "layer": "F.Cu",
+     "mask": "open",
+     "number": "1",
+     "paste": "full",
+     "role": "solderable",
+     "rot": 0.0,
+     "shape": "rect",
+     "w": 0.5,
+     "x": 0.0,
+     "y": 0.0
+    },
+    {
+     "h": 0.5,
+     "layer": "F.Cu",
+     "mask": "open",
+     "number": "2",
+     "paste": "full",
+     "role": "solderable",
+     "rot": 0.0,
+     "shape": "rect",
+     "w": 0.5,
+     "x": 1.0,
+     "y": 0.0
+    }
+   ],
+   "pin_map": {"1": {"name": "1", "tags": []}, "2": {"name": "2", "tags": []}}
+  }
+ }
+}

@@ -1,0 +1,9 @@
+# DRC — unrecorded run — 0 error(s), 3 warn(s)
+vs previous run: none to compare against (first run with finding ids on this board) — every finding below is reported without a new/still verdict
+(pads-only DRC — no routed copper yet)
+{id	severity	rule	where	margin_mm	detail}
+fc7b2efdb934	warn	unconnected_pin	part U1		1 spare pad(s) on U1 netless and unmarked (B) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them
+096d7e1e21f2	warn	unconnected_pin	part U2		1 spare pad(s) on U2 netless and unmarked (B) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them
+ce0f56e44e24	warn	undeclared_pad	footprint cache		U2: no cached footprint — whether these parts have pads no pin declares CANNOT be checked (create {"path": "pcb/put", "id": "<board>", "op": "footprint", "missing": true} bulk-fetches them)
+
+This view records nothing; the delta is against the last recorded run. To record one: create {"path": "pcb/put", "id": "judge-unplaced", "op": "check"}

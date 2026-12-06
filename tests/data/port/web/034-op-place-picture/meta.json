@@ -1,0 +1,145 @@
+{
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  [
+   {
+    "idem_key": "pcb_place:48:428c85883fee173ff4f8ecaa",
+    "job_type": "pcb_place",
+    "params": {
+     "groups": true,
+     "pcb_ref_id": 48
+    },
+    "parent_id": 48,
+    "ref_id": 49
+   }
+  ],
+  []
+ ],
+ "model_requests": [
+  [],
+  []
+ ],
+ "outside": [
+  {
+   "job/49": {
+    "chunks": [],
+    "events": [],
+    "identifiers": [],
+    "links": [],
+    "ref": {
+     "alert_source": null,
+     "authors": null,
+     "auto_refresh_days": null,
+     "created_at": "2026-12-06T17:54:00.682281+00:00",
+     "doi_status": null,
+     "doi_validated_at": null,
+     "fingerprint": null,
+     "human_verified_at": null,
+     "human_verified_by": null,
+     "human_verified_note": null,
+     "id": 49,
+     "kind": "job",
+     "meta": {
+      "executor": "job_inproc",
+      "filed_by": {
+       "actor": "agent",
+       "principal": "worker:cli"
+      },
+      "idem_key": "pcb_place:48:428c85883fee173ff4f8ecaa",
+      "job_type": "pcb_place",
+      "origin": "agent",
+      "params": {
+       "groups": true,
+       "pcb_ref_id": 48
+      },
+      "share_key": "pcb_place"
+     },
+     "owner_login": null,
+     "parent_id": 48,
+     "pdf_pages": null,
+     "pdf_role": null,
+     "pdf_sha256": null,
+     "prio": null,
+     "provider": null,
+     "refreshed_at": null,
+     "resolved_at": null,
+     "retired_at": null,
+     "retracted_at": null,
+     "retraction_checked_at": null,
+     "retraction_reason": null,
+     "retraction_status": null,
+     "retraction_url": null,
+     "set_by": null,
+     "slug": null,
+     "title": "pcb_place (unlinked)",
+     "updated_at": "2026-12-06T17:54:00.682281+00:00",
+     "year": null
+    },
+    "tags": [
+     "STATUS:queued"
+    ]
+   },
+   "tool_calls": [
+    {
+     "agentlog_id": null,
+     "arg_sample": {
+      "__extras__": {
+       "groups": true,
+       "op": "place"
+      },
+      "id": "web-034-op-place-picture",
+      "kind": "pcb"
+     },
+     "call_id": 7,
+     "client": null,
+     "error_head": null,
+     "error_next_concrete": null,
+     "error_next_kind": null,
+     "error_next_verb": null,
+     "error_type": null,
+     "input_keys": [
+      "__extras__",
+      "id",
+      "kind"
+     ],
+     "kind": "pcb",
+     "latency_ms": 53,
+     "outcome": "ok",
+     "profile": "typed",
+     "result_bytes": 432,
+     "result_count": null,
+     "result_ids": null,
+     "result_tokens_est": 108,
+     "seq": null,
+     "session_id": null,
+     "source": null,
+     "ts": "2026-12-06T17:54:00.688074+00:00",
+     "verb": "put"
+    }
+   ]
+  },
+  {}
+ ],
+ "ref_id": 48,
+ "requests": [
+  [
+   "POST",
+   "/pcb/web-034-op-place-picture/op",
+   {
+    "data": {
+     "groups": "1",
+     "op": "place"
+    }
+   }
+  ],
+  [
+   "GET",
+   "/pcb/web-034-op-place-picture/board.svg",
+   {}
+  ]
+ ],
+ "slug": "web-034-op-place-picture"
+}

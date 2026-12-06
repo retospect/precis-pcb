@@ -1,0 +1,22 @@
+{
+ "batch": {
+  "components": [
+   {"label": "ic", "pins": [{"name": "1"}], "refdes": "A"},
+   {"label": "ic", "pins": [{"name": "1"}], "refdes": "B"},
+   {"label": "ic", "pins": [{"name": "1"}], "refdes": "C"},
+   {"label": "ic", "pins": [{"name": "1"}], "refdes": "D"}
+  ],
+  "connections": [
+   {"net": "N1", "pin": "1", "refdes": "A"},
+   {"net": "N1", "pin": "1", "refdes": "B"},
+   {"net": "N2", "pin": "1", "refdes": "C"},
+   {"net": "N2", "pin": "1", "refdes": "D"}
+  ],
+  "nets": [
+   {"class": "signal", "current": 0.001, "domain": "electrical", "name": "N1"},
+   {"class": "signal", "current": 0.001, "domain": "electrical", "name": "N2"}
+  ]
+ },
+ "form": 1,
+ "title": "hook-056-tool-clean"
+}

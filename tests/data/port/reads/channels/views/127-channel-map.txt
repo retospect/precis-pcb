@@ -1,0 +1,21 @@
+# channel-map - derived from the current assignment, regenerated on read; 3 clients, 1 bound, 2 unbound
+[
+ {
+  "role": "drv",
+  "client": "P1/1",
+  "net": "N1",
+  "supplier": "U1/A"
+ },
+ {
+  "role": "drv",
+  "client": "P2/1",
+  "net": "N2",
+  "supplier": ""
+ },
+ {
+  "role": "drv",
+  "client": "P3/1",
+  "net": "N3",
+  "supplier": ""
+ }
+]

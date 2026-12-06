@@ -1,0 +1,93 @@
+{
+ "board_id": 24,
+ "calls": [
+  {
+   "name": "margin:fixed-derating",
+   "ref_id": 43
+  },
+  {
+   "name": "pcb:mech-env",
+   "ref_id": 43
+  },
+  {
+   "name": "part:C970123",
+   "ref_id": 43
+  },
+  {
+   "name": "part:C970124",
+   "ref_id": 43
+  },
+  {
+   "name": "unknown",
+   "ref_id": 43
+  }
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": true,
+    "component_id": null,
+    "description": "test part 0402",
+    "discontinued": false,
+    "ewma_stock": 50000.0,
+    "height_mm": 0.35,
+    "label": null,
+    "mfr_part": null,
+    "package": "0402",
+    "params": {
+     "Height": "0.35mm"
+    },
+    "part_lcsc": "C970123",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": "2026-12-06T17:53:51.277220+00:00",
+    "restock_count": 0,
+    "stock": 50000,
+    "supply": null
+   },
+   {
+    "basic": null,
+    "component_id": null,
+    "description": null,
+    "discontinued": false,
+    "ewma_stock": null,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": null,
+    "package": null,
+    "params": null,
+    "part_lcsc": "C970124",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "C970123": null,
+   "C970124": null
+  }
+ },
+ "outside": [
+  {},
+  {},
+  {},
+  {},
+  {}
+ ],
+ "part_facts": {
+  "C970123": {
+   "datasheet_facts": {
+    "rev": 3
+   },
+   "ref_id": 44
+  },
+  "C970124": null
+ },
+ "ref_id": 43,
+ "slug": "hook-024-input-revisions"
+}

@@ -1,0 +1,21 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "id": "",
+    "title": "First board"
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": null,
+ "ref_ids": {},
+ "slug": "op-053-title-no-id"
+}

@@ -1,0 +1,75 @@
+{
+ "board": "op-033-order-confirm",
+ "footprints": {
+  "C1525": {
+   "centroid": {"x": 0.0, "y": 0.0},
+   "courtyard": {"bbox": [-0.7, -0.2, 0.7, 0.2]},
+   "graphics": [],
+   "holes": [],
+   "pads": [
+    {
+     "h": 0.4,
+     "layer": "F.Cu",
+     "mask": "open",
+     "number": "1",
+     "paste": "full",
+     "role": "solderable",
+     "rot": 0.0,
+     "shape": "rect",
+     "w": 0.4,
+     "x": -0.5,
+     "y": 0.0
+    },
+    {
+     "h": 0.4,
+     "layer": "F.Cu",
+     "mask": "open",
+     "number": "2",
+     "paste": "full",
+     "role": "solderable",
+     "rot": 0.0,
+     "shape": "rect",
+     "w": 0.4,
+     "x": 0.5,
+     "y": 0.0
+    }
+   ],
+   "pin_map": {"1": {"name": "1", "tags": []}, "2": {"name": "2", "tags": []}}
+  },
+  "C25900": {
+   "centroid": {"x": 0.0, "y": 0.0},
+   "courtyard": {"bbox": [-0.7, -0.2, 0.7, 0.2]},
+   "graphics": [],
+   "holes": [],
+   "pads": [
+    {
+     "h": 0.4,
+     "layer": "F.Cu",
+     "mask": "open",
+     "number": "1",
+     "paste": "full",
+     "role": "solderable",
+     "rot": 0.0,
+     "shape": "rect",
+     "w": 0.4,
+     "x": -0.5,
+     "y": 0.0
+    },
+    {
+     "h": 0.4,
+     "layer": "F.Cu",
+     "mask": "open",
+     "number": "2",
+     "paste": "full",
+     "role": "solderable",
+     "rot": 0.0,
+     "shape": "rect",
+     "w": 0.4,
+     "x": 0.5,
+     "y": 0.0
+    }
+   ],
+   "pin_map": {"1": {"name": "1", "tags": []}, "2": {"name": "2", "tags": []}}
+  }
+ }
+}

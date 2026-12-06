@@ -1,0 +1,26 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "op": "pin_remove",
+     "pin": "BOGUS",
+     "refdes": "U1"
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 24,
+ "ref_ids": {
+  "24": "op-014-pin-remove-unconnected"
+ },
+ "slug": "op-014-pin-remove-unconnected"
+}

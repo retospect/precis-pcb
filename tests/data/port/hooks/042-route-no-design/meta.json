@@ -1,0 +1,20 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "ref_id": 93,
+   "spec": {
+    "type": "route_complete"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-042-route-no-design"
+}

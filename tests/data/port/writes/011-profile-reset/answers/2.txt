@@ -1,0 +1,2 @@
+write-011-profile-reset: profile = prod — production board, machine assembled once (the default) (authored — pcb_boards.meta['profile'])
+Next: get {"path": "pcb/get", "id": "write-011-profile-reset", "view": "check"}

@@ -1,0 +1,25 @@
+# check — run f91356f5 — phase routed (args) — 5 error(s), 3 warn(s)
+vs run 2a3ca83d: 1 new, 14 still, 1 resolved
+stale baseline: that run was recorded 2026-12-06 17:53Z at revision 8cf30a89; the board is now at revision 62d4d327
+(pads-only check — no routed copper in scope)
+not fully checked — 7 rule(s) could not reach a verdict (info rows)
+by rule: unrouted 3 error, unconnected_pin 2 error, unconnected_pin 2 warn, board_origin 1 warn, no_decoupling 1 info, no_driver 1 info, over_current 1 info, over_voltage 1 info, passive_rating 1 info, pin_conflict 1 info, rail_crossing 1 info
+by net: GND 1, SIG 1, VDD 1
+{id	severity	rule	where	margin_mm	delta	detail}
+344573af2263	error	unrouted	net GND		still	at least one connection on net GND has no route; the board is not finished
+7423a0f851af	error	unrouted	net SIG		new	at least one connection on net SIG has no route; the board is not finished
+11898670f503	error	unrouted	net VDD		still	at least one connection on net VDD has no route; the board is not finished
+4bae789a49c5	error	unconnected_pin	pin U1/MT		still	pin U1/MT is marked must_terminate and has no net — a pin that must not float is floating (the `unused` marker does not exempt it)
+6d1dd5cc1ab6	error	unconnected_pin	pin U2/MT		still	pin U2/MT is marked must_terminate and has no net — a pin that must not float is floating (the `unused` marker does not exempt it)
+d0f4e96a6f12	warn	board_origin	board	-15.000	still	board geometry sits partly in negative coordinates — x and y below 0 (minimum at x=-15mm, y=-15mm); the positive-quadrant convention keeps the fab outputs and the human read of the board on one frame — shift the outline and placement so the bbox minimum lands at the origin
+fc7b2efdb934	warn	unconnected_pin	part U1		still	1 spare pad(s) on U1 netless and unmarked (SPARE) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them
+096d7e1e21f2	warn	unconnected_pin	part U2		still	1 spare pad(s) on U2 netless and unmarked (SPARE) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them
+ce17e9ecc444	info	pin_conflict	netlist		still	pin_conflict CANNOT be checked — no pin in the design declares an etype; the check is a not-checked, not a clean pass
+a3d01c610ea2	info	no_driver	netlist		still	no_driver CANNOT be checked — no pin in the design declares an etype; the check is a not-checked, not a clean pass
+81bda78ae065	info	over_voltage	netlist		still	over_voltage CANNOT be checked — no net carries working_voltage_v and no pin carries max_voltage_v — declare a net's working_voltage_v (the nets[] 'voltage' key) or a pin's bound via op='pins' max_voltage_v to enable it; the check is a not-checked, not a clean pass
+63d5c5f0f9b1	info	rail_crossing	netlist		still	rail_crossing CANNOT be checked — no pin in the design declares a rail; the check is a not-checked, not a clean pass
+b560b4943d50	info	no_decoupling	netlist		still	no_decoupling CANNOT be checked — no pin in the design declares etype power_in; the check is a not-checked, not a clean pass
+67eef1ed7fd0	info	over_current	netlist		still	over_current CANNOT be checked — no net carries est_current_a and no pin carries max_current_a — declare a net's est_current_a (the nets[] 'current' key) or a pin's bound via op='pins' max_current_a to enable it; the check is a not-checked, not a clean pass
+7f0b7d18c947	info	passive_rating	netlist		still	passive_rating CANNOT be checked — no placed part parses to a rated passive — no catalog description (part_lcsc join) yields a capacitor/resistor; the check is a not-checked, not a clean pass
+## gone since run 2a3ca83d (1)
+- f070c962fb33  error  connectivity: net SIG

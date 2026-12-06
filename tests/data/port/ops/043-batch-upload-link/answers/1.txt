@@ -1,0 +1,11 @@
+PRECIS_WEB_BASE_URL is not set — the link below is path-only; prepend the precis_web origin to POST to it (the operator sets it with `precis secret set PRECIS_WEB_BASE_URL` or on /secrets).
+# op-043-batch-upload-link — batch upload link
+url: /files/upload_batch/77?t=v1.put.upload_batch.77.946685400.c84e6b3ee4e0bb0ff6c7d14f2e56bf3dca0be294afaa7d309d5bba5aea806792
+expires: 2000-01-01T00:10:00Z (single use — one upload per link)
+max bytes: 2000000 · one JSON object, the batch put's args (Board.to_batch()): components, connections, features, footprints, generators, measures, meta, net_classes, nets, planes, profile, roles, run_job, trace
+
+uv run precis door pcb board.json --url '/files/upload_batch/77?t=v1.put.upload_batch.77.946685400.c84e6b3ee4e0bb0ff6c7d14f2e56bf3dca0be294afaa7d309d5bba5aea806792'
+(or: curl -f --data-binary @board.json -H 'Content-Type: application/json' '/files/upload_batch/77?t=v1.put.upload_batch.77.946685400.c84e6b3ee4e0bb0ff6c7d14f2e56bf3dca0be294afaa7d309d5bba5aea806792')
+
+then put the sha256 it answers — the same judged put as the batch inline (pass title= to keep the design's title):
+create {"path": "pcb/put", "id": "op-043-batch-upload-link", "batch_ref": "<sha256>"}

@@ -1,0 +1,7 @@
+# op-022-stackup-plane stackup set — 4 layers
+- F.Cu: role=signal, routable
+- In1.Cu: role=plane, pourable, plane=GND
+- In2.Cu: role=signal, routable
+- B.Cu: role=signal, routable
+
+Routable: ['F.Cu', 'In2.Cu', 'B.Cu']. Stored — takes effect on the next topo route (op='place', placer='topo', route=True).

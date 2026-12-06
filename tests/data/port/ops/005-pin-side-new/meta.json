@@ -1,0 +1,28 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "a": "U1.GND",
+     "b": "U2.GND",
+     "net": "GND",
+     "op": "pin_side",
+     "side": -1
+    }
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "jobs": [
+  []
+ ],
+ "ref_id": 8,
+ "ref_ids": {
+  "8": "op-005-pin-side-new"
+ },
+ "slug": "op-005-pin-side-new"
+}

@@ -1,0 +1,16 @@
+judge-placed part | mm | rows 0/15
+part U1: (-8.00,0.00) top rot=0.00
+  nets: GND, SIG, VDD
+  courtyard bbox (-11.72,-0.72)..(-3.27,0.72)
+  neighbor U2 courtyard gap=7.55
+  pad U1.GND F.Cu (-4.00,0.00) net=GND
+  pad U1.SIG F.Cu (-11.00,0.00) net=SIG
+  pad U1.VDD F.Cu (-7.00,0.00) net=VDD
+  pad U1.AUX F.Cu (-9.00,0.00) net=-
+  pad U1.AUX2 F.Cu (-8.00,0.00) net=-
+  pad U1.MT F.Cu (-6.00,0.00) net=-
+  pad U1.NC1 F.Cu (-5.00,0.00) net=-
+  pad U1.SPARE F.Cu (-10.00,0.00) net=-
+  label placed spot=auto (-8.50,-2.05) offset=(-0.50,-2.05)
+finding error unconnected_pin: pin U1/MT pin U1/MT is marked must_terminate and has no net — a pin that must not float is floating (the `unused` marker does not exempt it)
+finding warn unconnected_pin: part U1 1 spare pad(s) on U1 netless and unmarked (SPARE) — mark them `unused` (this board does not use them; full geometry, still matcher-available) or `nc` (part has no internal connection), or wire them

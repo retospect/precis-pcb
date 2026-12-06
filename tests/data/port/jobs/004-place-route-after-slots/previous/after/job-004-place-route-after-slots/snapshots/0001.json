@@ -1,0 +1,31 @@
+{
+ "at": "2026-12-06T17:53:42.984796+00:00",
+ "content_hash": "c6b27d13a0bf6480fa98e58a",
+ "form": 1,
+ "meta": {"job": 8, "slots": 2, "source": "topo_place"},
+ "pins": [
+  {"declared": "LED", "net": "LED", "pin": "1", "refdes": "D1"},
+  {"declared": "SDA", "net": "SDA", "pin": "1", "refdes": "R1"},
+  {"declared": null, "net": null, "pin": "2", "refdes": "R1"},
+  {"declared": null, "net": null, "pin": "P1", "refdes": "U1"},
+  {"declared": null, "net": null, "pin": "P2", "refdes": "U1"},
+  {
+   "declared": null,
+   "net": "LED",
+   "pin": "P3",
+   "refdes": "U1",
+   "solver_created": true,
+   "source": "topo"
+  },
+  {
+   "declared": null,
+   "net": "SDA",
+   "pin": "P4",
+   "refdes": "U1",
+   "solver_created": true,
+   "source": "topo"
+  },
+  {"declared": "SDA", "net": "SDA", "pin": "SDA", "refdes": "U3"}
+ ],
+ "prior": []
+}

@@ -1,0 +1,20 @@
+{
+ "calls": [
+  {
+   "args": {
+    "roles": [
+     {
+      "fanout": 0,
+      "name": "r"
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": null,
+ "slug": "put-029-bad-role-fanout"
+}

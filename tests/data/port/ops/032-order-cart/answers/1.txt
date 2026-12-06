@@ -1,0 +1,17 @@
+# order op-032-order-cart — ADDED TO CART (unpaid order at JLCPCB)
+batch: B-TEST  order: 991
+Payment is a human's step on jlcpcb.com — the API has no pay endpoint. Attach the BOM/CPL (view='fab') at checkout for assembly.
+⚠️  title block: title block: no spot near any outline corner (bottom-right, bottom-left, top-right, top-left) clear of a pad within 4.0mm margin -- dropped
+⚠️  silk: C1: courtyard outline leaves open 0.97mm where the facing side would sit inside the pad-clearance floor
+⚠️  silk: R1: courtyard outline leaves open 0.98mm where the facing side would sit inside the pad-clearance floor
+
+quote:
+```
+{
+  "code": 200,
+  "data": {
+    "currency": "USD",
+    "totalPrice": "12.34"
+  }
+}
+```

@@ -1,0 +1,10 @@
+# DRC — run adbb7e45 — 5 error(s), 3 warn(s)
+vs run adbb7e45: 0 new, 8 still, 0 gone
+reused run adbb7e45 recorded 2026-12-06 17:53Z (0s ago) — the board is unchanged since; "fresh": true re-runs inline
+filtered: showing 5 of 8 finding(s)
+{id	severity	rule	where	margin_mm	delta	detail}
+f070c962fb33	error	connectivity	net SIG		still	net SIG copper is in 4 disconnected pieces; a net's copper must be one connected component. Witnesses (one point per piece): (-5.000,9.000) on B.Cu; (-5.000,8.000) on B.Cu; (-11.000,0.000) on F.Cu; (5.000,0.000) on F.Cu
+344573af2263	error	unrouted	net GND		still	at least one connection on net GND has no route; the board is not finished
+11898670f503	error	unrouted	net VDD		still	at least one connection on net VDD has no route; the board is not finished
+4bae789a49c5	error	unconnected_pin	pin U1/MT		still	pin U1/MT is marked must_terminate and has no net — a pin that must not float is floating (the `unused` marker does not exempt it)
+6d1dd5cc1ab6	error	unconnected_pin	pin U2/MT		still	pin U2/MT is marked must_terminate and has no net — a pin that must not float is floating (the `unused` marker does not exempt it)

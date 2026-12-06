@@ -1,0 +1,3 @@
+# measures — 1
+{metric	strength	goal	value	verdict	reason}
+separation	soft	10		pending	keep the two apart

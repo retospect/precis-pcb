@@ -1,0 +1,41 @@
+{
+ "calls": [
+  {
+   "args": {
+    "generators": [
+     {
+      "generator": "ewod_pad_array",
+      "name": "ARR1",
+      "params": {
+       "grid": [
+        3,
+        3
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "args": {
+    "components": [
+     {
+      "label": "10k 0402",
+      "pins": [
+       {
+        "name": "1"
+       }
+      ],
+      "refdes": "R2"
+     }
+    ]
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "ref_id": 11,
+ "slug": "put-006-second-adds-part"
+}

@@ -1,0 +1,2 @@
+REFUSED BadInput: create {"path": "pcb/link", "id": "<id>"} requires target=
+next: create {"path": "pcb/link", "id": "<id>", "target": "pa5"}

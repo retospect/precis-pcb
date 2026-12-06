@@ -21,6 +21,7 @@ pytest.importorskip("fastapi")
 from precis.utils.llm.router import LlmRequest
 from precis_pcb.design_web import PageEdit
 from precis_pcb.web import pcb_design, pcb_parts, quest_board, routes
+from tests.port_data import recording
 from tests.port_reads import DESIGNS
 from tests.port_web import (
     LEFT_OUT,
@@ -175,7 +176,7 @@ def _client(host, records, tmp_path, *, live_runtime=None):
     return TestClient(app)
 
 
-_RECORDING = os.environ.get("PRECIS_PCB_WEB_DIR")
+_RECORDING = recording("web")
 
 
 class _Records:

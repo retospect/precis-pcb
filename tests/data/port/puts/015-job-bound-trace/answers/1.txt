@@ -1,0 +1,11 @@
+# put-015-job-bound-trace — created: +2 part(s), +1 net(s), +2 conn(s)  (now 2 part(s), 1 net(s))
+## netlist: 1 net(s) (by class —:1), 0 netless pin(s)
+## board: main — 4 layers: F.Cu/In1.Cu/In2.Cu/B.Cu
+## parts
+{refdes	part	lcsc	layer	pose	fixed	roles}
+U1	U1	—	top	unplaced	—	—
+U2	U2	—	top	unplaced	—	—
+## nets
+{net	class	fanout	I	w}
+VCC	—	2		
+## route status: 1 net(s): 1 unrouted

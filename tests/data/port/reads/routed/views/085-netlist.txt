@@ -1,0 +1,26 @@
+# exported judge-routed → NETLIST
+/tmp/judge-routed/judge-routed.net  (539 bytes)
+
+```
+(export (version "E")
+  (design
+    (source "judge-routed"))
+  (components
+    (comp (ref "U1") (value "mini") (footprint "MINI8"))
+    (comp (ref "U2") (value "mini") (footprint "MINI8"))
+  )
+  (nets
+    (net (code "1") (name "GND")
+      (node (ref "U1") (pin "GND"))
+      (node (ref "U2") (pin "GND"))
+    )
+    (net (code "2") (name "SIG")
+      (node (ref "U1") (pin "SIG"))
+      (node (ref "U2") (pin "SIG"))
+    )
+    (net (code "3") (name "VDD")
+      (node (ref "U1") (pin "VDD"))
+      (node (ref "U2") (pin "VDD"))
+    )
+  ))
+```

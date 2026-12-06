@@ -1,0 +1,204 @@
+{
+ "events": [
+  {
+   "call": "set_meta",
+   "kwargs": {
+    "topo_run": {
+     "files": {
+      "elites.json": {
+       "elites": [
+        {
+         "cost": 0.43,
+         "pose": [
+          [
+           70.0,
+           50.0,
+           0.0,
+           0.0
+          ],
+          [
+           52.0,
+           52.0,
+           0.0,
+           0.0
+          ],
+          [
+           50.0,
+           52.0,
+           0.0,
+           0.0
+          ],
+          [
+           52.0,
+           50.0,
+           0.0,
+           0.0
+          ]
+         ]
+        }
+       ]
+      },
+      "label_spots.json": {
+       "B": "top-right",
+       "C": "bottom",
+       "D": "bottom"
+      },
+      "manifest.json": {
+       "board_hash": "ff40d02a8e7f9059",
+       "code_version": 11,
+       "effort": 50,
+       "footprints": {},
+       "job": "jo51",
+       "label": "job-024-place-route-off-board",
+       "objective": {
+        "backtrack": 0.0,
+        "crossings": 0.5,
+        "cutcap": 0.03,
+        "direction": 0.0,
+        "fanout": 0.04,
+        "margin": 0.0,
+        "measures": 0.0,
+        "overlap": 0.2,
+        "ratsnest": 0.18,
+        "silkroom": 0.0,
+        "spread": 0.05,
+        "vias": 0.0
+       },
+       "parts": [
+        {
+         "lcsc": null,
+         "refdes": "A",
+         "source": "script-defined"
+        },
+        {
+         "lcsc": null,
+         "refdes": "B",
+         "source": "script-defined"
+        },
+        {
+         "lcsc": null,
+         "refdes": "C",
+         "source": "script-defined"
+        },
+        {
+         "lcsc": null,
+         "refdes": "D",
+         "source": "script-defined"
+        }
+       ],
+       "result": {
+        "cost": 0.43,
+        "crossings": 0,
+        "evals": 0,
+        "last_improve_eval": 0,
+        "legalize": {
+         "moved_mm": 0.0,
+         "noted": 0,
+         "remaining": 1,
+         "resolved": false,
+         "rounds": 1
+        },
+        "length_mm": 20.939197401021026,
+        "ref": "seed",
+        "ref_values": {
+         "backtrack": 1.0,
+         "crossings": 1.0,
+         "cutcap": 1.0,
+         "direction": 1.0,
+         "fanout": 1.0,
+         "margin": 1.0,
+         "measures": 1.0,
+         "overlap": 10.0,
+         "ratsnest": 20.939197401021026,
+         "silkroom": 1.0,
+         "spread": 3.6297906637140294,
+         "vias": 1.0
+        },
+        "restarts": 0,
+        "shove": {
+         "mesh_error": "1 pad(s) sit in no triangle \u2014 outside the board outline (A.1); next: move the part(s) inside the outline, or widen the outline \u2014 the mesh drops every triangle outside it",
+         "mesh_errors": 2,
+         "moved_mm": 0.0,
+         "noted": 0,
+         "reason": "mesh",
+         "remaining": 0,
+         "resolved": false,
+         "rounds": 0
+        }
+       },
+       "run_hash": "b25038fe619c6d1c",
+       "schema": "precis.topo-run/9",
+       "seed": 1,
+       "wheel_version": "0.1.0"
+      },
+      "pairs.json": {
+       "pairs": [
+        {
+         "a": "A",
+         "b": "B",
+         "best_crossings": 0,
+         "best_rot": [
+          0,
+          0
+         ],
+         "strength": 1.0
+        },
+        {
+         "a": "C",
+         "b": "D",
+         "best_crossings": 0,
+         "best_rot": [
+          0,
+          0
+         ],
+         "strength": 1.0
+        }
+       ],
+       "stats": {
+        "mean": 0.0,
+        "p95": 0.0,
+        "pairs": 2,
+        "worst": [
+         {
+          "a": "A",
+          "b": "B",
+          "crossings": 0
+         },
+         {
+          "a": "C",
+          "b": "D",
+          "crossings": 0
+         }
+        ]
+       }
+      },
+      "pins.json": {
+       "pins": {},
+       "schema": "precis.pins-lock/1",
+       "swaps": []
+      },
+      "placement.svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"-2.00 -2.00 74.90 64.00\"><polygon points=\"0.00,0.00 60.00,0.00 60.00,60.00 0.00,60.00\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.3\"/><line x1=\"70.00\" y1=\"50.00\" x2=\"52.00\" y2=\"52.00\" stroke=\"#e02020\" stroke-width=\"0.25\" stroke-opacity=\"0.8\"/><line x1=\"50.00\" y1=\"52.00\" x2=\"52.00\" y2=\"50.00\" stroke=\"#e02020\" stroke-width=\"0.25\" stroke-opacity=\"0.8\"/><polygon points=\"70.90,49.10 69.10,49.10 69.10,50.90 70.90,50.90 70.90,49.10\" fill=\"#1f77b4\" fill-opacity=\"0.3\" stroke=\"#1f77b4\" stroke-width=\"0.1\"/><text x=\"70.00\" y=\"50.00\" font-size=\"1.6\" font-family=\"sans-serif\" text-anchor=\"middle\">A</text><polygon points=\"52.90,51.10 51.10,51.10 51.10,52.90 52.90,52.90 52.90,51.10\" fill=\"#1f77b4\" fill-opacity=\"0.3\" stroke=\"#1f77b4\" stroke-width=\"0.1\"/><text x=\"52.00\" y=\"52.00\" font-size=\"1.6\" font-family=\"sans-serif\" text-anchor=\"middle\">B</text><polygon points=\"50.90,51.10 49.10,51.10 49.10,52.90 50.90,52.90 50.90,51.10\" fill=\"#1f77b4\" fill-opacity=\"0.3\" stroke=\"#1f77b4\" stroke-width=\"0.1\"/><text x=\"50.00\" y=\"52.00\" font-size=\"1.6\" font-family=\"sans-serif\" text-anchor=\"middle\">C</text><polygon points=\"52.90,49.10 51.10,49.10 51.10,50.90 52.90,50.90 52.90,49.10\" fill=\"#1f77b4\" fill-opacity=\"0.3\" stroke=\"#1f77b4\" stroke-width=\"0.1\"/><text x=\"52.00\" y=\"50.00\" font-size=\"1.6\" font-family=\"sans-serif\" text-anchor=\"middle\">D</text></svg>\n",
+      "summary.txt": "topo-place \u2014 job-024-place-route-off-board\nverdict: routable on 2 layers (proxy)\ncrossings 0 \u2192 0, airwire 21 \u2192 21 mm, area 20\u00d72 mm\u00b2\nvia bracket: n/a (slice 2); corridor overflow: n/a (slice 4); certificates: n/a (slice 2)\nshove: 2 swallowed mesh conflict(s) (reason=mesh) \u2014 1 pad(s) sit in no triangle \u2014 outside the board outline (A.1); next: move the part(s) inside the outline, or widen the outline \u2014 the mesh drops every triangle outside it\nrun: 0 evals, 0 restart(s), seed 1, effort 50, objective crossings 0.50/ratsnest 0.18/overlap 0.20/spread 0.05/measures 0.00/vias 0.00/backtrack 0.00/direction 0.00/silkroom 0.00/margin 0.00\nelites: 1 (cost median 0.4300, p90 0.4300); best cost 0.4300\nplateau: last improvement 0% of evals \u2014 more effort won't help\nelite agreement: 4 stable, 0 undetermined\npair map: 2 pairs, best-crossings mean 0.00 p95 0; worst: A\u2013B \u00d70; C\u2013D \u00d70\nranked edits:\n  unlock A (lock cost): +0 crossings\n  unlock B (lock cost): +0 crossings\n  unlock C (lock cost): +0 crossings\n  unlock D (lock cost): +0 crossings\n"
+     },
+     "route": {
+      "error": "MeshConflictError: 1 pad(s) sit in no triangle \u2014 outside the board outline (A.1); next: move the part(s) inside the outline, or widen the outline \u2014 the mesh drops every triangle outside it"
+     }
+    }
+   }
+  },
+  {
+   "call": "append_chunk",
+   "kind": "job_summary",
+   "text": "pre-route DRC: 2 placement error(s) \u2014 unmanufacturable as placed, before a single trace is routed (run view='drc' for the full check):\n  \u2717 outline_containment: pad[N1] on F.Cu (-9.500mm) \u2014 pad[N1] on F.Cu lies entirely outside the board outline \u2014 9.500mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  \u2717 outline_containment: part A (-9.500mm) \u2014 part A lies entirely outside the board outline \u2014 9.500mm beyond the edge at the nearest point; a fab images only what is inside the profile\n  fixed violator(s) A cannot be auto-shifted; unpin or move them by hand\n\ntopo-place: wrote 4 instance(s) (+0 side flip(s)), 0 proxy crossing(s), airwire 21 mm, 0 evals, 2 pre-route DRC error(s) (stored placement had 2)\nrun files: this job's meta.topo_run (get {\"path\": \"pcb/get\", \"id\": \"<slug>\", \"view\": \"topo\"})\n\ntopo-route: raised MeshConflictError: 1 pad(s) sit in no triangle \u2014 outside the board outline (A.1); next: move the part(s) inside the outline, or widen the outline \u2014 the mesh drops every triangle outside it \u2014 the placement above stands, no copper written\n\ntopo-place \u2014 job-024-place-route-off-board\nverdict: routable on 2 layers (proxy)\ncrossings 0 \u2192 0, airwire 21 \u2192 21 mm, area 20\u00d72 mm\u00b2\nvia bracket: n/a (slice 2); corridor overflow: n/a (slice 4); certificates: n/a (slice 2)\nshove: 2 swallowed mesh conflict(s) (reason=mesh) \u2014 1 pad(s) sit in no triangle \u2014 outside the board outline (A.1); next: move the part(s) inside the outline, or widen the outline \u2014 the mesh drops every triangle outside it\nrun: 0 evals, 0 restart(s), seed 1, effort 50, objective crossings 0.50/ratsnest 0.18/overlap 0.20/spread 0.05/measures 0.00/vias 0.00/backtrack 0.00/direction 0.00/silkroom 0.00/margin 0.00\nelites: 1 (cost median 0.4300, p90 0.4300); best cost 0.4300\nplateau: last improvement 0% of evals \u2014 more effort won't help\nelite agreement: 4 stable, 0 undetermined\npair map: 2 pairs, best-crossings mean 0.00 p95 0; worst: A\u2013B \u00d70; C\u2013D \u00d70\nranked edits:\n  unlock A (lock cost): +0 crossings\n  unlock B (lock cost): +0 crossings\n  unlock C (lock cost): +0 crossings\n  unlock D (lock cost): +0 crossings\n"
+  },
+  {
+   "call": "record_failure",
+   "kwargs": {
+    "failure_class": "non-convergence"
+   },
+   "message": "pcb_place: topo route stage raised MeshConflictError: 1 pad(s) sit in no triangle \u2014 outside the board outline (A.1); next: move the part(s) inside the outline, or widen the outline \u2014 the mesh drops every triangle outside it"
+  }
+ ],
+ "lease_renewals": 0,
+ "requests": []
+}

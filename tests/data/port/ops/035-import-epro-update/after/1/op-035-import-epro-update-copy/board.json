@@ -1,0 +1,606 @@
+{
+ "batch": {
+  "components": [
+   {
+    "footprint": "R0603",
+    "label": "R1",
+    "pins": [{"name": "1", "pad": "1"}, {"name": "2", "pad": "2"}, {"name": "3", "pad": "3"}],
+    "refdes": "R1"
+   },
+   {
+    "footprint": "SOT-23-3_L2.9-W1.3-P0.95",
+    "label": "U1",
+    "pins": [
+     {"name": "VDD", "pad": "VDD"},
+     {"name": "GND", "pad": "GND"},
+     {"name": "GND_3", "pad": "GND_3"}
+    ],
+    "refdes": "U1"
+   }
+  ],
+  "connections": [
+   {"net": "GND", "pin": "GND", "refdes": "U1"},
+   {"net": "SIG", "pin": "1", "refdes": "R1"},
+   {"net": "SIG", "pin": "VDD", "refdes": "U1"}
+  ],
+  "features": [
+   {
+    "ftype": "outline",
+    "geom": {"path": [[0.0, 12.7], [25.4, 12.7], [25.4, 0.0], [0.0, 0.0], [0.0, 12.7]]},
+    "rot": 0.0
+   },
+   {"ftype": "mounting_hole", "geom": {"diameter": 6.000001}, "rot": 0.0, "x": 1.27, "y": 1.27}
+  ],
+  "footprints": [
+   {
+    "centroid": {"x": 0.0, "y": -0.2117},
+    "courtyard": {"bbox": [-1.52, -1.647, 1.52, 1.012]},
+    "graphics": [
+     {
+      "center": [1.016, -0.508],
+      "kind": "circle",
+      "layer": "Edge.Cuts",
+      "radius_mm": 0.254,
+      "width_mm": 0.0051
+     }
+    ],
+    "holes": [{"dia_mm": 0.508, "x": 1.016, "y": -0.508}],
+    "name": "R0603",
+    "pads": [
+     {
+      "h": 1.524,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "1",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 1.016,
+      "x": -0.762,
+      "y": 0.0
+     },
+     {
+      "h": 1.524,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "2",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 1.016,
+      "x": 0.762,
+      "y": 0.0
+     },
+     {
+      "h": 1.524,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "3",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 1.016,
+      "x": 0.0,
+      "y": -0.635
+     }
+    ],
+    "pin_map": {"1": {"name": "1", "tags": []}, "2": {"name": "2", "tags": []}, "3": {"name": "3", "tags": []}}
+   },
+   {
+    "centroid": {"x": 0.0, "y": 0.0423},
+    "courtyard": {"bbox": [-1.774, -1.52, 1.901, 1.52]},
+    "name": "SOT-23-3_L2.9-W1.3-P0.95",
+    "pads": [
+     {
+      "h": 1.524,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "VDD",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "rect",
+      "w": 1.016,
+      "x": -1.016,
+      "y": 0.508
+     },
+     {
+      "drill": 0.635,
+      "h": 1.27,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "GND",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "circle",
+      "w": 1.27,
+      "x": 1.016,
+      "y": 0.508
+     },
+     {
+      "h": 0.762,
+      "layer": "F.Cu",
+      "mask": "open",
+      "paste": "full",
+      "pin": "GND_3",
+      "role": "solderable",
+      "rot": 0.0,
+      "shape": "obround",
+      "w": 1.524,
+      "x": 0.0,
+      "y": -0.889
+     }
+    ],
+    "pin_map": {
+     "GND": {"name": "GND", "tags": []},
+     "GND_3": {"name": "GND_3", "tags": []},
+     "VDD": {"name": "VDD", "tags": []}
+    }
+   }
+  ],
+  "meta": {
+   "epro": {
+    "board_uuid": "0eb820b2b3695668b08691efcf6e1817",
+    "copper_mode": "fixed",
+    "editor_version": "3.2.149",
+    "imported_at": "2026-12-06T17:53:36.637431+00:00",
+    "project_title": "op-035-import-epro-update",
+    "reader_version": 1,
+    "source_name": null,
+    "source_sha256": "8108b3215d2988040b4eb660f8bb7beb8106b3b19c015cef76c00bc34d39c87d"
+   },
+   "epro_board": [
+    {
+     "body": {
+      "altSnapXSize": 0.03937,
+      "altSnapYSize": 0.03937,
+      "gridType": "NONE",
+      "gridXSize": 78.74016,
+      "gridYSize": 78.74016,
+      "highlightValue": 0.5,
+      "layerBrightness": "NORMAL",
+      "multiGridRatio": 5,
+      "multiGridType": "NONE",
+      "originX": 0,
+      "originY": 0,
+      "snapXSize": 0.03937,
+      "snapYSize": 0.03937,
+      "unit": "mm"
+     },
+     "id": "CANVAS",
+     "type": "CANVAS"
+    },
+    {
+     "body": {
+      "board": "779161eab13c5d66",
+      "parent": "",
+      "source": "",
+      "title": "op-035-import-epro-update",
+      "zIndex": null
+     },
+     "id": "META",
+     "type": "META"
+    },
+    {"body": {"layerId": 1}, "id": "ACTIVE_LAYER", "type": "ACTIVE_LAYER"},
+    {
+     "body": {
+      "currentPathOptimization4BePushed": "OPTIMIZA_NONE",
+      "lastTrackWidth": 10,
+      "lastViaDiameter": 12,
+      "lastViaInnerDiameter": 24,
+      "pathOptimization4BePushed": "NONE",
+      "preferenceConfig": "",
+      "pushVia": "OPTIMIZA_NONE",
+      "realTimeUpdateUnusedLayers": false,
+      "removeAntenna": true,
+      "removeCircuitsContainingVias": true,
+      "removeLoop": true,
+      "rotatingObject": true,
+      "routingCorner": "L45",
+      "routingMode": "NONE",
+      "snap": true,
+      "startTrackWidthFollowLast": false,
+      "startViaSizeFollowLast": false,
+      "stretchTrackMinCorner": 1,
+      "trackFollow": null,
+      "unusedPadRange": "ALL"
+     },
+     "id": "PREFERENCE",
+     "type": "PREFERENCE"
+    },
+    {
+     "body": {"baseColor": "#ffffff", "defaultColor": "#000000"},
+     "id": "[\"SILK_OPTS\",3]",
+     "type": "SILK_OPTS"
+    },
+    {
+     "body": {"baseColor": "#ffffff", "defaultColor": "#000000"},
+     "id": "[\"SILK_OPTS\",4]",
+     "type": "SILK_OPTS"
+    },
+    {"body": {"display": true, "pick": false}, "id": "[\"PRIMITIVE\",\"ALL\"]", "type": "PRIMITIVE"},
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"COMPONENT\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": false},
+     "id": "[\"PRIMITIVE\",\"COMPONENTSILK\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"PROPERTY\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"DESIGNATOR\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"TRACK\"]",
+     "type": "PRIMITIVE"
+    },
+    {"body": {"display": true, "pick": true}, "id": "[\"PRIMITIVE\",\"PAD\"]", "type": "PRIMITIVE"},
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"TESTPOINT\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": false},
+     "id": "[\"PRIMITIVE\",\"PADSPAIR\"]",
+     "type": "PRIMITIVE"
+    },
+    {"body": {"display": true, "pick": true}, "id": "[\"PRIMITIVE\",\"VIA\"]", "type": "PRIMITIVE"},
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"SUTUREHOLE\"]",
+     "type": "PRIMITIVE"
+    },
+    {"body": {"display": true, "pick": true}, "id": "[\"PRIMITIVE\",\"TEXT\"]", "type": "PRIMITIVE"},
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"IMAGE\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"PICTURE\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"DIMENSION\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"FPC_STIFFENER\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"BOARDOUTLINE\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"BOARDSHAPE\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"SLOTREGION\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"PADMETALLICDRILLING\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"PADNONMETALLICDRILLING\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"VIADRILLING\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"COPPEROUTLINE\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"COPPERFILLED\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"PLANE\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"FILLREGIEN\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"PROHIBITEDREGION\"]",
+     "type": "PRIMITIVE"
+    },
+    {"body": {"display": true, "pick": true}, "id": "[\"PRIMITIVE\",\"LINE\"]", "type": "PRIMITIVE"},
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"CONSTRAINT\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"SHELL\"]",
+     "type": "PRIMITIVE"
+    },
+    {"body": {"display": true, "pick": true}, "id": "[\"PRIMITIVE\",\"BOSS\"]", "type": "PRIMITIVE"},
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"CREASE\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"TOPSHELLCUT\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"SIDESHELLCUT\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"TOPBOTTOMENTITY\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"SIDEENTITY\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"D3BODY\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": false},
+     "id": "[\"PRIMITIVE\",\"NETWORK\"]",
+     "type": "PRIMITIVE"
+    },
+    {"body": {"display": true, "pick": true}, "id": "[\"PRIMITIVE\",\"DRC\"]", "type": "PRIMITIVE"},
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"TEARDROP\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"RATLINE\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": false},
+     "id": "[\"PRIMITIVE\",\"GROUP\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"PARTITION\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"LOCKED\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {"display": true, "pick": true},
+     "id": "[\"PRIMITIVE\",\"UNLOCKED\"]",
+     "type": "PRIMITIVE"
+    },
+    {
+     "body": {
+      "isKeepIsland": true,
+      "lossTangent": 0,
+      "material": "",
+      "permittivity": 0,
+      "thickness": 1.379,
+      "zIndex": 4
+     },
+     "id": "[\"LAYER_PHYS\",1]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": true,
+      "lossTangent": 0,
+      "material": "",
+      "permittivity": 0,
+      "thickness": 0,
+      "zIndex": 1
+     },
+     "id": "[\"LAYER_PHYS\",3]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": true,
+      "lossTangent": 0.02,
+      "material": "",
+      "permittivity": 3.3,
+      "thickness": 0.394,
+      "zIndex": 3
+     },
+     "id": "[\"LAYER_PHYS\",5]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": true,
+      "lossTangent": 0,
+      "material": "",
+      "permittivity": 0,
+      "thickness": 0,
+      "zIndex": 2
+     },
+     "id": "[\"LAYER_PHYS\",7]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": true,
+      "lossTangent": 0,
+      "material": "",
+      "permittivity": 0,
+      "thickness": 1.378,
+      "zIndex": 10
+     },
+     "id": "[\"LAYER_PHYS\",2]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": true,
+      "lossTangent": 0,
+      "material": "",
+      "permittivity": 0,
+      "thickness": 0,
+      "zIndex": 13
+     },
+     "id": "[\"LAYER_PHYS\",4]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": true,
+      "lossTangent": 0.02,
+      "material": "",
+      "permittivity": 3.3,
+      "thickness": 0.394,
+      "zIndex": 11
+     },
+     "id": "[\"LAYER_PHYS\",6]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": true,
+      "lossTangent": 0,
+      "material": "",
+      "permittivity": 0,
+      "thickness": 0,
+      "zIndex": 12
+     },
+     "id": "[\"LAYER_PHYS\",8]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": false,
+      "lossTangent": 0,
+      "material": "",
+      "permittivity": 0,
+      "thickness": 0,
+      "zIndex": 6
+     },
+     "id": "[\"LAYER_PHYS\",15]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": false,
+      "lossTangent": 0,
+      "material": "",
+      "permittivity": 0,
+      "thickness": 0,
+      "zIndex": 8
+     },
+     "id": "[\"LAYER_PHYS\",16]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": false,
+      "lossTangent": 0,
+      "material": "FR4",
+      "permittivity": 0,
+      "thickness": 0,
+      "zIndex": 5
+     },
+     "id": "[\"LAYER_PHYS\",362]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": false,
+      "lossTangent": 0,
+      "material": "FR4",
+      "permittivity": 0,
+      "thickness": 0,
+      "zIndex": 7
+     },
+     "id": "[\"LAYER_PHYS\",363]",
+     "type": "LAYER_PHYS"
+    },
+    {
+     "body": {
+      "isKeepIsland": false,
+      "lossTangent": 0,
+      "material": "FR4",
+      "permittivity": 0,
+      "thickness": 0,
+      "zIndex": 9
+     },
+     "id": "[\"LAYER_PHYS\",364]",
+     "type": "LAYER_PHYS"
+    }
+   ],
+   "epro_pours": [
+    {
+     "keep_island": false,
+     "layer": "B.Cu",
+     "name": "POUR1",
+     "net": "GND",
+     "polygon": [[0.0, 12.7], [25.4, 12.7], [25.4, 0.0], [0.0, 0.0]]
+    }
+   ],
+   "epro_rules": [],
+   "stackup_layers": [
+    {"name": "F.Cu", "role": "signal"},
+    {"name": "In1.Cu", "role": "signal"},
+    {"name": "In2.Cu", "role": "signal"},
+    {"name": "B.Cu", "pour_nets": ["GND"], "role": "signal"}
+   ]
+  },
+  "nets": [
+   {"domain": "electrical", "name": "CURVE"},
+   {"domain": "electrical", "name": "GND"},
+   {"domain": "electrical", "name": "SIG"},
+   {"domain": "electrical", "name": "TEE"}
+  ],
+  "planes": [{"layer": "B.Cu", "net": "GND"}]
+ },
+ "form": 1,
+ "title": "Earlier import"
+}

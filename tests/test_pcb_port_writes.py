@@ -12,6 +12,7 @@ from precis.errors import BadInput
 from precis_pcb import design_ops
 from precis_pcb.design_files import write_design
 from tests.host_memory import MemoryHost
+from tests.port_data import recording
 from tests.port_reads import documents_host
 from tests.port_writes import (
     WRITE_DIFFERS,
@@ -64,7 +65,7 @@ def test_the_writes_are_recorded(store):
     dump_writes(store, Path(os.environ["PRECIS_PCB_WRITES_OUT"]))
 
 
-_RECORDING = os.environ.get("PRECIS_PCB_WRITES_DIR")
+_RECORDING = recording("writes")
 
 
 def _contents(root):

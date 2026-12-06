@@ -1,0 +1,21 @@
+{
+ "board_id": 43,
+ "calls": [
+  {
+   "ref_id": 108,
+   "spec": {
+    "pcb": "hook-049-netlist-deleted-slug",
+    "type": "netlist_drc_clean"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": 106,
+ "slug": "hook-049-netlist-deleted-slug"
+}

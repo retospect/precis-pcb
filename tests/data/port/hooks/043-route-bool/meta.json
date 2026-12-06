@@ -1,0 +1,21 @@
+{
+ "board_id": null,
+ "calls": [
+  {
+   "ref_id": 94,
+   "spec": {
+    "pcb": true,
+    "type": "route_complete"
+   }
+  }
+ ],
+ "catalog": {
+  "availability": [],
+  "footprints": {}
+ },
+ "outside": [
+  {}
+ ],
+ "ref_id": null,
+ "slug": "hook-043-route-bool"
+}

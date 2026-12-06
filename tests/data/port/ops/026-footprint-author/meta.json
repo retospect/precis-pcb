@@ -1,0 +1,128 @@
+{
+ "calls": [
+  [
+   "put",
+   {
+    "args": {
+     "footprint": {
+      "pads": [
+       {
+        "pin": "1",
+        "shape": "rect",
+        "w": 0.5,
+        "x": 0.0,
+        "y": 0.0
+       }
+      ]
+     },
+     "op": "footprint",
+     "part": "C900003"
+    },
+    "id": null
+   }
+  ]
+ ],
+ "catalog": {
+  "availability": [
+   {
+    "basic": null,
+    "component_id": null,
+    "description": null,
+    "discontinued": false,
+    "ewma_stock": null,
+    "height_mm": null,
+    "label": null,
+    "mfr_part": null,
+    "package": null,
+    "params": null,
+    "part_lcsc": "C900003",
+    "price": null,
+    "qty": 0,
+    "refdes": [],
+    "refreshed_at": null,
+    "restock_count": null,
+    "stock": null,
+    "supply": null
+   }
+  ],
+  "footprints": {
+   "C900003": null
+  }
+ },
+ "catalog_after": [
+  {
+   "availability": [
+    {
+     "basic": null,
+     "component_id": null,
+     "description": null,
+     "discontinued": false,
+     "ewma_stock": null,
+     "height_mm": null,
+     "label": null,
+     "mfr_part": null,
+     "package": null,
+     "params": null,
+     "part_lcsc": "C900003",
+     "price": null,
+     "qty": 0,
+     "refdes": [],
+     "refreshed_at": null,
+     "restock_count": null,
+     "stock": null,
+     "supply": null
+    }
+   ],
+   "footprints": {
+    "C900003": {
+     "centroid": {
+      "x": 0.0,
+      "y": 0.0
+     },
+     "courtyard": {
+      "bbox": [
+       -0.25,
+       -0.25,
+       0.25,
+       0.25
+      ]
+     },
+     "escape": null,
+     "graphics": [],
+     "holes": [],
+     "kicad_mod": null,
+     "lcsc": "C900003",
+     "pads": [
+      {
+       "h": 0.5,
+       "layer": "F.Cu",
+       "mask": "open",
+       "number": "1",
+       "paste": "full",
+       "role": "solderable",
+       "rot": 0.0,
+       "shape": "rect",
+       "w": 0.5,
+       "x": 0.0,
+       "y": 0.0
+      }
+     ],
+     "pin_map": {
+      "1": {
+       "name": "1",
+       "tags": []
+      }
+     },
+     "raw": null,
+     "source": "authored"
+    }
+   }
+  }
+ ],
+ "jobs": [
+  []
+ ],
+ "ref_id": null,
+ "ref_ids": {},
+ "slug": "op-026-footprint-author"
+}
