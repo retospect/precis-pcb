@@ -98,27 +98,27 @@ class Found(Protocol):
 class Things(Protocol):
     """The number of a design's thing, and the design of a number.
 
-    A slug is unique among the live things of this namespace.
-    ``thing(slug)`` tells whether it is taken: a retired thing does not
-    take its slug. A thing gets its number when its design is first
-    described. A design described at the slug of a retired thing revives
-    it, with its number, tags and links, only when it gives the identity
-    kept on that thing. Identity None: never revived by a put. The design
-    is then a new thing with a new number, and no tag or link of the
-    retired one comes back with the name. If a described identity is a
-    string different from the one kept on a live thing, the host retires
-    the old thing and gives the slug a new number. A retired number still
-    answers to ``slug_of``.
+    One thing holds a slug at a time. ``thing(slug)`` is the thing that
+    holds it now, live or retired. A thing gets its number when its design
+    is first described. A design described at the slug of a retired thing
+    revives it, with its number, tags and links, only when it gives the
+    identity kept on that thing. Identity None: never revived by a put.
+    The design is then a new thing with a new number that takes the name,
+    and no tag or link of the retired one comes back with it. If a
+    described identity is a string different from the one kept on a live
+    thing, the host retires the old thing and gives the slug to a new one.
+    A thing that lost its name keeps its number, and ``slug_of`` of that
+    number is None.
     """
 
     def thing(self, slug: str) -> int | None:
-        """The number of the live thing of ``slug``, None when the slug
-        has none."""
+        """The number of the thing that holds ``slug`` now, live or
+        retired, None when the slug never had one."""
         ...
 
     def slug_of(self, number: int) -> str | None:
-        """The slug of the thing ``number``, None when the number is no
-        thing of this namespace."""
+        """The slug the thing ``number`` holds, None when it holds none
+        or the number is no thing of this namespace."""
         ...
 
     def search(self, query: str, *, limit: int) -> list[Found]:

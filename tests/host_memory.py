@@ -50,15 +50,15 @@ class _Designs(MemoryStore):
 
     def thing(self, slug: str) -> int | None:
         with self._lock:
-            number = self._numbers.get(slug)
-            if number is None or self._things[number].description is None:
-                return None
-            return number
+            return self._numbers.get(slug)
 
     def slug_of(self, number: int) -> str | None:
         with self._lock:
             thing = self._things.get(number)
-            return thing.slug if thing else None
+            # A thing whose name went to a newer thing holds no slug.
+            if thing is None or self._numbers.get(thing.slug) != number:
+                return None
+            return thing.slug
 
     def described(self, number: int) -> Described | None:
         with self._lock:

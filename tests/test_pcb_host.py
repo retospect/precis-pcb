@@ -68,13 +68,13 @@ def test_design_lifetime():
     documents.delete(board, expect=revision)
     assert host.retired(number)
     assert host.described(number) is None
-    assert documents.thing("blinky") is None and documents.slug_of(number) == "blinky"
+    assert documents.thing("blinky") == number and documents.slug_of(number) == "blinky"
     # The identity of a design of this kind is None: a board written again
     # under the slug is a new thing, and the retired one stays retired.
     documents.restore(board, revision, expect=None)
     new = documents.thing("blinky")
     assert new != number and host.retired(number) and not host.retired(new)
-    assert documents.slug_of(number) == documents.slug_of(new) == "blinky"
+    assert documents.slug_of(number) is None and documents.slug_of(new) == "blinky"
     assert host.described(new) == current
 
 
@@ -135,7 +135,7 @@ def test_thing_keeps_its_identity(retire_first):
     docs.write_json(board, {**original, "identity": None}, expect=ANY)
     assert docs.thing("test") == old
     docs.delete(board, expect=ANY)
-    assert docs.thing("test") is None and docs.slug_of(old) == "test"
+    assert docs.thing("test") == old and docs.slug_of(old) == "test"
     # Described with the identity kept on the retired thing: revived.
     docs.write_json(board, original, expect=None)
     assert docs.thing("test") == old
@@ -147,7 +147,7 @@ def test_thing_keeps_its_identity(retire_first):
     new = docs.thing("test")
     assert new == 2 and not host.retired(new)
     assert host.retired(old) and host.described(old) is None
-    assert docs.slug_of(old) == docs.slug_of(new) == "test"
+    assert docs.slug_of(old) is None and docs.slug_of(new) == "test"
 
 
 def test_identity_none_is_never_revived_by_a_put():
@@ -161,12 +161,12 @@ def test_identity_none_is_never_revived_by_a_put():
     assert docs.thing("test") == old
 
     docs.delete(board, expect=ANY)
-    assert host.retired(old) and docs.thing("test") is None
+    assert host.retired(old) and docs.thing("test") == old
     docs.write_json(board, plain, expect=None)
     new = docs.thing("test")
     assert new is not None and new != old and not host.retired(new)
     assert host.retired(old) and host.described(old) is None
-    assert docs.slug_of(old) == docs.slug_of(new) == "test"
+    assert docs.slug_of(old) is None and docs.slug_of(new) == "test"
 
 
 def test_search():
