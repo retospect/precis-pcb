@@ -394,24 +394,25 @@ def put_answer(handler: PcbHandler, slug: str, call: dict[str, Any]) -> str:
     return write_answer(handler, slug, deepcopy(call))
 
 
-def _catalog(store, case):
+def _catalog(store, case=None, *, parts=None):
     # The three catalogue cases use disjoint numbers: a datasheet job is
     # idempotent on its number across boards, not just within a design.
-    parts = sorted(
-        {
-            number
-            for call in case.calls
-            for component in call.get("args", {}).get("components", [])
-            if (number := component.get("part_lcsc") or component.get("part"))
-        }
-    )
+    if parts is None:
+        parts = sorted(
+            {
+                number
+                for call in case.calls
+                for component in call.get("args", {}).get("components", [])
+                if (number := component.get("part_lcsc") or component.get("part"))
+            }
+        )
+        if "unknown-part" in case.covers:
+            store.parts_import([{"lcsc": "CREAL1", "stock": 5}])
+            store.part_footprint_put("CREAL1", _ROW)
+        elif parts:
+            store.parts_import([_catalog_row(int(part[1:]), None) for part in parts])
     if not parts:
         return {"footprints": {}, "availability": []}
-    if "unknown-part" in case.covers:
-        store.parts_import([{"lcsc": "CREAL1", "stock": 5}])
-        store.part_footprint_put("CREAL1", _ROW)
-    else:
-        store.parts_import([_catalog_row(int(part[1:]), None) for part in parts])
 
     # Same columns as pcb_bom_availability, driven by every input number
     # before a BOM exists. The board-specific columns have no bindings yet.

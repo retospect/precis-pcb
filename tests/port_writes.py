@@ -150,9 +150,11 @@ WRITE_DIFFERS = {
 }
 
 
-def write_answer(handler: PcbHandler, slug: str, call: dict[str, Any]) -> str:
+def write_answer(
+    handler: PcbHandler, slug: str | None, call: dict[str, Any], *, verb: str = "put"
+) -> str:
     try:
-        return handler.put(id=slug, **call).body
+        return getattr(handler, verb)(id=slug, **call).body
     except PrecisError as exc:
         lines = [f"REFUSED {type(exc).__name__}: {exc.cause}"]
         nexts = [exc.next] if isinstance(exc.next, str) else exc.next or []
