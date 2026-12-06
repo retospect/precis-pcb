@@ -30,8 +30,6 @@ from precis_pcb import drc
 from precis_pcb.capabilities import capability_for
 from precis_pcb.handler import PcbHandler
 
-pytestmark = pytest.mark.db
-
 
 @pytest.fixture
 def pcb(store):
@@ -247,13 +245,12 @@ def test_undeclared_pad_reports_not_checked_never_a_clean_pass() -> None:
 # ── store level: declare-all completion ────────────────────────────────
 
 
-def test_every_footprint_pad_is_a_declared_pin(pcb, store) -> None:
-    pcb.put(id="d-mini", args=_mini_design())
-    ref = store.get_ref(kind="pcb", id="d-mini")
-    assert ref is not None
+def test_every_footprint_pad_is_a_declared_pin(handler, component) -> None:
+    handler.put(id="d-mini", args=_mini_design())
+    target, ref = handler._read_target("d-mini")
     for refdes in ("U1", "U2"):
-        pins = store.pcb_instance_neighbors(ref.id, refdes)["pins"]
-        assert {p["pin"] for p in pins} == {
+        pins = component("d-mini", refdes)["pins"]
+        assert {p["name"] for p in pins} == {
             "SIG",
             "SPARE",
             "AUX",
@@ -266,7 +263,7 @@ def test_every_footprint_pad_is_a_declared_pin(pcb, store) -> None:
 
     # Markers: the author's own `unused` decl lands as meta; the
     # footprint's pin_map tags propagate through completion.
-    un = _unconnected(store, ref.id)
+    un = _unconnected(target.store, ref.id)
     assert un[("U1", "AUX")]["meta"].get("unused") is True
     assert "nc" in un[("U1", "NC1")]["tags"]
     assert "must_terminate" in un[("U1", "MT")]["tags"]
@@ -275,19 +272,19 @@ def test_every_footprint_pad_is_a_declared_pin(pcb, store) -> None:
 
     # Re-putting the same component neither duplicates pins nor clobbers
     # author-declared rows (the ON CONFLICT DO NOTHING dedupe).
-    pcb.put(id="d-mini", args={"components": [_mini_component("U1", -8.0)]})
-    pins = store.pcb_instance_neighbors(ref.id, "U1")["pins"]
+    handler.put(id="d-mini", args={"components": [_mini_component("U1", -8.0)]})
+    pins = component("d-mini", "U1")["pins"]
     assert len(pins) == 8
 
 
-def test_pads_for_ir_emits_every_footprint_pad(pcb, store) -> None:
+def test_pads_for_ir_emits_every_footprint_pad(handler) -> None:
     """The pad set the checks see now covers the whole package: 8 pads per
     MINI8 instance, including the ones whose pins stay netless."""
-    pcb.put(id="d-mini-pads", args=_mini_design())
-    ref = store.get_ref(kind="pcb", id="d-mini-pads")
-    design = store.pcb_load(ref.id)
+    handler.put(id="d-mini-pads", args=_mini_design())
+    target, ref = handler._read_target("d-mini-pads")
+    design = target.store.pcb_load(ref.id)
     layers = [str(l["name"]) for l in design["board"]["stackup"]]
-    pads = pcb._drc_pads(ref.id, layers)
+    pads = target._drc_pads(ref.id, layers)
     per_refdes: dict[str, list[dict[str, Any]]] = {}
     for p in pads:
         per_refdes.setdefault(str(p["refdes"]), []).append(p)
@@ -297,14 +294,14 @@ def test_pads_for_ir_emits_every_footprint_pad(pcb, store) -> None:
     assert not any(p.get("undeclared") for p in pads)
 
 
-def test_unconnected_pin_findings_on_the_real_graph(pcb, store) -> None:
+def test_unconnected_pin_findings_on_the_real_graph(handler) -> None:
     """Through `pcb_graph`'s marker-carrying `unconnected` rows into the
     check: MT errors (must_terminate, even at netlist phase), SPARE warns
     aggregated one-per-instance, AUX and NC1 never appear."""
-    pcb.put(id="d-mini-erc", args=_mini_design())
-    ref = store.get_ref(kind="pcb", id="d-mini-erc")
+    handler.put(id="d-mini-erc", args=_mini_design())
+    target, ref = handler._read_target("d-mini-erc")
     findings = drc.check_unconnected_pins(
-        store.pcb_graph(ref.id)["unconnected"], phase="netlist"
+        target.store.pcb_graph(ref.id)["unconnected"], phase="netlist"
     )
     by_pin = {f.where: f.severity for f in findings}
     assert by_pin == {
@@ -317,22 +314,22 @@ def test_unconnected_pin_findings_on_the_real_graph(pcb, store) -> None:
         "SPARE",
     )
     # And the same rows reach view='drc' — one check surface.
-    body = pcb.get(id="d-mini-erc", view="drc").body
+    body = handler.get(id="d-mini-erc", view="drc").body
     assert "unconnected_pin" in body
     assert "must_terminate" in body
 
 
-def test_unused_pads_keep_full_geometry_for_clearance(pcb, store) -> None:
+def test_unused_pads_keep_full_geometry_for_clearance(handler) -> None:
     """`unused` is not `invisible`: push a track across two adjacent unused
     pads (U1's AUX and AUX2) and `check_clearance` reports the collisions —
     "not used" never means "ignore for geometry" (§1j)."""
-    pcb.put(id="d-mini-geom", args=_mini_design())
-    ref = store.get_ref(kind="pcb", id="d-mini-geom")
-    design = store.pcb_load(ref.id)
+    handler.put(id="d-mini-geom", args=_mini_design())
+    target, ref = handler._read_target("d-mini-geom")
+    design = target.store.pcb_load(ref.id)
     layers = [str(l["name"]) for l in design["board"]["stackup"]]
     pads = [
         p
-        for p in pcb._drc_pads(ref.id, layers)
+        for p in target._drc_pads(ref.id, layers)
         if str(p["refdes"]) == "U1" and str(p["pin"]) in ("AUX", "AUX2")
     ]
     assert len(pads) == 2
@@ -374,10 +371,10 @@ def test_unused_pads_keep_full_geometry_for_clearance(pcb, store) -> None:
 # ── the safety net: undeclared_pad ─────────────────────────────────────
 
 
-def test_undeclared_pad_fires_until_reapply_completes(pcb, store) -> None:
+def test_undeclared_pad_fires_until_reapply_completes(handler, component) -> None:
     """A footprint cached AFTER the apply leaves a pad no pin claims:
     `undeclared_pad` names it until a re-put completes the declarations."""
-    pcb.put(
+    handler.put(
         id="d-late",
         args={
             "components": [
@@ -398,18 +395,16 @@ def test_undeclared_pad_fires_until_reapply_completes(pcb, store) -> None:
             "features": [_outline()],
         },
     )
-    ref = store.get_ref(kind="pcb", id="d-late")
-    assert ref is not None
 
     # Uncached: the rule cannot tell whether pads go undeclared — it says
     # so rather than passing silently.
-    body = pcb.get(id="d-late", view="drc").body
+    body = handler.get(id="d-late", view="drc").body
     assert "undeclared_pad" in body
     assert "CANNOT be checked" in body
 
     # Cache the footprint now (the op='footprint' order): a third pad the
     # netlist never declared must be named by the rule.
-    store.part_footprint_put(
+    handler.host.catalog.put_footprint(
         "C7654321",
         {
             "pads": [
@@ -424,12 +419,12 @@ def test_undeclared_pad_fires_until_reapply_completes(pcb, store) -> None:
             },
         },
     )
-    body = pcb.get(id="d-late", view="drc").body
+    body = handler.get(id="d-late", view="drc").body
     assert "undeclared_pad" in body
     assert "U1/3" in body or "pad 3" in body
 
     # A re-put of the component completes P3; the finding goes away.
-    pcb.put(
+    handler.put(
         id="d-late",
         args={
             "components": [
@@ -440,12 +435,11 @@ def test_undeclared_pad_fires_until_reapply_completes(pcb, store) -> None:
             ]
         },
     )
-    assert "P3" in {
-        p["pin"] for p in store.pcb_instance_neighbors(ref.id, "U1")["pins"]
-    }
+    target, ref = handler._read_target("d-late")
+    assert "P3" in {p["name"] for p in component("d-late", "U1")["pins"]}
     # Check the RUN's findings, not the rendered body: the "gone since
     # last run" delta block legitimately reprints the resolved row.
-    ran = pcb._drc_run(ref.id, store.pcb_load(ref.id))
+    ran = target._drc_run(ref.id, target.store.pcb_load(ref.id))
     assert ran is not None
     assert "undeclared_pad" not in {f.rule for f in ran.findings}
     # …but the pad is now a netless unmarked pin, so the OTHER rule says so.
@@ -455,7 +449,7 @@ def test_undeclared_pad_fires_until_reapply_completes(pcb, store) -> None:
 # ── the generator half: sink declares every channel pin ────────────────
 
 
-def test_ring_sink_declares_all_80_pads(pcb, store) -> None:
+def test_ring_sink_declares_all_80_pads(handler, component) -> None:
     """The Slice-2 acceptance fixture: the ring-package sink (HV507-class,
     64 channels + 5 named control/power pins + 11 NC lands = 80 pads).
     With the footprint cached BEFORE the apply, completion covers even
@@ -471,26 +465,25 @@ def test_ring_sink_declares_all_80_pads(pcb, store) -> None:
     # x_half=9.0 keeps this pin-count test off the HV seed nudge; the 8.5mm
     # ring (VPP land 0.392mm from the col-7 via at the raw seed, under the
     # 0.4mm hv floor) is test_hv_ring_sink_seed_clears_the_hv_floor's case.
-    store.part_footprint_put(
+    handler.host.catalog.put_footprint(
         _RING_LCSC, _ring_footprint(_RING_PINS, per_side=20, x_half=9.0, y_half=11.5)
     )
-    pcb.put(id="d-ring", args=_ring_design())
-    ref = store.get_ref(kind="pcb", id="d-ring")
-    assert ref is not None
+    handler.put(id="d-ring", args=_ring_design())
+    target, ref = handler._read_target("d-ring")
 
-    pins = store.pcb_instance_neighbors(ref.id, "ARR1_SINK_0")["pins"]
+    pins = component("d-ring", "ARR1_SINK_0")["pins"]
     assert len(pins) == 80
 
-    design = store.pcb_load(ref.id)
+    design = target.store.pcb_load(ref.id)
     layers = [str(l["name"]) for l in design["board"]["stackup"]]
     sink_pads = [
-        p for p in pcb._drc_pads(ref.id, layers) if str(p["refdes"]) == "ARR1_SINK_0"
+        p for p in target._drc_pads(ref.id, layers) if str(p["refdes"]) == "ARR1_SINK_0"
     ]
     assert len(sink_pads) == 80
 
     # The spare channel(s) are marked `unused` by the generator; the
     # completed NC lands carry no marker but are declared pins now.
-    un = _unconnected(store, ref.id)
+    un = _unconnected(target.store, ref.id)
     sink_unconnected = {pin for (r, pin) in un if r == "ARR1_SINK_0"}
     assert "HVOUT64" in sink_unconnected
     assert un[("ARR1_SINK_0", "HVOUT64")]["meta"].get("unused") is True
@@ -501,7 +494,7 @@ def test_ring_sink_declares_all_80_pads(pcb, store) -> None:
     )
 
 
-def test_hv_ring_sink_seed_clears_the_hv_floor(pcb, store) -> None:
+def test_hv_ring_sink_seed_clears_the_hv_floor(handler) -> None:
     """gr491326: the 8.5mm ring put the raw seed's VPP land 0.392mm from
     the col-7 escape via, under the parylene-coated 0.4mm hv floor, and
     the put refused. The seed legaliser now places against the pair's net
@@ -514,20 +507,21 @@ def test_hv_ring_sink_seed_clears_the_hv_floor(pcb, store) -> None:
         _ring_footprint,
     )
 
-    store.part_footprint_put(
+    handler.host.catalog.put_footprint(
         _RING_LCSC, _ring_footprint(_RING_PINS, per_side=20, x_half=8.5, y_half=11.5)
     )
-    pcb.put(id="d-ring-hv", args=_ring_design())
-    ref = store.get_ref(kind="pcb", id="d-ring-hv")
-    assert ref is not None
+    handler.put(id="d-ring-hv", args=_ring_design())
+    target, ref = handler._read_target("d-ring-hv")
     sink = next(
-        i for i in store.pcb_load(ref.id)["instances"] if i["refdes"] == "ARR1_SINK_0"
+        i
+        for i in target.store.pcb_load(ref.id)["instances"]
+        if i["refdes"] == "ARR1_SINK_0"
     )
     # Nudged, not unplaced: a legal pose exists a fraction of a mm away.
     assert sink["x"] is not None and sink["y"] is not None
     bad = [
         f
-        for f in pcb._validity_findings(ref.id)
+        for f in target._validity_findings(ref.id)
         if f.severity == "error"
         and f.rule in ("clearance", "via_pad_keepout")
         and "ARR1_SINK_0" in f.where
@@ -540,7 +534,7 @@ def test_hv_ring_sink_seed_clears_the_hv_floor(pcb, store) -> None:
     reason="124 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
 def test_hv_ring_sink_stays_clear_after_place_job(
-    pcb, store, seed: int, monkeypatch: pytest.MonkeyPatch
+    handler, run_queued_place, seed: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """gr491942: the place job's anneal now carries the per-net floors (the
     worker hydrates PcbIR.net_clearance_floor_mm via
@@ -551,7 +545,6 @@ def test_hv_ring_sink_stays_clear_after_place_job(
     check alone does not discriminate. The engine's rejection at the floor
     is test_authored_via_gap_owes_the_pairs_net_floor's case."""
     from precis_pcb.job_types import pcb_place as place_job
-    from tests.test_pcb_ewod_dogfood import _drain_one_job
 
     floors_seen: list[dict[str, float]] = []
     real_optimize = place_job.optimize
@@ -568,35 +561,35 @@ def test_hv_ring_sink_stays_clear_after_place_job(
         _ring_footprint,
     )
 
-    store.part_footprint_put(
+    handler.host.catalog.put_footprint(
         _RING_LCSC, _ring_footprint(_RING_PINS, per_side=20, x_half=8.5, y_half=11.5)
     )
     slug = f"d-ring-hv-place-{seed}"
-    pcb.put(id=slug, args=_ring_design())
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
+    handler.put(id=slug, args=_ring_design())
+    target, ref = handler._read_target(slug)
 
     # 300 iters, not the 2000 default: the floor check is on the IR the
     # anneal receives, and three default-length anneals of this ring cost
     # ~3 min, enough to push its CI shard past the job timeout.
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "nets": [
                 {"name": n["name"], "current": 0.001}
-                for n in store.pcb_graph(ref.id)["nets"]
+                for n in target.store.pcb_graph(ref.id)["nets"]
                 if n.get("est_current_a") is None
             ]
         },
     )
-    pcb.put(id=slug, args={"op": "place", "seed": seed, "iters": 300})
-    _drain_one_job(store, ref.id)
+    handler.put(id=slug, args={"op": "place", "seed": seed, "iters": 300})
+    run_queued_place(ref.id)
+    target, ref = handler._read_target(slug)
     assert floors_seen, "the place job never ran the anneal"
     assert max(floors_seen[-1].values(), default=0.0) >= 0.4 - 1e-9, floors_seen
 
     bad = [
         f
-        for f in pcb._validity_findings(ref.id)
+        for f in target._validity_findings(ref.id)
         if f.severity == "error"
         and f.rule in ("clearance", "via_pad_keepout")
         and "ARR1_SINK_0" in f.where
@@ -604,7 +597,9 @@ def test_hv_ring_sink_stays_clear_after_place_job(
     assert bad == []
 
 
-def test_join_failed_instance_is_not_completed_and_reports_mismatch(pcb, store) -> None:
+def test_join_failed_instance_is_not_completed_and_reports_mismatch(
+    handler, component
+) -> None:
     """An author pin name matching no footprint label fails the pin/pad
     join for the WHOLE instance (`ir.footprint_pad_set` skips it — the
     gr451276 all-or-nothing join). Completing pins on top would hand
@@ -612,7 +607,7 @@ def test_join_failed_instance_is_not_completed_and_reports_mismatch(pcb, store) 
     wrong pin stays a synthesized bound — the same defect, buried under
     new noise — so `_pcb_apply` skips that instance entirely and the
     pre-existing `pin_name_mismatch` finding names the bad name."""
-    pcb.put(
+    handler.put(
         id="d-join-fail",
         args={
             "footprints": [_MINI_FP],
@@ -634,11 +629,10 @@ def test_join_failed_instance_is_not_completed_and_reports_mismatch(pcb, store) 
             "features": [_outline()],
         },
     )
-    ref = store.get_ref(kind="pcb", id="d-join-fail")
-    assert ref is not None
+    target, ref = handler._read_target("d-join-fail")
 
     # Completion skipped: exactly the two authored pins, nothing added.
-    assert {p["pin"] for p in store.pcb_instance_neighbors(ref.id, "U1")["pins"]} == {
+    assert {p["name"] for p in component("d-join-fail", "U1")["pins"]} == {
         "SIG",
         "WRONGNAME",
     }
@@ -646,13 +640,16 @@ def test_join_failed_instance_is_not_completed_and_reports_mismatch(pcb, store) 
     # The whole instance stays synthesized (the join cannot resolve it),
     # so the run is the flag-based bail pass — and it now reports the
     # mismatch by name instead of bailing on "no real geometry".
-    ran = pcb._drc_run(ref.id, store.pcb_load(ref.id))
+    ran = target._drc_run(ref.id, target.store.pcb_load(ref.id))
     assert ran is not None
     mismatch = [f for f in ran.findings if f.rule == "pin_name_mismatch"]
     assert len(mismatch) == 1
     assert "WRONGNAME" in mismatch[0].detail
 
 
+@pytest.mark.db_only(
+    reason="the document graph refuses a part naming a missing local footprint before the view can report it"
+)
 def test_gerber_banner_reports_not_checked_for_uncached_footprint(pcb, store) -> None:
     """A board whose ONLY finding is 'this part cannot be checked' must
     not read clean on the fab path: '0 errors, 1 warn ✓' would present an
@@ -786,17 +783,16 @@ def test_must_terminate_still_outranks_a_topo_assignment() -> None:
     assert [(f.where, f.severity) for f in findings] == [("pin U1/MT", "error")]
 
 
-def test_topo_run_pin_assignment_reaches_view_drc(pcb, store) -> None:
+def test_topo_run_pin_assignment_reaches_view_drc(handler, records) -> None:
     """End to end (gr520797): a ``placer='topo'`` job's stored
     ``meta.topo_run.files['pins.json']`` re-routes its claimed pads off
     the spare-pad warn — the drc run names the slot the solver gave
     them instead of calling them unmarked spares."""
     from precis_pcb import check_run
 
-    pcb.put(id="d-mini-topo", args=_mini_design())
-    ref = store.get_ref(kind="pcb", id="d-mini-topo")
-    assert ref is not None
-    store.insert_ref(
+    handler.put(id="d-mini-topo", args=_mini_design())
+    target, ref = handler._read_target("d-mini-topo")
+    records.insert_ref(
         kind="job",
         slug=None,
         title="pcb_place topo test",
@@ -820,12 +816,12 @@ def test_topo_run_pin_assignment_reaches_view_drc(pcb, store) -> None:
     )
 
     # The reader itself: newest job's pins.json, str()-normalised.
-    assert check_run._topo_pin_assign(store, int(ref.id)) == {
+    assert check_run._topo_pin_assign(target.store, int(ref.id)) == {
         ("U1", "SPARE"): "S1_M",
         ("U2", "SPARE"): "P0.02_AIN0",
     }
 
-    ran = pcb._drc_run(int(ref.id), store.pcb_load(ref.id))
+    ran = target._drc_run(int(ref.id), target.store.pcb_load(ref.id))
     assert ran is not None
     un = [f for f in ran.findings if f.rule == "unconnected_pin"]
     # MT still errors; each part's SPARE reports under its slot, and no
@@ -837,13 +833,12 @@ def test_topo_run_pin_assignment_reaches_view_drc(pcb, store) -> None:
         "part U1": ({"slot": "S1_M", "pin": "SPARE"},),
         "part U2": ({"slot": "P0.02_AIN0", "pin": "SPARE"},),
     }
-    assert "S1_M" in pcb.get(id="d-mini-topo", view="drc").body
+    assert "S1_M" in handler.get(id="d-mini-topo", view="drc").body
 
 
-def test_no_topo_run_means_no_assignment(pcb, store) -> None:
+def test_no_topo_run_means_no_assignment(handler) -> None:
     from precis_pcb import check_run
 
-    pcb.put(id="d-mini-notopo", args=_mini_design())
-    ref = store.get_ref(kind="pcb", id="d-mini-notopo")
-    assert ref is not None
-    assert check_run._topo_pin_assign(store, int(ref.id)) == {}
+    handler.put(id="d-mini-notopo", args=_mini_design())
+    target, ref = handler._read_target("d-mini-notopo")
+    assert check_run._topo_pin_assign(target.store, int(ref.id)) == {}

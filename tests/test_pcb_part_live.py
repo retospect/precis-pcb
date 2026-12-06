@@ -12,11 +12,11 @@ returns the row; free-text search still uses the keyword listing
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
 
-from precis.dispatch import Hub
 from precis.vendor import jlc_api
 
 #: Trimmed real row: keyword 'C2655145' → AS7341 DLGT (expand, stock 492).
@@ -117,33 +117,33 @@ def test_pcb_apply_normalizes_part_to_c_number(store):
 # ── view='availability' (EOL sweep) ──────────────────────────────────
 
 
-def _board(store, slug: str, parts: dict[str, str | None]) -> int:
-    ref, _created, _counts = store.pcb_apply(
-        slug=slug,
-        title=f"board {slug}",
-        components=[
-            {"refdes": refdes, "part_lcsc": lcsc, "pins": [{"name": "1"}]}
-            for refdes, lcsc in parts.items()
-        ],
-        nets=[],
-        connections=[],
+def _board(make_design, slug, parts):
+    make_design(
+        slug,
+        {
+            "nets": [],
+            "connections": [],
+            "components": [
+                {"refdes": refdes, "part": lcsc, "pins": [{"name": "1"}]}
+                for refdes, lcsc in parts.items()
+            ],
+        },
+        via_put=False,
     )
-    return int(ref.id)
 
 
-def _age_row(store, lcsc: str, days: int) -> None:
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE parts SET refreshed_at = now() - make_interval(days => %s) "
-            "WHERE lcsc = %s",
-            (days, lcsc),
-        )
+def _live_refresh(host, records, client, monkeypatch):
+    def refresh(number):
+        return jlc_api.live_refresh_many(records, [number], client=client)[number]
+
+    monkeypatch.setattr(host.catalog, "refresh", refresh)
 
 
-def test_availability_view_sweeps_stale_rows_live(store, creds):
-    from precis_pcb.handler import PcbHandler
+def test_availability_view_sweeps_stale_rows_live(
+    handler, host, records, make_design, monkeypatch, creds
+):
 
-    store.parts_import(
+    records.parts_import(
         [
             {
                 "lcsc": "C25804",
@@ -157,9 +157,11 @@ def test_availability_view_sweeps_stale_rows_live(store, creds):
             {"lcsc": "C2655145", "mfr_part": "OLD-ALS", "stock": 3},
         ]
     )
-    _age_row(store, "C2655145", days=2)
-    board = _board(
-        store,
+    host.catalog.parts["C2655145"]["refreshed_at"] = (
+        datetime.now(UTC) - timedelta(days=2)
+    ).isoformat()
+    _board(
+        make_design,
         "sweep",
         {
             "U1": "C2655145",  # stale row → live hit, re-catalogued
@@ -170,11 +172,8 @@ def test_availability_view_sweeps_stale_rows_live(store, creds):
     )
     fetched: list[str] = []
     client = _api_client({"C2655145": API_C2655145}, fetched)
-    pcb = PcbHandler(
-        hub=Hub(store=store),
-        live_refresh=lambda s, lcs: jlc_api.live_refresh_many(s, lcs, client=client),
-    )
-    body = pcb.get(id="sweep", view="availability").body
+    _live_refresh(host, records, client, monkeypatch)
+    body = handler.get(id="sweep", view="availability").body
     # The live pass refreshed only the stale/absent rows.
     assert "C25804" not in fetched  # fresh row: untouched
     assert set(fetched) == {"C2655145", "C99999999"}
@@ -185,10 +184,9 @@ def test_availability_view_sweeps_stale_rows_live(store, creds):
     assert "no LCSC number" in body  # J1's line
 
 
-def test_availability_view_renders_lifecycle_signals(store):
-    from precis_pcb.handler import PcbHandler
+def test_availability_view_renders_lifecycle_signals(handler, records, make_design):
 
-    store.parts_import(
+    records.parts_import(
         [
             {
                 "lcsc": "C2177020",
@@ -200,9 +198,8 @@ def test_availability_view_renders_lifecycle_signals(store):
             }
         ]
     )
-    _board(store, "eol", {"R1": "C2177020"})
-    pcb = PcbHandler(hub=Hub(store=store), live_refresh=lambda *a, **k: {})
-    body = pcb.get(id="eol", view="availability").body
+    _board(make_design, "eol", {"R1": "C2177020"})
+    body = handler.get(id="eol", view="availability").body
     assert "merged→C9001" in body
     assert "alts C111,C222" in body
     assert "stock-loss 4" in body  # warehouse write-offs, self-explaining
@@ -210,40 +207,38 @@ def test_availability_view_renders_lifecycle_signals(store):
     assert "ext" in body  # library class column
 
 
-def test_availability_lib_survives_a_live_refresh(store, creds):
+def test_availability_lib_survives_a_live_refresh(
+    handler, host, records, make_design, monkeypatch, creds
+):
     """gr495286: a Basic part's ``lib`` cell must stay ``basic`` after the
     stale-row live refresh — the detail endpoint spells the class
     ``libraryType``, which ``normalize_api_row`` used to drop, writing
     ``basic=False`` over the catalog's flag."""
-    from precis_pcb.handler import PcbHandler
 
-    store.parts_import([{"lcsc": "C1525", "basic": True, "stock": 5}])
-    _age_row(store, "C1525", days=2)
-    _board(store, "libflag", {"C1": "C1525"})
+    records.parts_import([{"lcsc": "C1525", "basic": True, "stock": 5}])
+    host.catalog.parts["C1525"]["refreshed_at"] = (
+        datetime.now(UTC) - timedelta(days=2)
+    ).isoformat()
+    _board(make_design, "libflag", {"C1": "C1525"})
     client = _api_client(
         {"C1525": {"componentCode": "C1525", "libraryType": "base", "stockCount": 42}}
     )
-    pcb = PcbHandler(
-        hub=Hub(store=store),
-        live_refresh=lambda s, lcs: jlc_api.live_refresh_many(s, lcs, client=client),
-    )
-    body = pcb.get(id="libflag", view="availability").body
+    _live_refresh(host, records, client, monkeypatch)
+    body = handler.get(id="libflag", view="availability").body
     assert "\tbasic\t" in body
     assert "\text\t" not in body
 
 
-def test_availability_live_refresh_is_bounded(store, creds):
-    from precis_pcb.handler import PcbHandler
+def test_availability_live_refresh_is_bounded(
+    handler, host, records, make_design, monkeypatch, creds
+):
 
     parts: dict[str, str | None] = {f"U{i}": f"C9{i:07d}" for i in range(15)}
-    _board(store, "fat", parts)
+    _board(make_design, "fat", parts)
     calls: list[str] = []
     client = _api_client({}, calls)
-    pcb = PcbHandler(
-        hub=Hub(store=store),
-        live_refresh=lambda s, lcs: jlc_api.live_refresh_many(s, lcs, client=client),
-    )
-    body = pcb.get(id="fat", view="availability").body
+    _live_refresh(host, records, client, monkeypatch)
+    body = handler.get(id="fat", view="availability").body
     assert len(calls) == jlc_api._LIVE_BATCH_MAX  # 12, not 15
     assert "skipped (bounded)" in body
     assert body.count("not in catalog") >= 3

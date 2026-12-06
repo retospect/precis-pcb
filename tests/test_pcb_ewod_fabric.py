@@ -32,9 +32,8 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import generators as G
-from precis_pcb.handler import PcbHandler
+from tests.host_fixtures import edit_design
 
 
 def _copper_by_ctype(
@@ -196,11 +195,6 @@ def test_fabric_ledger_tracks_rim_virtual_plaza_tiles_too():
 # ── 4. envelope refusal (store-layer behaviour, generator-supplied data) ──
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
 def _array_args(**params: Any) -> dict[str, Any]:
     return {
         "generators": [
@@ -209,7 +203,7 @@ def _array_args(**params: Any) -> dict[str, Any]:
     }
 
 
-def test_envelope_refuses_reapply_after_the_board_stackup_shrinks(pcb):
+def test_envelope_refuses_reapply_after_the_board_stackup_shrinks(handler):
     """docs/backlog/pcb-pre-place-route-blocks.md's "Rule envelope is a
     hard gate": the fabric records the layer count it was solved under
     (``ledger['fabric']`` doesn't carry this directly -- each copper
@@ -217,35 +211,17 @@ def test_envelope_refuses_reapply_after_the_board_stackup_shrinks(pcb):
     _fabric_envelope`); a board whose stackup has since shrunk below that
     refuses re-apply with a named reason rather than keeping copper that
     may no longer be legal."""
-    pcb.put(id="ewod-env-1", args=_array_args(grid=[3, 3]))
-    ref = pcb.store.get_ref(kind="pcb", id="ewod-env-1")
-    assert ref is not None
-    board = pcb.store.pcb_load(ref.id)["board"]
-    assert board is not None
-
-    # Shrink the board's own stackup to 2 layers directly (no authoring
-    # verb for this yet -- module docstring's own "put(stackup=...)"
-    # forward-reference) so the NEXT apply's envelope disagrees.
-    import json
-
-    with pcb.store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE pcb_boards SET stackup = %s WHERE board_id = %s",
-            (
-                json.dumps(
-                    [
-                        {"name": "F.Cu", "role": "signal"},
-                        {"name": "B.Cu", "role": "signal"},
-                    ]
-                ),
-                board["board_id"],
-            ),
-        )
+    handler.put(id="ewod-env-1", args=_array_args(grid=[3, 3]))
+    with edit_design(handler.host, "ewod-env-1") as saved:
+        saved.board.setdefault("meta", {})["stackup_layers"] = [
+            {"name": "F.Cu", "role": "signal"},
+            {"name": "B.Cu", "role": "signal"},
+        ]
 
     # A changed-params re-apply re-expands the fabric and tries to write
     # it against the now-2-layer board -- refuses.
     with pytest.raises(Exception, match="envelope mismatch"):
-        pcb.put(id="ewod-env-1", args=_array_args(grid=[3, 3], gap=0.12))
+        handler.put(id="ewod-env-1", args=_array_args(grid=[3, 3], gap=0.12))
 
 
 # ── 5. B.Cu fan-out scope ────────────────────────────────────────────────
@@ -609,22 +585,18 @@ def test_expand_is_a_pure_function_of_generator_name_and_params():
     assert exp1.canonical_params == exp2.canonical_params
 
 
-def test_reapplying_the_same_params_through_the_store_is_a_copper_noop(pcb):
-    pcb.put(id="ewod-det-1", args=_array_args(grid=[3, 3]))
-    ref = pcb.store.get_ref(kind="pcb", id="ewod-det-1")
-    assert ref is not None
-    board = pcb.store.pcb_load(ref.id)["board"]
-    assert board is not None
+def test_reapplying_the_same_params_through_the_store_is_a_copper_noop(handler, design):
+    handler.put(id="ewod-det-1", args=_array_args(grid=[3, 3]))
     before = sorted(
-        pcb.store.pcb_fixed_copper_list(int(board["board_id"])),
+        design("ewod-det-1").fixed_copper,
         key=lambda r: (r["ctype"], r["net"] or ""),
     )
 
-    resp = pcb.put(id="ewod-det-1", args=_array_args(grid=[3, 3]))
+    resp = handler.put(id="ewod-det-1", args=_array_args(grid=[3, 3]))
     assert "generator(s) applied" not in resp.body  # no-op branch
 
     after = sorted(
-        pcb.store.pcb_fixed_copper_list(int(board["board_id"])),
+        design("ewod-det-1").fixed_copper,
         key=lambda r: (r["ctype"], r["net"] or ""),
     )
     assert before == after

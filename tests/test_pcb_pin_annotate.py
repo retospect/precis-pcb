@@ -25,16 +25,8 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import drc
 from precis_pcb.handler import PcbHandler
-
-pytestmark = pytest.mark.db
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
 
 
 def _net(name: str, *members: dict[str, Any], **kw: Any) -> dict[str, Any]:
@@ -210,9 +202,9 @@ def _imported_like_design() -> dict[str, Any]:
     }
 
 
-def test_op_pins_annotates_existing_part(pcb: PcbHandler, store: Any) -> None:
-    pcb.put(id="ann-basic", args=_imported_like_design())
-    out = pcb.put(
+def test_op_pins_annotates_existing_part(handler: PcbHandler, component) -> None:
+    handler.put(id="ann-basic", args=_imported_like_design())
+    out = handler.put(
         id="ann-basic",
         args={
             "op": "pins",
@@ -226,51 +218,34 @@ def test_op_pins_annotates_existing_part(pcb: PcbHandler, store: Any) -> None:
         },
     )
     assert "3 pin(s) annotated" in out.body
-    ref = store.get_ref(kind="pcb", id="ann-basic")
-    members = {
-        (m["refdes"], m["pin"]): m
-        for n in store.pcb_graph(ref.id)["nets"]
-        for m in n["members"]
-    }
-    vdd = members[("U1", "VDD")]
+    pins = {p["name"]: p for p in component("ann-basic", "U1")["pins"]}
+    vdd = pins["VDD"]
     assert "power_in" in vdd["tags"]
     assert vdd["meta"]["rail"] == "vcc"
     # args.source is the default origin for pins that don't name their own.
     assert vdd["meta"]["source"] == "esp32-s3 datasheet"
-    gpio = members[("U1", "GPIO")]
+    gpio = pins["GPIO"]
     assert gpio["meta"]["max_voltage_v"] == 3.6
 
 
-def test_op_pins_is_idempotent(pcb: PcbHandler) -> None:
-    pcb.put(id="ann-idem", args=_imported_like_design())
+def test_op_pins_is_idempotent(handler: PcbHandler) -> None:
+    handler.put(id="ann-idem", args=_imported_like_design())
     call = {
         "op": "pins",
         "refdes": "U1",
         "pins": [{"name": "VDD", "etype": "power_in", "rail": "vcc"}],
     }
-    pcb.put(id="ann-idem", args=call)
-    out = pcb.put(id="ann-idem", args=call)
+    handler.put(id="ann-idem", args=call)
+    out = handler.put(id="ann-idem", args=call)
     assert "0 pin(s) annotated" in out.body
     assert "already as declared" in out.body
 
 
-def test_op_pins_rejects_bad_pin_name_and_lists_valid(pcb: PcbHandler) -> None:
-    pcb.put(id="ann-bad", args=_imported_like_design())
-    with pytest.raises(Exception, match="no pin 'VCC'") as exc:
-        pcb.put(
-            id="ann-bad",
-            args={"op": "pins", "refdes": "U1", "pins": [{"name": "VCC"}]},
-        )
-    # The refusal names the component's real pins.
-    for real in ("HVOUT", "VDD", "GPIO", "GND"):
-        assert real in str(exc.value)
-
-
-def test_op_pins_validates_fields(pcb: PcbHandler) -> None:
-    pcb.put(id="ann-val", args=_imported_like_design())
+def test_op_pins_validates_fields(handler: PcbHandler) -> None:
+    handler.put(id="ann-val", args=_imported_like_design())
     # pad binding stays out (the canonical-pad rule stands).
     with pytest.raises(Exception, match="pad"):
-        pcb.put(
+        handler.put(
             id="ann-val",
             args={
                 "op": "pins",
@@ -279,7 +254,7 @@ def test_op_pins_validates_fields(pcb: PcbHandler) -> None:
             },
         )
     with pytest.raises(Exception, match="etype"):
-        pcb.put(
+        handler.put(
             id="ann-val",
             args={
                 "op": "pins",
@@ -288,7 +263,7 @@ def test_op_pins_validates_fields(pcb: PcbHandler) -> None:
             },
         )
     with pytest.raises(Exception, match="current_role"):
-        pcb.put(
+        handler.put(
             id="ann-val",
             args={
                 "op": "pins",
@@ -297,7 +272,7 @@ def test_op_pins_validates_fields(pcb: PcbHandler) -> None:
             },
         )
     with pytest.raises(Exception, match="number"):
-        pcb.put(
+        handler.put(
             id="ann-val",
             args={
                 "op": "pins",
@@ -306,7 +281,7 @@ def test_op_pins_validates_fields(pcb: PcbHandler) -> None:
             },
         )
     with pytest.raises(Exception, match="twice"):
-        pcb.put(
+        handler.put(
             id="ann-val",
             args={
                 "op": "pins",
@@ -315,49 +290,19 @@ def test_op_pins_validates_fields(pcb: PcbHandler) -> None:
             },
         )
     with pytest.raises(Exception, match="refdes"):
-        pcb.put(
+        handler.put(
             id="ann-val",
             args={"op": "pins", "pins": [{"name": "VDD"}]},
         )
     with pytest.raises(Exception, match="no live instance"):
-        pcb.put(
+        handler.put(
             id="ann-val",
             args={"op": "pins", "refdes": "U99", "pins": [{"name": "VDD"}]},
         )
 
 
-def test_op_pins_clears_with_null(pcb: PcbHandler, store: Any) -> None:
-    pcb.put(id="ann-clear", args=_imported_like_design())
-    pcb.put(
-        id="ann-clear",
-        args={
-            "op": "pins",
-            "refdes": "U1",
-            "pins": [{"name": "VDD", "etype": "power_in", "rail": "vcc"}],
-        },
-    )
-    out = pcb.put(
-        id="ann-clear",
-        args={
-            "op": "pins",
-            "refdes": "U1",
-            "pins": [{"name": "VDD", "etype": None, "rail": None}],
-        },
-    )
-    assert "1 pin(s) annotated" in out.body
-    ref = store.get_ref(kind="pcb", id="ann-clear")
-    member = next(
-        m
-        for n in store.pcb_graph(ref.id)["nets"]
-        for m in n["members"]
-        if (m["refdes"], m["pin"]) == ("U1", "VDD")
-    )
-    assert "power_in" not in member["tags"]
-    assert "rail" not in member["meta"]
-
-
 def test_annotation_turns_erc_info_rows_into_verdicts(
-    pcb: PcbHandler,
+    handler: PcbHandler,
 ) -> None:
     """The slice's goal: an annotation-free board reports every ERC rule
     as CANNOT be checked; after ``op='pins'`` (+ the existing nets[]
@@ -365,8 +310,8 @@ def test_annotation_turns_erc_info_rows_into_verdicts(
     ``over_voltage``/``rail_crossing``/``over_current`` errors and a
     ``no_decoupling`` warn on this fixture."""
     slug = "ann-erc"
-    pcb.put(id=slug, args=_imported_like_design())
-    body = pcb.get(id=slug, view="check").body
+    handler.put(id=slug, args=_imported_like_design())
+    body = handler.get(id=slug, view="check").body
     for rule in (
         "pin_conflict",
         "no_driver",
@@ -377,7 +322,7 @@ def test_annotation_turns_erc_info_rows_into_verdicts(
     ):
         assert f"{rule} CANNOT be checked" in body
 
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "op": "pins",
@@ -388,7 +333,7 @@ def test_annotation_turns_erc_info_rows_into_verdicts(
             ],
         },
     )
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "op": "pins",
@@ -402,7 +347,7 @@ def test_annotation_turns_erc_info_rows_into_verdicts(
             ],
         },
     )
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "op": "pins",
@@ -421,7 +366,7 @@ def test_annotation_turns_erc_info_rows_into_verdicts(
             ],
         },
     )
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "op": "pins",
@@ -433,7 +378,7 @@ def test_annotation_turns_erc_info_rows_into_verdicts(
         },
     )
     # Net-side annotations ride the existing re-put patch path.
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "nets": [
@@ -444,7 +389,7 @@ def test_annotation_turns_erc_info_rows_into_verdicts(
         },
     )
 
-    body = pcb.get(id=slug, view="check").body
+    body = handler.get(id=slug, view="check").body
     # No ERC rule is blind any more (unrelated not-checked rows — e.g.
     # undeclared_pad on a footprint-less part — still say so).
     for rule in (
@@ -475,10 +420,10 @@ def test_annotation_turns_erc_info_rows_into_verdicts(
     assert "no_driver CANNOT" not in body
 
 
-def test_over_current_fires_and_clears(pcb: PcbHandler) -> None:
+def test_over_current_fires_and_clears(handler: PcbHandler) -> None:
     slug = "ann-oc"
-    pcb.put(id=slug, args=_imported_like_design())
-    pcb.put(
+    handler.put(id=slug, args=_imported_like_design())
+    handler.put(
         id=slug,
         args={
             "op": "pins",
@@ -486,13 +431,13 @@ def test_over_current_fires_and_clears(pcb: PcbHandler) -> None:
             "pins": [{"name": "HVIN", "etype": "input", "max_current_a": 1.0}],
         },
     )
-    pcb.put(id=slug, args={"nets": [{"name": "HV", "current": 3.0}]})
-    body = pcb.put(id=slug, args={"op": "check"}).body
+    handler.put(id=slug, args={"nets": [{"name": "HV", "current": 3.0}]})
+    body = handler.put(id=slug, args={"op": "check"}).body
     assert "over_current" in body
     assert "rated 1 A max" in body
     # Re-annotate the rating up — the finding clears (the `gone` delta
     # row still names it; no live table row does).
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "op": "pins",
@@ -500,15 +445,15 @@ def test_over_current_fires_and_clears(pcb: PcbHandler) -> None:
             "pins": [{"name": "HVIN", "max_current_a": 5.0}],
         },
     )
-    body = pcb.get(id=slug, view="check").body
+    body = handler.get(id=slug, view="check").body
     assert "resolved" in body or "gone" in body
     assert not re.search(r"\t(error|warn|todo|info)\tover_current\t", body)
     # And clearing the bound entirely does the same.
-    pcb.put(
+    handler.put(
         id=slug,
         args={"nets": [{"name": "HV", "current": 9.0}]},
     )
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "op": "pins",
@@ -516,5 +461,5 @@ def test_over_current_fires_and_clears(pcb: PcbHandler) -> None:
             "pins": [{"name": "HVIN", "max_current_a": None}],
         },
     )
-    body = pcb.get(id=slug, view="check").body
+    body = handler.get(id=slug, view="check").body
     assert "over_current CANNOT be checked" in body

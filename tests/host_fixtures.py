@@ -219,6 +219,23 @@ def run_job(host, records):
     return run
 
 
+@pytest.fixture
+def run_queued_place(records, run_job):
+    """Run the place job queued by the put and require it to finish successfully."""
+
+    def run(parent):
+        (job,) = (
+            job
+            for job in records.recent_refs(["job"], parent_id=parent, limit=None)
+            if job.meta["job_type"] == "pcb_place"
+            and Tag.closed("STATUS", "queued") in records.tags_for(job.id)
+        )
+        run_job("pcb_place", job.id)
+        assert Tag.closed("STATUS", "succeeded") in records.tags_for(job.id)
+
+    return run
+
+
 def job_recording_records(meta):
     """The installed checklists and the host records visible before dispatch."""
     state = MemoryRecords(MemoryHost(allocate=count(1).__next__))
@@ -706,6 +723,32 @@ class MemoryRecords:
         )
         self._host.catalog.records[lcsc] = ref.id
         return ref.id
+
+    def part_footprint_get(self, lcsc):
+        return self._host.catalog.footprint(lcsc)
+
+    def component_role_categories(self):
+        return {}
+
+    def parts_import(self, rows):
+        restocked = 0
+        for row in rows:
+            number = row["lcsc"]
+            previous = self._host.catalog.part(number)
+            stock = int(row.get("stock") or 0)
+            up = previous is not None and stock > int(previous.get("stock") or 0)
+            restocked += up
+            part = previous or {}
+            part.update({k: deepcopy(v) for k, v in row.items() if v is not None})
+            part.update(
+                basic=bool(row.get("basic")),
+                stock=stock,
+                restock_count=part.get("restock_count", 0) + up,
+                ewma_stock=0.7 * part.get("ewma_stock", stock) + 0.3 * stock,
+                refreshed_at=self._clock().isoformat(),
+            )
+            self._host.catalog.parts[number] = part
+        return {"upserted": len(rows), "restocked": restocked}
 
     def part_ref_id(self, lcsc, *, conn=None):
         return self._host.catalog.record(lcsc.strip().upper())
@@ -1398,6 +1441,41 @@ def plane_rows(handler):
 
 
 @pytest.fixture
+def component(design):
+    def read(slug, refdes):
+        return next(
+            c for c in design(slug).batch()["components"] if c["refdes"] == refdes
+        )
+
+    return read
+
+
+@pytest.fixture
+def host_snapshot(host, records):
+    """Capture document revisions and the surrounding records for rollback/read checks."""
+
+    def capture():
+        docs = host.documents()
+        refs = records.recent_refs(["pcb", "job", "part"], limit=None)
+        return (
+            {name: docs.read(name).revision for name in docs.names()},
+            [
+                (
+                    ref,
+                    records.tags_for(ref.id),
+                    records.list_chunks_for_ref(ref.id),
+                    records.links_for(ref.id),
+                )
+                for ref in refs
+            ],
+            deepcopy(host.catalog.footprints),
+            deepcopy(host.jobs.queued),
+        )
+
+    return capture
+
+
+@pytest.fixture
 def make_design(host, handler, design):
     def make(slug, batch=None, *, via_put=True):
         if batch is None:
@@ -1411,6 +1489,150 @@ def make_design(host, handler, design):
         return design(slug)
 
     return make
+
+
+@pytest.fixture
+def stale_ewod(host):
+    """Read the captured v3 geometry and placement without expanding the recipe."""
+    from pathlib import Path
+
+    from precis_pcb.board_script import _deauth_pad
+    from precis_pcb.snapshot import _upgrade_legacy, read_snapshot
+
+    slug = "ewod-dogfood-6-escape-regression"
+    fixture = read_snapshot(Path("tests/fixtures/pcb/ewod-dogfood-6-replay-v1.json.gz"))
+    tables = _upgrade_legacy(fixture)["tables"]
+    (generator,) = tables["pcb_generators"]
+    (footprint,) = tables["pcb_local_footprints"]
+    features = [
+        {
+            k: row[k]
+            for k in ("ftype", "geom", "layer", "note", "rot")
+            if row[k] is not None
+        }
+        for row in tables["pcb_features"]
+    ]
+    parts = {c["component_id"]: c for c in tables["pcb_components"]}
+    pins = {p["pin_id"]: p for p in tables["pcb_pins"]}
+    net_names = {n["net_id"]: n["name"] for n in tables["pcb_nets"]}
+    refdes = {i["instance_id"]: i["refdes"] for i in tables["pcb_instances"]}
+    components = []
+    for inst in tables["pcb_instances"]:
+        part = parts[inst["component_id"]]
+        components.append(
+            {
+                **{
+                    k: inst[k]
+                    for k in ("refdes", "x", "y", "rot", "layer", "fixed", "roles")
+                    if inst[k] is not None
+                },
+                "label": part["label"],
+                "part": part["part_lcsc"],
+                "footprint": part["footprint"],
+                **part["meta"],
+                "pins": [
+                    {
+                        k: p[k]
+                        for k in ("name", "pad", "tags", "meta")
+                        if p[k] is not None
+                    }
+                    for p in pins.values()
+                    if p["component_id"] == inst["component_id"]
+                ],
+            }
+        )
+    recipe = {k: generator[k] for k in ("name", "generator", "params")}
+    batch = {
+        "generators": [recipe],
+        "components": components,
+        "nets": [
+            {"name": n["name"], "class": n["net_class"]} for n in tables["pcb_nets"]
+        ],
+        "connections": [
+            {
+                "refdes": refdes[c["instance_id"]],
+                "pin": pins[c["pin_id"]]["name"],
+                "net": net_names[c["net_id"]],
+            }
+            for c in tables["pcb_netconns"]
+        ],
+        "net_classes": {r["name"]: r["rules"] for r in tables["pcb_net_classes"]},
+        "features": [f for f in features if not f.get("note")],
+        "footprints": [
+            {
+                **{
+                    k: footprint[k]
+                    for k in ("name", "pin_map", "courtyard", "centroid", "holes")
+                },
+                "pads": [_deauth_pad(p) for p in footprint["pads"]],
+            }
+        ],
+        "meta": {"stackup_layers": tables["pcb_boards"][0]["stackup"]},
+    }
+    for fp in tables["part_footprints"]:
+        host.catalog.put_footprint(fp["lcsc"], fp)
+    saved = design_from_batch(slug, fixture["design"]["title"], batch)
+    saved.generated = {
+        "ARR1": {
+            **{k: generator[k] for k in ("ledger", "refdes", "version")},
+            "features": [f for f in features if f.get("note") == "generator:ARR1"],
+            "measures": [],
+        }
+    }
+    saved.fixed_copper = [
+        {
+            **r["geom"],
+            **{
+                k: r[k]
+                for k in (
+                    "ctype",
+                    "layer",
+                    "generator",
+                    "generator_name",
+                    "generator_version",
+                    "envelope",
+                )
+            },
+            "fixed": True,
+            "net": net_names[r["net_id"]],
+        }
+        for r in tables["pcb_fixed_copper"]
+    ]
+    saved.last_place = fixture["design"]["meta"]["last_place"]
+    saved.routes = {
+        "last_route": fixture["design"]["meta"]["last_route"],
+        "for": saved.revision(),
+        "routes": {
+            net_names[r["net_id"]]: {
+                k: r[k]
+                for k in ("tree", "topology", "layer_assign", "status", "fail", "meta")
+            }
+            for r in tables["pcb_routes"]
+        },
+        "copper": [
+            {
+                **r["geom"],
+                "ctype": r["ctype"],
+                "layer": r["layer"],
+                "net": net_names[r["net_id"]],
+            }
+            for r in tables["pcb_copper"]
+        ],
+        "planes": [],
+    }
+    # The v3 replay predates solver hashes. An empty stamp keeps the
+    # historical pin assignments without claiming a matching solver input.
+    saved.snapshots = [
+        {
+            "pins": row["pins"],
+            "prior": row["prior"],
+            "meta": row["meta"],
+            "content_hash": row["content_hash"] or "",
+        }
+        for row in tables["pcb_netlist_snapshots"]
+    ]
+    write_design(host.documents(), saved, expect=None)
+    return slug
 
 
 @pytest.fixture

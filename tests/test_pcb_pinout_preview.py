@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import copy
-import json
-from contextlib import nullcontext
 from typing import Any
 
 import pytest
@@ -12,7 +10,9 @@ import pytest
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis_pcb import eyes
+from precis_pcb.design_reader import ViewReader
 from precis_pcb.handler import PcbHandler
+from tests.host_fixtures import edit_design
 
 _CENTERS = [(-2, 1), (0, 1), (3, 1), (-2, -1), (0, -1), (3, -1)]
 _NAMES = ["VCC", "CLK", "DATA", "GND", "NC", "AUX"]
@@ -143,55 +143,54 @@ def test_distinct_null_names_remain_unknown_without_ownership_conflict():
     )
 
 
-@pytest.fixture
-def board(store):
-    pcb = PcbHandler(hub=Hub(store=store))
+def _board_args():
     fp = _fp()
     fp["pads"].append({**fp["pads"][-1], "x": 4})
-    pcb.put(
-        id="preview-test",
-        args={
-            "footprints": [
-                {
-                    "name": "ASYM6",
-                    "pads": [{**p, "pin": p["number"]} for p in fp["pads"]],
-                    "pin_map": fp["pin_map"],
-                },
-                # gr524240: the put refuses a partless footprint name
-                # nothing authored — author it, then drop the row below
-                # to leave the pre-rule dangling state J_MISSING needs.
-                {
-                    "name": "NO_GEOMETRY",
-                    "pads": [
-                        {"pin": "1", "shape": "circle", "x": 0.0, "y": 0.0, "w": 1.0}
-                    ],
-                },
-            ],
-            "components": [
-                {
-                    "refdes": refdes,
-                    "footprint": "ASYM6",
-                    "x": x,
-                    "y": y,
-                    "rot": rot,
-                    "layer": layer,
-                    "pins": [{"name": "CLK", "pad": "2"}],
-                }
-                for refdes, x, y, rot, layer in [
-                    ("J_TOP", 10, 20, 0, "top"),
-                    ("J_BOTTOM", 30, 40, 90, "bottom"),
-                ]
+    return {
+        "footprints": [
+            {
+                "name": "ASYM6",
+                "pads": [{**p, "pin": p["number"]} for p in fp["pads"]],
+                "pin_map": fp["pin_map"],
+            },
+            # gr524240: the put refuses a partless footprint name
+            # nothing authored — author it, then drop the row below
+            # to leave the pre-rule dangling state J_MISSING needs.
+            {
+                "name": "NO_GEOMETRY",
+                "pads": [{"pin": "1", "shape": "circle", "x": 0.0, "y": 0.0, "w": 1.0}],
+            },
+        ],
+        "components": [
+            {
+                "refdes": refdes,
+                "footprint": "ASYM6",
+                "x": x,
+                "y": y,
+                "rot": rot,
+                "layer": layer,
+                "pins": [{"name": "CLK", "pad": "2"}],
+            }
+            for refdes, x, y, rot, layer in [
+                ("J_TOP", 10, 20, 0, "top"),
+                ("J_BOTTOM", 30, 40, 90, "bottom"),
             ]
-            + [
-                {"refdes": "J_UNPLACED", "footprint": "ASYM6"},
-                {"refdes": "J_MISSING", "footprint": "NO_GEOMETRY"},
-            ],
-            "connections": [
-                {"refdes": refdes, "pin": "CLK", "net": "STORED_CLK"}
-                for refdes in ("J_TOP", "J_BOTTOM")
-            ],
-        },
-    )
+        ]
+        + [
+            {"refdes": "J_UNPLACED", "footprint": "ASYM6"},
+            {"refdes": "J_MISSING", "footprint": "NO_GEOMETRY"},
+        ],
+        "connections": [
+            {"refdes": refdes, "pin": "CLK", "net": "STORED_CLK"}
+            for refdes in ("J_TOP", "J_BOTTOM")
+        ],
+    }
+
+
+@pytest.fixture
+def db_board(store):
+    pcb = PcbHandler(hub=Hub(store=store))
+    pcb.put(id="preview-test", args=_board_args())
     ref = store.get_ref(kind="pcb", id="preview-test")
     assert ref is not None
     with store._pcb_tx() as conn:
@@ -202,29 +201,16 @@ def board(store):
     return pcb
 
 
-def _snapshot(store):
-    with store.pool.connection() as conn:
-        tables = [
-            r[0]
-            for r in conn.execute(
-                "SELECT tablename FROM pg_tables WHERE schemaname='public' "
-                "AND (tablename LIKE 'pcb_%' OR tablename IN "
-                "('refs','chunks','ref_identifiers','ref_links','jobs'))"
-            ).fetchall()
-        ]
-        return {
-            table: sorted(
-                json.dumps(r[0], sort_keys=True, default=str)
-                for r in conn.execute(f'SELECT to_jsonb(t) FROM "{table}" t').fetchall()
-            )
-            for table in tables
-        }
+@pytest.fixture
+def board(handler):
+    handler.put(id="preview-test", args=_board_args())
+    return handler
 
 
 def test_handler_read_only_repeatable_and_legacy_compatibility(
-    board, store, monkeypatch
+    board, host_snapshot, monkeypatch
 ):
-    before = _snapshot(store)
+    before = host_snapshot()
     baselines = [
         board.get(id=id, **kw).body
         for id, kw in [
@@ -240,29 +226,20 @@ def test_handler_read_only_repeatable_and_legacy_compatibility(
 
     monkeypatch.setattr("precis_pcb.handler.fetch_footprint", forbidden)
     monkeypatch.setattr(board, "_queue_datasheets", forbidden)
-    monkeypatch.setattr(store, "pcb_apply", forbidden)
-    with store.pool.connection() as conn, conn.transaction():
-        conn.execute("SET TRANSACTION READ ONLY")
-        with monkeypatch.context() as patch:
-            patch.setattr(store.pool, "connection", lambda *a, **k: nullcontext(conn))
-            args = {"pins": _proposals()}
-            top = board.get(
-                id="preview-test#J_TOP", view="pinout-preview", args=args
-            ).body
-            bottom = board.get(
-                id="preview-test#J_BOTTOM", view="pinout-preview", args=args
-            ).body
-            assert (
-                top
-                == board.get(
-                    id="preview-test#J_TOP", view="pinout-preview", args=args
-                ).body
-            )
-            assert "8.0000\t21.0000" in top and "31.0000\t38.0000" in bottom
-            assert "29.0000\t44.0000" in bottom and "B.Cu" in bottom
-            assert "Unsaved read-only proposal" in top and "proposed-explicit" in top
-            assert "proposed nets/NC semantics: unknown" in top and "STORED_CLK" in top
-            assert "design-local-authored" in top
+    monkeypatch.setattr(board.host.documents(), "apply", forbidden)
+    args = {"pins": _proposals()}
+    top = board.get(id="preview-test#J_TOP", view="pinout-preview", args=args).body
+    bottom = board.get(
+        id="preview-test#J_BOTTOM", view="pinout-preview", args=args
+    ).body
+    assert (
+        top == board.get(id="preview-test#J_TOP", view="pinout-preview", args=args).body
+    )
+    assert "8.0000\t21.0000" in top and "31.0000\t38.0000" in bottom
+    assert "29.0000\t44.0000" in bottom and "B.Cu" in bottom
+    assert "Unsaved read-only proposal" in top and "proposed-explicit" in top
+    assert "proposed nets/NC semantics: unknown" in top and "STORED_CLK" in top
+    assert "design-local-authored" in top
     after_reads = [
         board.get(id=id, **kw).body
         for id, kw in [
@@ -272,11 +249,14 @@ def test_handler_read_only_repeatable_and_legacy_compatibility(
             ("preview-test#J_TOP", {"view": "pinout"}),
         ]
     ]
-    assert after_reads == baselines and _snapshot(store) == before
+    assert after_reads == baselines and host_snapshot() == before
 
 
-def test_missing_geometry_keeps_explicit_proposals_and_unknowns(board):
-    text = board.get(
+@pytest.mark.db_only(
+    reason="the document graph refuses a part naming a missing local footprint before the view can report it"
+)
+def test_missing_geometry_keeps_explicit_proposals_and_unknowns(db_board):
+    text = db_board.get(
         id="preview-test#J_MISSING",
         view="pinout-preview",
         args={"pins": [{"name": "NC", "pad": None}, {"name": "LOST", "pad": "99"}]},
@@ -340,12 +320,12 @@ def test_unknown_refdes_empty_proposal_and_unplaced(board):
     assert "pinout-preview" in board.spec.views
 
 
-def test_physical_row_and_rendered_context_caps_are_actionable(
-    board, store, monkeypatch
-):
+def test_physical_row_and_rendered_context_caps_are_actionable(board, monkeypatch):
     fp = _fp()
     fp["pads"] = [{**fp["pads"][1]} for _ in range(65)]
-    monkeypatch.setattr(store, "pcb_local_footprints_for", lambda *a: {"ASYM6": fp})
+    monkeypatch.setattr(
+        ViewReader, "pcb_local_footprints_for", lambda *a: {"ASYM6": fp}
+    )
     with pytest.raises(BadInput, match="64 physical pad rows") as error:
         board.get(id="preview-test#J_TOP", view="pinout-preview", args={"pins": []})
     assert '"view": "pinout"' in str(error.value.next)
@@ -357,22 +337,15 @@ def test_physical_row_and_rendered_context_caps_are_actionable(
     assert "reduce proposals" in str(error.value.next)
 
 
-def test_catalog_cache_provenance_missing_cache_never_fetches(
-    board, store, monkeypatch
-):
-    store.pcb_apply(
-        slug="preview-test",
-        title="preview",
-        nets=[],
-        connections=[],
-        components=[
+def test_catalog_cache_provenance_missing_cache_never_fetches(board, monkeypatch):
+    with edit_design(board.host, "preview-test") as saved:
+        saved.board["components"].append(
             {
                 "refdes": "J_CACHED",
                 "part": "C999999999",
                 "footprint": "LOCAL_MUST_NOT_FALLBACK",
             }
-        ],
-    )
+        )
 
     def forbidden(*args, **kwargs):
         pytest.fail("preview fetched a provider or queued work")
@@ -387,7 +360,9 @@ def test_catalog_cache_provenance_missing_cache_never_fetches(
         and "geometry: unavailable" in missing
     )
     assert "no automatic fetch" in missing
-    store.part_footprint_put("C999999999", {**_fp(), "source": "fixture-stored-source"})
+    board.host.catalog.put_footprint(
+        "C999999999", {**_fp(), "source": "fixture-stored-source"}
+    )
     text = board.get(
         id="preview-test#J_CACHED", view="pinout-preview", args={"pins": _proposals()}
     ).body

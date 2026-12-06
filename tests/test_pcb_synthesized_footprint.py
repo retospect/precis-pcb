@@ -12,11 +12,7 @@ hole, unlike a via).
 
 from __future__ import annotations
 
-import pytest
-
-from precis.dispatch import Hub
 from precis_pcb import drc as pcb_drc
-from precis_pcb.handler import PcbHandler
 from precis_pcb.svg import _pad_el
 
 # A real, cached SOT-23-shaped footprint -- 2 pads, matching U1's pins
@@ -138,19 +134,14 @@ _DESIGN = {
 }
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
-def _seed(pcb, *, slug: str, cache_u2: bool) -> str:
+def _seed(handler, *, slug: str, cache_u2: bool) -> str:
     """The fixture design above -- U1's footprint always cached, U2's only
     when ``cache_u2`` (the knob the "footprint IS cached produces no
     finding" test flips)."""
-    pcb.put(id=slug, args=_DESIGN)
-    pcb.store.part_footprint_put("CREAL1", _REAL_FOOTPRINT)
+    handler.put(id=slug, args=_DESIGN)
+    handler.host.catalog.put_footprint("CREAL1", _REAL_FOOTPRINT)
     if cache_u2:
-        pcb.store.part_footprint_put("CGHOST1", _U2_FOOTPRINT)
+        handler.host.catalog.put_footprint("CGHOST1", _U2_FOOTPRINT)
     return slug
 
 
@@ -205,15 +196,13 @@ def test_check_synthesized_footprint_ignores_a_part_less_instance():
 # ── view='drc' (handler-level) ────────────────────────────────────────
 
 
-def test_drc_view_reports_exactly_one_synthesized_footprint_finding(pcb):
-    slug = _seed(pcb, slug="synthtest", cache_u2=False)
-    resp = pcb.get(id=slug, view="drc")
+def test_drc_view_reports_exactly_one_synthesized_footprint_finding(handler, design):
+    slug = _seed(handler, slug="synthtest", cache_u2=False)
+    resp = handler.get(id=slug, view="drc")
 
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    pcb._drc_run(ref.id, pcb.store.pcb_load(ref.id), record=True)  # view is read-only
-    pcb._drc_run(ref.id, pcb.store.pcb_load(ref.id), record=True)  # view is read-only
-    _run_id, findings = pcb.store.pcb_drc_findings_latest(ref.id)
+    handler.put(id=slug, args={"op": "check"})
+    handler.put(id=slug, args={"op": "check"})
+    findings = design(slug).checks[-1]["findings"]
     synth = [f for f in findings if f["rule"] == "synthesized_footprint"]
     assert len(synth) == 1
     assert synth[0]["severity"] == "error"
@@ -225,13 +214,14 @@ def test_drc_view_reports_exactly_one_synthesized_footprint_finding(pcb):
     assert "U2" in resp.body
 
 
-def test_drc_view_has_no_synthesized_footprint_finding_when_fully_cached(pcb):
-    slug = _seed(pcb, slug="synthtest-cached", cache_u2=True)
-    resp = pcb.get(id=slug, view="drc")
+def test_drc_view_has_no_synthesized_footprint_finding_when_fully_cached(
+    handler, design
+):
+    slug = _seed(handler, slug="synthtest-cached", cache_u2=True)
+    resp = handler.get(id=slug, view="drc")
 
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    _run_id, findings = pcb.store.pcb_drc_findings_latest(ref.id)
+    checks = design(slug).checks
+    findings = checks[-1]["findings"] if checks else []
     assert [f for f in findings if f["rule"] == "synthesized_footprint"] == []
     assert "have no cached footprint" not in resp.body
 
@@ -239,17 +229,17 @@ def test_drc_view_has_no_synthesized_footprint_finding_when_fully_cached(pcb):
 # ── level='fab' SVG desc/legend note ────────────────────────────────────
 
 
-def test_fab_svg_desc_names_the_synthesized_refdes_and_pin_count(pcb):
-    slug = _seed(pcb, slug="synthtest-svg", cache_u2=False)
-    resp = pcb.get(id=slug, view="svg", args={"level": "fab"})
+def test_fab_svg_desc_names_the_synthesized_refdes_and_pin_count(handler):
+    slug = _seed(handler, slug="synthtest-svg", cache_u2=False)
+    resp = handler.get(id=slug, view="svg", args={"level": "fab"})
     assert "<desc>synthesized footprints" in resp.body
     assert "synthesized footprint: U2 (3 pins)" in resp.body
     assert "geometry is a bound, not the part" in resp.body
 
 
-def test_fab_svg_desc_omits_the_note_when_fully_cached(pcb):
-    slug = _seed(pcb, slug="synthtest-svg-cached", cache_u2=True)
-    resp = pcb.get(id=slug, view="svg", args={"level": "fab"})
+def test_fab_svg_desc_omits_the_note_when_fully_cached(handler):
+    slug = _seed(handler, slug="synthtest-svg-cached", cache_u2=True)
+    resp = handler.get(id=slug, view="svg", args={"level": "fab"})
     assert "synthesized footprint" not in resp.body
 
 

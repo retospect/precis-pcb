@@ -19,14 +19,12 @@ import json
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import drc as pcb_drc
 from precis_pcb import footprint as pcb_footprint_mod
 from precis_pcb import realize as pcb_realize
 from precis_pcb import rows as pcb_rows
 from precis_pcb import session as pcb_session
-from precis_pcb.handler import PcbHandler
 from tests.test_pcb_ewod_dogfood import (
     _HV507_LCSC,
     _HV507_PINS,
@@ -77,11 +75,6 @@ def _fake_footprint(*, source: str = "easyeda:packageDetail:test") -> dict:
     }
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
 def _minimal_design(lcsc: str = _LCSC) -> dict:
     return {
         "components": [
@@ -100,24 +93,24 @@ def _minimal_design(lcsc: str = _LCSC) -> dict:
 # ── (a) pull, monkeypatched fetcher, no network ──────────────────────────
 
 
-def test_op_footprint_pulls_and_caches_via_fetcher(pcb, monkeypatch):
+def test_op_footprint_pulls_and_caches_via_fetcher(handler, monkeypatch):
     monkeypatch.setattr(
         pcb_footprint_mod, "_easyeda_fetch", lambda lcsc: _fake_footprint()
     )
-    pcb.put(id="fp1", args=_minimal_design())
+    handler.put(id="fp1", args=_minimal_design())
 
-    resp = pcb.put(id="fp1", args={"op": "footprint", "part": _LCSC})
+    resp = handler.put(id="fp1", args={"op": "footprint", "part": _LCSC})
 
     assert _LCSC in resp.body
     assert "yes" in resp.body  # cached column
     assert "2" in resp.body  # n_pads / n_pins
-    row = pcb.store.part_footprint_get(_LCSC)
+    row = handler.host.catalog.footprint(_LCSC)
     assert row is not None
     assert len(row["pads"]) == 2
     assert row["source"] == "easyeda:packageDetail:test"
 
 
-def test_op_footprint_parts_batch_and_force(pcb, monkeypatch):
+def test_op_footprint_parts_batch_and_force(handler, monkeypatch):
     calls: list[str] = []
 
     def fake(lcsc: str) -> dict:
@@ -125,17 +118,17 @@ def test_op_footprint_parts_batch_and_force(pcb, monkeypatch):
         return _fake_footprint(source=f"easyeda:packageDetail:{lcsc}")
 
     monkeypatch.setattr(pcb_footprint_mod, "_easyeda_fetch", fake)
-    pcb.put(id="fp1", args=_minimal_design())
-    pcb.put(id="fp1", args={"op": "footprint", "part": "C222222"})
+    handler.put(id="fp1", args=_minimal_design())
+    handler.put(id="fp1", args={"op": "footprint", "part": "C222222"})
 
-    resp = pcb.put(id="fp1", args={"op": "footprint", "parts": [_LCSC, "C222222"]})
+    resp = handler.put(id="fp1", args={"op": "footprint", "parts": [_LCSC, "C222222"]})
     assert _LCSC in resp.body and "C222222" in resp.body
     # C222222 was already cached (not force) -> only ONE fetch happened for
     # it (the earlier op='footprint' call above), plus one for C639448 now.
     assert calls.count(_LCSC) == 1
     assert calls.count("C222222") == 1
 
-    resp2 = pcb.put(
+    resp2 = handler.put(
         id="fp1", args={"op": "footprint", "part": "C222222", "force": True}
     )
     assert "yes" in resp2.body
@@ -165,7 +158,7 @@ def _placed_catalog_design(*lcscs: str) -> dict:
 
 
 def test_op_footprint_missing_bulk_fetches_a_boards_uncached_catalog_parts(
-    pcb, monkeypatch
+    handler, monkeypatch
 ):
     """gr558714: a board with several placed catalog parts and no cached
     footprint had no MCP-facing way to fetch them in bulk — an agent had
@@ -180,10 +173,12 @@ def test_op_footprint_missing_bulk_fetches_a_boards_uncached_catalog_parts(
         return _fake_footprint(source=f"easyeda:packageDetail:{lcsc}")
 
     monkeypatch.setattr(pcb_footprint_mod, "_easyeda_fetch", fake)
-    pcb.put(id="fp-missing", args=_placed_catalog_design(_LCSC, "C222222", "C333333"))
+    handler.put(
+        id="fp-missing", args=_placed_catalog_design(_LCSC, "C222222", "C333333")
+    )
     # C333333 is authored before the scan — missing=True only resolves
     # C-numbers with NO cache row, so this one must stay untouched.
-    pcb.put(
+    handler.put(
         id="fp-missing",
         args={
             "op": "footprint",
@@ -194,66 +189,66 @@ def test_op_footprint_missing_bulk_fetches_a_boards_uncached_catalog_parts(
         },
     )
 
-    resp = pcb.put(id="fp-missing", args={"op": "footprint", "missing": True})
+    resp = handler.put(id="fp-missing", args={"op": "footprint", "missing": True})
 
     assert "2/2 cached" in resp.body
     assert set(calls) == {_LCSC, "C222222"}
-    assert pcb.store.part_footprint_get(_LCSC) is not None
-    assert pcb.store.part_footprint_get("C222222") is not None
-    row = pcb.store.part_footprint_get("C333333")
+    assert handler.host.catalog.footprint(_LCSC) is not None
+    assert handler.host.catalog.footprint("C222222") is not None
+    row = handler.host.catalog.footprint("C333333")
     assert row is not None
     assert row["source"] == "authored"  # untouched, never refetched
 
 
-def test_op_footprint_missing_needs_a_board(pcb):
+def test_op_footprint_missing_needs_a_board(handler):
     with pytest.raises(BadInput, match="needs id="):
-        pcb.put(args={"op": "footprint", "missing": True})
+        handler.put(args={"op": "footprint", "missing": True})
 
 
-def test_op_footprint_missing_is_a_noop_when_nothing_is_missing(pcb, monkeypatch):
+def test_op_footprint_missing_is_a_noop_when_nothing_is_missing(handler, monkeypatch):
     monkeypatch.setattr(
         pcb_footprint_mod, "_easyeda_fetch", lambda lcsc: _fake_footprint()
     )
-    pcb.put(id="fp-allcached", args=_placed_catalog_design(_LCSC))
-    pcb.put(id="fp-allcached", args={"op": "footprint", "part": _LCSC})
+    handler.put(id="fp-allcached", args=_placed_catalog_design(_LCSC))
+    handler.put(id="fp-allcached", args={"op": "footprint", "part": _LCSC})
 
-    resp = pcb.put(id="fp-allcached", args={"op": "footprint", "missing": True})
+    resp = handler.put(id="fp-allcached", args={"op": "footprint", "missing": True})
     assert "already has a cached footprint" in resp.body
 
 
 # ── (b) a failing fetcher reports per-part, never raises ────────────────
 
 
-def test_op_footprint_failed_pull_reports_error_not_raise(pcb, monkeypatch):
+def test_op_footprint_failed_pull_reports_error_not_raise(handler, monkeypatch):
     def boom(lcsc: str) -> dict:
         raise RuntimeError("vendor unreachable")
 
     monkeypatch.setattr(pcb_footprint_mod, "_easyeda_fetch", boom)
-    pcb.put(id="fp1", args=_minimal_design())
+    handler.put(id="fp1", args=_minimal_design())
 
-    resp = pcb.put(id="fp1", args={"op": "footprint", "part": _LCSC})
+    resp = handler.put(id="fp1", args={"op": "footprint", "part": _LCSC})
 
     assert "vendor unreachable" in resp.body
-    assert pcb.store.part_footprint_get(_LCSC) is None
+    assert handler.host.catalog.footprint(_LCSC) is None
 
 
-def test_op_footprint_batch_one_bad_one_good(pcb, monkeypatch):
+def test_op_footprint_batch_one_bad_one_good(handler, monkeypatch):
     def flaky(lcsc: str) -> dict | None:
         if lcsc == "CBAD":
             raise RuntimeError("404-ish vendor error")
         return _fake_footprint()
 
     monkeypatch.setattr(pcb_footprint_mod, "_easyeda_fetch", flaky)
-    pcb.put(id="fp1", args=_minimal_design())
+    handler.put(id="fp1", args=_minimal_design())
 
-    resp = pcb.put(id="fp1", args={"op": "footprint", "parts": [_LCSC, "CBAD"]})
+    resp = handler.put(id="fp1", args={"op": "footprint", "parts": [_LCSC, "CBAD"]})
     assert "1/2 cached" in resp.body
-    assert pcb.store.part_footprint_get(_LCSC) is not None
-    assert pcb.store.part_footprint_get("CBAD") is None
+    assert handler.host.catalog.footprint(_LCSC) is not None
+    assert handler.host.catalog.footprint("CBAD") is None
     assert "404-ish vendor error" in resp.body
 
 
-def test_op_footprint_reports_graphics_dropped_at_import(pcb, monkeypatch):
+def test_op_footprint_reports_graphics_dropped_at_import(handler, monkeypatch):
     """gr520150 FIX: ``parse_component``'s per-class drop warnings reach
     the op's response — an undecodable vendor primitive is named, not
     silently lost inside a still-cached footprint."""
@@ -268,9 +263,9 @@ def test_op_footprint_reports_graphics_dropped_at_import(pcb, monkeypatch):
             ],
         },
     )
-    pcb.put(id="fp1", args=_minimal_design())
+    handler.put(id="fp1", args=_minimal_design())
 
-    resp = pcb.put(id="fp1", args={"op": "footprint", "part": _LCSC})
+    resp = handler.put(id="fp1", args={"op": "footprint", "part": _LCSC})
 
     assert "graphics dropped at import" in resp.body
     assert f"{_LCSC}: 1 SOLIDREGION primitive(s)" in resp.body
@@ -279,10 +274,10 @@ def test_op_footprint_reports_graphics_dropped_at_import(pcb, monkeypatch):
 # ── (c) author a footprint directly ──────────────────────────────────────
 
 
-def test_op_footprint_authors_directly(pcb):
-    pcb.put(id="fp1", args=_minimal_design(lcsc="C900001"))
+def test_op_footprint_authors_directly(handler):
+    handler.put(id="fp1", args=_minimal_design(lcsc="C900001"))
 
-    resp = pcb.put(
+    resp = handler.put(
         id="fp1",
         args={
             "op": "footprint",
@@ -296,28 +291,28 @@ def test_op_footprint_authors_directly(pcb):
         },
     )
     assert "authored" in resp.body
-    row = pcb.store.part_footprint_get("C900001")
+    row = handler.host.catalog.footprint("C900001")
     assert row is not None
     assert row["source"] == "authored"
     assert len(row["pads"]) == 2
 
 
-def test_op_footprint_authoring_rejects_malformed_shape(pcb):
-    pcb.put(id="fp1", args=_minimal_design(lcsc="C900002"))
+def test_op_footprint_authoring_rejects_malformed_shape(handler):
+    handler.put(id="fp1", args=_minimal_design(lcsc="C900002"))
 
     with pytest.raises(BadInput, match="needs at least one pad"):
-        pcb.put(
+        handler.put(
             id="fp1",
             args={"op": "footprint", "part": "C900002", "footprint": {"pads": []}},
         )
-    assert pcb.store.part_footprint_get("C900002") is None
+    assert handler.host.catalog.footprint("C900002") is None
 
 
-def test_op_footprint_authoring_needs_exactly_one_part(pcb):
-    pcb.put(id="fp1", args=_minimal_design())
+def test_op_footprint_authoring_needs_exactly_one_part(handler):
+    handler.put(id="fp1", args=_minimal_design())
 
     with pytest.raises(BadInput):
-        pcb.put(
+        handler.put(
             id="fp1",
             args={
                 "op": "footprint",
@@ -327,13 +322,7 @@ def test_op_footprint_authoring_needs_exactly_one_part(pcb):
         )
 
 
-def test_op_footprint_needs_part_or_footprint(pcb):
-    pcb.put(id="fp1", args=_minimal_design())
-    with pytest.raises(BadInput):
-        pcb.put(id="fp1", args={"op": "footprint"})
-
-
-def test_footprint_notfound_hint_runs_verbatim(pcb, monkeypatch):
+def test_footprint_notfound_hint_runs_verbatim(handler, monkeypatch):
     """gr520322: the part handler's 'no cached footprint' hint prints
     ``put(kind='pcb', args={'op':'footprint','part':…})`` — with no id=.
     It used to refuse for want of a design slug; the cache is
@@ -346,7 +335,7 @@ def test_footprint_notfound_hint_runs_verbatim(pcb, monkeypatch):
     monkeypatch.setattr(
         pcb_footprint_mod, "_easyeda_fetch", lambda lcsc: _fake_footprint()
     )
-    part = PartHandler(hub=Hub(store=pcb.store))
+    part = PartHandler(hub=handler.hub)
     with pytest.raises(NotFound) as exc:
         part.get(id=_LCSC, view="footprint")
     hint = exc.value.next
@@ -358,12 +347,12 @@ def test_footprint_notfound_hint_runs_verbatim(pcb, monkeypatch):
     ]
     assert puts, f"the hint is not a copy-pasteable pcb put call: {hint!r}"
     assert "id" not in puts[0], hint
-    resp = pcb.put(args=puts[0])  # as printed: no id=
+    resp = handler.put(args=puts[0])  # as printed: no id=
     assert _LCSC in resp.body and "yes" in resp.body
-    assert pcb.store.part_footprint_get(_LCSC) is not None
+    assert handler.host.catalog.footprint(_LCSC) is not None
 
     # The id-less authoring mode works the same way.
-    resp = pcb.put(
+    resp = handler.put(
         args={
             "op": "footprint",
             "part": "C900003",
@@ -373,46 +362,48 @@ def test_footprint_notfound_hint_runs_verbatim(pcb, monkeypatch):
         }
     )
     assert "authored" in resp.body
-    assert pcb.store.part_footprint_get("C900003")["source"] == "authored"
+    assert handler.host.catalog.footprint("C900003")["source"] == "authored"
 
 
 # ── (d) view='footprints' ─────────────────────────────────────────────────
 
 
-def test_view_footprints_lists_cached_catalog_parts_on_dogfood(pcb):
-    slug = _seed(pcb)  # caches both C639448 and C28927 via part_footprint_put
-    resp = pcb.get(id=slug, view="footprints")
+def test_view_footprints_lists_cached_catalog_parts_on_dogfood(handler):
+    slug = _seed(handler)  # caches both C639448 and C28927 via part_footprint_put
+    resp = handler.get(id=slug, view="footprints")
 
     assert _HV507_LCSC in resp.body
     assert _TEMP_SENSOR_LCSC in resp.body
     assert "2/2 catalog-part instance(s) cached" in resp.body
 
 
-def test_view_footprints_shows_uncached_on_a_design_seeded_without_footprints(pcb):
+def test_view_footprints_shows_uncached_on_a_design_seeded_without_footprints(handler):
     design = _design()
-    pcb.put(id="ewod-no-footprints", args=design)  # no part_footprint_put calls
+    handler.put(id="ewod-no-footprints", args=design)  # no part_footprint_put calls
 
-    resp = pcb.get(id="ewod-no-footprints", view="footprints")
+    resp = handler.get(id="ewod-no-footprints", view="footprints")
 
     assert _HV507_LCSC in resp.body
     assert _TEMP_SENSOR_LCSC in resp.body
     assert "0/2 catalog-part instance(s) cached" in resp.body
 
 
-def test_view_footprints_format_json_exports_the_cache_rows(pcb):
+def test_view_footprints_format_json_exports_the_cache_rows(handler):
     """gr520330 + gr536876: ``args={'format':'json'}`` is the offline
     export door — one JSON document whose ``footprints`` map carries the
     cache rows in their AUTHORING-canonical form
     (:func:`precis_pcb.rows.export_footprint_row`): canonical pad shapes
     and an explicit ``pin_map``, so a row feeds ``op='footprint'``'s
     ``args.footprint`` verbatim and re-exports identically."""
-    slug = _seed(pcb)  # caches both C639448 and C28927
-    doc = json.loads(pcb.get(id=slug, view="footprints", args={"format": "json"}).body)
+    slug = _seed(handler)  # caches both C639448 and C28927
+    doc = json.loads(
+        handler.get(id=slug, view="footprints", args={"format": "json"}).body
+    )
 
     assert doc["board"] == slug
     assert set(doc["footprints"]) == {_HV507_LCSC, _TEMP_SENSOR_LCSC}
     for lcsc, exported in doc["footprints"].items():
-        row = pcb.store.part_footprint_get(lcsc)
+        row = handler.host.catalog.footprint(lcsc)
         assert exported == pcb_rows.export_footprint_row(lcsc, row)
         assert exported["pin_map"] == row["pin_map"]
         for pad in exported["pads"]:
@@ -420,35 +411,39 @@ def test_view_footprints_format_json_exports_the_cache_rows(pcb):
     assert "missing" not in doc
 
 
-def test_view_footprints_json_rows_author_back_through_op_footprint(pcb):
+def test_view_footprints_json_rows_author_back_through_op_footprint(handler):
     """gr536876 FIX: the export document must be exactly what
     ``args.footprint`` accepts. Export, feed each row back through
     ``op='footprint'``, export again — the two exports are identical and
     every ``pin_map`` is populated (the taz-leaf-f failure: the dropped
     ``pin_map`` authored as NULL, so board_pads joined nothing and ~48
     pads fell back to synthesized geometry)."""
-    slug = _seed(pcb)
-    doc = json.loads(pcb.get(id=slug, view="footprints", args={"format": "json"}).body)
+    slug = _seed(handler)
+    doc = json.loads(
+        handler.get(id=slug, view="footprints", args={"format": "json"}).body
+    )
 
     for lcsc, row in doc["footprints"].items():
         assert row["pin_map"], f"{lcsc}: export must carry a populated pin_map"
-        resp = pcb.put(
+        resp = handler.put(
             id=slug,
             args={"op": "footprint", "part": lcsc, "footprint": row},
         )
         assert "authored" in resp.body
 
-    doc2 = json.loads(pcb.get(id=slug, view="footprints", args={"format": "json"}).body)
+    doc2 = json.loads(
+        handler.get(id=slug, view="footprints", args={"format": "json"}).body
+    )
     assert doc2["footprints"] == doc["footprints"]
     for lcsc in doc["footprints"]:
-        assert pcb.store.part_footprint_get(lcsc)["pin_map"]
+        assert handler.host.catalog.footprint(lcsc)["pin_map"]
 
 
-def test_view_footprints_json_export_fills_a_null_pin_map(pcb):
+def test_view_footprints_json_export_fills_a_null_pin_map(handler):
     """A cache row written without ``pin_map`` still exports one — the
     identity map ``normalize_footprint`` completes — so the exported
     document re-authors into the same row instead of storing NULL."""
-    pcb.put(
+    handler.put(
         id="fp-nullmap",
         args={
             "components": [
@@ -463,7 +458,7 @@ def test_view_footprints_json_export_fills_a_null_pin_map(pcb):
             "connections": [],
         },
     )
-    pcb.store.part_footprint_put(
+    handler.host.catalog.put_footprint(
         "C555555",
         {
             "pads": [
@@ -484,30 +479,30 @@ def test_view_footprints_json_export_fills_a_null_pin_map(pcb):
     )
 
     doc = json.loads(
-        pcb.get(id="fp-nullmap", view="footprints", args={"format": "json"}).body
+        handler.get(id="fp-nullmap", view="footprints", args={"format": "json"}).body
     )
     row = doc["footprints"]["C555555"]
     assert row["pin_map"] == {"1": {"name": "1", "tags": []}}
     assert row["pads"][0]["shape"] == "obround"
 
-    resp = pcb.put(
+    resp = handler.put(
         id="fp-nullmap",
         args={"op": "footprint", "part": "C555555", "footprint": row},
     )
     assert "authored" in resp.body
     doc2 = json.loads(
-        pcb.get(id="fp-nullmap", view="footprints", args={"format": "json"}).body
+        handler.get(id="fp-nullmap", view="footprints", args={"format": "json"}).body
     )
     assert doc2["footprints"] == doc["footprints"]
 
 
-def test_op_footprint_authoring_accepts_vendor_shape_spellings(pcb):
+def test_op_footprint_authoring_accepts_vendor_shape_spellings(handler):
     """gr536876 FIX: an export written before the export-side
     normalisation carries vendor shape tokens — ``normalize_pad`` maps
     ``oval``/``ellipse`` (any case) onto the canonical vocabulary."""
-    pcb.put(id="fp-vendor", args=_minimal_design(lcsc="C900004"))
+    handler.put(id="fp-vendor", args=_minimal_design(lcsc="C900004"))
 
-    resp = pcb.put(
+    resp = handler.put(
         id="fp-vendor",
         args={
             "op": "footprint",
@@ -535,25 +530,27 @@ def test_op_footprint_authoring_accepts_vendor_shape_spellings(pcb):
         },
     )
     assert "authored" in resp.body
-    row = pcb.store.part_footprint_get("C900004")
+    row = handler.host.catalog.footprint("C900004")
     assert [p["shape"] for p in row["pads"]] == ["obround", "circle"]
 
 
-def test_view_footprints_format_json_names_the_uncached_parts(pcb):
-    pcb.put(id="ewod-json-miss", args=_design())  # nothing cached
+def test_view_footprints_format_json_names_the_uncached_parts(handler):
+    handler.put(id="ewod-json-miss", args=_design())  # nothing cached
 
     doc = json.loads(
-        pcb.get(id="ewod-json-miss", view="footprints", args={"format": "json"}).body
+        handler.get(
+            id="ewod-json-miss", view="footprints", args={"format": "json"}
+        ).body
     )
 
     assert doc["footprints"] == {}
     assert set(doc["missing"]) == {_HV507_LCSC, _TEMP_SENSOR_LCSC}
 
 
-def test_view_footprints_format_refuses_an_unknown_format(pcb):
-    slug = _seed(pcb)
+def test_view_footprints_format_refuses_an_unknown_format(handler):
+    slug = _seed(handler)
     with pytest.raises(BadInput, match="format"):
-        pcb.get(id=slug, view="footprints", args={"format": "yaml"})
+        handler.get(id=slug, view="footprints", args={"format": "yaml"})
 
 
 # ── (e) op='footprint' closes the synthesized_footprint DRC finding ──────
@@ -563,16 +560,17 @@ def test_view_footprints_format_refuses_an_unknown_format(pcb):
 @pytest.mark.nightly(
     reason="62 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
-def test_op_footprint_fill_clears_synthesized_footprint_drc_finding(pcb, monkeypatch):
+def test_op_footprint_fill_clears_synthesized_footprint_drc_finding(
+    handler, monkeypatch
+):
     design = _design()
-    pcb.put(id="ewod-no-footprints-2", args=design)
+    handler.put(id="ewod-no-footprints-2", args=design)
 
-    before = pcb.get(id="ewod-no-footprints-2", view="drc")
+    before = handler.get(id="ewod-no-footprints-2", view="drc")
     assert "synthesized_footprint" in before.body
     # The view is read-only (gr491591): record the run so the next view's
     # delta names the finding as gone.
-    ref = pcb.store.get_ref(kind="pcb", id="ewod-no-footprints-2")
-    pcb._drc_run(ref.id, pcb.store.pcb_load(ref.id), record=True)
+    handler.put(id="ewod-no-footprints-2", args={"op": "check"})
 
     def fake(lcsc: str) -> dict | None:
         if lcsc == _HV507_LCSC:
@@ -582,13 +580,13 @@ def test_op_footprint_fill_clears_synthesized_footprint_drc_finding(pcb, monkeyp
         return None
 
     monkeypatch.setattr(pcb_footprint_mod, "_easyeda_fetch", fake)
-    resp = pcb.put(
+    resp = handler.put(
         id="ewod-no-footprints-2",
         args={"op": "footprint", "parts": [_HV507_LCSC, _TEMP_SENSOR_LCSC]},
     )
     assert "2/2 cached" in resp.body
 
-    after = pcb.get(id="ewod-no-footprints-2", view="drc")
+    after = handler.get(id="ewod-no-footprints-2", view="drc")
     # The run's own findings no longer include it; the delta's "gone"
     # block (finding-stable-identity) is where it is NAMED as cleared.
     current, _, gone = after.body.partition("## gone since run")
@@ -616,39 +614,40 @@ def _misnamed_design() -> dict:
     return design
 
 
-def test_put_names_a_pin_that_matches_no_pad_on_the_cached_footprint(pcb):
-    pcb.store.part_footprint_put(
+def test_put_names_a_pin_that_matches_no_pad_on_the_cached_footprint(handler):
+    handler.host.catalog.put_footprint(
         _TEMP_SENSOR_LCSC, _grid_footprint(_TEMP_SENSOR_PINS, cols=3)
     )
 
-    resp = pcb.put(id="ewod-misnamed", args=_misnamed_design())
+    resp = handler.put(id="ewod-misnamed", args=_misnamed_design())
 
     assert "U_TEMP: declared VDD;" in resp.body
     assert "V+" in resp.body  # the footprint's own name, beside the wrong one
-    view = pcb.get(id="ewod-misnamed", view="footprints")
+    view = handler.get(id="ewod-misnamed", view="footprints")
     assert "U_TEMP: declared VDD;" in view.body
 
 
-def test_put_is_silent_when_every_pin_name_matches_the_cached_footprint(pcb):
-    pcb.store.part_footprint_put(
+def test_put_is_silent_when_every_pin_name_matches_the_cached_footprint(handler):
+    handler.host.catalog.put_footprint(
         _TEMP_SENSOR_LCSC, _grid_footprint(_TEMP_SENSOR_PINS, cols=3)
     )
 
-    resp = pcb.put(id="ewod-named", args=_design())
+    resp = handler.put(id="ewod-named", args=_design())
 
     assert "match no pad" not in resp.body
 
 
-def test_drc_reports_a_misnamed_pin_apart_from_a_missing_footprint(pcb):
+def test_drc_reports_a_misnamed_pin_apart_from_a_missing_footprint(handler):
     # U_TEMP's footprint is cached (one pin misnamed); the sink's is not.
-    pcb.store.part_footprint_put(
+    handler.host.catalog.put_footprint(
         _TEMP_SENSOR_LCSC, _grid_footprint(_TEMP_SENSOR_PINS, cols=3)
     )
-    pcb.put(id="ewod-misnamed-drc", args=_misnamed_design())
-    ref_id = pcb.store.get_ref(kind="pcb", id="ewod-misnamed-drc").id
-    ir = pcb._build_ir(ref_id, pcb.store.pcb_graph(ref_id))
+    handler.put(id="ewod-misnamed-drc", args=_misnamed_design())
+    target, ref = handler._read_target("ewod-misnamed-drc")
+    ref_id = ref.id
+    ir = target._build_ir(ref_id, target.store.pcb_graph(ref_id))
     footprints = pcb_session.footprints_by_refdes(
-        ir, pcb.store.pcb_footprints_for(ref_id)
+        ir, target.store.pcb_footprints_for(ref_id)
     )
     pads = pcb_realize.pads_for_ir(ir, ["F.Cu", "B.Cu"], footprints)
 

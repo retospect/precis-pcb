@@ -40,13 +40,8 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import connectivity as pcb_connectivity
-from precis_pcb.handler import PcbHandler
 from tests.test_pcb_ewod_generator_drc import _ewod_model
-
-pytestmark = pytest.mark.db
-
 
 # ── 1. connectivity-level: the corner-of-a-square-pad fixture ───────────
 
@@ -322,23 +317,18 @@ def _ring_seed(pcb, slug: str) -> str:
     return slug
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
-def _island_terminals_offered(pcb, store, ref_id: int) -> tuple[int, int]:
+def _island_terminals_offered(handler, slug: str) -> tuple[int, int]:
     """(electrode pins with authored fixed copper on their own net, how
     many of those appear in :func:`~precis_pcb.connectivity.
     fixed_copper_pin_terminals`'s output) — the direct check that a
     terminal was OFFERED, independent of whether the router's own
     occupancy search then finds a path to it (a separate question this
     fix does not touch)."""
-    design = store.pcb_load(ref_id)
-    board_id = int(design["board"]["board_id"])
+    target, ref = handler._read_target(slug)
+    design = target.store.pcb_load(ref.id)
     layer_names = [str(layer["name"]) for layer in design["board"]["stackup"]]
-    pads = pcb._drc_pads(ref_id, layer_names)
-    copper = store.pcb_fixed_copper_list(board_id)
+    pads = target._drc_pads(ref.id, layer_names)
+    copper = target.store.design.fixed_copper
     model = {"layers": layer_names, "pads": pads, "copper": copper}
     terminals = pcb_connectivity.fixed_copper_pin_terminals(model)
 
@@ -377,7 +367,7 @@ def _old_world_patches(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_ring_sink_island_terminals_offered_under_both_worlds(
-    pcb, store, monkeypatch: pytest.MonkeyPatch
+    handler, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The fix's core claim, checked WITHOUT routing: the polygon-aware
     touch test must offer an island terminal for EVERY electrode pin
@@ -388,20 +378,17 @@ def test_ring_sink_island_terminals_offered_under_both_worlds(
     # (_ring_seed's docstring): put-time expansion then sees the same
     # synthesized bound in both arms, while `_island_terminals_offered`
     # below still gets the real ring footprint.
-    _ring_seed(pcb, "ewod-ring-circle")
-    _ring_seed(pcb, "ewod-ring-poly")
-    pcb.store.part_footprint_put(
+    _ring_seed(handler, "ewod-ring-circle")
+    _ring_seed(handler, "ewod-ring-poly")
+    handler.host.catalog.put_footprint(
         _RING_LCSC,
         _ring_footprint(_RING_PINS, per_side=20, x_half=8.5, y_half=11.5),
     )
-    ref_old = store.get_ref(kind="pcb", id="ewod-ring-circle")
-    ref_new = store.get_ref(kind="pcb", id="ewod-ring-poly")
-    assert ref_old is not None and ref_new is not None
 
     _old_world_patches(monkeypatch)
-    before_pins, before_offered = _island_terminals_offered(pcb, store, ref_old.id)
+    before_pins, before_offered = _island_terminals_offered(handler, "ewod-ring-circle")
     monkeypatch.undo()
-    after_pins, after_offered = _island_terminals_offered(pcb, store, ref_new.id)
+    after_pins, after_offered = _island_terminals_offered(handler, "ewod-ring-poly")
 
     assert after_pins == before_pins
     # Every electrode pin with fixed copper on its own net gets an island

@@ -21,10 +21,8 @@ from __future__ import annotations
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import padplace
-from precis_pcb.handler import PcbHandler
 
 # Pad numbers stay "1"/"2"/"3" (what the source file calls them, and what a
 # round-trip export must emit); the pin names are the semantic ones a
@@ -66,24 +64,10 @@ _DESIGN = {
 }
 
 
-@pytest.fixture
-def pcb(store) -> PcbHandler:
-    return PcbHandler(hub=Hub(store=store))
+def test_pin_map_is_stored_and_pad_numbers_survive(make_design) -> None:
+    saved = make_design("pinmap-1", _DESIGN)
 
-
-def _put(pcb: PcbHandler, store, slug: str, design: dict) -> int:
-    """Returns the ref_id, which ``pcb_local_footprints_for`` keys on (the
-    table is ref-scoped; the footprint NAME is only unique within a ref)."""
-    pcb.put(id=slug, title=slug, args=design)
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    return int(ref.id)
-
-
-def test_pin_map_is_stored_and_pad_numbers_survive(pcb: PcbHandler, store) -> None:
-    ref_id = _put(pcb, store, "pinmap-1", _DESIGN)
-
-    fp = store.pcb_local_footprints_for(ref_id)["sot23_i2c"]
+    fp = next(fp for fp in saved.board["footprints"] if fp["name"] == "sot23_i2c")
 
     # The semantic names landed...
     assert fp["pin_map"]["1"]["name"] == "SCL"
@@ -94,18 +78,17 @@ def test_pin_map_is_stored_and_pad_numbers_survive(pcb: PcbHandler, store) -> No
     # ...and the pad NUMBERS are untouched, which is the whole point: the
     # export half writes these back as EasyEDA pad numbers. Naming the pad
     # "SCL" would have satisfied the line above and destroyed this one.
-    assert sorted(p["number"] for p in fp["pads"]) == ["1", "2", "3"]
+    assert sorted(p["pin"] for p in fp["pads"]) == ["1", "2", "3"]
 
 
-def test_named_pin_reaches_real_copper_through_board_pads(
-    pcb: PcbHandler, store
-) -> None:
+def test_named_pin_reaches_real_copper_through_board_pads(handler, make_design) -> None:
     """Acceptance criterion 3. ``pad_label`` resolves through ``pin_map``,
     and ``board_pads`` keys ``pin_to_net`` by the RESOLVED name -- so a pad
     carries its net only if the join actually went through the map."""
-    ref_id = _put(pcb, store, "pinmap-2", _DESIGN)
+    saved = make_design("pinmap-2", _DESIGN)
 
-    graph = store.pcb_graph(ref_id)
+    target, ref = handler._read_target(saved.slug)
+    graph = target.store.pcb_graph(ref.id)
     pin_to_net = {
         (m["refdes"], m["pin"]): net["name"]
         for net in graph["nets"]
@@ -118,7 +101,7 @@ def test_named_pin_reaches_real_copper_through_board_pads(
         {},
         layers=["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
         pin_to_net=pin_to_net,
-        local_footprints=store.pcb_local_footprints_for(ref_id),
+        local_footprints=target.store.pcb_local_footprints_for(ref.id),
     )
 
     by_pin = {p["pin"]: p for p in pads if p["refdes"] == "U1"}
@@ -135,9 +118,7 @@ def test_named_pin_reaches_real_copper_through_board_pads(
     assert by_pin["SCL"]["y"] == pytest.approx(15.0 - 0.5, abs=1e-6)
 
 
-def test_an_omitted_pad_keeps_its_number_as_its_pin_name(
-    pcb: PcbHandler, store
-) -> None:
+def test_an_omitted_pad_keeps_its_number_as_its_pin_name(make_design) -> None:
     """A PARTIAL map names what it knows and leaves the rest numbered --
     the degradation an import with a half-resolved pin-name chain needs,
     rather than all-or-nothing."""
@@ -149,9 +130,7 @@ def test_an_omitted_pad_keeps_its_number_as_its_pin_name(
         ],
         "pin_map": {"1": "VDD"},
     }
-    ref_id = _put(
-        pcb,
-        store,
+    saved = make_design(
         "pinmap-3",
         {
             "footprints": [partial],
@@ -167,14 +146,12 @@ def test_an_omitted_pad_keeps_its_number_as_its_pin_name(
         },
     )
 
-    fp = store.pcb_local_footprints_for(ref_id)["partial_map"]
+    fp = next(fp for fp in saved.board["footprints"] if fp["name"] == "partial_map")
     assert fp["pin_map"]["1"]["name"] == "VDD"
     assert fp["pin_map"]["2"]["name"] == "2"
 
 
-def test_a_pin_map_key_that_is_not_a_pad_number_is_refused(
-    pcb: PcbHandler, store
-) -> None:
+def test_a_pin_map_key_that_is_not_a_pad_number_is_refused(make_design) -> None:
     """The failure this guards is silent: a typo'd or stale key matches no
     pad, so the pin it meant to name falls back to the pad number with
     nothing said. Refusing names the offending key and the real ones."""
@@ -184,24 +161,24 @@ def test_a_pin_map_key_that_is_not_a_pad_number_is_refused(
         "pin_map": {"7": "NOPE"},
     }
     with pytest.raises(BadInput) as exc:
-        _put(pcb, store, "pinmap-4", {"footprints": [bad]})
+        make_design("pinmap-4", {"footprints": [bad]})
     msg = str(exc.value)
     assert "'7'" in msg and "not a pad number" in msg
     assert "'1'" in msg, "the message should name the pad numbers there ARE"
 
 
-def test_a_pin_map_entry_with_no_name_is_refused(pcb: PcbHandler, store) -> None:
+def test_a_pin_map_entry_with_no_name_is_refused(make_design) -> None:
     bad = {
         "name": "empty_name",
         "pads": [{"pin": "1", "shape": "rect", "x": 0.0, "y": 0.0, "w": 0.4}],
         "pin_map": {"1": {"tags": ["x"]}},
     }
     with pytest.raises(BadInput) as exc:
-        _put(pcb, store, "pinmap-5", {"footprints": [bad]})
+        make_design("pinmap-5", {"footprints": [bad]})
     assert "needs a pin name" in str(exc.value)
 
 
-def test_no_pin_map_is_still_identity(pcb: PcbHandler, store) -> None:
+def test_no_pin_map_is_still_identity(make_design) -> None:
     """The pre-existing contract, unchanged -- every caller that authored a
     footprint before this change gets exactly what it got."""
     plain = {
@@ -211,9 +188,9 @@ def test_no_pin_map_is_still_identity(pcb: PcbHandler, store) -> None:
             {"pin": "B", "shape": "rect", "x": 0.5, "y": 0.0, "w": 0.4},
         ],
     }
-    ref_id = _put(pcb, store, "pinmap-6", {"footprints": [plain]})
+    saved = make_design("pinmap-6", {"footprints": [plain]})
 
-    fp = store.pcb_local_footprints_for(ref_id)["plain_fp"]
+    fp = next(fp for fp in saved.board["footprints"] if fp["name"] == "plain_fp")
     assert fp["pin_map"] == {
         "A": {"name": "A", "tags": []},
         "B": {"name": "B", "tags": []},

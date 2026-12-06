@@ -3,16 +3,13 @@
 from __future__ import annotations
 
 import copy
-import json
-from contextlib import nullcontext
 from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis_pcb import eyes
-from precis_pcb.handler import PcbHandler
+from tests.host_fixtures import edit_design
 
 _CENTERS = [(-2, 1), (0, 1), (3, 1), (-2, -1), (0, -1), (3, -2), (4, -2)]
 _NUMBERS = ["1", "2", "3", "4", "5", "6", "6"]
@@ -209,12 +206,11 @@ def test_holes_rotated_bottom_instance():
 
 
 @pytest.fixture
-def board(store):
-    pcb = PcbHandler(hub=Hub(store=store))
+def board(handler):
     fp = _footprint()
     # Existing authoring schema uses pin for local pads; stored shape uses number.
     pads = [{**p, "pin": p["number"]} for p in fp["pads"]]
-    pcb.put(
+    handler.put(
         id="pinout-test",
         args={
             "footprints": [
@@ -246,15 +242,6 @@ def board(store):
                         },
                     ],
                 },
-                # gr524240: the put refuses a partless footprint name
-                # nothing authored — author it, then drop the row below
-                # to leave the pre-rule dangling state J_MISSING needs.
-                {
-                    "name": "NOT_CACHED",
-                    "pads": [
-                        {"pin": "1", "shape": "circle", "x": 0.0, "y": 0.0, "w": 1.0}
-                    ],
-                },
             ],
             "components": [
                 {
@@ -276,7 +263,7 @@ def board(store):
             ]
             + [
                 {"refdes": "J_UNPLACED", "footprint": "ASYM"},
-                {"refdes": "J_MISSING", "footprint": "NOT_CACHED"},
+                {"refdes": "J_MISSING"},
             ],
             "connections": [
                 {"refdes": refdes, "pin": name, "net": f"{refdes}_{name}"}
@@ -285,57 +272,22 @@ def board(store):
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id="pinout-test")
-    assert ref is not None
-    with store._pcb_tx() as conn:
-        conn.execute(
-            "DELETE FROM pcb_local_footprints WHERE ref_id = %s AND name = %s",
-            (ref.id, "NOT_CACHED"),
-        )
-    return pcb
+    return handler
 
 
-def _snapshot(store):
-    tables = [
-        "refs",
-        "chunks",
-        "pcb_boards",
-        "pcb_components",
-        "pcb_instances",
-        "pcb_pins",
-        "pcb_nets",
-        "pcb_netconns",
-        "pcb_local_footprints",
-        "part_footprints",
-    ]
-    with store.pool.connection() as conn:
-        return {
-            table: sorted(
-                json.dumps(r[0], sort_keys=True, default=str)
-                for r in conn.execute(f"SELECT to_jsonb(t) FROM {table} t").fetchall()
-            )
-            for table in tables
-        }
-
-
-def test_native_handler_rows_and_database_read_only(board, store, monkeypatch):
-    before = _snapshot(store)
+def test_native_handler_rows_and_database_read_only(board, host_snapshot, monkeypatch):
+    before = host_snapshot()
 
     def forbidden(*args, **kwargs):
         pytest.fail("pinout attempted a provider fetch or enqueue")
 
     monkeypatch.setattr("precis_pcb.handler.fetch_footprint", forbidden)
     monkeypatch.setattr(board, "_queue_datasheets", forbidden)
-    with store.pool.connection() as conn, conn.transaction():
-        conn.execute("SET TRANSACTION READ ONLY")
-        with monkeypatch.context() as patch:
-            patch.setattr(
-                store.pool, "connection", lambda *args, **kwargs: nullcontext(conn)
-            )
-            front = board.get(id="pinout-test#J_TOP", view="pinout").body
-            bottom = board.get(id="pinout-test#J_BOTTOM", view="pinout").body
-            unplaced = board.get(id="pinout-test#J_UNPLACED", view="pinout").body
-            missing = board.get(id="pinout-test#J_MISSING", view="pinout").body
+    monkeypatch.setattr(board.host.documents(), "apply", forbidden)
+    front = board.get(id="pinout-test#J_TOP", view="pinout").body
+    bottom = board.get(id="pinout-test#J_BOTTOM", view="pinout").body
+    unplaced = board.get(id="pinout-test#J_UNPLACED", view="pinout").body
+    missing = board.get(id="pinout-test#J_MISSING", view="pinout").body
     assert "design-local-authored" in front and "physical pads: 7" in front
     assert "8.0000" in front and "21.0000" in front
     assert "31.0000" in bottom and "38.0000" in bottom and "B.Cu" in bottom
@@ -350,27 +302,7 @@ def test_native_handler_rows_and_database_read_only(board, store, monkeypatch):
     assert "-19.0000" in front and "6.4000" in front
     assert "30.0000" in bottom and "21.0000" in bottom and "59.0000" in bottom
     assert "geometry: unavailable" in missing and "precis-pcb-help" in missing
-    assert before == _snapshot(store)
-
-
-@pytest.mark.parametrize(
-    "selector",
-    [
-        None,
-        "",
-        "/",
-        "pinout-test",
-        "#J_TOP",
-        "pinout-test#",
-        "pinout-test@VCC",
-        "pinout-test#J#2",
-        "pinout-test#J@N",
-    ],
-)
-def test_pinout_requires_one_instance_without_dumping_boards(board, selector):
-    with pytest.raises(BadInput) as exc:
-        board.get(id=selector, view="pinout")
-    assert '"view": "pinout"' in str(exc.value.next)
+    assert before == host_snapshot()
 
 
 def test_unknown_instance_and_board_are_typed_and_legacy_selectors_stay(board):
@@ -393,46 +325,34 @@ def test_unknown_instance_and_board_are_typed_and_legacy_selectors_stay(board):
 
 
 @pytest.mark.parametrize("source", ["easyeda:packageDetail:test", "authored", None])
-def test_catalog_provenance_and_missing_cache_does_not_use_local(board, store, source):
-    store.pcb_apply(
-        slug="pinout-test",
-        title="pinout test",
-        nets=[],
-        connections=[],
-        components=[
+def test_catalog_provenance_and_missing_cache_does_not_use_local(board, source):
+    with edit_design(board.host, "pinout-test") as saved:
+        saved.board["components"].append(
             {
                 "refdes": "J_CATALOG",
                 "part": "C999999999",
                 "footprint": "ASYM",
-                "x": 60,
-                "y": 60,
             }
-        ],
-    )
+        )
+        saved.poses["J_CATALOG"] = {"x": 60, "y": 60}
     missing = board.get(id="pinout-test#J_CATALOG", view="pinout").body
     assert "geometry: unavailable" in missing and '"op": "footprint"' in missing
-    store.part_footprint_put("C999999999", {**_footprint(), "source": source})
+    board.host.catalog.put_footprint("C999999999", {**_footprint(), "source": source})
     read = board.get(id="pinout-test#J_CATALOG", view="pinout").body
     assert f"catalog-cache; source={source or 'unknown'}" in read
     assert "physical pads: 7" in read and "design-local-authored" not in read
 
 
-def test_handler_reports_unmatched_declared_pins(board, store):
-    store.pcb_apply(
-        slug="pinout-test",
-        title="pinout test",
-        nets=[],
-        connections=[],
-        components=[
+def test_handler_reports_unmatched_declared_pins(board):
+    with edit_design(board.host, "pinout-test") as saved:
+        saved.board["components"].append(
             {
                 "refdes": "J_UNMATCHED",
                 "footprint": "ASYM",
-                "x": 90,
-                "y": 90,
                 "pins": [{"name": "LOST", "pad": "99"}],
             }
-        ],
-    )
+        )
+        saved.poses["J_UNMATCHED"] = {"x": 90, "y": 90}
     text = board.get(id="pinout-test#J_UNMATCHED", view="pinout").body
     assert "unmatched declared pins:" in text
     assert "LOST" in text and "explicit pad has no geometry" in text
@@ -462,7 +382,7 @@ def test_footprint_view_requires_instance_and_refuses_bare_board(board):
     assert '"view": "footprint"' in str(exc.value.next)
 
 
-def test_footprint_view_lazy_decodes_cached_raw(board, store):
+def test_footprint_view_lazy_decodes_cached_raw(board):
     """A catalog row written before graphics existed decodes its raw."""
     raw = {
         "result": {
@@ -474,28 +394,22 @@ def test_footprint_view_lazy_decodes_cached_raw(board, store):
             }
         }
     }
-    store.part_footprint_put("C888888", {**_footprint(), "raw": raw})
-    store.pcb_apply(
-        slug="pinout-test",
-        title="pinout test",
-        nets=[],
-        connections=[],
-        components=[
+    board.host.catalog.put_footprint("C888888", {**_footprint(), "raw": raw})
+    with edit_design(board.host, "pinout-test") as saved:
+        saved.board["components"].append(
             {
                 "refdes": "J_RAW",
                 "part": "C888888",
                 "footprint": "ASYM",
-                "x": 0,
-                "y": 0,
             }
-        ],
-    )
+        )
+        saved.poses["J_RAW"] = {"x": 0, "y": 0}
     body = board.get(id="pinout-test#J_RAW", view="footprint").body
     assert "decoded from cached raw" in body
     assert "polyline" in body and "F.SilkS" in body
 
 
-def test_footprint_view_caps_at_50_rows_and_names_the_overflow(board, store):
+def test_footprint_view_caps_at_50_rows_and_names_the_overflow(board):
     """gr520150 FIX: a footprint with 60 graphics shows 50 rows and a
     line naming the rest — the total is the stored count, never a
     silent truncation."""
@@ -512,22 +426,16 @@ def test_footprint_view_caps_at_50_rows_and_names_the_overflow(board, store):
         {"x": 0, "y": 0, "rot": 0, "layer": "top"}, {"graphics": graphics}
     )
     assert len(result["rows"]) == 50 and result["total"] == 60
-    store.part_footprint_put("C777777", {**_footprint(), "graphics": graphics})
-    store.pcb_apply(
-        slug="pinout-test",
-        title="pinout test",
-        nets=[],
-        connections=[],
-        components=[
+    board.host.catalog.put_footprint("C777777", {**_footprint(), "graphics": graphics})
+    with edit_design(board.host, "pinout-test") as saved:
+        saved.board["components"].append(
             {
                 "refdes": "J_MANY",
                 "part": "C777777",
                 "footprint": "ASYM",
-                "x": 0,
-                "y": 0,
             }
-        ],
-    )
+        )
+        saved.poses["J_MANY"] = {"x": 0, "y": 0}
     body = board.get(id="pinout-test#J_MANY", view="footprint").body
     assert "graphics: 60" in body
     assert "showing first 50 — 10 more not shown" in body

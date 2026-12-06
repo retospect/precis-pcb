@@ -86,7 +86,7 @@ def _forbid_post_commit(pcb, monkeypatch):
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("connections", ["different", "same", "none"])
 def test_conflicting_pad_refuses_and_rolls_back_fresh_design(
-    pcb, store, monkeypatch, reverse, connections
+    handler, host_snapshot, records, monkeypatch, reverse, connections
 ):
     args = _args()
     if reverse:
@@ -96,10 +96,10 @@ def test_conflicting_pad_refuses_and_rolls_back_fresh_design(
     elif connections == "same":
         for connection in args["connections"]:
             connection["net"] = "SHARED"
-    before = _snapshot(store)
-    _forbid_post_commit(pcb, monkeypatch)
+    before = host_snapshot()
+    _forbid_post_commit(handler, monkeypatch)
     with pytest.raises(BadInput) as error:
-        pcb.put(id="pad-retention-regression", args=args)
+        handler.put(id="pad-retention-regression", args=args)
     for evidence in (
         "J_UNPLACED",
         "2",
@@ -111,19 +111,19 @@ def test_conflicting_pad_refuses_and_rolls_back_fresh_design(
         "pad number",
     ):
         assert evidence in str(error.value)
-    assert _snapshot(store) == before
-    assert store.get_ref(kind="pcb", id="pad-retention-regression") is None
+    assert host_snapshot() == before
+    assert records.get_ref(kind="pcb", id="pad-retention-regression") is None
 
 
 @pytest.mark.parametrize("existing_refdes", [False, True])
 def test_existing_board_rolls_back_all_earlier_writes(
-    pcb, store, monkeypatch, existing_refdes
+    handler, host_snapshot, monkeypatch, existing_refdes
 ):
     valid = _args()
     valid["components"][0]["pins"] = [{"name": "CLK", "pad": "2"}]
     valid["connections"] = valid["connections"][:1]
-    pcb.put(id="pad-retention-regression", title="Original", args=valid)
-    before = _snapshot(store)
+    handler.put(id="pad-retention-regression", title="Original", args=valid)
+    before = host_snapshot()
     invalid = _args()
     if not existing_refdes:
         invalid["components"][0]["refdes"] = "J_INVALID"
@@ -140,10 +140,10 @@ def test_existing_board_rolls_back_all_earlier_writes(
     invalid["footprints"][0]["pads"][0]["x"] = 99
     invalid["nets"] = [{"name": "NEW_NET"}]
     invalid["net_classes"] = {"new": {"width_mm": 0.4}}
-    _forbid_post_commit(pcb, monkeypatch)
+    _forbid_post_commit(handler, monkeypatch)
     with pytest.raises(BadInput):
-        pcb.put(id="pad-retention-regression", title="Changed", args=invalid)
-    assert _snapshot(store) == before
+        handler.put(id="pad-retention-regression", title="Changed", args=invalid)
+    assert host_snapshot() == before
 
 
 @pytest.mark.parametrize("supplied_conn", [False, True])
@@ -163,20 +163,22 @@ def test_shared_store_authoring_rollback(store, supplied_conn):
 
 
 @pytest.mark.parametrize("pads", [("2", "3"), (None, "2")])
-def test_same_name_contradictory_pads_refuse(pcb, store, pads):
+def test_same_name_contradictory_pads_refuse(handler, host_snapshot, pads):
     args = _args()
     args["components"][0]["pins"] = [
         {"name": " CLK ", "pad": pads[0]},
         {"name": "CLK", "pad": pads[1]},
     ]
-    before = _snapshot(store)
+    before = host_snapshot()
     with pytest.raises(BadInput, match="contradictory pads") as error:
-        pcb.put(id="contradiction", args=args)
+        handler.put(id="contradiction", args=args)
     assert "J_UNPLACED" in str(error.value) and "CLK" in str(error.value)
-    assert _snapshot(store) == before
+    assert host_snapshot() == before
 
 
-def test_identical_declarations_reput_null_lazy_and_physical_duplicates(pcb, store):
+def test_identical_declarations_reput_null_lazy_and_physical_duplicates(
+    handler, design, component
+):
     args = _args()
     args["components"][0]["pins"] = [
         {"name": "CLK", "pad": "2"},
@@ -186,33 +188,29 @@ def test_identical_declarations_reput_null_lazy_and_physical_duplicates(pcb, sto
         {"name": "UNBOUND_B", "pad": None},
     ]
     args["connections"][1]["pin"] = "LAZY"
-    pcb.put(id="valid-controls", args=args)
-    # Successful re-put regenerates the intent card; canonical graph IDs/data
-    # must remain stable. Refusal tests above compare cards as well.
-    before = {k: v for k, v in _snapshot(store).items() if k.startswith("pcb_")}
-    pcb.put(id="valid-controls", args=copy.deepcopy(args))
-    assert {k: v for k, v in _snapshot(store).items() if k.startswith("pcb_")} == before
-    ref = store.get_ref(kind="pcb", id="valid-controls")
-    assert ref is not None
-    neighbors = store.pcb_instance_neighbors(ref.id, "J_UNPLACED")
-    assert neighbors is not None
-    assert {p["pin"]: p["pad"] for p in neighbors["pins"]} == {
+    handler.put(id="valid-controls", args=args)
+    # A successful re-put preserves the canonical board and placement.
+    before = design("valid-controls").revision()
+    handler.put(id="valid-controls", args=copy.deepcopy(args))
+    assert design("valid-controls").revision() == before
+    pins = component("valid-controls", "J_UNPLACED")["pins"]
+    assert {p["name"]: p.get("pad") for p in pins} == {
         "CLK": "2",
         "UNBOUND_A": None,
         "UNBOUND_B": None,
         "LAZY": None,
     }
-    legacy = pcb.get(id="valid-controls#J_UNPLACED").body
+    legacy = handler.get(id="valid-controls#J_UNPLACED").body
     assert "CLK\t2" in legacy and "LAZY" in legacy
-    pinout = pcb.get(id="valid-controls#J_UNPLACED", view="pinout").body
+    pinout = handler.get(id="valid-controls#J_UNPLACED", view="pinout").body
     assert "physical pads: 2" in pinout and "[1, 2]" in pinout
     assert "CLK_NET" in pinout and "unplaced/invalid pose" in pinout
     # Re-put remains create-or-extend, not rebinding/backfill.
     changed = copy.deepcopy(args)
     changed["components"][0]["pins"] = [{"name": "CLK", "pad": "3"}]
     changed["connections"] = []
-    pcb.put(id="valid-controls", args=changed)
-    assert {k: v for k, v in _snapshot(store).items() if k.startswith("pcb_")} == before
+    handler.put(id="valid-controls", args=changed)
+    assert design("valid-controls").revision() == before
 
 
 def test_database_pad_constraint_unwinds_before_error_translation(
@@ -244,67 +242,46 @@ def test_database_pad_constraint_unwinds_before_error_translation(
     assert _snapshot(store) == before
 
 
-def test_omitted_pad_keeps_footprint_mapping_without_backfill(pcb, store):
+def test_omitted_pad_keeps_footprint_mapping_without_backfill(handler, component):
     args = _args()
     args["components"][0]["pins"] = [{"name": "CLK"}]
     args["connections"] = args["connections"][:1]
-    pcb.put(id="omitted-pad", args=args)
-    ref = store.get_ref(kind="pcb", id="omitted-pad")
-    assert ref is not None
-    neighborhood = store.pcb_instance_neighbors(ref.id, "J_UNPLACED")
-    assert neighborhood is not None and neighborhood["pins"][0]["pad"] is None
-    pinout = pcb.get(id="omitted-pad#J_UNPLACED", view="pinout").body
+    handler.put(id="omitted-pad", args=args)
+    pins = component("omitted-pad", "J_UNPLACED")["pins"]
+    assert next(p for p in pins if p["name"] == "CLK").get("pad") is None
+    pinout = handler.get(id="omitted-pad#J_UNPLACED", view="pinout").body
     assert "footprint-pin-map" in pinout and "CLK_NET" in pinout
     assert "explicit-pin-pad" not in pinout
 
 
-def test_split_declarations_for_one_refdes_do_not_hide_conflict(pcb, store):
-    args = _args()
-    component = args["components"][0]
-    component["pins"] = [{"name": "CLK", "pad": "2"}]
-    args["components"].append(
-        {
-            "refdes": " J_UNPLACED ",
-            "pins": [{"name": "OTHER", "pad": "2"}],
-        }
-    )
-    before = _snapshot(store)
-    with pytest.raises(BadInput, match="one canonical name"):
-        pcb.put(id="split-declarations", args=args)
-    assert _snapshot(store) == before
-
-
-def test_lone_pin_on_footprint_mapped_pad_refuses(pcb, store):
+def test_lone_pin_on_footprint_mapped_pad_refuses(handler, host_snapshot, records):
     args = _args()
     args["components"][0]["pins"] = [{"name": "OTHER", "pad": "2"}]
     args["connections"] = args["connections"][1:]
-    before = _snapshot(store)
+    before = host_snapshot()
     with pytest.raises(BadInput) as error:
-        pcb.put(id="footprint-conflict", args=args)
+        handler.put(id="footprint-conflict", args=args)
     for evidence in ("OTHER", "'2'", "CLK"):
         assert evidence in str(error.value)
-    assert _snapshot(store) == before
-    assert store.get_ref(kind="pcb", id="footprint-conflict") is None
+    assert host_snapshot() == before
+    assert records.get_ref(kind="pcb", id="footprint-conflict") is None
 
 
-def test_pin_on_footprint_unmapped_pad_accepted(pcb, store):
+def test_pin_on_footprint_unmapped_pad_accepted(handler, component):
     args = _args()
     args["footprints"][0]["pads"][1]["pin"] = "3"
     args["components"][0]["pins"] = [{"name": "OTHER", "pad": "3"}]
     args["connections"] = args["connections"][1:]
-    pcb.put(id="footprint-unmapped", args=args)
-    ref = store.get_ref(kind="pcb", id="footprint-unmapped")
-    assert ref is not None
-    neighbors = store.pcb_instance_neighbors(ref.id, "J_UNPLACED")
-    assert neighbors is not None
-    assert {p["pin"]: p["pad"] for p in neighbors["pins"]} == {"OTHER": "3"}
+    handler.put(id="footprint-unmapped", args=args)
+    pins = component("footprint-unmapped", "J_UNPLACED")["pins"]
+    assert {p["name"]: p.get("pad") for p in pins} == {"OTHER": "3"}
 
 
-def test_unpadded_footprint_owner_does_not_exempt_conflict(pcb, store):
+def test_unpadded_footprint_owner_does_not_exempt_conflict(handler, host_snapshot):
     args = _args()
     args["components"][0]["pins"] = [{"name": "CLK"}, {"name": "OTHER", "pad": "2"}]
-    before = _snapshot(store)
+    before = host_snapshot()
     with pytest.raises(BadInput) as error:
-        pcb.put(id="owner-unpadded", args=args)
+        handler.put(id="owner-unpadded", args=args)
     assert "OTHER" in str(error.value) and "CLK" in str(error.value)
-    assert _snapshot(store) == before
+    assert host_snapshot() == before

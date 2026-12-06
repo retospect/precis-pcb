@@ -23,9 +23,7 @@ from __future__ import annotations
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import gerber as pcb_gerber
-from precis_pcb.handler import PcbHandler
 
 #: One footprint carrying both failure modes gr341578 names, plus an
 #: ordinary reference pad: a mask-covered ELECTRODE pad (``paste``
@@ -94,13 +92,8 @@ _DESIGN = {
 _LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
-def _seed(pcb) -> str:
-    pcb.put(id="gr341578-1", args=_DESIGN)
+def _seed(handler) -> str:
+    handler.put(id="gr341578-1", args=_DESIGN)
     return "gr341578-1"
 
 
@@ -113,11 +106,10 @@ def _pads_by_pin(pcb, ref_id: int) -> dict[str, dict]:
     }
 
 
-def test_pads_for_ir_carries_paste_and_mask_for_an_electrode_pad(pcb):
-    slug = _seed(pcb)
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    by_pin = _pads_by_pin(pcb, ref.id)
+def test_pads_for_ir_carries_paste_and_mask_for_an_electrode_pad(handler):
+    slug = _seed(handler)
+    target, ref = handler._read_target(slug)
+    by_pin = _pads_by_pin(target, ref.id)
     e = by_pin["E"]
     assert e["role"] == "electrode"
     assert e["mask"] == "covered"
@@ -127,11 +119,10 @@ def test_pads_for_ir_carries_paste_and_mask_for_an_electrode_pad(pcb):
     assert e["paste"] == "none"
 
 
-def test_pads_for_ir_carries_drill_for_a_through_hole_pad(pcb):
-    slug = _seed(pcb)
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    by_pin = _pads_by_pin(pcb, ref.id)
+def test_pads_for_ir_carries_drill_for_a_through_hole_pad(handler):
+    slug = _seed(handler)
+    target, ref = handler._read_target(slug)
+    by_pin = _pads_by_pin(target, ref.id)
     v = by_pin["V"]
     assert v.get("drill") == pytest.approx(0.3)
     # the ordinary THT pad's role/mask/paste were never authored -- the
@@ -141,13 +132,13 @@ def test_pads_for_ir_carries_drill_for_a_through_hole_pad(pcb):
     assert v["paste"] == "full"
 
 
-def test_pads_for_ir_omits_paste_mask_role_drill_for_a_synthesized_pad(pcb):
+def test_pads_for_ir_omits_paste_mask_role_drill_for_a_synthesized_pad(handler):
     """A pin with NO real/authored footprint at all (synthesized bound,
     ``pads_for_ir``'s own docstring) carries none of these keys -- the
     same "no key" convention :func:`~precis_pcb.padplace.
     place_footprint_pads` uses for a bare pad, never an invented default
     on a fact nobody authored."""
-    pcb.put(
+    handler.put(
         id="gr341578-synth",
         args={
             "components": [
@@ -171,18 +162,17 @@ def test_pads_for_ir_omits_paste_mask_role_drill_for_a_synthesized_pad(pcb):
             ],
         },
     )
-    # deliberately never `pcb.store.part_footprint_put("C_UNCACHED", ...)`
+    # deliberately never `handler.host.catalog.put_footprint("C_UNCACHED", ...)`
     # -- U9's pad has no real footprint at all, so it must synthesize.
-    ref = pcb.store.get_ref(kind="pcb", id="gr341578-synth")
-    assert ref is not None
-    pads = pcb._drc_pads(ref.id, _LAYERS)
+    target, ref = handler._read_target("gr341578-synth")
+    pads = target._drc_pads(ref.id, _LAYERS)
     u9 = next(p for p in pads if p.get("refdes") == "U9")
     assert u9["synthesized"] is True
     for key in ("paste", "mask", "role", "drill"):
         assert key not in u9
 
 
-def test_fab_preview_paste_layer_is_not_byte_identical_to_copper(pcb):
+def test_fab_preview_paste_layer_is_not_byte_identical_to_copper(handler):
     """The measured prod consequence, reproduced directly off the SAME
     pad source :meth:`~precis_pcb.handler.PcbHandler._render_fab_svg`
     builds its ``export_fab`` model from
@@ -195,10 +185,9 @@ def test_fab_preview_paste_layer_is_not_byte_identical_to_copper(pcb):
     so :func:`precis_pcb.gerber.solderpaste_gerber`'s ``pad.get("paste")
     == "none"`` skip never fired for the electrode pad either -- the
     F_Paste layer flashed the SAME apertures as F_Cu."""
-    slug = _seed(pcb)
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    pads = pcb._drc_pads(ref.id, _LAYERS)
+    slug = _seed(handler)
+    target, ref = handler._read_target(slug)
+    pads = target._drc_pads(ref.id, _LAYERS)
     model = {
         "layers": _LAYERS,
         "outline": [],
@@ -250,14 +239,16 @@ def _slot_footprint(pad_rot: float) -> dict:
         ("bottom", 90.0, 30.0),
     ],
 )
-def test_pads_for_ir_slot_matches_padplace_on_both_sides(pcb, layer, inst_rot, pad_rot):
+def test_pads_for_ir_slot_matches_padplace_on_both_sides(
+    handler, layer, inst_rot, pad_rot
+):
     """The IR path (DRC/preview) and the fab path must agree on an oblique
     slot's end centres, including on a mirrored bottom-side part."""
     from precis_pcb import padplace
 
     fp = _slot_footprint(pad_rot)
-    pcb.store.part_footprint_put("CSLOT1", fp)
-    pcb.put(
+    handler.host.catalog.put_footprint("CSLOT1", fp)
+    handler.put(
         id="slot-parity",
         args={
             "components": [
@@ -283,9 +274,8 @@ def test_pads_for_ir_slot_matches_padplace_on_both_sides(pcb, layer, inst_rot, p
             ],
         },
     )
-    ref = pcb.store.get_ref(kind="pcb", id="slot-parity")
-    assert ref is not None
-    ir_pad = next(p for p in pcb._drc_pads(ref.id, _LAYERS) if p["refdes"] == "J1")
+    target, ref = handler._read_target("slot-parity")
+    ir_pad = next(p for p in target._drc_pads(ref.id, _LAYERS) if p["refdes"] == "J1")
     inst = {"x": 10.0, "y": 8.0, "rot": inst_rot, "layer": layer}
     _, drills = padplace.place_footprint_pads(fp["pads"], inst, layers=_LAYERS)
     want = drills[0]["slot"]

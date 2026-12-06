@@ -21,7 +21,6 @@ import numpy as np
 import pytest
 
 import precis_geom.pcb as pcb
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import check_run, eyes, local
 from precis_pcb import ir as pcb_ir
@@ -300,15 +299,10 @@ def test_the_topo_proxy_prices_the_pads(board) -> None:
 # ── a stored board: the check and the measures view ────────────────────
 
 
-@pytest.fixture
-def handler(store: Any) -> PcbHandler:
-    return PcbHandler(hub=Hub(store=store))
-
-
-def test_stored_board_check_and_view_read_the_pads(handler: PcbHandler, store) -> None:
+def test_stored_board_check_and_view_read_the_pads(handler: PcbHandler) -> None:
     handler.put(id="pin-measures", args=_batch(_PIN, _ORIGIN))
-    ref = store.get_ref(kind="pcb", id="pin-measures")
-    run = check_run.run(store, ref.id, store.pcb_load(ref.id))
+    target, ref = handler._read_target("pin-measures")
+    run = check_run.run(target.store, ref.id, target.store.pcb_load(ref.id))
     assert run is not None
     found = [(f.severity, f.where) for f in run.findings if f.rule == "measure"]
     assert found == [("error", "measure C1–U1")]

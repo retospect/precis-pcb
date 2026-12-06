@@ -62,9 +62,8 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
-from precis.store import Store
 from precis_pcb.handler import PcbHandler
+from tests.host_fixtures import edit_design
 
 # HV507PG-G, 64-channel push-pull HV shift register (docs/backlog/
 # pcb-ewod-multitile.md's own dogfood choice, "the OpenDrop-proven EWOD
@@ -188,11 +187,6 @@ def _qfp_ring_footprint(
         )
         pin_map[number] = {"name": name, "tags": []}
     return {"pads": pads, "pin_map": pin_map}
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
 
 
 def _design(escape_layers: list[str] | None = None) -> dict[str, Any]:
@@ -445,19 +439,20 @@ def _seed(pcb, escape_layers: list[str] | None = None) -> str:
     # RING, not a grid: the real C639448 is a PQFP-80 with no interior
     # pads. See _qfp_ring_footprint's docstring for why a grid stand-in
     # invalidated every escape-yield number measured before 2026-09-26.
-    pcb.store.part_footprint_put(_HV507_LCSC, _qfp_ring_footprint(_HV507_PINS))
-    pcb.store.part_footprint_put(
-        _TEMP_SENSOR_LCSC, _grid_footprint(_TEMP_SENSOR_PINS, cols=3)
+    put_footprint = (
+        pcb.host.catalog.put_footprint
+        if pcb.host is not None
+        else pcb.store.part_footprint_put
     )
+    put_footprint(_HV507_LCSC, _qfp_ring_footprint(_HV507_PINS))
+    put_footprint(_TEMP_SENSOR_LCSC, _grid_footprint(_TEMP_SENSOR_PINS, cols=3))
     return "ewod-dogfood-1"
 
 
-def test_dogfood_applies_and_places_69_channel_sink_under_the_array(pcb):
-    slug = _seed(pcb)
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    graph = pcb.store.pcb_graph(ref.id)
-    by_refdes = {i["refdes"]: i for i in graph["instances"]}
+def test_dogfood_applies_and_places_69_channel_sink_under_the_array(handler, design):
+    slug = _seed(handler)
+    saved = design(slug)
+    by_refdes = {c["refdes"]: c for c in saved.batch()["components"]}
     assert "ARR1_SINK_0" in by_refdes
     assert by_refdes["ARR1_SINK_0"]["layer"] == "bottom"
     # Centroid of its own share (ruling 2026-09-18, "balanced by chain
@@ -485,13 +480,13 @@ def test_dogfood_applies_and_places_69_channel_sink_under_the_array(pcb):
     # distinct escape pins on an 8x8 field; the merged RESV pad plus
     # whichever boundary cells lack an adjacent plaza are excluded from
     # the sink's own channel roster (see the ledger assertion below).
-    gens = pcb.store.pcb_generators_for(ref.id)
+    gens = saved.generated
     ledger = gens["ARR1"]["ledger"]
     assert ledger["sink_grid"]["ARR1_SINK_0"]["channels"]
 
 
 @pytest.mark.slow
-def test_dogfood_drc_view_findings_are_all_the_documented_side_gap(pcb, store):
+def test_dogfood_drc_view_findings_are_all_the_documented_side_gap(handler, design):
     """Round 8: ``view='drc'`` on this board is SIGNAL now, not noise.
 
     Round 7 could only pin a floor ("some findings exist") because every
@@ -519,8 +514,8 @@ def test_dogfood_drc_view_findings_are_all_the_documented_side_gap(pcb, store):
     ``board_pads`` export path — this asserts the IR/DRC path now agrees
     with it on a real board instead of reporting dozens of phantom
     clearance errors."""
-    slug = _seed(pcb)
-    resp = pcb.get(id=slug, view="drc")
+    slug = _seed(handler)
+    resp = handler.get(id=slug, view="drc")
     assert "no realized copper yet" not in resp.body
     # NOT "(pads-only DRC ...)" — the array generator now writes its own
     # electrode-to-plaza-via stub as real `ctype='track'` copper at
@@ -534,10 +529,9 @@ def test_dogfood_drc_view_findings_are_all_the_documented_side_gap(pcb, store):
     m = re.search(r"(\d+) error\(s\), (\d+) warn\(s\)", resp.body)
     assert m is not None
 
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    pcb._drc_run(ref.id, store.pcb_load(ref.id), record=True)  # view is read-only
-    run_id, _findings = store.pcb_drc_findings_latest(ref.id)
+    target, ref = handler._read_target(slug)
+    handler.put(id=slug, args={"op": "check"})
+    run_id = design(slug).checks[-1]["run"]
     assert run_id is not None, "the DRC run must be recorded — 'no rows' is not clean"
 
     # The array ALONE, through the IR/DRC pad path (`_drc_pads` ->
@@ -551,10 +545,10 @@ def test_dogfood_drc_view_findings_are_all_the_documented_side_gap(pcb, store):
     from precis_pcb.capabilities import capability_for
     from precis_pcb.rules import resolve_net_rules
 
-    design = store.pcb_load(ref.id)
-    layer_names = [str(layer["name"]) for layer in design["board"]["stackup"]]
-    capability = capability_for(pcb_drc.process_for_stackup(design["board"]["stackup"]))
-    net_classes = design.get("net_classes") or {}
+    graph = target.store.pcb_load(ref.id)
+    layer_names = [str(layer["name"]) for layer in graph["board"]["stackup"]]
+    capability = capability_for(pcb_drc.process_for_stackup(graph["board"]["stackup"]))
+    net_classes = graph.get("net_classes") or {}
     net_rules = {
         str(n["name"]): resolve_net_rules(
             str(n.get("net_class") or ""),
@@ -563,9 +557,9 @@ def test_dogfood_drc_view_findings_are_all_the_documented_side_gap(pcb, store):
             overrides=net_classes.get(n.get("net_class") or ""),
             current_a=n.get("est_current_a"),
         )
-        for n in design["nets"]
+        for n in graph["nets"]
     }
-    all_pads = pcb._drc_pads(ref.id, layer_names)
+    all_pads = target._drc_pads(ref.id, layer_names)
     array_pads = [p for p in all_pads if str(p.get("refdes")) == "ARR1"]
     assert len(array_pads) >= 50
     array_model = {
@@ -631,7 +625,7 @@ def test_dogfood_drc_view_findings_are_all_the_documented_side_gap(pcb, store):
     )
 
 
-def test_dogfood_drc_pads_sit_where_the_exported_copper_does(pcb):
+def test_dogfood_drc_pads_sit_where_the_exported_copper_does(handler):
     """gripe 338983's regression test, at board level: the pad set DRC /
     the router / connectivity measure (``realize.pads_for_ir``, IR-sourced)
     and the pad set the gerber writer flashes (``padplace.board_pads``,
@@ -648,24 +642,23 @@ def test_dogfood_drc_pads_sit_where_the_exported_copper_does(pcb):
     """
     from precis_pcb import padplace
 
-    slug = _seed(pcb)
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    design = pcb.store.pcb_load(ref.id)
-    graph = pcb.store.pcb_graph(ref.id)
+    slug = _seed(handler)
+    target, ref = handler._read_target(slug)
+    design = target.store.pcb_load(ref.id)
+    graph = target.store.pcb_graph(ref.id)
     layer_names = [str(layer["name"]) for layer in design["board"]["stackup"]]
 
-    drc_pads = pcb._drc_pads(ref.id, layer_names)
+    drc_pads = target._drc_pads(ref.id, layer_names)
     exported, _drills = padplace.board_pads(
         design["instances"],
-        pcb.store.pcb_footprints_for(ref.id),
+        target.store.pcb_footprints_for(ref.id),
         layers=layer_names,
         pin_to_net={
             (m["refdes"], m["pin"]): net["name"]
             for net in graph["nets"]
             for m in net["members"]
         },
-        local_footprints=pcb.store.pcb_local_footprints_for(ref.id),
+        local_footprints=target.store.pcb_local_footprints_for(ref.id),
     )
 
     # gr451276 — the driver's real footprint declares pads the netlist
@@ -701,7 +694,7 @@ def test_dogfood_drc_pads_sit_where_the_exported_copper_does(pcb):
     sink_drc = [
         p for p in drc_pads if str(p.get("refdes") or "").startswith("ARR1_SINK")
     ]
-    hv507_fp = pcb.store.pcb_footprints_for(ref.id)[_HV507_LCSC]
+    hv507_fp = target.store.pcb_footprints_for(ref.id)[_HV507_LCSC]
     assert len(sink_drc) == len(hv507_fp["pads"]) == 80, (
         f"{len(sink_drc)} emitted pads for an {len(hv507_fp['pads'])}-pad footprint"
     )
@@ -748,51 +741,23 @@ def test_dogfood_drc_pads_sit_where_the_exported_copper_does(pcb):
     assert checked >= 50
 
 
-def test_dogfood_capability_map_svg_renders(pcb):
-    slug = _seed(pcb)
-    resp = pcb.get(id=slug, view="capability")
+def test_dogfood_capability_map_svg_renders(handler):
+    slug = _seed(handler)
+    resp = handler.get(id=slug, view="capability")
     assert "<svg" in resp.body
     assert "R0C2" in resp.body or "RESV" in resp.body  # some pin label present
 
 
-def _drain_one_job(store, parent_id: int) -> None:
-    """Drain the job most recently enqueued under ``parent_id`` — same
-    helper (and same "tolerate an unrelated stray row" reasoning, gr295496)
-    as ``tests/test_pcb_reference_end_to_end.py``'s own."""
-    from precis.workers.executors._common import TERMINAL, current_status
-    from precis.workers.executors.job_inproc import run_job_inproc_pass
-
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT ref_id FROM refs WHERE kind = 'job' AND parent_id = %s "
-            "ORDER BY ref_id DESC LIMIT 1",
-            (parent_id,),
-        ).fetchone()
-    assert row is not None, f"no job was ever queued for parent_id={parent_id}"
-    job_ref_id = row[0]
-    for _ in range(25):
-        with store.pool.connection() as conn:
-            status = current_status(conn, job_ref_id)
-        if status in TERMINAL:
-            assert status == "succeeded", (
-                f"job {job_ref_id} failed to drain cleanly: status={status!r}"
-            )
-            return
-        result = run_job_inproc_pass(store, limit=1)
-        assert result["claimed"] == 1, f"expected a queued job, got {result}"
-    raise AssertionError(f"job {job_ref_id} never reached a terminal status")
-
-
 @pytest.mark.slow
-def test_dogfood_stackup_op_accepts_an_inner_signal_layer(pcb, store):
+def test_dogfood_stackup_op_accepts_an_inner_signal_layer(handler):
     """The acceptance remnant of the In2.Cu escape-gap test (the route
     measurement itself retired with the router, gr515107):
     ``put(args={'op':'stackup'})`` accepts an inner layer declared
     ``signal`` — "give me two routing layers and keep the ground plane"
     is a request the op can still express for when a router exists
     again."""
-    slug = _seed(pcb)
-    resp = pcb.put(
+    slug = _seed(handler)
+    resp = handler.put(
         id=slug,
         args={
             "op": "stackup",
@@ -810,9 +775,9 @@ def test_dogfood_stackup_op_accepts_an_inner_signal_layer(pcb, store):
 @pytest.mark.nightly(
     reason="39 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
-def test_dogfood_gerber_export_zip_loads(pcb, tmp_path):
-    slug = _seed(pcb)
-    resp = pcb.get(id=slug, view="gerber", args={"dir": str(tmp_path)})
+def test_dogfood_gerber_export_zip_loads(handler, tmp_path):
+    slug = _seed(handler)
+    resp = handler.get(id=slug, view="gerber", args={"dir": str(tmp_path)})
     assert "SynthesizedPadError" not in resp.body
     zpath = tmp_path / f"{slug}-fab.zip"
     assert zpath.exists()
@@ -834,7 +799,7 @@ def test_dogfood_gerber_export_zip_loads(pcb, tmp_path):
         assert "D03*" in b_cu  # the plaza vias' own flash still exports
 
 
-def test_dogfood_fab_svg_render_is_well_formed(pcb, tmp_path):
+def test_dogfood_fab_svg_render_is_well_formed(handler, tmp_path):
     """Not a substitute for the "found by looking" DoD step (module
     docstring / docs/backlog/pcb-ewod-multitile.md acceptance criterion
     2) -- that is a one-time manual render-and-look review, not something
@@ -842,22 +807,22 @@ def test_dogfood_fab_svg_render_is_well_formed(pcb, tmp_path):
     artifact into the tracked tree on every pass would dirty it
     needlessly). This just pins that the view keeps producing a
     non-trivial, well-formed render as the fixture evolves."""
-    slug = _seed(pcb)
-    resp = pcb.get(id=slug, view="svg", args={"level": "fab"})
+    slug = _seed(handler)
+    resp = handler.get(id=slug, view="svg", args={"level": "fab"})
     assert "<svg" in resp.body
     assert resp.body.count("<svg") == 1
     assert len(resp.body) > 1000
 
 
-def test_dogfood_electrode_array_gets_no_pick_and_place_or_bom_line(pcb, tmp_path):
+def test_dogfood_electrode_array_gets_no_pick_and_place_or_bom_line(handler, tmp_path):
     """``ARR1`` is etched copper (every pad ``role: 'electrode'``), so a
     pick-and-place machine has nothing to put there and nobody has
     anything to buy. The driver IC under it is a real part and stays."""
-    slug = _seed(pcb)
-    cpl = pcb.get(id=slug, view="cpl", args={"dir": str(tmp_path)}).body
+    slug = _seed(handler)
+    cpl = handler.get(id=slug, view="cpl", args={"dir": str(tmp_path)}).body
     assert "\nARR1," not in cpl
     assert "\nARR1_SINK_0," in cpl
-    bom = pcb.get(id=slug, view="bom", args={"dir": str(tmp_path)}).body
+    bom = handler.get(id=slug, view="bom", args={"dir": str(tmp_path)}).body
     assert ",ARR1," not in bom and "ARR1_SINK_0" in bom
     # The "no LCSC number" warning names real unsourced parts only.
     warn = next((ln for ln in bom.splitlines() if "without an LCSC number" in ln), "")
@@ -868,7 +833,7 @@ def test_dogfood_electrode_array_gets_no_pick_and_place_or_bom_line(pcb, tmp_pat
     reason="47 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
 def test_dogfood_gerber_export_leads_with_a_drc_banner_on_a_red_board(
-    pcb, store, tmp_path
+    handler, tmp_path
 ):
     """A DRC-red board still exports (Reto, 2026-10-01: he wants the
     bundle to look at) but the response LEADS with the verdict. Before
@@ -877,14 +842,13 @@ def test_dogfood_gerber_export_leads_with_a_drc_banner_on_a_red_board(
 
     The sink is moved onto the plaza vias by hand — the state the placer
     used to produce — so the board is red for a known reason."""
-    slug = _seed(pcb)
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    before = pcb.get(id=slug, view="gerber", args={"dir": str(tmp_path)}).body
-    store.pcb_set_pose(ref.id, {"ARR1_SINK_0": (7.75, 5.5, 0.0)})
-    assert _foreign_lands_on_authored_vias(pcb, store, slug)
+    slug = _seed(handler)
+    before = handler.get(id=slug, view="gerber", args={"dir": str(tmp_path)}).body
+    with edit_design(handler.host, slug) as saved:
+        saved.poses["ARR1_SINK_0"].update(x=7.75, y=5.5, rot=0.0)
+    assert _foreign_lands_on_authored_vias(handler, slug)
 
-    red = pcb.get(id=slug, view="gerber", args={"dir": str(tmp_path)}).body
+    red = handler.get(id=slug, view="gerber", args={"dir": str(tmp_path)}).body
     first = red.splitlines()
     assert first[0].startswith("█") and "DRC FAILED" in first[1]
     assert "NOT MANUFACTURABLE" in first[2]
@@ -900,7 +864,7 @@ def test_dogfood_gerber_export_leads_with_a_drc_banner_on_a_red_board(
     assert "DRC" in "\n".join(before.splitlines()[:2])
 
 
-def _foreign_lands_on_authored_vias(pcb, store, slug: str) -> list[Any]:
+def _foreign_lands_on_authored_vias(handler, slug: str) -> list[Any]:
     """Every ``via_pad_keepout`` error between an AUTHORED plaza via and a
     land that is not the array's own, measured NET-BLIND (the via's net is
     blanked so the rule's same-net carve-out for an electrode's own drop
@@ -908,19 +872,20 @@ def _foreign_lands_on_authored_vias(pcb, store, slug: str) -> list[Any]:
     from precis_pcb import drc as pcb_drc
     from precis_pcb.capabilities import capability_for
 
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    design = store.pcb_load(ref.id)
+    target, ref = handler._read_target(slug)
+    design = target.store.pcb_load(ref.id)
     layer_names = [str(layer["name"]) for layer in design["board"]["stackup"]]
     capability = capability_for(pcb_drc.process_for_stackup(design["board"]["stackup"]))
     vias = [
         {**c, "net": ""}
-        for c in store.pcb_copper_list(int(design["board"]["board_id"]))
+        for c in target.store.pcb_copper_list(int(design["board"]["board_id"]))
         if c.get("ctype") == "via" and c.get("fixed")
     ]
     assert vias, "the fixture must carry authored plaza vias or this proves nothing"
     pads = [
-        p for p in pcb._drc_pads(ref.id, layer_names) if str(p.get("refdes")) != "ARR1"
+        p
+        for p in target._drc_pads(ref.id, layer_names)
+        if str(p.get("refdes")) != "ARR1"
     ]
     assert any(str(p.get("refdes")) == "ARR1_SINK_0" for p in pads)
     model = {"layers": layer_names, "copper": vias, "pads": pads, "drills": []}
@@ -937,7 +902,7 @@ def _foreign_lands_on_authored_vias(pcb, store, slug: str) -> list[Any]:
     reason="PCB setup and legalization remain expensive with a bounded anneal; run in the full matrix outside coverage-db (gr700454)"
 )
 def test_dogfood_place_keeps_every_land_off_the_authored_plaza_vias(
-    pcb: PcbHandler, store: Store
+    handler: PcbHandler, run_queued_place
 ) -> None:
     """``op='place'`` must not park a part's solder lands on authored
     copper (docs/backlog/pcb-placer-obstacle-set-is-mounting-holes-only.md).
@@ -949,28 +914,28 @@ def test_dogfood_place_keeps_every_land_off_the_authored_plaza_vias(
     list, a real placement pass RUNS, and the measurement is net-blind, so
     a pin swap that hands a driver land some electrode's net cannot hide
     the collision behind the same-net exemption."""
-    slug = _seed(pcb)
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    pcb.put(
+    slug = _seed(handler)
+    target, ref = handler._read_target(slug)
+    handler.put(
         id=slug,
         args={
             "nets": [
                 {"name": n["name"], "current": 0.001}
-                for n in store.pcb_graph(ref.id)["nets"]
+                for n in target.store.pcb_graph(ref.id)["nets"]
                 if n.get("est_current_a") is None
             ]
         },
     )
     # Bound the nightly anneal. Fixed-copper legality is enforced at
     # legalization and for every proposal, regardless of the iteration budget.
-    resp = pcb.put(id=slug, args={"op": "place", "seed": 1, "iters": 100})
+    resp = handler.put(id=slug, args={"op": "place", "seed": 1, "iters": 100})
     assert "enqueued" in resp.body
-    _drain_one_job(store, ref.id)
+    run_queued_place(ref.id)
+    target, ref = handler._read_target(slug)
 
-    by_refdes = {i["refdes"]: i for i in store.pcb_graph(ref.id)["instances"]}
+    by_refdes = {i["refdes"]: i for i in target.store.pcb_graph(ref.id)["instances"]}
     sink = by_refdes["ARR1_SINK_0"]
-    errors = _foreign_lands_on_authored_vias(pcb, store, slug)
+    errors = _foreign_lands_on_authored_vias(handler, slug)
     detail = "\n".join(f"  {f.where} :: {str(f.detail)[:140]}" for f in errors[:12])
     assert not errors, (
         f"{len(errors)} land(s) sit on authored plaza vias after op='place' "
@@ -978,7 +943,7 @@ def test_dogfood_place_keeps_every_land_off_the_authored_plaza_vias(
     )
 
 
-def test_dogfood_feasibility_counts_the_escape_layer_lock(pcb):
+def test_dogfood_feasibility_counts_the_escape_layer_lock(handler):
     """``view='feasibility'`` on ``ewod-dogfood-6`` printed "≈ vias needed:
     0" while every escape net's class locks it to B.Cu and its electrode pad
     sits on F.Cu (docs/backlog/pcb-pre-routing-estimates-are-green-on-a-
@@ -989,8 +954,8 @@ def test_dogfood_feasibility_counts_the_escape_layer_lock(pcb):
     change on every escape, but the plaza vias already make it, so it is
     NOT what failed 40 nets on dogfood-6 — the view now says so instead of
     being silent about the constraint."""
-    slug = _seed(pcb)
-    body = pcb.get(id=slug, view="feasibility").body
+    slug = _seed(handler)
+    body = handler.get(id=slug, view="feasibility").body
     assert "54 pin(s) sit on a layer their net class forbids" in body
     assert "54 reach an allowed layer through authored copper" in body
     assert "0 have no authored copper" in body

@@ -21,22 +21,13 @@ Covered here, per the slice's accept list:
 
 from __future__ import annotations
 
-import json
 import re
 from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import drc
 from precis_pcb.handler import PcbHandler
-
-pytestmark = pytest.mark.db
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
 
 
 def _net(name: str, *members: dict[str, Any], **kw: Any) -> dict[str, Any]:
@@ -240,31 +231,29 @@ def test_passive_rating_category_vetoes_a_lookalike_refdes() -> None:
 
 
 def test_passive_rating_end_to_end_reads_part_params(
-    pcb: PcbHandler, store: Any
+    handler: PcbHandler, records
 ) -> None:
     """The ``parts.params`` blob reaches ``check_passive_rating`` through
     ``pcb_graph``'s ``part_params`` hoist: C9001's description says 6.3 V
     but its parametrics say 16 V — the check is clean where the
     description alone would have errored."""
-    with store.pool.connection() as conn:
-        conn.execute(
-            "INSERT INTO parts (lcsc, package, description, params) "
-            "VALUES ('C9001', '0402', %s, %s::jsonb)",
-            (
-                "100nF ±10% 6.3V Y5V 0402 Multilayer Ceramic Capacitors MLCC",
-                json.dumps(
-                    {
-                        "_category": "Capacitors / Multilayer Ceramic Capacitors "
-                        "MLCC - SMD/SMT",
-                        "Capacitance": "100nF",
-                        "Voltage Rating": "16V",
-                        "Temperature Coefficient": "X7R",
-                    }
-                ),
-            ),
-        )
+    records.parts_import(
+        [
+            {
+                "lcsc": "C9001",
+                "package": "0402",
+                "description": "100nF ±10% 6.3V Y5V 0402 Multilayer Ceramic Capacitors MLCC",
+                "params": {
+                    "_category": "Capacitors / Multilayer Ceramic Capacitors MLCC - SMD/SMT",
+                    "Capacitance": "100nF",
+                    "Voltage Rating": "16V",
+                    "Temperature Coefficient": "X7R",
+                },
+            }
+        ]
+    )
     slug = "pr-params"
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "components": [
@@ -287,10 +276,12 @@ def test_passive_rating_end_to_end_reads_part_params(
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id=slug)
-    inst = next(i for i in store.pcb_graph(ref.id)["instances"] if i["refdes"] == "C4")
+    target, ref = handler._read_target(slug)
+    inst = next(
+        i for i in target.store.pcb_graph(ref.id)["instances"] if i["refdes"] == "C4"
+    )
     assert inst["part_params"]["Voltage Rating"] == "16V"
-    body = pcb.get(id=slug, view="check").body
+    body = handler.get(id=slug, view="check").body
     assert "passive_rating" not in body or "CANNOT check C4" not in body
     assert not re.search(r"C4 is rated", body)
 
@@ -500,8 +491,8 @@ def test_passive_rating_cap_without_rating_is_info() -> None:
 # ── op='pins' min_dielectric ──────────────────────────────────────────
 
 
-def test_op_pins_min_dielectric(pcb: PcbHandler, store: Any) -> None:
-    pcb.put(
+def test_op_pins_min_dielectric(handler: PcbHandler, component) -> None:
+    handler.put(
         id="pr-diel",
         args={
             "components": [
@@ -522,7 +513,7 @@ def test_op_pins_min_dielectric(pcb: PcbHandler, store: Any) -> None:
     )
     # An unranked class is refused and names the vocabulary.
     with pytest.raises(Exception, match="min_dielectric"):
-        pcb.put(
+        handler.put(
             id="pr-diel",
             args={
                 "op": "pins",
@@ -530,7 +521,7 @@ def test_op_pins_min_dielectric(pcb: PcbHandler, store: Any) -> None:
                 "pins": [{"name": "VDD", "min_dielectric": "flux"}],
             },
         )
-    pcb.put(
+    handler.put(
         id="pr-diel",
         args={
             "op": "pins",
@@ -538,13 +529,7 @@ def test_op_pins_min_dielectric(pcb: PcbHandler, store: Any) -> None:
             "pins": [{"name": "VDD", "min_dielectric": "X7R"}],
         },
     )
-    ref = store.get_ref(kind="pcb", id="pr-diel")
-    member = next(
-        m
-        for n in store.pcb_graph(ref.id)["nets"]
-        for m in n["members"]
-        if (m["refdes"], m["pin"]) == ("U1", "VDD")
-    )
+    member = next(p for p in component("pr-diel", "U1")["pins"] if p["name"] == "VDD")
     # Canonicalised to the rank table's keyspace.
     assert member["meta"]["min_dielectric"] == "x7r"
 
@@ -591,29 +576,34 @@ def _catalog_design() -> dict[str, Any]:
     }
 
 
-def _seed_catalog(store: Any) -> None:
-    with store.pool.connection() as conn:
-        conn.execute(
-            "INSERT INTO parts (lcsc, package, description) "
-            "VALUES ('C1525', '0402', %s), ('C25804', '0402', %s)",
-            (
-                "100nF ±10% 6.3V Y5V 0402 Multilayer Ceramic Capacitors MLCC",
-                "10Ω ±1% 100mW 0402 Chip Resistor - Surface Mount",
-            ),
-        )
+def _seed_catalog(records):
+    records.parts_import(
+        [
+            {
+                "lcsc": "C1525",
+                "package": "0402",
+                "description": "100nF ±10% 6.3V Y5V 0402 Multilayer Ceramic Capacitors MLCC",
+            },
+            {
+                "lcsc": "C25804",
+                "package": "0402",
+                "description": "10Ω ±1% 100mW 0402 Chip Resistor - Surface Mount",
+            },
+        ]
+    )
 
 
-def test_passive_rating_end_to_end(pcb: PcbHandler, store: Any) -> None:
-    _seed_catalog(store)
+def test_passive_rating_end_to_end(handler: PcbHandler, records) -> None:
+    _seed_catalog(records)
     slug = "pr-e2e"
-    pcb.put(id=slug, args=_catalog_design())
+    handler.put(id=slug, args=_catalog_design())
     # Nothing annotated: every parsed passive reports its gap, not a
     # guess — C4's rail voltage is unknown, R1's too.
-    body = pcb.get(id=slug, view="check").body
+    body = handler.get(id=slug, view="check").body
     assert "passive_rating CANNOT check C4" in body
     assert "voltage unknown for net VCC: ask the user" in body
     # Now the rails carry voltage and U1's VDD asks for ≥ X7R.
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "nets": [
@@ -622,7 +612,7 @@ def test_passive_rating_end_to_end(pcb: PcbHandler, store: Any) -> None:
             ]
         },
     )
-    pcb.put(
+    handler.put(
         id=slug,
         args={
             "op": "pins",
@@ -639,7 +629,7 @@ def test_passive_rating_end_to_end(pcb: PcbHandler, store: Any) -> None:
             ],
         },
     )
-    body = pcb.get(id=slug, view="check").body
+    body = handler.get(id=slug, view="check").body
     # C4 (Y5V, 6.3 V across 5 V): both the dielectric and the margin
     # verdicts fire, each naming its numbers.
     assert re.search(r"passive_rating\t", body) or "passive_rating" in body
@@ -650,18 +640,18 @@ def test_passive_rating_end_to_end(pcb: PcbHandler, store: Any) -> None:
     # No not-checked rows remain for passive_rating.
     assert "passive_rating CANNOT" not in body
     # And #REFDES shows the derived fact.
-    body = pcb.get(id=f"{slug}#C4").body
+    body = handler.get(id=f"{slug}#C4").body
     assert "catalog: C1525" in body
     assert "capacitor" in body and "6.3 V" in body and "y5v" in body
 
 
-def test_passive_rating_clears_after_swap(pcb: PcbHandler, store: Any) -> None:
+def test_passive_rating_clears_after_swap(handler: PcbHandler, records) -> None:
     """The finding keys to the part — swap the catalog part for an
     adequately rated one and the verdict clears."""
-    _seed_catalog(store)
+    _seed_catalog(records)
     slug = "pr-swap"
-    pcb.put(id=slug, args=_catalog_design())
-    pcb.put(
+    handler.put(id=slug, args=_catalog_design())
+    handler.put(
         id=slug,
         args={
             "nets": [
@@ -670,14 +660,17 @@ def test_passive_rating_clears_after_swap(pcb: PcbHandler, store: Any) -> None:
             ]
         },
     )
-    body = pcb.get(id=slug, view="check").body
+    body = handler.get(id=slug, view="check").body
     assert "rated 6.3 V across 5 V" in body
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE parts SET description = %s WHERE lcsc = 'C1525'",
-            ("100nF ±10% 16V X7R 0402 Multilayer Ceramic Capacitors MLCC",),
-        )
-    body = pcb.get(id=slug, view="check").body
+    records.parts_import(
+        [
+            {
+                "lcsc": "C1525",
+                "description": "100nF ±10% 16V X7R 0402 Multilayer Ceramic Capacitors MLCC",
+            }
+        ]
+    )
+    body = handler.get(id=slug, view="check").body
     assert "rated 6.3 V across 5 V" not in body
     # R1's verdict (2.5 W into a 0.1 W part) still stands.
     assert "dissipates ~2.5 W" in body

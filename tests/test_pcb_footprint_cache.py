@@ -19,11 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import local as kernel
 from precis_pcb import rows as pcb_rows
 from precis_pcb import session as pcb_session
-from precis_pcb.handler import PcbHandler
 
 _ROW = {
     "pads": [
@@ -88,11 +86,6 @@ def _batch() -> dict:
             }
         ],
     }
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
 
 
 @pytest.fixture(autouse=True)
@@ -165,7 +158,7 @@ def test_catalog_arg_wins_over_the_file(tmp_path, monkeypatch):
 # ── export → cache round-trip ─────────────────────────────────────────
 
 
-def test_export_document_round_trips_to_the_same_pads(pcb, tmp_path, monkeypatch):
+def test_export_document_round_trips_to_the_same_pads(handler, tmp_path, monkeypatch):
     """The view's JSON document, saved verbatim as ``footprints.json``,
     feeds the local resolver the same row the store-side join hands
     ``pad_geometry`` — the sandbox path and the laptop path read the
@@ -173,18 +166,19 @@ def test_export_document_round_trips_to_the_same_pads(pcb, tmp_path, monkeypatch
     (:func:`precis_pcb.rows.export_footprint_row`, gr536876 — vendor
     shapes mapped, ``pin_map`` completed), so the comparison is against
     the stored row's own normalised form."""
-    pcb.put(id="cache-rt", args=_batch())
-    pcb.store.part_footprint_put("CREAL1", _ROW)
+    handler.put(id="cache-rt", args=_batch())
+    handler.host.catalog.put_footprint("CREAL1", _ROW)
     doc = json.loads(
-        pcb.get(id="cache-rt", view="footprints", args={"format": "json"}).body
+        handler.get(id="cache-rt", view="footprints", args={"format": "json"}).body
     )
     cache = tmp_path / "footprints.json"
     cache.write_text(json.dumps(doc), encoding="utf-8")
     monkeypatch.setenv("PRECIS_FOOTPRINT_CACHE", str(cache))
 
     design = kernel._design(_batch(), None)
-    ref_id = pcb.store.get_ref(kind="pcb", id="cache-rt").id
-    store_fp = pcb.store.pcb_footprints_for(ref_id)["CREAL1"]
+    target, ref = handler._read_target("cache-rt")
+    ref_id = ref.id
+    store_fp = target.store.pcb_footprints_for(ref_id)["CREAL1"]
 
     ir = kernel._build_ir(design)
     local_fp = pcb_session.footprints_by_refdes(
@@ -198,14 +192,16 @@ def test_export_document_round_trips_to_the_same_pads(pcb, tmp_path, monkeypatch
 # ── the miss/hit messages ─────────────────────────────────────────────
 
 
-def test_cached_parts_report_no_synthesized_lines(pcb, tmp_path, monkeypatch, caplog):
+def test_cached_parts_report_no_synthesized_lines(
+    handler, tmp_path, monkeypatch, caplog
+):
     """A local run with the export on disk logs no ``no cached
     footprint``/``synthesized`` line for the cached parts."""
-    pcb.put(id="cache-ok", args=_batch())
-    pcb.store.part_footprint_put("CREAL1", _ROW)
-    pcb.store.part_footprint_put("CGHOST1", _ROW)
+    handler.put(id="cache-ok", args=_batch())
+    handler.host.catalog.put_footprint("CREAL1", _ROW)
+    handler.host.catalog.put_footprint("CGHOST1", _ROW)
     doc = json.loads(
-        pcb.get(id="cache-ok", view="footprints", args={"format": "json"}).body
+        handler.get(id="cache-ok", view="footprints", args={"format": "json"}).body
     )
     cache = tmp_path / "footprints.json"
     cache.write_text(json.dumps(doc), encoding="utf-8")
@@ -219,10 +215,10 @@ def test_cached_parts_report_no_synthesized_lines(pcb, tmp_path, monkeypatch, ca
     assert "synthesized" not in caplog.text
 
 
-def test_a_miss_warns_with_the_export_call(pcb, caplog):
+def test_a_miss_warns_with_the_export_call(handler, caplog):
     """Nothing cached anywhere → the run still synthesizes, but the
     warning names the export call and where to save it."""
-    pcb.put(id="cache-miss", args=_batch())
+    handler.put(id="cache-miss", args=_batch())
 
     with caplog.at_level(logging.WARNING):
         kernel._design(_batch(), None)
@@ -235,12 +231,12 @@ def test_a_miss_warns_with_the_export_call(pcb, caplog):
 
 
 def test_a_partial_hit_warns_only_for_the_missing_parts(
-    pcb, tmp_path, monkeypatch, caplog
+    handler, tmp_path, monkeypatch, caplog
 ):
-    pcb.put(id="cache-partial", args=_batch())
-    pcb.store.part_footprint_put("CREAL1", _ROW)
+    handler.put(id="cache-partial", args=_batch())
+    handler.host.catalog.put_footprint("CREAL1", _ROW)
     doc = json.loads(
-        pcb.get(id="cache-partial", view="footprints", args={"format": "json"}).body
+        handler.get(id="cache-partial", view="footprints", args={"format": "json"}).body
     )
     cache = tmp_path / "footprints.json"
     cache.write_text(json.dumps(doc), encoding="utf-8")

@@ -17,11 +17,9 @@ import random
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import DEFAULT_STACKUP, padplace
 from precis_pcb.drc import _copper_item_polygon
-from precis_pcb.handler import PcbHandler
 from precis_pcb.ir import from_graph, instance_courtyard_polygon, pin_point
 from precis_pcb.landpattern import place_points
 from precis_pcb.realize import pad_geometry, pads_for_ir
@@ -253,9 +251,6 @@ def test_every_footprint_element_follows_the_reference_matrix(x, y, rot, bottom)
 
 
 # ── holes live on the footprint ─────────────────────────────────────────
-@pytest.fixture
-def pcb(store) -> PcbHandler:
-    return PcbHandler(hub=Hub(store=store))
 
 
 def _fp_with_hole(name: str = "FP", holes=None) -> dict:
@@ -289,46 +284,44 @@ def _board(slug: str, pcb, x=10.0, y=20.0, rot=270.0, layer="bottom") -> None:
     )
 
 
-def _ir_of(pcb, store, slug: str):
-    ref = store.get_ref(kind="pcb", id=slug)
-    return pcb._build_ir(ref.id, store.pcb_graph(ref.id))
+def _ir_of(handler, slug: str):
+    target, ref = handler._read_target(slug)
+    return target._build_ir(ref.id, target.store.pcb_graph(ref.id))
 
 
-def test_put_footprints_round_trips_holes(pcb, store):
-    _board("h-rt", pcb)
-    ref = store.get_ref(kind="pcb", id="h-rt")
-    assert store.pcb_local_footprints_for(ref.id)["FP"]["holes"] == [
-        {"x": 3.0, "y": -2.0, "dia_mm": 1.6}
-    ]
+def test_put_footprints_round_trips_holes(handler, design):
+    _board("h-rt", handler)
+    fp = next(f for f in design("h-rt").board["footprints"] if f["name"] == "FP")
+    assert fp["holes"] == [{"x": 3.0, "y": -2.0, "dia_mm": 1.6}]
 
 
-def test_hole_at_3_minus2_on_a_flipped_rot_270_part(pcb, store):
-    _board("h-flip", pcb)
-    (hole,) = _ir_of(pcb, store, "h-flip").mounting_holes
+def test_hole_at_3_minus2_on_a_flipped_rot_270_part(handler):
+    _board("h-flip", handler)
+    (hole,) = _ir_of(handler, "h-flip").mounting_holes
     want = _ref(3.0, -2.0, 10.0, 20.0, 270.0, True)
     assert hole.x == pytest.approx(want[0], abs=TOL)
     assert hole.y == pytest.approx(want[1], abs=TOL)
     assert hole.part == "J1"
 
 
-def test_a_moved_part_keeps_its_hole_offset_from_the_pad(pcb, store):
-    _board("h-move", pcb, rot=0.0, layer="top")
-    before = _ir_of(pcb, store, "h-move").mounting_holes[0]
-    pcb.put(id="h-move", args={"op": "move", "refdes": "J1", "x": 40.0, "y": 5.0})
-    after = _ir_of(pcb, store, "h-move").mounting_holes[0]
+def test_a_moved_part_keeps_its_hole_offset_from_the_pad(handler):
+    _board("h-move", handler, rot=0.0, layer="top")
+    before = _ir_of(handler, "h-move").mounting_holes[0]
+    handler.put(id="h-move", args={"op": "move", "refdes": "J1", "x": 40.0, "y": 5.0})
+    after = _ir_of(handler, "h-move").mounting_holes[0]
     assert (before.x - 10.0, before.y - 20.0) == pytest.approx((3.0, -2.0), abs=TOL)
     assert (after.x - 40.0, after.y - 5.0) == pytest.approx((3.0, -2.0), abs=TOL)
 
 
-def test_put_footprints_rejects_unknown_keys_and_bad_holes(pcb):
+def test_put_footprints_rejects_unknown_keys_and_bad_holes(handler):
     with pytest.raises(BadInput, match="unknown key.*hole.*accepted"):
-        pcb.put(id="h-bad", args={"footprints": [{**_fp_with_hole(), "hole": []}]})
+        handler.put(id="h-bad", args={"footprints": [{**_fp_with_hole(), "hole": []}]})
     for bad in ([{"x": 0, "y": 0, "dia_mm": 0}], [{"x": 0, "y": 0}], "nope"):
         with pytest.raises(BadInput, match="holes"):
-            pcb.put(id="h-bad", args={"footprints": [_fp_with_hole(holes=bad)]})
+            handler.put(id="h-bad", args={"footprints": [_fp_with_hole(holes=bad)]})
 
 
-def test_off_centre_peg_holes_import_onto_the_footprint_not_as_features(store):
+def test_off_centre_peg_holes_import_onto_the_footprint_not_as_features(make_design):
     """SATA-like pegs at +-19 mm: stored footprint-local, no part-owned
     absolute ``mounting_hole`` feature."""
     from precis_pcb import epro
@@ -348,18 +341,22 @@ def test_off_centre_peg_holes_import_onto_the_footprint_not_as_features(store):
             }
         ],
     )
-    ref, _created, _counts = store.pcb_apply(
-        slug="sata",
-        title="sata",
-        components=design.components,
-        nets=[],
-        connections=[],
-        features=[],
-        footprints=design.footprints,
+    saved = make_design(
+        "sata",
+        dict(
+            components=design.components,
+            nets=[],
+            connections=[],
+            features=[],
+            footprints=design.footprints,
+        ),
     )
-    assert store.pcb_local_footprints_for(ref.id)["SATA"]["holes"] == pegs
+    assert (
+        next(fp for fp in saved.board["footprints"] if fp["name"] == "SATA")["holes"]
+        == pegs
+    )
     assert not [
-        f for f in store.pcb_features_list(ref.id) if f["ftype"] == "mounting_hole"
+        f for f in saved.board.get("features", []) if f["ftype"] == "mounting_hole"
     ]
 
 

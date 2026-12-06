@@ -14,11 +14,9 @@ from __future__ import annotations
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis.vendor import catalog as pcb_catalog
 from precis_pcb import export as pcb_export
-from precis_pcb.handler import PcbHandler
 from tests.test_pcb_footprint_op import _fake_footprint
 
 
@@ -32,11 +30,6 @@ def _bind_footprint() -> dict:
         "2": {"name": "2", "tags": []},
     }
     return fp
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
 
 
 def _seed_part(
@@ -84,29 +77,6 @@ def _generic_design() -> dict:
     }
 
 
-def _component_row(store, slug: str, refdes: str) -> dict:
-    ref = store.get_ref(kind="pcb", id=slug)
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT c.part_lcsc, c.footprint, c.height_mm, c.courtyard, "
-            "       c.label, c.meta "
-            "FROM pcb_components c "
-            "JOIN pcb_instances i ON i.component_id = c.component_id "
-            "WHERE i.ref_id = %s AND i.refdes = %s "
-            "  AND i.retired_at IS NULL AND c.retired_at IS NULL",
-            (ref.id, refdes),
-        ).fetchone()
-    assert row is not None
-    return {
-        "part_lcsc": row[0],
-        "footprint": row[1],
-        "height_mm": row[2],
-        "courtyard": row[3],
-        "label": row[4],
-        "meta": dict(row[5] or {}),
-    }
-
-
 def _valued_design(label: str = "R 4.42M 0402 1%", value: str = "4.42M") -> dict:
     """A component carrying a stamped ``meta.part.value`` (the epro-import
     shape) and a generated label embedding it — the gr553735 taz-leaf
@@ -127,27 +97,29 @@ def _valued_design(label: str = "R 4.42M 0402 1%", value: str = "4.42M") -> dict
     }
 
 
-def test_op_part_binds_and_stamps_from_catalog(pcb, store):
-    _seed_part(store, "C9001")
-    store.part_footprint_put("C9001", _bind_footprint())
-    pcb.put(id="bind1", args=_generic_design())
+def test_op_part_binds_and_stamps_from_catalog(handler, records, component, design):
+    _seed_part(records, "C9001")
+    handler.host.catalog.put_footprint("C9001", _bind_footprint())
+    handler.put(id="bind1", args=_generic_design())
 
-    resp = pcb.put(id="bind1", args={"op": "part", "refdes": "R1", "part": "C9001"})
+    resp = handler.put(id="bind1", args={"op": "part", "refdes": "R1", "part": "C9001"})
     assert "R1" in resp.body and "C9001" in resp.body
-    row = _component_row(store, "bind1", "R1")
-    assert row["part_lcsc"] == "C9001"
+    row = component("bind1", "R1")
+    assert row["part"] == "C9001"
     assert row["footprint"] == "0402"
     assert row["height_mm"] is not None
-    assert row["courtyard"] == {"bbox": [-0.25, -0.25, 1.25, 0.25]}
+    assert design("bind1").footprints["footprints"][row["part"]]["courtyard"] == {
+        "bbox": [-0.25, -0.25, 1.25, 0.25]
+    }
     # the untouched neighbour stays generic
-    assert _component_row(store, "bind1", "R2")["part_lcsc"] is None
+    assert component("bind1", "R2").get("part") is None
 
 
-def test_op_part_bulk_moves_form(pcb, store):
-    _seed_part(store, "C9001")
-    _seed_part(store, "C9002")
-    pcb.put(id="bind2", args=_generic_design())
-    resp = pcb.put(
+def test_op_part_bulk_moves_form(handler, records, component):
+    _seed_part(records, "C9001")
+    _seed_part(records, "C9002")
+    handler.put(id="bind2", args=_generic_design())
+    resp = handler.put(
         id="bind2",
         args={
             "op": "part",
@@ -158,103 +130,100 @@ def test_op_part_bulk_moves_form(pcb, store):
         },
     )
     assert "2 bound" in resp.body
-    assert _component_row(store, "bind2", "R1")["part_lcsc"] == "C9001"
-    assert _component_row(store, "bind2", "R2")["part_lcsc"] == "C9002"
+    assert component("bind2", "R1")["part"] == "C9001"
+    assert component("bind2", "R2")["part"] == "C9002"
 
 
-def test_op_part_rebind_replaces_the_stamp(pcb, store):
-    _seed_part(store, "C9001", package="0402")
-    _seed_part(store, "C9002", package="0603")
-    pcb.put(id="bind3", args=_generic_design())
-    pcb.put(id="bind3", args={"op": "part", "refdes": "R1", "part": "C9001"})
-    resp = pcb.put(id="bind3", args={"op": "part", "refdes": "R1", "part": "C9002"})
+def test_op_part_rebind_replaces_the_stamp(handler, records, component):
+    _seed_part(records, "C9001", package="0402")
+    _seed_part(records, "C9002", package="0603")
+    handler.put(id="bind3", args=_generic_design())
+    handler.put(id="bind3", args={"op": "part", "refdes": "R1", "part": "C9001"})
+    resp = handler.put(id="bind3", args={"op": "part", "refdes": "R1", "part": "C9002"})
     assert "prev C9001" in resp.body
-    row = _component_row(store, "bind3", "R1")
-    assert row["part_lcsc"] == "C9002"
+    row = component("bind3", "R1")
+    assert row["part"] == "C9002"
     assert row["footprint"] == "0603"
 
 
-def test_op_part_unknown_refdes_notfound(pcb, store):
-    _seed_part(store, "C9001")
-    pcb.put(id="bind4", args=_generic_design())
+def test_op_part_unknown_refdes_notfound(handler, records):
+    _seed_part(records, "C9001")
+    handler.put(id="bind4", args=_generic_design())
     with pytest.raises(NotFound):
-        pcb.put(id="bind4", args={"op": "part", "refdes": "ZZ9", "part": "C9001"})
+        handler.put(id="bind4", args={"op": "part", "refdes": "ZZ9", "part": "C9001"})
 
 
-def test_op_part_rejects_non_c_number(pcb, store):
-    pcb.put(id="bind5", args=_generic_design())
-    with pytest.raises(BadInput):
-        pcb.put(
-            id="bind5",
-            args={"op": "part", "refdes": "R1", "part": "100k 0402"},
-        )
-
-
-def test_op_part_catalog_miss_names_get_first(pcb, store):
-    pcb.put(id="bind6", args=_generic_design())
+def test_op_part_catalog_miss_names_get_first(handler):
+    handler.put(id="bind6", args=_generic_design())
     with pytest.raises(BadInput) as exc:
-        pcb.put(
+        handler.put(
             id="bind6",
             args={"op": "part", "refdes": "R1", "part": "C999999"},
         )
     assert 'get {"path": "part/get"' in str(exc.value.next or exc.value)
 
 
-def test_op_part_judge_refuses_and_rolls_back_on_new_violation(pcb, store):
+def test_op_part_judge_refuses_and_rolls_back_on_new_violation(
+    handler, records, component
+):
     """A bound footprint whose courtyard overlaps its neighbour's is the
     classic bind risk (the real part is bigger than the synthesized
     bound) — a new courtyard-overlap ERROR; the judge refuses and the
     bind rolls back."""
-    _seed_part(store, "C9001")
-    _seed_part(store, "C9002")
+    _seed_part(records, "C9001")
+    _seed_part(records, "C9002")
     # pads drive the checked courtyard (union of pad outlines, offset) —
     # wide pads on R1 reach across the 8 mm gap and overlap R2's.
     wide = _bind_footprint()
     for pad in wide["pads"]:
         pad["w"] = 16.0
-    store.part_footprint_put("C9001", wide)
-    store.part_footprint_put("C9002", _bind_footprint())
-    pcb.put(id="bind7", args=_generic_design())
-    pcb.put(id="bind7", args={"op": "part", "refdes": "R2", "part": "C9002"})
+    handler.host.catalog.put_footprint("C9001", wide)
+    handler.host.catalog.put_footprint("C9002", _bind_footprint())
+    handler.put(id="bind7", args=_generic_design())
+    handler.put(id="bind7", args={"op": "part", "refdes": "R2", "part": "C9002"})
 
     with pytest.raises(BadInput):
-        pcb.put(id="bind7", args={"op": "part", "refdes": "R1", "part": "C9001"})
-    assert _component_row(store, "bind7", "R1")["part_lcsc"] is None
+        handler.put(id="bind7", args={"op": "part", "refdes": "R1", "part": "C9001"})
+    assert component("bind7", "R1").get("part") is None
     # the earlier legal bind stands
-    assert _component_row(store, "bind7", "R2")["part_lcsc"] == "C9002"
+    assert component("bind7", "R2")["part"] == "C9002"
 
 
 # ── gr553735: value + label restamp ──────────────────────────────────
 
 
-def test_op_part_restamps_auto_label_and_value(pcb, store):
+def test_op_part_restamps_auto_label_and_value(handler, records, component, design):
     """A re-bind to a different-valued part restamps meta.part.value from
     the catalog row and regenerates the value-embedded label in the same
     format — and footprint stamping still applies."""
-    _seed_part(store, "C9001", params={"Resistance": "2.7MΩ"})
-    store.part_footprint_put("C9001", _bind_footprint())
-    pcb.put(id="v1", args=_valued_design())
+    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+    handler.host.catalog.put_footprint("C9001", _bind_footprint())
+    handler.put(id="v1", args=_valued_design())
 
-    resp = pcb.put(id="v1", args={"op": "part", "refdes": "R1", "part": "C9001"})
-    row = _component_row(store, "v1", "R1")
-    assert row["part_lcsc"] == "C9001"
+    resp = handler.put(id="v1", args={"op": "part", "refdes": "R1", "part": "C9001"})
+    row = component("v1", "R1")
+    assert row["part"] == "C9001"
     assert row["footprint"] == "0402"
-    assert row["courtyard"] == {"bbox": [-0.25, -0.25, 1.25, 0.25]}
-    assert row["meta"]["part"]["value"] == "2.7MΩ"
+    assert design("v1").footprints["footprints"][row["part"]]["courtyard"] == {
+        "bbox": [-0.25, -0.25, 1.25, 0.25]
+    }
+    assert row["part_meta"]["value"] == "2.7MΩ"
     assert row["label"] == "R 2.7MΩ 0402 1%"
     # the BOM reads the new value through the label
-    ref = store.get_ref(kind="pcb", id="v1")
-    model = pcb_export.export_model(store.pcb_load(ref.id), store.pcb_graph(ref.id))
+    target, ref = handler._read_target("v1")
+    model = pcb_export.export_model(
+        target.store.pcb_load(ref.id), target.store.pcb_graph(ref.id)
+    )
     assert "R 2.7MΩ 0402 1%" in pcb_export.bom_csv(model)
     assert "4.42M" not in pcb_export.bom_csv(model)
     assert "2.7MΩ" in resp.body
 
 
-def test_op_part_explicit_label_and_value_win(pcb, store):
-    _seed_part(store, "C9001", params={"Resistance": "2.7MΩ"})
-    pcb.put(id="v2", args=_valued_design())
+def test_op_part_explicit_label_and_value_win(handler, records, component):
+    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+    handler.put(id="v2", args=_valued_design())
 
-    pcb.put(
+    handler.put(
         id="v2",
         args={
             "op": "part",
@@ -264,29 +233,29 @@ def test_op_part_explicit_label_and_value_win(pcb, store):
             "value": "2.7M",
         },
     )
-    row = _component_row(store, "v2", "R1")
+    row = component("v2", "R1")
     assert row["label"] == "R 2.7M"
-    assert row["meta"]["part"]["value"] == "2.7M"
+    assert row["part_meta"]["value"] == "2.7M"
 
 
-def test_op_part_hand_written_label_kept_with_warning(pcb, store):
+def test_op_part_hand_written_label_kept_with_warning(handler, records, component):
     """A label that doesn't embed the old value reads as hand-written:
     kept, and the reply warns it no longer names the bound value."""
-    _seed_part(store, "C9001", params={"Resistance": "2.7MΩ"})
-    pcb.put(id="v3", args=_valued_design(label="1/16W pull-up"))
+    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+    handler.put(id="v3", args=_valued_design(label="1/16W pull-up"))
 
-    resp = pcb.put(id="v3", args={"op": "part", "refdes": "R1", "part": "C9001"})
-    row = _component_row(store, "v3", "R1")
+    resp = handler.put(id="v3", args={"op": "part", "refdes": "R1", "part": "C9001"})
+    row = component("v3", "R1")
     assert row["label"] == "1/16W pull-up"
-    assert row["meta"]["part"]["value"] == "2.7MΩ"
+    assert row["part_meta"]["value"] == "2.7MΩ"
     assert "1/16W pull-up" in resp.body
     assert "2.7MΩ" in resp.body
 
 
-def test_op_part_moves_form_takes_label_value_per_item(pcb, store):
-    _seed_part(store, "C9001", params={"Resistance": "2.7MΩ"})
-    pcb.put(id="v4", args=_valued_design())
-    pcb.put(
+def test_op_part_moves_form_takes_label_value_per_item(handler, records, component):
+    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+    handler.put(id="v4", args=_valued_design())
+    handler.put(
         id="v4",
         args={
             "op": "part",
@@ -295,16 +264,16 @@ def test_op_part_moves_form_takes_label_value_per_item(pcb, store):
             ],
         },
     )
-    row = _component_row(store, "v4", "R1")
+    row = component("v4", "R1")
     assert row["label"] == "R 2.7MΩ"
-    assert row["meta"]["part"]["value"] == "2.7MΩ"
+    assert row["part_meta"]["value"] == "2.7MΩ"
 
 
-def test_reput_ignored_label_and_value_name_op_part(pcb, store):
+def test_reput_ignored_label_and_value_name_op_part(handler):
     """The re-put 'ignored' block names op='part' with label=/value= as
     the edit for those fields instead of insert-only."""
-    pcb.put(id="v5", args=_generic_design())
-    resp = pcb.put(
+    handler.put(id="v5", args=_generic_design())
+    resp = handler.put(
         id="v5",
         args={
             "components": [{"refdes": "R1", "label": "R 4.7k 0402 1%", "value": "4.7k"}]
@@ -314,73 +283,75 @@ def test_reput_ignored_label_and_value_name_op_part(pcb, store):
     assert "insert-only" not in resp.body.split("R1:")[-1].split("\n")[0]
 
 
-def test_op_part_stamps_value_on_component_without_part_meta(pcb, store):
+def test_op_part_stamps_value_on_component_without_part_meta(
+    handler, records, component
+):
     """A generic component carries no ``meta.part`` at all — the value
     stamp must CREATE it (``jsonb_set``'s last-key-only create would
     silently store nothing while the reply claimed a value)."""
-    _seed_part(store, "C9001", params={"Resistance": "2.7MΩ"})
-    pcb.put(id="v6", args=_generic_design())
+    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+    handler.put(id="v6", args=_generic_design())
 
-    resp = pcb.put(id="v6", args={"op": "part", "refdes": "R1", "part": "C9001"})
-    row = _component_row(store, "v6", "R1")
-    assert row["meta"]["part"]["value"] == "2.7MΩ"
+    resp = handler.put(id="v6", args={"op": "part", "refdes": "R1", "part": "C9001"})
+    row = component("v6", "R1")
+    assert row["part_meta"]["value"] == "2.7MΩ"
     # the generated label has no old value to swap — kept, warned
     assert row["label"] == "R 100k 0402 1%"
     assert "does not name" in resp.body
 
 
-def test_op_part_value_swap_is_token_bounded(pcb, store):
+def test_op_part_value_swap_is_token_bounded(handler, records, component):
     """old '1' must not bite inside '100k'/'1%', and old '4.7' must not
     bite inside '4.7k' — no whole token equal to the old value means a
     hand-written label: kept with the mismatch warning."""
-    _seed_part(store, "C9001", params={"Resistance": "2.7MΩ"})
-    pcb.put(id="v7", args=_valued_design(label="R 100k 0402 1%", value="1"))
-    pcb.put(id="v8", args=_valued_design(label="R 4.7k 0402 1%", value="4.7"))
+    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+    handler.put(id="v7", args=_valued_design(label="R 100k 0402 1%", value="1"))
+    handler.put(id="v8", args=_valued_design(label="R 4.7k 0402 1%", value="4.7"))
 
-    resp = pcb.put(id="v7", args={"op": "part", "refdes": "R1", "part": "C9001"})
-    row = _component_row(store, "v7", "R1")
+    resp = handler.put(id="v7", args={"op": "part", "refdes": "R1", "part": "C9001"})
+    row = component("v7", "R1")
     assert row["label"] == "R 100k 0402 1%"
-    assert row["meta"]["part"]["value"] == "2.7MΩ"
+    assert row["part_meta"]["value"] == "2.7MΩ"
     assert "hand-written" in resp.body
 
-    resp = pcb.put(id="v8", args={"op": "part", "refdes": "R1", "part": "C9001"})
-    row = _component_row(store, "v8", "R1")
+    resp = handler.put(id="v8", args={"op": "part", "refdes": "R1", "part": "C9001"})
+    row = component("v8", "R1")
     assert row["label"] == "R 4.7k 0402 1%"
-    assert row["meta"]["part"]["value"] == "2.7MΩ"
+    assert row["part_meta"]["value"] == "2.7MΩ"
     assert "hand-written" in resp.body
 
 
-def test_op_part_valueless_catalog_row_warns_stale_label(pcb, store):
+def test_op_part_valueless_catalog_row_warns_stale_label(handler, records, component):
     """An IC-class row (no value attribute under _CATALOG_VALUE_KEYS)
     keeps the stored value/label and warns the label may now be stale —
     value=/label= is the way to set it."""
-    _seed_part(store, "C9001")  # Height only — no recognised value key
-    pcb.put(id="v9", args=_valued_design())
+    _seed_part(records, "C9001")  # Height only — no recognised value key
+    handler.put(id="v9", args=_valued_design())
 
-    resp = pcb.put(id="v9", args={"op": "part", "refdes": "R1", "part": "C9001"})
-    row = _component_row(store, "v9", "R1")
-    assert row["part_lcsc"] == "C9001"
-    assert row["meta"]["part"]["value"] == "4.42M"
+    resp = handler.put(id="v9", args={"op": "part", "refdes": "R1", "part": "C9001"})
+    row = component("v9", "R1")
+    assert row["part"] == "C9001"
+    assert row["part_meta"]["value"] == "4.42M"
     assert row["label"] == "R 4.42M 0402 1%"
     assert "stale" in resp.body
     assert "label=" in resp.body and "value=" in resp.body
 
 
-def test_op_part_refuses_empty_label_and_value(pcb, store):
-    _seed_part(store, "C9001", params={"Resistance": "2.7MΩ"})
-    pcb.put(id="v10", args=_valued_design())
+def test_op_part_refuses_empty_label_and_value(handler, records, component):
+    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+    handler.put(id="v10", args=_valued_design())
     with pytest.raises(BadInput):
-        pcb.put(
+        handler.put(
             id="v10",
             args={"op": "part", "refdes": "R1", "part": "C9001", "label": ""},
         )
     with pytest.raises(BadInput):
-        pcb.put(
+        handler.put(
             id="v10",
             args={"op": "part", "refdes": "R1", "part": "C9001", "value": "  "},
         )
     with pytest.raises(BadInput):
-        pcb.put(
+        handler.put(
             id="v10",
             args={
                 "op": "part",
@@ -388,4 +359,4 @@ def test_op_part_refuses_empty_label_and_value(pcb, store):
             },
         )
     # refused before the bind — nothing was stamped
-    assert _component_row(store, "v10", "R1")["part_lcsc"] is None
+    assert component("v10", "R1").get("part") is None

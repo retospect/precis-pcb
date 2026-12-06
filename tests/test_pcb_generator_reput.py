@@ -25,79 +25,62 @@ a legal pose with no legalising at all.
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.store import Store
 from precis_pcb import generators as pcb_generators
-from precis_pcb.handler import PcbHandler
-from precis_pcb.snapshot import load_snapshot, read_snapshot
+from tests.host_fixtures import edit_design
 
 
-def _hydrate(store: Store) -> Any:
-    fixture = read_snapshot(Path("tests/fixtures/pcb/ewod-dogfood-6-replay-v1.json.gz"))
-    with store.pool.connection() as conn:
-        load_snapshot(conn, fixture, "ewod-dogfood-6-escape-regression")
-    ref = store.get_ref(kind="pcb", id="ewod-dogfood-6-escape-regression")
-    assert ref is not None
-    return ref
+def _pose(saved, refdes):
+    pose = saved.poses[refdes]
+    return tuple(pose[key] for key in ("x", "y", "rot", "layer"))
 
 
-def _pose(store: Store, ref_id: int, refdes: str) -> tuple[Any, ...]:
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT x, y, rot, layer FROM pcb_instances "
-            "WHERE ref_id = %s AND refdes = %s AND retired_at IS NULL",
-            (ref_id, refdes),
-        ).fetchone()
-    assert row is not None
-    return tuple(row)
+def _params(saved):
+    return next(g["params"] for g in saved.board["generators"] if g["name"] == "ARR1")
 
 
-def _reput(pcb: PcbHandler, store: Store, ref: Any) -> None:
-    params = store.pcb_generators_for(ref.id)["ARR1"]["params"]
-    pcb.put(
-        id=str(ref.slug),
+def _reput(handler, saved):
+    handler.put(
+        id=saved.slug,
         args={
             "generators": [
                 {
                     "name": "ARR1",
                     "generator": "ewod_pad_array",
-                    "params": dict(params),
+                    "params": _params(saved),
                 }
             ]
         },
     )
 
 
-def test_stale_generators_reput_through_judged_put(store: Store) -> None:
+def test_stale_generators_reput_through_judged_put(handler, design, stale_ewod) -> None:
     """The headline: the re-put succeeds (14 no_via_in_pad hits used to
     refuse it) AND the placed sink keeps its stored pose — neither the
     seed's centroid nor its rot is re-asserted, and the stored row lands
     at the current code version."""
-    ref = _hydrate(store)
-    stored = store.pcb_generators_for(ref.id)["ARR1"]
+    stored = design(stale_ewod).generated["ARR1"]
     current = pcb_generators.VERSIONS["ewod_pad_array"]
     assert int(stored["version"]) < current  # the fixture itself is stale
-    pose_before = _pose(store, ref.id, "ARR1_SINK_0")
-    seed = pcb_generators.expand("ewod_pad_array", "ARR1", dict(stored["params"]))
+    pose_before = _pose(design(stale_ewod), "ARR1_SINK_0")
+    seed = pcb_generators.expand("ewod_pad_array", "ARR1", _params(design(stale_ewod)))
     emitted = {c["refdes"]: c for c in seed.components}["ARR1_SINK_0"]
     assert (emitted["x"], emitted["y"], emitted.get("rot", 0.0)) != pose_before[:3]
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    _reput(pcb, store, ref)
+    _reput(handler, design(stale_ewod))
 
-    rows = store.pcb_generators_for(ref.id)
+    rows = design(stale_ewod).generated
     assert int(rows["ARR1"]["version"]) == current
-    assert _pose(store, ref.id, "ARR1_SINK_0") == pose_before
+    assert _pose(design(stale_ewod), "ARR1_SINK_0") == pose_before
 
 
-def test_regenerate_reput_seeds_the_sink_clear_of_the_vias(store: Store) -> None:
+def test_regenerate_reput_seeds_the_sink_clear_of_the_vias(
+    handler, design, stale_ewod
+) -> None:
     """``regenerate`` is the documented explicit reset — "retires the
     whole expansion, placement and routing with it" — so it must NOT
     carry the stored pose forward; the sink takes the emitted seed.
@@ -111,16 +94,14 @@ def test_regenerate_reput_seeds_the_sink_clear_of_the_vias(store: Store) -> None
     sink. Version 10 seeds on the via box's midpoint, which clears every
     via by ~0.16mm per side, so the put lands with the sink PLACED at the
     seed itself, not slid and not unplaced."""
-    ref = _hydrate(store)
-    params = dict(store.pcb_generators_for(ref.id)["ARR1"]["params"])
+    params = dict(_params(design(stale_ewod)))
     seed = {
         c["refdes"]: c
         for c in pcb_generators.expand("ewod_pad_array", "ARR1", params).components
     }["ARR1_SINK_0"]
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(
-        id=str(ref.slug),
+    handler.put(
+        id=stale_ewod,
         args={
             "generators": [
                 {
@@ -133,12 +114,13 @@ def test_regenerate_reput_seeds_the_sink_clear_of_the_vias(store: Store) -> None
         },
     )
 
-    assert _pose(store, ref.id, "ARR1_SINK_0")[:3] == (seed["x"], seed["y"], 0.0)
-    rows = store.pcb_generators_for(ref.id)
+    assert _pose(design(stale_ewod), "ARR1_SINK_0")[:3] == (seed["x"], seed["y"], 0.0)
+    rows = design(stale_ewod).generated
     assert int(rows["ARR1"]["version"]) == pcb_generators.VERSIONS["ewod_pad_array"]
+    target, ref = handler._read_target(stale_ewod)
     bad = [
         f
-        for f in pcb._validity_findings(ref.id)
+        for f in target._validity_findings(ref.id)
         if f.severity == "error"
         and (f.rule == "invariant:no_via_in_pad" or "ARR1_SINK_0" in f.where)
     ]
@@ -146,7 +128,7 @@ def test_regenerate_reput_seeds_the_sink_clear_of_the_vias(store: Store) -> None
 
 
 def test_locked_seed_with_no_legal_pose_still_refuses(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    handler, design, stale_ewod, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Slice 5b legalises seeds; it never disarms the gate. A sink pinned
     (``sink_grid.fixed='both'`` — a caller asserting the pose is a
@@ -155,8 +137,7 @@ def test_locked_seed_with_no_legal_pose_still_refuses(
     version-10 seed is legal on this board, so the expansion is wrapped to
     emit the sink at the field's centre instead, where the HV507's pad
     columns at x=±8.5mm overlap the outer via column at x=7.875mm."""
-    ref = _hydrate(store)
-    params = dict(store.pcb_generators_for(ref.id)["ARR1"]["params"])
+    params = dict(_params(design(stale_ewod)))
     params["sink_grid"] = {**params["sink_grid"], "fixed": "both"}
     expand = pcb_generators.expand
 
@@ -168,10 +149,9 @@ def test_locked_seed_with_no_legal_pose_still_refuses(
         return exp
 
     monkeypatch.setattr(pcb_generators, "expand", centred)
-    pcb = PcbHandler(hub=Hub(store=store))
     with pytest.raises(BadInput, match="invariant:no_via_in_pad"):
-        pcb.put(
-            id=str(ref.slug),
+        handler.put(
+            id=stale_ewod,
             args={
                 "generators": [
                     {
@@ -184,50 +164,31 @@ def test_locked_seed_with_no_legal_pose_still_refuses(
             },
         )
     # Rolled back wholesale: the stored row still sits at the old version.
-    rows = store.pcb_generators_for(ref.id)
+    rows = design(stale_ewod).generated
     assert int(rows["ARR1"]["version"]) < pcb_generators.VERSIONS["ewod_pad_array"]
 
 
-def test_no_via_in_pad_still_refuses_a_genuinely_bad_board(store: Store) -> None:
+def test_no_via_in_pad_still_refuses_a_genuinely_bad_board(
+    handler, design, stale_ewod
+) -> None:
     """Companion to the fix: the same judged surface must still refuse
     when the violation is real. The re-put lands the v6 expansion's
     invariant measures; a foreign-net via then moved onto an electrode
     pad (out of band — the gate on the NEXT put is what is exercised)
     leaves the board's declared ``no_via_in_pad`` violated."""
-    ref = _hydrate(store)
-    handler = PcbHandler(hub=Hub(store=store))
-    _reput(handler, store, ref)  # now carries the invariant measures
-    board_id = int(store.pcb_graph(ref.id)["board"]["board_id"])
-    via = next(r for r in store.pcb_fixed_copper_list(board_id) if r["ctype"] == "via")
+    _reput(handler, design(stale_ewod))  # now carries the invariant measures
+    target, ref = handler._read_target(stale_ewod)
     layers = [
-        str(layer["name"]) for layer in store.pcb_load(ref.id)["board"]["stackup"]
+        layer["name"] for layer in target.store.pcb_graph(ref.id)["board"]["stackup"]
     ]
-    pad = next(
-        p
-        for p in handler._drc_pads(ref.id, layers)
-        if p.get("refdes") == "ARR1" and p.get("net") != via["net"]
-    )
-    geom = {
-        k: v
-        for k, v in via.items()
-        if k
-        not in (
-            "ctype",
-            "layer",
-            "net",
-            "fixed",
-            "generator_name",
-            "envelope",
-            "fixed_id",
+    with edit_design(handler.host, stale_ewod) as saved:
+        via = next(r for r in saved.fixed_copper if r["ctype"] == "via")
+        pad = next(
+            p
+            for p in target._drc_pads(ref.id, layers)
+            if p.get("refdes") == "ARR1" and p.get("net") != via["net"]
         )
-    }
-    geom.update({"x": float(pad["x"]), "y": float(pad["y"])})
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE pcb_fixed_copper SET geom = %s WHERE fixed_id = %s",
-            (json.dumps(geom), via["fixed_id"]),
-        )
-        conn.commit()
+        via.update(x=pad["x"], y=pad["y"])
     with pytest.raises(BadInput, match="invariant:no_via_in_pad"):
-        handler.put(id=str(ref.slug), args={"nets": [{"name": "ZZ", "class": "sig"}]})
-    assert "ZZ" not in store.pcb_net_ids(ref.id)
+        handler.put(id=stale_ewod, args={"nets": [{"name": "ZZ", "class": "sig"}]})
+    assert "ZZ" not in {n["name"] for n in design(stale_ewod).board["nets"]}
