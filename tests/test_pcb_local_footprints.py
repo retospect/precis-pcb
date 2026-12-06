@@ -146,15 +146,12 @@ def test_catalog_part_footprint_label_is_not_a_reference(handler):
     assert "+1 part(s)" in resp.body
 
 
-@pytest.mark.db_only(
-    reason="document batch validation ignores the lcsc alias for a catalog part"
-)
-def test_lcsc_alias_counts_as_a_catalog_part(pcb):
+def test_lcsc_alias_counts_as_a_catalog_part(handler):
     """The refusal's "has a catalog part" test reads the same three
     aliases :mod:`precis_pcb.rows` and ``local.py`` do —
     ``part_lcsc``/``part``/``lcsc`` — so an ``lcsc``-keyed part's
     ``footprint`` is a label, not a reference."""
-    resp = pcb.put(
+    resp = handler.put(
         id="lcsc-alias",
         args={
             "components": [

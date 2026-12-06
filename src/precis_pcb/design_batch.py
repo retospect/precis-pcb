@@ -1112,10 +1112,12 @@ class BatchEdit(EditReader):
             rd = str(c.get("refdes") or "").strip()
             if not rd:
                 raise ValueError("pcb component needs a refdes")
-            for key in ("part", "part_lcsc"):
+            # `lcsc` is the third key of a part number, as for `rows` and
+            # `local.batch_to_graph`.
+            for key in ("part", "part_lcsc", "lcsc"):
                 if c.get(key) is not None and (canonical := rows.lcsc_id(c[key])):
                     c[key] = canonical
-            number = c.get("part_lcsc") or c.get("part")
+            number = c.get("part_lcsc") or c.get("part") or c.get("lcsc")
             stored = parts.get(rd, {})
             sources = {
                 "footprint": c.get("footprint") or stored.get("footprint"),
