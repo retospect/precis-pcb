@@ -572,6 +572,20 @@ _KNOWN_UNWIRED: dict[str, str] = {
         "the verified set now; pinned by tests/test_pcb_footprint_pad_set"
         ".py"
     ),
+    **{
+        f"src/precis_pcb/design_reader.py::ViewReader.{member}": why
+        for member, why in {
+            "events_for": "precis' shared event log renderer reads the document log through the store interface",
+            "component_role_categories": "precis.bom_nudge.pcb_items reads the host's component role declarations",
+            "pcb_bom_components": "precis.bom_nudge.pcb_items reads the document design's BOM",
+            "pcb_part_design_count": "precis.bom_nudge._usage_count ranks consolidation candidates against other document designs",
+            "parts_by_mpns": "bulk catalogue MPN lookup of the store interface, implemented over Catalog.with_mpn",
+            "parts_in_package": "catalogue package lookup of the store interface, implemented over Catalog.in_package",
+            "part_footprints_many": "bulk catalogue footprint lookup of the store interface, implemented over Catalog.footprint",
+            "pcb_drc_findings_latest": "route_state reads the latest findings through the store interface",
+            "pcb_drc_run_stale": "route_state reads the freshness verdict through the store interface",
+        }.items()
+    },
     # ---- class methods/properties: legitimately unwired ------------------
     **{
         f"src/precis_pcb/host.py::{member}": "the seam of the port; its first caller is the handler's reads"
@@ -581,16 +595,10 @@ _KNOWN_UNWIRED: dict[str, str] = {
             "Things.thing",
             "Things.slug_of",
             "Things.search",
-            "Catalog.part",
-            "Catalog.with_mpn",
-            "Catalog.in_package",
-            "Catalog.record",
-            "Catalog.footprint",
             "Catalog.put_footprint",
             "Catalog.refresh",
             "Jobs.queue",
             "Models.ask",
-            "Host.documents",
         )
     },
     # The short forms of the document store. The interface is one shape for

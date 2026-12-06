@@ -49,7 +49,7 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 from precis.design import history
-from precis_pcb import board_script, eyes, generators
+from precis_pcb import board_script, eyes, frames, generators
 from precis_pcb.design_files import (
     ARCHIVE,
     BOARD,
@@ -234,9 +234,9 @@ def _bind_features(
 
 def stored_batch(design: Design) -> dict[str, Any]:
     """The batch :func:`~precis_pcb.board_script.board_batch` gives for the
-    design these documents were exported from: the poses joined in, and what
-    a run derived back where the database keeps it. The planes are in the
-    order of their canonical JSON; the database gives them in none."""
+    design these documents were exported from, with its maker bindings.
+    The poses are joined in and run results returned to their stored keys.
+    The planes follow canonical JSON order."""
     batch = design.batch()
     routes = design.routes or {}
     planes = _sorted([*(batch.get("planes") or []), *(routes.get("planes") or [])])
@@ -474,11 +474,22 @@ def _read(store: Any, slug: str) -> _Stored:
     not_in_board = list(annotations.get("left_out") or [])
     batch, unbound = _bind_features(_plain(batch), store.pcb_features_list(ref_id))
     not_in_board += unbound
+    # Part types and instances share a component row in the authored batch.
+    load = store.pcb_load(ref_id, include_frames=True)
+    instances = load.get("instances") or []
+    bindings = {i["refdes"]: i["frame"] for i in instances if "frame" in i}
+    for component in batch["components"]:
+        if (binding := bindings.get(component["refdes"])) is not None:
+            component["frame"] = binding
     authored, taken = _authored(batch)
     design = design_from_batch(slug, str(ref.title or slug), authored)
+    trace_ref = ((authored.get("meta") or {}).get("generated") or {}).get("trace")
+    if isinstance(trace_ref, dict):
+        job = trace_ref.get("run_job")
+        design.trace = frames.read_ws_trace(
+            store, ref_id if job is None else int(job), trace_ref.get("root")
+        )
     design.last_place = taken.get(_PLACE_SUMMARY)
-    load = store.pcb_load(ref_id)
-    instances = load.get("instances") or []
     design.footprints = _footprints(store, slug, instances)
     wanted = {str(i["part_lcsc"]) for i in instances if i.get("part_lcsc")}
     if wanted:
@@ -528,7 +539,7 @@ def _read(store: Any, slug: str) -> _Stored:
             [_plain(row) for row in store.pcb_fixed_copper_list(board_id)]
         )
         design.board_meta = _board_meta(board, batch) or None
-    # The revision is of board.json and placement.json: both are final here.
+    # The board, placement and construction trace are final here.
     design.routes = _routes(store, ref_id, board_id, design.revision(), taken)
     if board is not None:
         design.checks = _checks(store, ref_id, board, design)

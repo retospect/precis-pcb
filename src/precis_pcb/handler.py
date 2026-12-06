@@ -96,6 +96,7 @@ See ``precis-pcb-help``.
 from __future__ import annotations
 
 import collections
+import copy
 import csv
 import dataclasses
 import difflib
@@ -202,8 +203,11 @@ from precis_pcb.capabilities import (
     capability_for,
     process_layer_counts,
 )
+from precis_pcb.design_files import load_design
+from precis_pcb.design_reader import DocumentRefs, RecordsRequired, ViewReader
 from precis_pcb.footprint import fetch_footprint
 from precis_pcb.hooks import PcbKindHooks
+from precis_pcb.host import Host
 from precis_pcb.landpattern import rotate_offset
 from precis_pcb.rows import export_footprint_row
 from precis_pcb.rows import (
@@ -213,6 +217,7 @@ from precis_pcb.rows import (
     normalize_pad as _normalize_pad,
 )
 from precis_pcb.rules import NetRules, clearance_rule_problems
+from precis_pcb.store_ops import pin_rows
 
 log = logging.getLogger(__name__)
 
@@ -1114,6 +1119,32 @@ class EproBuild:
         return f"/pcb/{urllib.parse.quote(self.slug, safe='')}/export.epro2?{query}"
 
 
+class _DatabaseViewQueries:
+    """Reads used by views that are free functions on the database path."""
+
+    def __init__(self, store):
+        self.store = store
+
+    def pin_rows(self, ref_id):
+        return pin_rows(self.store, ref_id)
+
+    def datasheet_states(self, ref_id):
+        return {
+            lcsc: pcb_datasheets.datasheet_state(self.store, lcsc)
+            for lcsc in pcb_datasheets.live_lcscs(self.store, ref_id)
+        }
+
+    def trace_texts(self, home):
+        from precis_pcb import frames
+
+        return frames.trace_texts(self.store, home)
+
+    def bound_frames(self, ref_id):
+        from precis_pcb import frames
+
+        return frames.bound_frames(self.store, ref_id)
+
+
 class PcbHandler(PcbKindHooks, Handler):
     #: args= keys each verb reads out of ``args`` (gr475332); dispatch
     #: rejects any other key. Keep in step with the verb bodies.
@@ -1439,12 +1470,18 @@ class PcbHandler(PcbKindHooks, Handler):
     )
 
     def __init__(
-        self, *, hub: Hub, live_refresh: Callable[..., Any] | None = None
+        self,
+        *,
+        hub: Hub,
+        live_refresh: Callable[..., Any] | None = None,
+        host: Host | None = None,
     ) -> None:
-        if hub.store is None:
+        if hub.store is None and host is None:
             raise InitError("pcb: store required")
+        self.host = host
         self.hub = hub
         self.store = hub.store
+        self._view_queries = _DatabaseViewQueries(hub.store)
         self.embedder = hub.embedder
         #: Test seam for ``view='availability'``'s bounded live refresh —
         #: ``(store, lcscs) -> {lcsc: 'hit'|'miss'|'error: …'}``; defaults
@@ -2029,6 +2066,24 @@ class PcbHandler(PcbKindHooks, Handler):
                 )
 
     # ── get ──────────────────────────────────────────────────────────
+    def _read_target(self, slug: str) -> tuple[PcbHandler, Any]:
+        """Bind the existing render methods to a reader private to this get."""
+        if self.host is None:
+            return self, resolve_live_slug_ref(self.store, kind="pcb", id=slug)
+        documents = self.host.documents()
+        target = resolve_live_slug_ref(
+            DocumentRefs(documents, self.hub), kind="pcb", id=slug
+        )
+        design = load_design(documents, target.slug)
+        scoped = copy.copy(self)
+        reader = ViewReader(
+            design, target.id, self.host.catalog, self.hub.store, documents
+        )
+        scoped.store = reader
+        scoped._view_queries = reader
+        scoped._capacity_map_cache = {}
+        return scoped, reader.get_ref(kind="pcb", id=target.id)
+
     def get(
         self,
         *,
@@ -2050,11 +2105,11 @@ class PcbHandler(PcbKindHooks, Handler):
                     f"{view} requires a nonempty board and REFDES",
                     next=f"{render_verb('get', 'pcb', id='<board>#<REFDES>', view=view)}",
                 )
-            ref = resolve_live_slug_ref(self.store, kind="pcb", id=slug)
+            target, ref = self._read_target(slug)
             if view == "footprint":
-                return self._render_footprint(ref, refdes)
-            proposals = self._preview_pins(args) if view == "pinout-preview" else None
-            return self._render_pinout(ref, refdes, proposals=proposals)
+                return target._render_footprint(ref, refdes)
+            proposals = target._preview_pins(args) if view == "pinout-preview" else None
+            return target._render_pinout(ref, refdes, proposals=proposals)
         if id is None or (isinstance(id, str) and id.strip() in ("", "/")):
             return self._render_list()
         s = str(id).strip()
@@ -2062,7 +2117,7 @@ class PcbHandler(PcbKindHooks, Handler):
         # sub-paths: slug#REFDES (instance neighbourhood) / slug@NET (net members)
         if "#" in s:
             slug, refdes = s.split("#", 1)
-            ref = resolve_live_slug_ref(self.store, kind="pcb", id=slug.strip())
+            target, ref = self._read_target(slug.strip())
             if view in _INSPECTION_VIEWS:
                 key = "pin" if view == "wire" else "refdes"
                 selected = dict(args or {})
@@ -2072,11 +2127,11 @@ class PcbHandler(PcbKindHooks, Handler):
                         next=f"{render_verb('get', 'pcb', id=slug.strip(), view=view, args=selected)}",
                     )
                 selected[key] = refdes.strip()
-                return self._render_inspection(ref.id, view, selected)
-            return self._render_instance(ref.id, refdes.strip())
+                return target._render_inspection(ref.id, view, selected)
+            return target._render_instance(ref.id, refdes.strip())
         if "@" in s:
             slug, net = s.split("@", 1)
-            ref = resolve_live_slug_ref(self.store, kind="pcb", id=slug.strip())
+            target, ref = self._read_target(slug.strip())
             if view in _INSPECTION_VIEWS:
                 selected = dict(args or {})
                 if "net" in selected and selected["net"] != net.strip():
@@ -2085,25 +2140,25 @@ class PcbHandler(PcbKindHooks, Handler):
                         next=f"{render_verb('get', 'pcb', id=slug.strip(), view=view, args=selected)}",
                     )
                 selected["net"] = net.strip()
-                return self._render_inspection(ref.id, view, selected)
-            return self._render_net(ref.id, net.strip())
+                return target._render_inspection(ref.id, view, selected)
+            return target._render_net(ref.id, net.strip())
 
-        ref = resolve_live_slug_ref(self.store, kind="pcb", id=s)
+        target, ref = self._read_target(s)
         if view is not None:
             canon = _VIEW_ALIASES.get(view.strip().lower())
             readings = [f"view={view!r} read as view={canon!r}"] if canon else []
             return interpreted(
-                self._render_view(ref.id, canon or view, args or {}), readings
+                target._render_view(ref.id, canon or view, args or {}), readings
             )
-        design = self.store.pcb_load(ref.id)
+        design = target.store.pcb_load(ref.id)
         head = (
             f"# {ref.slug} — {len(design['instances'])} part(s), "
             f"{len(design['nets'])} net(s)"
         )
-        tags = self.store.tags_for(ref.id)
+        tags = target.store.tags_for(ref.id)
         if tags:
             head += "\ntags: " + " ".join(str(t) for t in tags)
-        return Response(body=head + "\n" + self._toc(design))
+        return Response(body=head + "\n" + target._toc(design))
 
     # ── auto-place ─────────────────────────────────────
     def _legalize_generator_seeds(
@@ -5474,12 +5529,18 @@ class PcbHandler(PcbKindHooks, Handler):
                     f"pcb id={ref_id} not found",
                     next=f"re-resolve the design: {render_verb('get', 'pcb', id='slug', view=view)}",
                 )
+            link_records = (
+                self.store.records if isinstance(self.store, ViewReader) else self.store
+            )
+            if link_records is None:
+                method = "tags_for" if view == "raw" else "links_for"
+                raise RecordsRequired(f"{method} requires the host's records store")
             if view == "raw":
                 from precis.handlers._raw_render import render_raw
 
                 return Response(
                     body=render_raw(
-                        self.store,
+                        link_records,
                         ref,
                         self.store.tags_for(ref.id),
                         meta_key=(args or {}).get("meta_key"),
@@ -5487,7 +5548,7 @@ class PcbHandler(PcbKindHooks, Handler):
                     result_count=1,
                 )
             return render_links_view(
-                self.store,
+                link_records,
                 ref,
                 sense="pcb",
                 limit=(args or {}).get("limit"),
@@ -6067,12 +6128,10 @@ class PcbHandler(PcbKindHooks, Handler):
         return Response(body=body)
 
     def _datasheet_status_block(self, ref_id: int) -> str:
+        states = self._view_queries.datasheet_states(ref_id)
         rows = [
-            f"  {lcsc}: "
-            + pcb_datasheets.status_line(
-                pcb_datasheets.datasheet_state(self.store, lcsc)
-            )
-            for lcsc in pcb_datasheets.live_lcscs(self.store, ref_id)
+            f"  {lcsc}: {pcb_datasheets.status_line(state)}"
+            for lcsc, state in states.items()
         ]
         return ("\ndatasheets:\n" + "\n".join(rows)) if rows else ""
 
@@ -6309,28 +6368,21 @@ class PcbHandler(PcbKindHooks, Handler):
         # re-imported pin's ``pad`` reads — the join key that survives.
         # Gerber ignores it.
         pin_sem: dict[str, dict[str, dict[str, Any]]] = {}
-        with self.store.pool.connection() as conn:
-            for refdes, name, pad, tags, meta in conn.execute(
-                "SELECT i.refdes, p.name, p.pad, p.tags, p.meta "
-                "FROM pcb_instances i "
-                "JOIN pcb_pins p ON p.component_id = i.component_id "
-                "WHERE i.ref_id = %s AND i.retired_at IS NULL "
-                "  AND p.retired_at IS NULL",
-                (ref_id,),
-            ).fetchall():
-                tag_list = list(tags or [])
-                pin_meta = dict(meta or {})
-                etype = next((t for t in tag_list if t in PIN_ETYPES), None)
-                ent: dict[str, Any] = {}
-                # "nc" is etype AND the marker word — emitting it as etype
-                # would flip a mark-only pin into etype on re-import; the
-                # nc marker is the meaning that must survive.
-                if etype and etype != "nc":
-                    ent["etype"] = etype
-                if pin_meta.get("nc") or "nc" in tag_list:
-                    ent["nc"] = True
-                if ent:
-                    pin_sem.setdefault(str(refdes), {})[str(name)] = ent
+        pins = self._view_queries.pin_rows(ref_id)
+        for refdes, name, pad, tags, meta in pins:
+            tag_list = list(tags or [])
+            pin_meta = dict(meta or {})
+            etype = next((t for t in tag_list if t in PIN_ETYPES), None)
+            ent: dict[str, Any] = {}
+            # "nc" is etype AND the marker word — emitting it as etype
+            # would flip a mark-only pin into etype on re-import; the
+            # nc marker is the meaning that must survive.
+            if etype and etype != "nc":
+                ent["etype"] = etype
+            if pin_meta.get("nc") or "nc" in tag_list:
+                ent["nc"] = True
+            if ent:
+                pin_sem.setdefault(str(refdes), {})[str(name)] = ent
 
         model: dict[str, Any] = {
             "layers": layer_names,
@@ -7150,11 +7202,10 @@ class PcbHandler(PcbKindHooks, Handler):
         doc = None
         if isinstance(trace_ref, dict):
             home = trace_ref.get("run_job")
-            doc = pcb_frames.read_ws_trace(
-                self.store,
-                ref_id if home is None else int(home),
-                trace_ref.get("root"),
+            texts = self._view_queries.trace_texts(
+                ref_id if home is None else int(home)
             )
+            doc = pcb_frames.matching_trace(texts, trace_ref.get("root"))
         if doc is None:
             msg = (
                 f"no construction trace bound to {slug} — bindings land "
@@ -7165,7 +7216,7 @@ class PcbHandler(PcbKindHooks, Handler):
                 raise BadInput(msg, next=_FRAMES_NEXT)
             return Response(body=msg)
         tr = pcb_frames.Trace(doc)
-        parts, nets = pcb_frames.bound_frames(self.store, ref_id)
+        parts, nets = self._view_queries.bound_frames(ref_id)
         for arg, entities in (("refdes", parts), ("net", nets)):
             if arg not in a:
                 continue
@@ -8031,8 +8082,14 @@ class PcbHandler(PcbKindHooks, Handler):
         head = f"# availability — {len(rows)} BOM line(s)"
         outcomes: dict[str, str] = {}
         if stale:
-            fn = self._live_refresh or pcb_jlc_api.live_refresh_many
-            outcomes = fn(self.store, stale)
+            if self.host is not None:
+                outcomes = {
+                    number: self.host.catalog.refresh(number)
+                    for number in stale[: pcb_jlc_api._LIVE_BATCH_MAX]
+                }
+            else:
+                fn = self._live_refresh or pcb_jlc_api.live_refresh_many
+                outcomes = fn(self.store, stale)
             hits = sum(1 for v in outcomes.values() if v == "hit")
             miss = sum(1 for v in outcomes.values() if v == "miss")
             errs = sorted(k for k, v in outcomes.items() if v.startswith("error"))
@@ -8043,7 +8100,7 @@ class PcbHandler(PcbKindHooks, Handler):
                 + (f", {len(errs)} failed: {', '.join(errs)}" if errs else "")
                 + (f", {skipped} skipped (bounded)" if skipped else "")
             )
-            if hits:
+            if hits or self.host is not None:
                 rows = self.store.pcb_bom_availability(ref_id)
 
         def _age(ts: Any) -> str:
@@ -9325,6 +9382,8 @@ class PcbHandler(PcbKindHooks, Handler):
                             "rings": [[tuple(p) for p in r] for r in vp],
                         }
                     )
+        except RecordsRequired:
+            raise
         except Exception:
             log.debug("pcb: fab overlays — masks", exc_info=True)
         return out

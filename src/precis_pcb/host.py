@@ -22,7 +22,9 @@ The files of a run are documents under ``<slug>/runs/<id>/``. The job
 writes ``run.json`` there with its outcome as its last document. A run
 without it is unfinished.
 
-Nothing in the package calls this module yet.
+A handler given a host reads one design through it: the documents and
+the catalogue. Writes, the list of designs and the search are not moved
+yet.
 """
 
 from __future__ import annotations

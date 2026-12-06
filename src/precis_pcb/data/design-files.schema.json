@@ -5,7 +5,7 @@
   "description": "One entry of $defs per document of a design. docs/design-files.md says what each is for. The loader and the writer of precis_pcb.design_files check every document against its entry, with the keywords used here and no others.",
   "$defs": {
     "revision": {
-      "description": "A design revision: the SHA-256 of board.json and placement.json (docs/design-files.md, 'Revision'). null: not known, which reads as stale.",
+      "description": "A design revision: the SHA-256 of board.json, placement.json and the optional trace.json (docs/design-files.md, 'Revision'). null: not known, which reads as stale.",
       "type": ["string", "null"],
       "pattern": "^[0-9a-f]{64}$"
     },
@@ -30,7 +30,8 @@
       "type": "object",
       "required": ["refdes"],
       "properties": {
-        "refdes": {"type": "string", "minLength": 1}
+        "refdes": {"type": "string", "minLength": 1},
+        "frame": {"description": "Maker binding of the instance or its part type.", "type": ["integer", "string", "null"]}
       },
       "propertyNames": {"not": {"enum": ["x", "y", "rot", "layer", "fixed"]}}
     },
@@ -41,7 +42,7 @@
       "additionalProperties": false,
       "properties": {
         "components": {"type": "array", "items": {"$ref": "#/$defs/component"}},
-        "nets": {"type": "array", "items": {"type": "object", "required": ["name"]}},
+        "nets": {"description": "A stored net carries its optional maker binding in meta.frame.", "type": "array", "items": {"type": "object", "required": ["name"]}},
         "connections": {"type": "array", "items": {"type": "object"}},
         "features": {"type": "array", "items": {"type": "object"}},
         "planes": {"type": "array", "items": {"type": "object"}},
@@ -107,6 +108,14 @@
             }
           }
         }
+      }
+    },
+    "trace": {
+      "description": "trace.json holds the construction trace of the board script in precis_geom.trace_schema format.",
+      "type": "object",
+      "required": ["frames"],
+      "properties": {
+        "frames": {"type": "array", "items": {"type": "object"}}
       }
     },
     "placement": {
@@ -271,7 +280,7 @@
         "documents": {
           "type": "object",
           "required": ["board.json"],
-          "propertyNames": {"enum": ["board.json", "placement.json", "main.py", "footprints.json", "parts.json", "routes.json", "notes.jsonl", "order.json"]},
+          "propertyNames": {"enum": ["board.json", "placement.json", "main.py", "trace.json", "footprints.json", "parts.json", "routes.json", "notes.jsonl", "order.json"]},
           "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
         },
         "checks": {"type": "integer"},
@@ -280,7 +289,7 @@
         "base": {
           "type": "object",
           "required": ["board.json"],
-          "propertyNames": {"enum": ["board.json", "placement.json", "main.py", "footprints.json", "parts.json", "routes.json"]},
+          "propertyNames": {"enum": ["board.json", "placement.json", "main.py", "trace.json", "footprints.json", "parts.json", "routes.json"]},
           "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
         }
       }

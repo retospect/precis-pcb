@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- The construction trace of a board script is a document of the design,
+  `trace.json`, and the export writes it: the trace the board's meta
+  names, from the design's record or from the record of the job that ran
+  the script. It is a design document for `head.json`, so `undo` puts it
+  back together with the board. Older traces that no board names are not
+  exported.
+- The export writes the maker binding of a part, `frame` on its row in
+  `batch.components` of `board.json`, from the instance or else from its
+  part type. Without it the frames view counted no bound part on an
+  exported design. A design without bindings exports byte for byte as
+  before.
+- `PcbHandler(hub=..., host=...)` answers `get` for one design from the
+  host's documents: every view, alias and inspection view runs the view
+  code of the database path over a reader of the design's documents, with
+  the parts from `host.catalog`. Tags, links and job records still come
+  from the host's own store. Without a host the handler behaves as
+  before. `put`, the list of designs and `search` are not moved yet.
+
 - Each design write records a form 1 `head.json` with its change number,
   operation and document revisions. A design copied in from files gains a
   head on its next change.
@@ -16,8 +34,7 @@
   record of a design, `Catalog`, `Jobs`, `Models`, and `Host` that holds
   them. `NAMESPACE` is what the kind hands the host: with it the host
   finds the design of a document and describes it (title, search text,
-  counts) for its record, which the kind never writes. Nothing calls the
-  module yet.
+  counts) for its record, which the kind never writes.
 
 - The document store (`precis_pcb.docstore`) has earlier states.
   `versions(name)` lists the states of a document, newest first, each a

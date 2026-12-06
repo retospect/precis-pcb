@@ -143,14 +143,22 @@ def pending_trace_chunk(
     return home, int(row[0]), text
 
 
+def trace_texts(store: Any, home: int) -> list[str]:
+    with store.pool.connection() as conn:
+        return [text for (text,) in conn.execute(_TRACE_SQL, (home,)).fetchall()]
+
+
 def read_ws_trace(store: Any, home: int, root: Any) -> dict[str, Any] | None:
     """Newest ``ws_trace`` chunk on ``home`` whose root frame's key is
     ``root`` (``root=None`` → the latest chunk); a chunk that fails the
     schema parse is skipped, never raised — the same lenient posture as
     ``precis_se.persist._read_ws_trace``."""
-    with store.pool.connection() as conn:
-        rows = conn.execute(_TRACE_SQL, (home,)).fetchall()
-    for (text,) in rows:
+    return matching_trace(trace_texts(store, home), root)
+
+
+def matching_trace(texts: list[str], root: Any) -> dict[str, Any] | None:
+    """The newest parseable trace with this root, from newest-first texts."""
+    for text in texts:
         try:
             doc = trace_schema.loads(text)
         except Exception:

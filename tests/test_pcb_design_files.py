@@ -114,6 +114,22 @@ def test_blinky_has_a_pose_for_each_part() -> None:
     }
 
 
+def test_part_and_net_maker_bindings_round_trip(store: DocumentStore) -> None:
+    design = _blinky()
+    design.board["components"][0]["frame"] = 0
+    design.board["nets"][0].setdefault("meta", {})["frame"] = 5
+    write_design(store, design, expect=None)
+    loaded = load_design(store, design.slug)
+    assert loaded.batch() == design.batch()
+    components = store.read_json(f"{design.slug}/board.json")["batch"]["components"]
+    assert loaded.board["nets"][0]["meta"]["frame"] == 5
+    assert components[0]["frame"] == 0
+    assert "frame" not in components[1]
+    loaded.board["components"][0]["frame"] = []
+    with pytest.raises(DesignError, match=r"components\[0\].frame"):
+        write_design(store, loaded, expect=design.revision())
+
+
 def test_a_pose_without_its_component_is_refused() -> None:
     board, poses = split_batch(_batch(BLINKY))
     with pytest.raises(DesignError, match=r"placement\.json has a pose for \['U9'\]"):
@@ -146,6 +162,27 @@ def test_the_nano_board_round_trips(store: DocumentStore) -> None:
     ]  # fmt: skip
     assert revision == loaded.revision()
     assert list_designs(store) == ["nano-usb-pd-test"]
+
+
+def test_optional_trace_round_trips_and_changes_the_revision(
+    store: DocumentStore,
+) -> None:
+    design = _blinky()
+    path = "blinky/trace.json"
+    before = write_design(store, design, expect=None)
+    assert path not in store.names()
+    assert load_design(store, design.slug).trace is None
+
+    design.trace = {"schema": 3, "run": {"workspace": "blinky"}, "frames": []}
+    traced = write_design(store, design, expect=before)
+    assert traced == design.revision() != before
+    assert store.read_json("blinky/head.json")["state"] == 2
+    assert store.read_json(path) == design.trace
+    assert round_trip(design) == load_design(store, design.slug) == design
+
+    design.trace = None
+    assert write_design(store, design, expect=traced) == before
+    assert path not in store.names()
 
 
 def test_every_document_round_trips(store: DocumentStore) -> None:
@@ -341,6 +378,7 @@ def test_write_removes_its_own_documents_and_no_others(store: DocumentStore) -> 
 
 def test_a_design_is_removed_and_its_archive_stays(store: DocumentStore) -> None:
     design = _routed(_blinky())
+    design.trace = {"schema": 3, "frames": []}
     design.notes = [{"name": "n", "kind": "question", "body": "?"}]
     design.log = [{"op": "move", "at": "2026-12-05T10:00:00+00:00"}]
     revision = write_design(store, design, expect=ANY)
@@ -370,6 +408,7 @@ def test_a_design_is_removed_and_its_archive_stays(store: DocumentStore) -> None
         "blinky/notes.jsonl",
         "blinky/placement.json",
         "blinky/routes.json",
+        "blinky/trace.json",
     ]
     assert list_designs(store) == ["other"]
     assert store.names("blinky/") == [
@@ -723,6 +762,10 @@ def _board_document() -> dict[str, Any]:
             {"form": 1, "for": None, "routes": None, "run": "", "findings": [1]},
             r"check\.run: must not be empty; check\.findings\[0\]: object expected, got number",
         ),
+        ("trace", [], r"trace: object expected"),
+        ("trace", {}, r"trace: 'frames' is missing"),
+        ("trace", {"frames": {}}, r"trace.frames: array expected"),
+        ("trace", {"frames": [0]}, r"trace.frames\[0\]: object expected"),
         ("note", {"name": "n", "kind": "question"}, r"note: 'body' is missing"),
         ("change", {"at": None}, r"change: 'op' is missing"),
         ("footprints", {"footprints": {"C1": {}}}, r"footprints\.footprints\.C1: 'pads' is missing"),
@@ -810,7 +853,7 @@ def test_the_schema_uses_only_what_the_validator_knows() -> None:
     schema = design_files._schema()
     assert sorted(schema["$defs"]) == [
         "archive", "batch", "board", "change", "check", "component", "footprints", "head",
-        "note", "order", "parts", "placement", "pose", "revision", "routes", "snapshot", "time",
+        "note", "order", "parts", "placement", "pose", "revision", "routes", "snapshot", "time", "trace",
     ]  # fmt: skip
 
     def walk(node: Any, where: str) -> None:

@@ -4218,7 +4218,12 @@ def test_every_get_path_args_key_is_an_accepted_get_key():
                 read.add(key)
             if isinstance(sub, ast.Call) and isinstance(sub.func, ast.Attribute):
                 receiver = sub.func.value
-                if isinstance(receiver, ast.Name) and receiver.id == "self":
+                # `target` is the handler `get` renders on: itself, or its
+                # copy that reads the design from documents.
+                if isinstance(receiver, ast.Name) and receiver.id in (
+                    "self",
+                    "target",
+                ):
                     stack.append(sub.func.attr)
     assert read, "the audit must see at least the args keys the views read"
     assert read <= PcbHandler.ARGS_KEYS["get"], read - PcbHandler.ARGS_KEYS["get"]

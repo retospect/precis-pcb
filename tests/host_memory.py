@@ -40,8 +40,9 @@ class _Found:
 
 
 class _Designs(MemoryStore):
-    def __init__(self, namespace: Namespace, by: str | None) -> None:
+    def __init__(self, namespace: Namespace, by: str | None, first_number: int) -> None:
         super().__init__(by=by)
+        self._first_number = first_number
         self._namespace = namespace
         self._numbers: dict[str, int] = {}
         self._things: dict[int, _Thing] = {}
@@ -118,7 +119,7 @@ class _Designs(MemoryStore):
                         continue
                     thing.description = None
                 if description is not None:
-                    number = len(self._things) + 1
+                    number = len(self._things) + self._first_number
                     self._numbers[slug] = number
                     self._things[number] = _Thing(
                         slug, description.identity, description
@@ -233,8 +234,14 @@ class _Models:
 
 
 class MemoryHost:
-    def __init__(self, namespace: Namespace = NAMESPACE, by: str | None = None) -> None:
-        self._documents = _Designs(namespace, by)
+    def __init__(
+        self,
+        namespace: Namespace = NAMESPACE,
+        by: str | None = None,
+        *,
+        first_number: int = 1,
+    ) -> None:
+        self._documents = _Designs(namespace, by, first_number)
         self.catalog = _Catalog()
         self.jobs = _Jobs()
         self.models = _Models()

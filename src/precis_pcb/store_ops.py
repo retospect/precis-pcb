@@ -3583,10 +3583,11 @@ class PcbMixin:
             "route": dict(route) if isinstance(route, dict) else {},
         }
 
-    def pcb_load(self, ref_id: int) -> dict[str, Any]:
+    def pcb_load(self, ref_id: int, *, include_frames: bool = False) -> dict[str, Any]:
         """The design's board/net_classes/route-status + instances + nets +
         a fanout count per net, for the netlist TOC. Components/pins are
-        joined into the instance rows."""
+        joined into the instance rows. The file export also takes the maker
+        binding, preferring the instance stamp to the part type's."""
         with self._pcb_conn() as conn:
             board, net_classes, route_status = self._pcb_board_meta(conn, ref_id)
             instances = [
@@ -3609,6 +3610,9 @@ class PcbMixin:
                     "fixed_side": bool(r[16]),
                     "group_fixed": bool(r[17]),
                     "room_id": r[18],
+                    **(
+                        {"frame": r[19]} if include_frames and r[19] is not None else {}
+                    ),
                     # The import's catalog identity (`epro._component_
                     # identity` -> `c.meta["part"]`) and the local-vs-
                     # catalog footprint verdict (i.meta) hoisted — the
@@ -3653,7 +3657,8 @@ class PcbMixin:
                     "       i.max_travel_mm, i.fixed_side, i.group_fixed, "
                     "       (SELECT rf.feature_id FROM pcb_features rf "
                     "         WHERE rf.feature_id = i.room_id "
-                    "           AND rf.retired_at IS NULL) "
+                    "           AND rf.retired_at IS NULL), "
+                    "       COALESCE(NULLIF(i.meta->'frame', 'null'::jsonb), c.meta->'frame') "
                     "FROM pcb_instances i JOIN pcb_components c "
                     "  ON c.component_id = i.component_id "
                     "WHERE i.ref_id = %s AND i.retired_at IS NULL "
@@ -7163,3 +7168,15 @@ class PcbMixin:
                 (ref_id,),
             )
         return counts
+
+
+def pin_rows(store: Any, ref_id: int):
+    with store.pool.connection() as conn:
+        return conn.execute(
+            "SELECT i.refdes, p.name, p.pad, p.tags, p.meta "
+            "FROM pcb_instances i "
+            "JOIN pcb_pins p ON p.component_id = i.component_id "
+            "WHERE i.ref_id = %s AND i.retired_at IS NULL "
+            "  AND p.retired_at IS NULL",
+            (ref_id,),
+        ).fetchall()

@@ -206,14 +206,19 @@ def test_undo_skips_a_check_and_keeps_notes_and_order(store):
     assert design_ops.history(store, SLUG, limit=2).splitlines() == rows[:2]
 
 
-def test_undo_restores_all_six_design_documents(store):
+def test_undo_restores_all_design_documents(store):
     design = _design()
     design.script = "# original\n"
+    design.board.setdefault("meta", {})["generated"] = {"trace": {"root": "original"}}
+    design.trace = {"frames": [{"key": "original"}]}
     design.parts = {"parts": {}, "missing": []}
     design.footprints = {"footprints": {}}
     design.routes = {"for": design.revision(), "routes": {}, "copper": [], "planes": []}
     before = write_design(store, design, expect=None)
     original = head(store)["documents"]
+    assert original["trace.json"] == store.revision(PREFIX + "trace.json")
+    design.board["meta"]["generated"]["trace"]["root"] = "revised"
+    design.trace = {"frames": [{"key": "revised"}]}
     design.title = "Revised board"
     design.poses["R3"]["x"] = 21
     design.script = "# revised\n"
@@ -224,7 +229,10 @@ def test_undo_restores_all_six_design_documents(store):
     assert head(store)["documents"] == original
     assert {name: store.revision(PREFIX + name) for name in original} == original
     assert head(store)["n"] == 3 and head(store)["state"] == 1
-    assert load_design(store, SLUG).revision() == before
+    restored = load_design(store, SLUG)
+    assert restored.revision() == before
+    assert restored.board["meta"]["generated"]["trace"]["root"] == "original"
+    assert restored.trace == {"frames": [{"key": "original"}]}
 
 
 def test_route_removed_and_restored_in_one_unit(store, monkeypatch):
@@ -258,7 +266,9 @@ def test_route_removed_and_restored_in_one_unit(store, monkeypatch):
 
 @pytest.mark.parametrize("has_placement", [True, False])
 def test_first_change_of_an_import_and_undo_to_base(store, has_placement):
-    write_design(store, _design(), expect=None)
+    design = _design()
+    design.trace = {"schema": 3, "frames": []}
+    write_design(store, design, expect=None)
     store.delete(NAME, expect=ANY)
     if not has_placement:
         store.delete(PREFIX + "placement.json", expect=ANY)

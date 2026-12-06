@@ -38,6 +38,8 @@ from precis.design import history
 from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis.store import Store
+from precis.store.types import ChunkInsert
+from precis_geom import trace_schema
 from precis_pcb import check_run, export_files
 from precis_pcb import local as pcb_local
 from precis_pcb import rows as pcb_rows
@@ -65,6 +67,7 @@ from precis_pcb.export_files import (
 from precis_pcb.handler import PcbHandler
 
 from .test_pcb_declared_pins import _mini_design
+from .test_pcb_frames_view import _traced_batch
 
 pytestmark = pytest.mark.db
 
@@ -378,6 +381,67 @@ def test_a_design_with_only_its_authored_rows(pcb: PcbHandler, store: Any) -> No
     assert _ordered(stored_batch(design)) == _ordered(stored)
 
 
+def test_export_carries_the_instance_or_component_maker(
+    pcb: PcbHandler, store: Any
+) -> None:
+    batch = _mini_design()
+    for part in batch["components"]:
+        part["frame"] = 4
+    pcb.put(id=SLUG, args=batch)
+    ref = store.get_ref(kind="pcb", id=SLUG)
+    with store.pool.connection() as conn:
+        conn.execute(
+            "UPDATE pcb_instances SET meta = CASE WHEN refdes = 'U1' "
+            "THEN jsonb_set(meta, '{frame}', '0') ELSE meta - 'frame' END WHERE ref_id = %s",
+            (ref.id,),
+        )
+    documents = MemoryStore()
+    export_design(store, documents, SLUG)
+    parts = load_design(documents, SLUG).board["components"]
+    assert {p["refdes"]: p["frame"] for p in parts} == {"U1": 0, "U2": 4}
+
+
+@pytest.mark.parametrize("on_job", [False, True], ids=["design-record", "job-record"])
+def test_export_selects_the_latest_matching_trace(pcb, store, tmp_path, on_job):
+    trace, batch, _ = _traced_batch(tmp_path)
+    job = (
+        store.insert_ref(kind="job", slug=None, title="Script run", meta={})
+        if on_job
+        else None
+    )
+    pcb.put(id=SLUG, args={**batch, "trace": trace, "run_job": job.id if job else None})
+    ref = store.get_ref(kind="pcb", id=SLUG)
+    binding = ref.meta["generated"]["trace"]
+    home = job.id if job else ref.id
+    latest = {**trace, "run": {**trace["run"], "workspace": "latest"}}
+    store.chunks.insert_chunks(
+        home,
+        [
+            ChunkInsert(
+                ord=1, text=trace_schema.dumps(latest), meta={"chunk_kind": "ws_trace"}
+            ),
+            ChunkInsert(
+                ord=2,
+                text=trace_schema.dumps({"schema": 3, "frames": []}),
+                meta={"chunk_kind": "ws_trace"},
+            ),
+        ],
+    )
+    documents = MemoryStore()
+    export_design(store, documents, SLUG)
+    design = load_design(documents, SLUG)
+    assert design.trace == latest
+    assert design.board["meta"]["generated"]["trace"] == binding
+    assert design.board["nets"][0]["meta"]["frame"] == batch["nets"][0]["frame"]
+
+    missing = {**binding, "root": "unknown"}
+    pcb.put(id=SLUG, args={**batch, "meta": {"generated": {"trace": missing}}})
+    export_design(store, documents, SLUG)
+    design = load_design(documents, SLUG)
+    assert design.board["meta"]["generated"]["trace"] == missing
+    assert design.trace is None and f"{SLUG}/trace.json" not in documents.names()
+
+
 def test_a_design_whose_name_is_not_a_document_name_is_refused(
     pcb: PcbHandler, store: Any
 ) -> None:
@@ -560,9 +624,6 @@ _NOT_IN_A_BATCH = {
     "pcb_components.courtyard": "a snapshot on the component that no engine "
     "reads: the courtyard comes from the footprint",
     "pcb_components.centroid": "as the courtyard",
-    "pcb_components.meta.frame": "the stamp of the script run that made the "
-    "part: of that run, and a run that makes it again stamps its own",
-    "pcb_instances.meta.frame": "as on the component",
 }
 
 

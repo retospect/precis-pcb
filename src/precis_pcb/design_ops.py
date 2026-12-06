@@ -20,7 +20,7 @@ The operations carry the names and the argument keys of
 ``rip``          take back the route of one net (``net``)
 ``check``        check the board as placed and routed (``phase``)
 
-A change of ``board.json`` or ``placement.json`` is a new revision; by the
+A change of the board, placement or construction trace is a new revision. By the
 rule of the form ``routes.json`` and the checks of the old one are then
 stale, and nothing here has to rip them.
 
@@ -59,6 +59,7 @@ from precis_pcb.design_files import (
     FORM,
     HEAD,
     PLACEMENT,
+    TRACE,
     Design,
     DesignError,
     _apply_with_head,
@@ -794,7 +795,8 @@ def _undo_target(
             if PLACEMENT in base
             else {"form": FORM, "poses": {}, "fixed_copper": []}
         )
-        return 0, 0, base, design_revision(board, placement)
+        trace = store.read(prefix + TRACE, base[TRACE]).json if TRACE in base else None
+        return 0, 0, base, design_revision(board, placement, trace)
     if to is None:
         raise BadInput("Nothing to undo.")
     raise BadInput(

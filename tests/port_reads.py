@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,9 +13,10 @@ from precis.dispatch import Hub
 from precis.errors import PrecisError
 from precis.store import Store
 from precis_geom import trace, trace_schema
-from precis_pcb.docstore import DirectoryStore
+from precis_pcb.docstore import DirectoryStore, Write
 from precis_pcb.export_files import _plain, export_design
 from precis_pcb.handler import PcbHandler
+from tests.host_memory import MemoryHost
 from tests.test_pcb_declared_pins import _mini_design
 from tests.test_pcb_ewod_capability_map import _array_args
 from tests.test_pcb_export_files import _track
@@ -376,3 +378,88 @@ def dump(store: Store, out: Path) -> None:
         (root / "meta.json").write_text(
             json.dumps(_plain(meta), sort_keys=True, indent=1) + "\n", encoding="utf-8"
         )
+
+
+LIVE_ONLY: dict[str, str] = {
+    "001-default": "tags_for reads the design's tags.",
+    "042-default": "tags_for reads the design's tags.",
+    "005-bom": "The datasheet status and BOM footer use part records and component_role_categories.",
+    "046-bom": "The BOM footer reads component_role_categories.",
+    "083-bom": "The BOM footer reads component_role_categories.",
+    **dict.fromkeys(
+        (
+            "010-gerber",
+            "016-drc",
+            "017-check",
+            "039-part",
+            "041-snippet",
+            "051-gerber",
+            "093-check",
+            "096-check",
+            "104-gerber",
+        ),
+        "The inline check reads pin assignments from job records with recent_refs.",
+    ),
+    **dict.fromkeys(
+        ("026-raw", "067-raw"), "The raw view reads the thing's tags and links."
+    ),
+    "099-raw": "The raw view calls tags_for even for a single metadata key.",
+    **dict.fromkeys(
+        ("027-links", "068-links", "091-links"),
+        "The links view reads edges and their endpoint records.",
+    ),
+    **dict.fromkeys(
+        ("090-topo", "125-topo", "126-topo"),
+        "recent_refs reads the design's topo jobs.",
+    ),
+    "103-svg": "The fab overlay reads wires and masks from the latest topo job.",
+}
+OPEN: dict[str, str] = {}
+
+_CLOCK = "the document store keeps the times of a design by its own clock"
+DIFFERS: dict[str, tuple[str, str]] = {
+    "026-raw": (r"^(created_at|updated_at): ", _CLOCK),
+    # The lines of the printed meta: a brace alone or an indented line.
+    "067-raw": (
+        r"^(created_at|updated_at): |^(\{\}?|\}|  .*)$",
+        _CLOCK + "; the stackup is part of board.json and shows as the "
+        "record's meta, where the database kept it in the board's row",
+    ),
+}
+
+
+def documents_host(directory: Path, *, records=None) -> MemoryHost:
+    meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
+    host = MemoryHost(first_number=meta["ref_id"])
+    root = directory / "documents"
+    design = root / meta["slug"]
+    changes = []
+    for folder, dirs, filenames in os.walk(design):
+        if "archive" in dirs:
+            dirs.remove("archive")
+        for filename in filenames:
+            path = Path(folder) / filename
+            raw = path.read_bytes()
+            content = json.loads(raw) if path.suffix == ".json" else raw
+            changes.append(
+                Write(path.relative_to(root).as_posix(), content, expect=None)
+            )
+    host.documents().apply(changes)
+    for row in meta["catalog"]["availability"]:
+        number = row["part_lcsc"]
+        if number:
+            host.catalog.parts[number] = {
+                k: v
+                for k, v in row.items()
+                if k
+                not in {"component_id", "label", "part_lcsc", "refdes", "qty", "supply"}
+            }
+            if (
+                records is not None
+                and (part_id := records.part_ref_id(number)) is not None
+            ):
+                host.catalog.records[number] = part_id
+    host.catalog.footprints.update(
+        {k: v for k, v in meta["catalog"]["footprints"].items() if v is not None}
+    )
+    return host

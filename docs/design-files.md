@@ -27,6 +27,7 @@ routes present when it ran, including null when there were none.
 | `<slug>/board.json` | The authored design: a title, the batch that `put(kind='pcb')` takes and `Board.to_batch()` gives, without the poses, the phase when the author claims one, and the fold lines when the board has them. The source of truth. | the author |
 | `<slug>/placement.json` | The pose of each placed part, by refdes, the fixed copper, and the summary of the last placer run. | the author, the placer |
 | `<slug>/main.py` | Optional. The board script, when the design is authored as one; `board.json` is then what `build().to_batch()` gave. | the author |
+| `<slug>/trace.json` | Optional. The construction trace of the script run that made this board. | the export |
 | `<slug>/footprints.json` | Optional. The catalogue footprints the design uses, so that it builds without a catalogue. | the export, the author |
 | `<slug>/parts.json` | Optional. The catalogue description, parameters and Basic flag of each catalogue part the design uses, when written. | the export, the author |
 | `<slug>/routes.json` | Optional, derived. The router's output and the revision it was computed for. | the router |
@@ -57,10 +58,21 @@ a board script (`precis_geom.pcb.catalog_part`) and the offline kernel
 (`precis_pcb.local`) already read a file of that name beside `main.py`, so a
 design directory with a `main.py` builds as it is.
 
+## `trace.json`
+
+The trace is the document that `precis_geom.trace_schema` writes, including
+its own schema version, run information and list of frame objects.
+`view='frames'` uses it to show which call made a part or net. The export
+takes the newest readable trace matching `batch.meta.generated.trace.root`
+from the job named by `run_job`, or from the design's own record when
+`run_job` is absent or null. A null root selects the newest readable trace.
+If the board names no trace or no stored trace matches, the file is absent.
+
 ## Revision
 
 The revision of a design is the SHA-256 of the canonical JSON of
 `board.json`, a newline, and the canonical JSON of `placement.json`.
+When `trace.json` is present, another newline and its canonical JSON follow.
 Canonical JSON is sorted keys, no spaces, non-ASCII characters as
 themselves: the form `precis_geom.pcb.canonical_json` writes. The revision
 is taken of the content, so it does not depend on how a document is spelled
@@ -171,14 +183,14 @@ number (`n`) starts at 1. Its `op` names the operation, defaulting to
 preceding head, or null for change 1. The design revision is in `revision`.
 
 The `documents` map gives store revisions by filename for the board,
-placement, script, footprints, parts, routes, notes and order, wherever
+placement, script, trace, footprints, parts, routes, notes and order, wherever
 present. The `checks` and `snapshots` counts give the number of files in
 each numbered family. Readers can still load a design without a head.
 On its first change, `base` records the revisions of the design documents
 as imported. This is state 0.
 
-The six documents that undo restores are `board.json`, `placement.json`,
-`main.py`, `footprints.json`, `parts.json` and `routes.json`. A change to
+The seven documents that undo restores are `board.json`, `placement.json`,
+`main.py`, `trace.json`, `footprints.json`, `parts.json` and `routes.json`. A change to
 any of them sets `state` to the new change number. A check, note or order
 carries the preceding state forward. For example, routing can create a
 new state while the design revision stays the same.
@@ -225,7 +237,8 @@ a column that is added later is either exported or named there.
 Not in the archive, because they are not in `pcb_` tables: what precis keeps
 about the ref of a design in its own tables (tags, links to other refs,
 jobs), and the rest of the part catalogue (the facts the graph reads are in
-`parts.json`). The events of the design are in `log.jsonl`.
+`parts.json`). The events of the design are in `log.jsonl`. The export leaves out
+older construction traces and traces from runs the board does not name.
 
 ### A retired design
 
@@ -366,6 +379,7 @@ not of the form stay.
 | the record of an order (`jlc_order` in the board row's `meta`) | `order.json` |
 | the fixed copper, each row with the name, the kind and the version of what made it, its envelope and its `meta` | `placement.json`, `fixed_copper` |
 | the summary of the last placer run (`meta.last_place`) | `placement.json`, `last_place` |
+| the newest matching `ws_trace` on the record named by the board | `trace.json` |
 | the catalogue footprints of the parts used | `footprints.json` |
 | catalogue description, parameters and Basic flag of the parts used | `parts.json` |
 | stored generator version, refdes and ledger, and its features and measures | `board.json`, `generated` |
@@ -384,11 +398,19 @@ what the operations wrote on it since:
 
 | Key | Written by | Read by |
 |---|---|---|
+| `frame` (optional) | the script run that made the part | the frames view |
 | `polarized` (true or false) | a put | the silk's pin-1 mark, the polarity rules of the check |
 | `supply` | a put | the bill of materials and the other exporters |
 | `pad_overrides` | `op='pad'`: a pad moved, resized, re-drilled, removed or added, and the holes of the footprint | everything that places the part's pads: the check, the router, the fabrication files |
 | `label_spot` | `op='move'` | the silk |
 | `fixed_side`, `group_fixed` | `op='move'` | the placer |
+
+The export writes the maker binding in `board.json` on the row in
+`batch.components` for that refdes. It uses `pcb_instances.meta.frame`,
+falling back to `pcb_components.meta.frame` when the instance has none.
+An unbound part needs no field. A net carries its binding on its row in
+`batch.nets`. The export keeps `pcb_nets.meta.frame` in `meta.frame`, and
+the reader also accepts the `frame` field that a script writes.
 
 A role in `batch.roles` has its `fanout` when that is not 1 (null: any
 number), and a design-local footprint in `batch.footprints` its `note`.
@@ -407,7 +429,6 @@ names what the batch leaves out, and the archive has each:
 |---|---|
 | `pcb_instances.room_id` | It names a feature by its database id, and a feature has no name in a batch. No engine reads it. |
 | `pcb_components.courtyard`, `centroid` | A snapshot on the component that no engine reads: courtyard and centroid come from the footprint. A put stamps the catalogue's again. |
-| `frame` in the `meta` of a component and of an instance | The stamp of the script run that made the part. It is of that run. |
 | a row of `pcb_features` with the type `plane_net` | A put files a `plane_net` feature of a batch as a row of `pcb_planes`. A row of `pcb_features` with that type is from before it did: it has no column for the net, pours nothing, no engine reads it, and a put refuses a `plane_net` feature that names no net. |
 
 The verdict of a design-local footprint against the catalogue's

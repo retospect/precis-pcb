@@ -4,7 +4,7 @@ Count calls to .pcb_* on any receiver, and calls whose immediate receiver
 is a name or attribute ending in "store", including ctx.store and self._store.
 Calls on store.chunks or store.pool have a different immediate receiver.
 Skip store_ops.py (the implementation) and the four document-side modules.
-Handler reachability follows explicit self.method() calls within PcbHandler.
+Handler reachability follows calls on self and the handler returned by _read_target.
 
 The following apparent store calls are functions on imported modules:
 
@@ -99,12 +99,25 @@ def inventory(root: Path) -> dict:
     for name, method in methods.items():
         direct[name] = set()
         helpers[name] = set()
+        receivers = {"self"}
+        # _read_target returns (handler, ref). Calls on that handler still
+        # reach PcbHandler methods on the database path.
+        for node in ast.walk(method):
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute)
+                and node.value.func.attr == "_read_target"
+                and isinstance(pair := node.targets[0], ast.Tuple)
+                and isinstance(receiver := pair.elts[0], ast.Name)
+            ):
+                receivers.add(receiver.id)
         for call in calls(method):
             if store_call(call):
                 direct[name].add(call.attr)
             if (
                 isinstance(call.value, ast.Name)
-                and call.value.id == "self"
+                and call.value.id in receivers
                 and call.attr in methods
             ):
                 helpers[name].add(call.attr)

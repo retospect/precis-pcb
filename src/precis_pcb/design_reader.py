@@ -1,22 +1,29 @@
-"""The store's check readers over one design in documents.
+"""Store-shaped reads over one loaded design.
 
-Ids belong to this reader: the design and its board are 1, features and
-measures are numbered from 1. A measure names no feature by number: see
-:meth:`DesignReader.pcb_measures_list`. Only recording a check changes the
-design in memory; the caller persists it with ``write_design(...,
-expect=...)``.
+DesignReader runs offline checks with reader-local identities and catalogue
+snapshots. ViewReader joins the design to its host's catalogue and records
+for one handler call. Only recording a check mutates the in-memory design.
 """
 
 from __future__ import annotations
 
 import copy
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
 from precis_pcb import generators, local, route_state, rows
-from precis_pcb.design_files import Design, content_hash
+from precis_pcb.design_files import (
+    BOARD,
+    HEAD,
+    Design,
+    content_hash,
+    list_designs,
+    load_design,
+)
 from precis_pcb.design_ops import _catalog, _current_routes, _kernel_batch
+from precis_pcb.host import Catalog, Designs
 
 
 class DesignReader:
@@ -24,9 +31,10 @@ class DesignReader:
         self.design = design
         self.at = at
 
-    @staticmethod
-    def _one(identity: int) -> None:
-        if identity != 1:
+    ref_id = 1
+
+    def _one(self, identity: int) -> None:
+        if identity != self.ref_id:
             raise KeyError(identity)
 
     def _batch(self) -> dict[str, Any]:
@@ -34,15 +42,23 @@ class DesignReader:
         batch.pop("generators", None)
         return batch
 
+    def _graph_footprints(self) -> dict[str, dict[str, Any]]:
+        return _catalog(self.design)
+
+    def _part(self, number: str | None) -> Mapping[str, Any]:
+        return ((self.design.parts or {}).get("parts") or {}).get(number) or {}
+
     def pcb_graph(self, ref_id: int) -> dict[str, Any]:
         self._one(ref_id)
         design = self.design
         graph = local.batch_to_graph(
-            _kernel_batch(design, derived=True), footprints=_catalog(design)
+            _kernel_batch(design, derived=True), footprints=self._graph_footprints()
         )
         board = graph["board"]
         board.update(
-            board_id=1, name="main", fold_lines=copy.deepcopy(design.fold_lines or [])
+            board_id=self.ref_id,
+            name="main",
+            fold_lines=copy.deepcopy(design.fold_lines or []),
         )
         meta = board["meta"]
         if design.phase is not None:
@@ -52,10 +68,9 @@ class DesignReader:
         routes = _current_routes(design)
         if routes is not None and routes.get("last_route") is not None:
             meta["last_route"] = copy.deepcopy(routes["last_route"])
-        graph["route_status"] = route_state.summarize(self.pcb_route_status(1))
-        parts = (design.parts or {}).get("parts") or {}
+        graph["route_status"] = route_state.summarize(self.pcb_route_status(ref_id))
         for instance in graph["instances"]:
-            part = parts.get(instance.get("part_lcsc")) or {}
+            part = self._part(instance.get("part_lcsc"))
             instance["part_description"] = copy.deepcopy(part.get("description"))
             instance["extended_part"] = part.get("basic") is False
             if part.get("params"):
@@ -195,7 +210,7 @@ class DesignReader:
             {**p, "source": "authored"} for p in self.design.board.get("planes") or []
         ] + [{**p, "source": "derived"} for p in (routes or {}).get("planes") or []]
         return sorted(
-            local._plane_rows(batch, self.pcb_features_list(1)),
+            local._plane_rows(batch, self.pcb_features_list(ref_id)),
             key=lambda p: (p["layer"], p["net"]),
         )
 
@@ -208,12 +223,12 @@ class DesignReader:
         routes = _current_routes(self.design)
         return copy.deepcopy(
             (routes or {}).get("copper") or []
-        ) + self.pcb_fixed_copper_list(1)
+        ) + self.pcb_fixed_copper_list(board_id)
 
     def pcb_route_status(self, ref_id: int) -> list[dict[str, Any]]:
         self._one(ref_id)
         batch = self._batch()
-        graph = local.batch_to_graph(batch, footprints=_catalog(self.design))
+        graph = local.batch_to_graph(batch, footprints=self._graph_footprints())
         routes = (_current_routes(self.design) or {}).get("routes") or {}
         return [
             {
@@ -228,7 +243,7 @@ class DesignReader:
 
     def pcb_board_ref_id(self, board_id: int) -> int:
         self._one(board_id)
-        return 1
+        return self.ref_id
 
     def pcb_drc_previous_run(
         self, board_id: int, *, phase: str | None = None
@@ -321,7 +336,7 @@ class DesignReader:
     def get_ref(self, *, kind: str, id: int | str) -> SimpleNamespace | None:
         if isinstance(id, int):
             self._one(id)
-        if kind != "pcb" or id not in (1, self.design.slug):
+        if kind != "pcb" or id not in (self.ref_id, self.design.slug):
             return None
         meta = copy.deepcopy(self.design.board.get("meta") or {})
         if self.design.last_place is not None:
@@ -329,7 +344,9 @@ class DesignReader:
         if (self.design.routes or {}).get("last_route") is not None:
             meta["last_route"] = copy.deepcopy(self.design.routes["last_route"])
         return SimpleNamespace(
-            id=1,
+            id=self.ref_id,
+            kind="pcb",
+            public_id=self.design.slug,
             slug=self.design.slug,
             title=self.design.title,
             meta=meta,
@@ -341,3 +358,460 @@ class DesignReader:
         if parent_id is not None:
             self._one(parent_id)
         return []
+
+
+class RecordsRequired(RuntimeError):
+    """A read needs a host record service which was not supplied."""
+
+
+class DocumentRefs:
+    """The slug resolver's reads, restricted to live document designs."""
+
+    def __init__(self, documents: Designs, hub: Any):
+        self.documents = documents
+        self.hub = hub
+
+    def emit_hint(self, hint: Any) -> None:
+        self.hub.emit_hint(hint)
+
+    def get_ref(self, *, kind: str, id: str | int) -> SimpleNamespace | None:
+        slug = self.documents.slug_of(id) if isinstance(id, int) else id
+        if slug is None:
+            return None
+        number = self.documents.thing(slug)
+        if number is None or (isinstance(id, int) and number != id):
+            return None
+        if self.documents.revision(f"{slug}/board.json") is None:
+            return None
+        return SimpleNamespace(id=number, slug=slug)
+
+    def list_refs(
+        self,
+        *,
+        kind: str,
+        order_by: str,
+        limit: int,
+        id_min: int = 0,
+        id_max: int | None = None,
+    ) -> list[Any]:
+        numbers = (self.documents.thing(slug) for slug in list_designs(self.documents))
+        matches = sorted(
+            (
+                n
+                for n in numbers
+                if n is not None and n >= id_min and (id_max is None or n <= id_max)
+            ),
+            reverse=order_by == "id_desc",
+        )
+        return [SimpleNamespace(id=n) for n in matches[:limit]]
+
+
+class _BlankLogTime:
+    """An empty timestamp cell for the host event renderer of a document log."""
+
+    tzinfo = None
+
+    def strftime(self, format: str) -> str:
+        return ""
+
+
+class ViewReader(DesignReader):
+    """The read surface of one get, addressed by the design's thing number."""
+
+    def __init__(
+        self,
+        design: Design,
+        ref_id: int,
+        catalog: Catalog,
+        records: Any,
+        documents: Designs,
+    ):
+        super().__init__(design)
+        self.ref_id = ref_id
+        self.catalog = catalog
+        self.records = records
+        self.documents = documents
+
+    def _graph_footprints(self) -> dict[str, dict[str, Any]]:
+        # The design contains its declared pins. The footprint currently in
+        # the catalogue can change after the design was authored.
+        return {}
+
+    def _part(self, number: str | None) -> Mapping[str, Any]:
+        return (self.catalog.part(number) or {}) if number else {}
+
+    def _records(self, method: str) -> Any:
+        if self.records is None:
+            raise RecordsRequired(f"{method} requires the host's records store")
+        return getattr(self.records, method)
+
+    def tags_for(self, ref_id: int) -> list[Any]:
+        return self._records("tags_for")(ref_id)
+
+    def pcb_load(self, ref_id: int) -> dict[str, Any]:
+        graph = self.pcb_graph(ref_id)
+        batch = self._batch()
+        components = {c["refdes"]: c for c in batch.get("components", [])}
+        for index, inst in enumerate(graph["instances"], 1):
+            inst.update(instance_id=index, note=components[inst["refdes"]].get("note"))
+        nets = {n["name"]: n for n in batch.get("nets", [])}
+        for index, net in enumerate(graph["nets"], 1):
+            net.update(net_id=index, note=nets.get(net["name"], {}).get("note"))
+            net["width_mm"] = rows.first_present(
+                nets.get(net["name"], {}), "width_mm", "width"
+            )
+            net["fanout"] = len(net["members"])
+        graph["nets"].sort(key=lambda n: (-n["fanout"], n["name"]))
+        return graph
+
+    def fetch_refs_by_ids(self, ids: Iterable[int]) -> dict[int, Any]:
+        ids = set(ids)
+        others = ids - {self.ref_id}
+        found = self._records("fetch_refs_by_ids")(others) if others else {}
+        if self.ref_id in ids:
+            found[self.ref_id] = self.get_ref(kind="pcb", id=self.ref_id)
+        return found
+
+    def get_ref(self, *, kind: str, id: int | str):
+        if kind != "pcb":
+            return self._records("get_ref")(kind=kind, id=id)
+        if id not in (self.ref_id, self.design.slug):
+            return None
+        ref = super().get_ref(kind=kind, id=id)
+        created_at = updated_at = None
+        if self.documents.history:
+            prefix = self.design.slug + "/"
+            board = self.documents.versions(prefix + BOARD)
+            latest = (
+                self.documents.versions(prefix + HEAD) if self.design.head else board
+            )
+            created_at = board[-1].at if board else None
+            updated_at = latest[0].at if latest else None
+        return SimpleNamespace(
+            **vars(ref),
+            parent_id=None,
+            prio=None,
+            provider=None,
+            set_by=None,
+            year=None,
+            created_at=created_at,
+            updated_at=updated_at,
+            retired_at=None,
+            auto_refresh_days=None,
+            refreshed_at=None,
+        )
+
+    def recent_refs(
+        self, kinds: list[str], *, parent_id: int | None = None, limit: int = 30
+    ) -> list[Any]:
+        return self._records("recent_refs")(kinds, parent_id=parent_id, limit=limit)
+
+    def links_for(self, ref_id: int, **kwargs: Any) -> list[Any]:
+        return self._records("links_for")(ref_id, **kwargs)
+
+    def pcb_net_members(self, ref_id: int, name: str) -> dict[str, Any] | None:
+        return next(
+            (n for n in self.pcb_graph(ref_id)["nets"] if n["name"] == name), None
+        )
+
+    def pcb_instance_neighbors(self, ref_id: int, refdes: str) -> dict[str, Any] | None:
+        graph = self.pcb_graph(ref_id)
+        inst = next((i for i in graph["instances"] if i["refdes"] == refdes), None)
+        if inst is None:
+            return None
+        pins = [
+            {**p, "net": None, "neighbors": []}
+            for p in graph["unconnected"]
+            if p["refdes"] == refdes
+        ]
+        for net in graph["nets"]:
+            members = net["members"]
+            neighbors = sorted({m["refdes"] for m in members} - {refdes})
+            pins.extend(
+                {**m, "net": net["name"], "neighbors": neighbors}
+                for m in members
+                if m["refdes"] == refdes
+            )
+        for pin in pins:
+            pin.setdefault("pad", None)
+        number = inst.get("part_lcsc")
+        part_ref = self.catalog.record(number) if number else None
+        return {
+            **inst,
+            "pins": sorted(pins, key=lambda p: p["pin"]),
+            "selection_decisions": self._decisions(part_ref)
+            if part_ref is not None
+            else [],
+        }
+
+    def _decisions(self, part_ref: int) -> list[dict[str, Any]]:
+        selected = {}
+        for link in self.links_for(part_ref, direction="in"):
+            if link.relation not in ("selects", "rejects"):
+                continue
+            record = self.get_ref(kind="memory", id=link.src_ref_id)
+            if record is None or any(
+                (edge.dst_ref_id == record.id and edge.relation == "supersedes")
+                or (edge.src_ref_id == record.id and edge.relation == "superseded-by")
+                for edge in self.links_for(record.id, direction="both")
+            ):
+                continue
+            reason = (link.meta or {}).get("reason")
+            selected[(link.relation, record.id, reason)] = dict(
+                ref_id=record.id,
+                title=record.title,
+                relation=link.relation,
+                reason=reason,
+            )
+        return sorted(
+            selected.values(), key=lambda d: (d["relation"] != "selects", d["ref_id"])
+        )
+
+    def pcb_routes_get(self, ref_id: int) -> dict[str, dict[str, Any]]:
+        self._one(ref_id)
+        return copy.deepcopy((_current_routes(self.design) or {}).get("routes") or {})
+
+    def pcb_notes_list(self, ref_id: int) -> list[dict[str, Any]]:
+        self._one(ref_id)
+        return [
+            {
+                **note,
+                "created_at": _time(note.get("at")),
+                "about": note.get("about") or [],
+                "re": note.get("re"),
+                "origin": note.get("origin"),
+            }
+            for note in self.design.notes
+        ]
+
+    @staticmethod
+    def _pins(graph):
+        return [
+            *graph["unconnected"],
+            *(pin for net in graph["nets"] for pin in net["members"]),
+        ]
+
+    def pcb_handles(self, ref_id: int) -> dict[str, Any]:
+        graph = self.pcb_graph(ref_id)
+        pins = {}
+        for pin in self._pins(graph):
+            pins.setdefault(pin["refdes"], []).append(pin["pin"])
+        return dict(
+            parts=[i["refdes"] for i in graph["instances"]],
+            pins={k: sorted(v) for k, v in pins.items()},
+            nets=[n["name"] for n in graph["nets"]],
+            features=sorted({f["ftype"] for f in self.pcb_features_list(ref_id)}),
+        )
+
+    def events_for(
+        self, ref_id: int, *, source: str | None = None, limit: int = 50
+    ) -> list[SimpleNamespace]:
+        self._one(ref_id)
+        events = []
+        for row in reversed(self.design.log):
+            if source is not None and row.get("source") != source:
+                continue
+            if len(events) >= limit:
+                break
+            at = _time(row.get("at"))
+            payload = row.get("payload") or {
+                key: row[key] for key in ("before", "after") if key in row
+            }
+            events.append(
+                SimpleNamespace(
+                    event=row["op"],
+                    ts=at if at is not None else _BlankLogTime(),
+                    source=row.get("source") or "",
+                    payload=payload,
+                    duration_ms=row.get("duration_ms"),
+                    cost_usd=row.get("cost_usd"),
+                )
+            )
+        return events
+
+    def part_footprint_get(self, number: str) -> Mapping[str, Any] | None:
+        return self.catalog.footprint(number)
+
+    def part_ref_id(self, number: str) -> int | None:
+        return self.catalog.record(number)
+
+    def parts_by_mpns(self, mpns: Iterable[str]) -> dict[str, list[tuple[str, str]]]:
+        return {
+            m.lower(): matches for m in mpns if (matches := self.catalog.with_mpn(m))
+        }
+
+    def parts_in_package(self, package: str) -> list[tuple[str, Mapping[str, Any]]]:
+        return self.catalog.in_package(package)
+
+    def part_footprints_many(self, numbers: Iterable[str]) -> dict[str, dict[str, Any]]:
+        return {
+            n: {
+                "pads": fp.get("pads") or [],
+                "pin_map": fp.get("pin_map") or {},
+                "package": (self.catalog.part(n) or {}).get("package"),
+            }
+            for n in numbers
+            if (fp := self.catalog.footprint(n)) is not None
+        }
+
+    def _numbers(self) -> list[str]:
+        numbers = set()
+        for component in self._batch().get("components", []):
+            value = (
+                component.get("part_lcsc")
+                or component.get("part")
+                or component.get("lcsc")
+            )
+            if value:
+                numbers.add(str(rows.lcsc_id(value) or value).strip().upper())
+        return sorted(numbers)
+
+    def pcb_footprints_for(self, ref_id: int) -> dict[str, dict[str, Any]]:
+        self._one(ref_id)
+        return {
+            n: {
+                key: fp.get(key) for key in ("pads", "pin_map", "centroid", "courtyard")
+            }
+            | {"holes": fp.get("holes") or [], "graphics": fp.get("graphics") or []}
+            for n in self._numbers()
+            if (fp := self.catalog.footprint(n)) is not None
+        }
+
+    def pcb_bom_availability(self, ref_id: int) -> list[dict[str, Any]]:
+        result = []
+        for index, inst in enumerate(self.pcb_graph(ref_id)["instances"], 1):
+            number = inst["part_lcsc"]
+            part = self._part(number)
+            row = {
+                k: part.get(k)
+                for k in (
+                    "mfr_part",
+                    "basic",
+                    "stock",
+                    "price",
+                    "params",
+                    "ewma_stock",
+                    "restock_count",
+                    "package",
+                    "datasheet_url",
+                    "description",
+                )
+            }
+            result.append(
+                {
+                    **row,
+                    "component_id": index,
+                    "part_lcsc": number,
+                    "label": inst["label"],
+                    "footprint": inst["footprint"],
+                    "refdes": [inst["refdes"]],
+                    "qty": 1,
+                    "supply": inst.get("supply"),
+                    "discontinued": bool(part.get("discontinued")),
+                    "refreshed_at": _time(part.get("refreshed_at")),
+                }
+            )
+        return result
+
+    def pcb_bom_components(self, ref_id: int) -> list[dict[str, Any]]:
+        return self.pcb_bom_availability(ref_id)
+
+    def pcb_drc_run_freshness(self, ref_id, run_id):
+        result = super().pcb_drc_run_freshness(ref_id, run_id)
+        if result:
+            result["recorded_at"] = _time(result["recorded_at"])
+        return result
+
+    def pcb_drc_findings_latest(self, ref_id):
+        return self.pcb_drc_previous_run(ref_id)
+
+    def pcb_drc_run_stale(self, ref_id, run_id):
+        fresh = self.pcb_drc_run_freshness(ref_id, run_id)
+        return bool(fresh and fresh["stale"])
+
+    def datasheet_states(self, ref_id: int) -> dict[str, dict[str, Any]]:
+        self._one(ref_id)
+        states = {}
+        for number in self._numbers():
+            part_id = self.part_ref_id(number)
+            part = (
+                self.get_ref(kind="part", id=part_id) if part_id is not None else None
+            )
+            sheets = []
+            if part is not None:
+                links = self.links_for(part.id, direction="in", relation="datasheet-of")
+                sources = self.fetch_refs_by_ids({link.src_ref_id for link in links})
+                for link in links:
+                    sheet = sources.get(link.src_ref_id)
+                    if sheet is not None and sheet.retired_at is None:
+                        subtype = (sheet.meta or {}).get("subtype") or "datasheet"
+                        priority = (
+                            sheet.pdf_sha256 is not None,
+                            subtype in ("datasheet", "reference-manual"),
+                            link.created_at,
+                            sheet.created_at,
+                            sheet.id,
+                        )
+                        sheets.append((priority, sheet))
+            sheet = max(sheets, key=lambda pair: pair[0])[1] if sheets else None
+            states[number] = {
+                "part_ref_id": part_id,
+                "datasheet": (sheet.id, sheet.slug) if sheet else None,
+                "pull": (part.meta or {}).get("datasheet_pull") if part else None,
+            }
+        return states
+
+    def pcb_part_design_count(self, *, exclude_ref_id, part_lcsc, label, footprint):
+        count = 0
+        for slug in list_designs(self.documents):
+            number = self.documents.thing(slug)
+            if number is None or number == exclude_ref_id:
+                continue
+            other = load_design(self.documents, slug)
+            for component in local._expand_generators(_kernel_batch(other)).get(
+                "components", []
+            ):
+                part = rows.instance_row(component)
+                if part["part_lcsc"] == part_lcsc and (
+                    part_lcsc is not None
+                    or (part["label"], part["footprint"]) == (label, footprint)
+                ):
+                    count += 1
+                    break
+        return count
+
+    def component_role_categories(self) -> dict[str, Any]:
+        return self._records("component_role_categories")()
+
+    def trace_texts(self, home: int) -> list[str]:
+        from precis_geom import trace_schema
+
+        return (
+            [] if self.design.trace is None else [trace_schema.dumps(self.design.trace)]
+        )
+
+    def bound_frames(
+        self, ref_id: int
+    ) -> tuple[dict[str, int | None], dict[str, int | None]]:
+        from precis_pcb.frames import _frame_id
+
+        self._one(ref_id)
+        batch = self._batch()
+
+        def frame(row):
+            return _frame_id(row.get("frame", (row.get("meta") or {}).get("frame")))
+
+        return (
+            {c["refdes"]: frame(c) for c in batch.get("components", [])},
+            {n["name"]: frame(n) for n in batch.get("nets", [])},
+        )
+
+    def pin_rows(self, ref_id: int) -> list[tuple[Any, ...]]:
+        return [
+            (p["refdes"], p["pin"], p.get("pad"), p["tags"], p["meta"])
+            for p in self._pins(self.pcb_graph(ref_id))
+        ]
+
+
+def _time(value: str | datetime | None) -> datetime | None:
+    return datetime.fromisoformat(value) if isinstance(value, str) else value
