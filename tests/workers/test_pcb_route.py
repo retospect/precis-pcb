@@ -15,16 +15,11 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.store import Store
 from precis.workers.job_types import get_job_type, known_job_types
 from precis_pcb import ROUTE_RETIRED_NEXT
-from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
 from tests.hintcheck import extract_hints, parse_hint
-
-pytestmark = pytest.mark.db
 
 
 def _hinted_args(text: str) -> dict[str, Any]:
@@ -49,26 +44,20 @@ _DESIGN = {
 }
 
 
-def test_op_route_refuses_with_next_and_mints_no_job(store: Store) -> None:
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(id="retired-route", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="retired-route")
+def test_op_route_refuses_with_next_and_mints_no_job(handler, records) -> None:
+    handler.put(id="retired-route", args=_DESIGN)
+    ref = records.get_ref(kind="pcb", id="retired-route")
     assert ref is not None
 
     with pytest.raises(BadInput, match="routing is retired") as exc:
-        pcb.put(id="retired-route", args={"op": "route"})
+        handler.put(id="retired-route", args={"op": "route"})
     next_text = str(exc.value.next)
     advertised = _hinted_args(next_text)
     assert advertised["op"] == "place"
     assert advertised["placer"] == "topo"
     assert advertised["route"] is True
 
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT count(*) FROM refs WHERE kind = 'job' AND parent_id = %s",
-            (ref.id,),
-        ).fetchone()
-    assert row == (0,)
+    assert records.recent_refs(["job"], parent_id=ref.id, limit=None) == []
 
 
 def test_route_retired_next_names_the_topo_place_route_call() -> None:
@@ -85,19 +74,13 @@ def test_pcb_route_is_gone_from_the_job_type_registry() -> None:
     assert "pcb_route" not in known_job_types()
 
 
-def test_op_place_still_enqueues(store: Store) -> None:
+def test_op_place_still_enqueues(handler, records) -> None:
     """The one job op left: ``place`` mints a pcb_place job on the same
     board the route op just refused."""
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(id="retired-route", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="retired-route")
+    handler.put(id="retired-route", args=_DESIGN)
+    ref = records.get_ref(kind="pcb", id="retired-route")
     assert ref is not None
 
-    pcb.put(id="retired-route", args={"op": "place"})
-    with store.pool.connection() as conn:
-        rows = conn.execute(
-            "SELECT r.meta->>'job_type' FROM refs r "
-            "WHERE r.kind = 'job' AND r.parent_id = %s",
-            (ref.id,),
-        ).fetchall()
-    assert [r[0] for r in rows] == ["pcb_place"]
+    handler.put(id="retired-route", args={"op": "place"})
+    jobs = records.recent_refs(["job"], parent_id=ref.id, limit=None)
+    assert [job.meta["job_type"] for job in jobs] == ["pcb_place"]

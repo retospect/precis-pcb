@@ -15,7 +15,6 @@ import numpy as np
 import pytest
 from shapely.geometry import Point, box
 
-from precis.store import Store
 from precis_pcb import rules, topo
 from precis_pcb.capabilities import capability_for
 
@@ -174,41 +173,6 @@ def test_summarize_counts_reachable_connections():
     assert topo.summarize({"F.Cu": blocked}, [conn])["reachable"] == 1
 
 
-class _PlaceCtx:
-    """Minimal ``DispatchContext`` for ``pcb_place._dispatch`` — mirrors
-    ``tests/workers/test_pcb_place.py``'s fake: chunks land on
-    ``summaries``, meta updates on ``meta``."""
-
-    def __init__(self, store, *, params: dict[str, Any]) -> None:
-        self.store = store
-        ref = store.insert_ref(
-            kind="job",
-            slug=None,
-            title="pcb_place test",
-            meta={"executor": "job_inproc", "job_type": "pcb_place"},
-        )
-        self.ref_id = int(ref.id)
-        self.title = "pcb_place test"
-        self.meta: dict[str, Any] = {"params": params}
-        self.failures: list[tuple[str, str | None]] = []
-        self.summaries: list[tuple[str, str]] = []
-
-    def record_failure(self, reason: str, *, failure_class: str | None = None) -> None:
-        self.failures.append((reason, failure_class))
-
-    def append_chunk(self, kind: str, text: str) -> None:
-        self.summaries.append((kind, text))
-
-    def set_status(self, value: str) -> None:
-        pass
-
-    def set_meta(self, **kw: Any) -> None:
-        self.meta.update(kw)
-
-    def is_cancel_requested(self) -> bool:
-        return False
-
-
 def _all_fixed_design() -> dict[str, Any]:
     """Four ``fixed='both'`` parts, two 2-pin nets — the jo635337
     all-locked shape in miniature: nothing the shove LP may move."""
@@ -245,9 +209,8 @@ def _all_fixed_design() -> dict[str, Any]:
     }
 
 
-def _place_ctx(store: Any, pcb_ref_id: int) -> _PlaceCtx:
-    return _PlaceCtx(
-        store,
+def _place_ctx(place_context, pcb_ref_id):
+    return place_context(
         params={
             "pcb_ref_id": pcb_ref_id,
             "placer": "topo",
@@ -258,22 +221,22 @@ def _place_ctx(store: Any, pcb_ref_id: int) -> _PlaceCtx:
     )
 
 
-def test_route_records_shove_reason(store, monkeypatch) -> None:
+def test_route_records_shove_reason(
+    place_context, records, handler, monkeypatch
+) -> None:
     """gr635502 slice 2: the route stage's failure-driven shove used to
     break silently — a 0-round/0-mm shove on a still-failing board
     landed ``reason ''`` in the run record with no job line. An
     all-``fixed='both'`` board whose plan still fails must name the
     stop: the last ShoveResult lands on ``meta.topo_run.route.shove``
     and a job_event carries it."""
-    from precis.dispatch import Hub
     from precis.workers.executors._context import DispatchContext
     from precis_pcb import realize as pcb_realize
-    from precis_pcb.handler import PcbHandler
     from precis_pcb.job_types import pcb_place
     from precis_pcb.topoplace import realise
 
-    PcbHandler(hub=Hub(store=store)).put(id="shove-reason", args=_all_fixed_design())
-    ref = store.get_ref(kind="pcb", id="shove-reason")
+    handler.put(id="shove-reason", args=_all_fixed_design())
+    ref = records.get_ref(kind="pcb", id="shove-reason")
     assert ref is not None
 
     def _failing(d, ir, **kw):
@@ -292,7 +255,7 @@ def test_route_records_shove_reason(store, monkeypatch) -> None:
         return plan, pcb_realize.RealizeResult((), (), ())
 
     monkeypatch.setattr(realise, "route_design", _failing)
-    ctx = _place_ctx(store, int(ref.id))
+    ctx = _place_ctx(place_context, int(ref.id))
     pcb_place._dispatch(cast(DispatchContext, ctx), pcb_place.SPEC)
     assert not ctx.failures
     shove = ctx.meta["topo_run"]["route"]["shove"]
@@ -303,7 +266,9 @@ def test_route_records_shove_reason(store, monkeypatch) -> None:
     assert any("shove stopped: all-fixed" in t for t in events)
 
 
-def test_route_shove_runs_on_legalise_only_failures(store, monkeypatch) -> None:
+def test_route_shove_runs_on_legalise_only_failures(
+    place_context, records, handler, monkeypatch
+) -> None:
     """gr635502, the "never runs" half: jo635337's five failing nets
     carried ONLY the ``legalise_reroute`` mark ("legalisation could not
     realise this net's spacing inside the move caps"), which
@@ -311,15 +276,13 @@ def test_route_shove_runs_on_legalise_only_failures(store, monkeypatch) -> None:
     the shove loop broke before its first ``shove_pose`` call. The
     count now covers every failed-net family, so the same board must
     run the shove, record its ``all-fixed`` stop and emit the event."""
-    from precis.dispatch import Hub
     from precis.workers.executors._context import DispatchContext
     from precis_pcb import realize as pcb_realize
-    from precis_pcb.handler import PcbHandler
     from precis_pcb.job_types import pcb_place
     from precis_pcb.topoplace import realise
 
-    PcbHandler(hub=Hub(store=store)).put(id="shove-legalise", args=_all_fixed_design())
-    ref = store.get_ref(kind="pcb", id="shove-legalise")
+    handler.put(id="shove-legalise", args=_all_fixed_design())
+    ref = records.get_ref(kind="pcb", id="shove-legalise")
     assert ref is not None
 
     def _failing(d, ir, **kw):
@@ -344,7 +307,7 @@ def test_route_shove_runs_on_legalise_only_failures(store, monkeypatch) -> None:
         return plan, pcb_realize.RealizeResult((), (), ())
 
     monkeypatch.setattr(realise, "route_design", _failing)
-    ctx = _place_ctx(store, int(ref.id))
+    ctx = _place_ctx(place_context, int(ref.id))
     pcb_place._dispatch(cast(DispatchContext, ctx), pcb_place.SPEC)
     assert not ctx.failures
     # before the count fix the loop never ran: ``shove`` was None.
@@ -499,19 +462,20 @@ def _channel_wall_design() -> dict[str, Any]:
     }
 
 
-def test_route_stops_without_retry_at_fixed_placement(store: Store) -> None:
+def test_route_stops_without_retry_at_fixed_placement(
+    place_context,
+    records,
+    handler,
+) -> None:
     """gr696400: an all-fixed, over-capacity board gets one route attempt."""
-    from precis.dispatch import Hub
     from precis.workers.executors._context import DispatchContext
-    from precis_pcb.handler import PcbHandler
     from precis_pcb.job_types import pcb_place
     from precis_pcb.topoplace import realise
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(id="track-shove", args=_channel_wall_design())
+    handler.put(id="track-shove", args=_channel_wall_design())
     # 2 signal layers — the default 4l stackup gives the channel four
     # slots, enough for demand 3; on 2l it is cap 2, demand 3.
-    pcb.put(
+    handler.put(
         id="track-shove",
         args={
             "op": "stackup",
@@ -521,9 +485,9 @@ def test_route_stops_without_retry_at_fixed_placement(store: Store) -> None:
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id="track-shove")
+    ref = records.get_ref(kind="pcb", id="track-shove")
     assert ref is not None
-    ctx = _place_ctx(store, int(ref.id))
+    ctx = _place_ctx(place_context, int(ref.id))
     with patch.object(
         realise, "route_design", wraps=realise.route_design
     ) as route_design:
@@ -542,11 +506,14 @@ def test_route_stops_without_retry_at_fixed_placement(store: Store) -> None:
     assert any("shove stopped:" in t for t in events)
 
 
-def test_route_blocked_shove_names_its_stop(store: Store) -> None:
+def test_route_blocked_shove_names_its_stop(
+    place_context,
+    design,
+    records,
+    handler,
+) -> None:
     """Record why placement recovery stopped on a saturated channel."""
-    from precis.dispatch import Hub
     from precis.workers.executors._context import DispatchContext
-    from precis_pcb.handler import PcbHandler
     from precis_pcb.job_types import pcb_place
 
     design = _channel_wall_design()
@@ -575,9 +542,8 @@ def test_route_blocked_shove_names_its_stop(store: Store) -> None:
         {"net": "N3", "refdes": "A3", "pin": "1"},
         {"net": "N3", "refdes": "B3", "pin": "1"},
     ]
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(id="track-blocked", args=design)
-    pcb.put(
+    handler.put(id="track-blocked", args=design)
+    handler.put(
         id="track-blocked",
         args={
             "op": "stackup",
@@ -587,9 +553,9 @@ def test_route_blocked_shove_names_its_stop(store: Store) -> None:
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id="track-blocked")
+    ref = records.get_ref(kind="pcb", id="track-blocked")
     assert ref is not None
-    ctx = _place_ctx(store, int(ref.id))
+    ctx = _place_ctx(place_context, int(ref.id))
     pcb_place._dispatch(cast(DispatchContext, ctx), pcb_place.SPEC)
     assert not ctx.failures
     route = ctx.meta["topo_run"]["route"]
@@ -681,7 +647,13 @@ def _plugged_corridor_design() -> dict[str, Any]:
     }
 
 
-def test_route_shove_recovers_a_blocked_corridor(store) -> None:
+def test_route_shove_recovers_a_blocked_corridor(
+    place_context,
+    component,
+    records,
+    board_reader,
+    handler,
+) -> None:
     """gr635502 review: the non-mocked successful recovery. A movable
     part's pad plugs the only corridor through a keepout wall, so the
     first route leaves N0 unreachable. The failure-driven shove must
@@ -691,17 +663,14 @@ def test_route_shove_recovers_a_blocked_corridor(store) -> None:
     ``shove.moved_mm``, the pose committed (``shove_committed`` counts
     M), ``persisted`` route rows, and a ``view='drc'`` run with zero
     error findings (clearance AND connectivity)."""
-    from precis.dispatch import Hub
     from precis.workers.executors._context import DispatchContext
     from precis_pcb import resolved as pcb_resolved
     from precis_pcb import session as pcb_session
     from precis_pcb import session_store as pcb_session_store
-    from precis_pcb.handler import PcbHandler
     from precis_pcb.job_types import pcb_place
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(id="shove-recover", args=_plugged_corridor_design())
-    pcb.put(
+    handler.put(id="shove-recover", args=_plugged_corridor_design())
+    handler.put(
         id="shove-recover",
         args={
             "op": "stackup",
@@ -711,13 +680,14 @@ def test_route_shove_recovers_a_blocked_corridor(store) -> None:
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id="shove-recover")
+    ref = records.get_ref(kind="pcb", id="shove-recover")
     assert ref is not None
     ref_id = int(ref.id)
 
     # The same inputs _dispatch hands _topo_route, at the AUTHORED pose
     # — the test isolates the route stage; the placer is not under test
     # (it would re-seat the movable plug before route ever saw it).
+    store = board_reader(ref_id)
     design = pcb_session_store.load_snapshot(store, ref_id)
     pcb_session.require_layout_ready(
         design.graph, design.features or [], board_id=ref_id
@@ -741,7 +711,7 @@ def test_route_shove_recovers_a_blocked_corridor(store) -> None:
         local_footprints_by_name=store.pcb_local_footprints_for(ref_id),
         local_names_by_refdes=pcb_session.local_footprint_names_by_refdes(graph),
     )
-    ctx = _place_ctx(store, ref_id)
+    ctx = _place_ctx(place_context, ref_id)
     _text, route = pcb_place._topo_route(
         cast(DispatchContext, ctx),
         ir,
@@ -763,11 +733,10 @@ def test_route_shove_recovers_a_blocked_corridor(store) -> None:
     assert route["shove_committed"] >= 1, "M's pushed pose must persist"
     assert route["persisted"] is True and route["crossings"] == 0
     # the stored pose shows M off the gap it plugged
-    loaded = store.pcb_load(ref_id)
-    pose = {i["refdes"]: (i["x"], i["y"]) for i in loaded["instances"]}
-    assert abs(pose["M"][0] - 10.0) + abs(pose["M"][1] - 10.7) > 0.3
+    moved = component("shove-recover", "M")
+    assert abs(moved["x"] - 10.0) + abs(moved["y"] - 10.7) > 0.3
     # zero error findings on the committed copper — no clearance or
     # connectivity violation was emitted to make the net fit
-    drc_body = pcb.get(id="shove-recover", view="drc").body
+    drc_body = handler.get(id="shove-recover", view="drc").body
     assert "\terror\t" not in drc_body
     assert "0 error(s)" in drc_body

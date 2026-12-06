@@ -10,7 +10,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis.handlers.checklist import ChecklistHandler
 from precis.jobs.checklist_sync import (
@@ -23,8 +22,8 @@ from precis.workers.auto_check_evaluators import checklist_clean
 from precis_pcb import review
 from precis_pcb.checklist_bridge import mech_env_applies
 from precis_pcb.checklists import checklists_dir
-from precis_pcb.handler import PcbHandler
-from tests.test_pcb_review_job import _board, _install, _run
+from tests.host_fixtures import edit_design
+from tests.test_pcb_review_job import _review_batch
 
 _CHECKLIST = "pcb-mech-env"
 _ITEMS = {
@@ -41,10 +40,17 @@ _YAML = checklists_dir() / "pcb-mech-env.yaml"
 
 
 @pytest.fixture
-def mech_board(store: Store) -> int:
-    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
-    ref_id = _board(store, slug="mech-board")
-    store.pcb_merge_board_meta(ref_id, {"flex": True, "coating": "parylene"})
+def mech_board(
+    host,
+    seed_board,
+) -> int:
+    ref_id = seed_board("mech-board", _review_batch())
+    with edit_design(host, "mech-board") as saved:
+        saved.board_meta = {
+            **(saved.board_meta or {}),
+            "flex": True,
+            "coating": "parylene",
+        }
     return ref_id
 
 
@@ -87,46 +93,56 @@ def test_mech_env_declarations(design: dict[str, Any], applies: bool) -> None:
     assert mech_env_applies(design) is applies
 
 
-def test_put_coating_assigns_mechanical_review_and_merges_meta(store: Store) -> None:
+def test_put_coating_assigns_mechanical_review_and_merges_meta(
+    records,
+    board_reader,
+    handler,
+    host,
+    design,
+) -> None:
     """gr524298: the public batch writes board metadata, not just ref metadata."""
-    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(id="coated-board", args={"meta": {"spec": "retain me"}})
-    ref = store.get_ref(kind="pcb", id="coated-board")
+    handler.put(id="coated-board", args={"meta": {"spec": "retain me"}})
+    ref = records.get_ref(kind="pcb", id="coated-board")
     assert ref is not None
-    store.pcb_merge_board_meta(ref.id, {"jlc_order": {"order_id": "saved"}})
+    with edit_design(host, "coated-board") as saved:
+        saved.order = {"jlc_order": {"order_id": "saved"}}
 
-    pcb.put(id="coated-board", args={"meta": {"coating": "parylene"}})
-    design = store.pcb_load(ref.id)
-    assert design["board"]["meta"]["coating"] == "parylene"
-    assert mech_env_applies(design)
-    assigned = store.checklist_assignments_for_target(ref.id, target_kind="pcb")
+    handler.put(id="coated-board", args={"meta": {"coating": "parylene"}})
+    graph = board_reader(ref.id).pcb_load(ref.id)
+    assert graph["board"]["meta"]["coating"] == "parylene"
+    assert mech_env_applies(graph)
+    assigned = records.checklist_assignments_for_target(ref.id, target_kind="pcb")
     assert _CHECKLIST in {row["name"] for row in assigned}
 
-    pcb.put(
+    handler.put(
         id="coated-board",
         args={"meta": {"enclosure": "sealed", "environment": "outdoor"}},
     )
-    meta = store.pcb_load(ref.id)["board"]["meta"]
+    meta = board_reader(ref.id).pcb_load(ref.id)["board"]["meta"]
     assert meta["coating"] == "parylene"
     assert meta["enclosure"] == "sealed"
     assert meta["environment"] == "outdoor"
     assert meta["jlc_order"] == {"order_id": "saved"}
-    refreshed = store.get_ref(kind="pcb", id="coated-board")
-    assert refreshed is not None and refreshed.meta["spec"] == "retain me"
+    refreshed = records.get_ref(kind="pcb", id="coated-board")
+    assert (
+        refreshed is not None
+        and design("coated-board").board["meta"]["spec"] == "retain me"
+    )
 
 
-def test_put_plain_indoor_board_has_no_mechanical_review(store: Store) -> None:
-    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
-    pcb = PcbHandler(hub=Hub(store=store))
+def test_put_plain_indoor_board_has_no_mechanical_review(
+    records,
+    board_reader,
+    handler,
+) -> None:
     neutral = {"coating": "none", "enclosure": False, "environment": "indoor"}
-    pcb.put(id="indoor-board", args={"meta": neutral})
-    ref = store.get_ref(kind="pcb", id="indoor-board")
+    handler.put(id="indoor-board", args={"meta": neutral})
+    ref = records.get_ref(kind="pcb", id="indoor-board")
     assert ref is not None
-    design = store.pcb_load(ref.id)
-    assert all(design["board"]["meta"][key] == value for key, value in neutral.items())
-    assert not mech_env_applies(design)
-    assigned = store.checklist_assignments_for_target(ref.id, target_kind="pcb")
+    graph = board_reader(ref.id).pcb_load(ref.id)
+    assert all(graph["board"]["meta"][key] == value for key, value in neutral.items())
+    assert not mech_env_applies(graph)
+    assigned = records.checklist_assignments_for_target(ref.id, target_kind="pcb")
     names = {row["name"] for row in assigned}
     assert "pcb-tapeout" in names and _CHECKLIST not in names
 
@@ -149,23 +165,24 @@ def test_put_plain_indoor_board_has_no_mechanical_review(store: Store) -> None:
     ],
 )
 def test_put_invalid_environment_meta_refuses_without_writing(
-    store: Store, key: str, value: Any, vocabulary: tuple[str, ...]
+    records, handler, design, key: str, value: Any, vocabulary: tuple[str, ...]
 ) -> None:
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(id="existing-board", title="Original", args={"meta": {"coating": "none"}})
-    original = store.get_ref(kind="pcb", id="existing-board")
+    handler.put(
+        id="existing-board", title="Original", args={"meta": {"coating": "none"}}
+    )
+    original = records.get_ref(kind="pcb", id="existing-board")
     assert original is not None
-    before = store.pcb_load(original.id)
+    before = design("existing-board")
     for slug in ("existing-board", "invalid-new-board"):
         with pytest.raises(BadInput, match=key) as exc:
-            pcb.put(id=slug, title="Must not persist", args={"meta": {key: value}})
+            handler.put(id=slug, title="Must not persist", args={"meta": {key: value}})
         assert exc.value.next
         assert all(word in str(exc.value.next) for word in vocabulary)
-    assert store.get_ref(kind="pcb", id="invalid-new-board") is None
-    after_ref = store.get_ref(kind="pcb", id="existing-board")
+    assert records.get_ref(kind="pcb", id="invalid-new-board") is None
+    after_ref = records.get_ref(kind="pcb", id="existing-board")
     assert after_ref is not None and after_ref.title == "Original"
     assert after_ref.meta == original.meta
-    assert store.pcb_load(original.id) == before
+    assert design("existing-board") == before
 
 
 @pytest.mark.parametrize(
@@ -179,14 +196,15 @@ def test_put_invalid_environment_meta_refuses_without_writing(
         {"enclosure": True},
     ],
 )
-def test_put_supported_environment_meta(store: Store, meta: dict[str, Any]) -> None:
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(id="declared-environment", args={"meta": meta})
-    ref = store.get_ref(kind="pcb", id="declared-environment")
+def test_put_supported_environment_meta(
+    records, board_reader, handler, meta: dict[str, Any]
+) -> None:
+    handler.put(id="declared-environment", args={"meta": meta})
+    ref = records.get_ref(kind="pcb", id="declared-environment")
     assert ref is not None
-    design = store.pcb_load(ref.id)
-    assert all(design["board"]["meta"][key] == value for key, value in meta.items())
-    assert mech_env_applies(design)
+    graph = board_reader(ref.id).pcb_load(ref.id)
+    assert all(graph["board"]["meta"][key] == value for key, value in meta.items())
+    assert mech_env_applies(graph)
 
 
 def test_shipped_checklist_has_all_eight_judgment_items() -> None:
@@ -201,6 +219,7 @@ def test_shipped_checklist_has_all_eight_judgment_items() -> None:
     assert "0.1" in coverlay["body"] and "0.15" in coverlay["body"]
 
 
+@pytest.mark.db_only(reason="core checklist sync locks and reads app_state by SQL")
 def test_shipped_sync_is_idempotent(store: Store) -> None:
     assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
     checklist = store.checklist_get(_CHECKLIST)
@@ -214,78 +233,83 @@ def test_shipped_sync_is_idempotent(store: Store) -> None:
     assert check_drift(store, src_dir=checklists_dir()) == []
 
 
+@pytest.mark.usefixtures("host_hooks")
 def test_assignment_and_review_queue_exclude_plain_rigid_board(
-    store: Store, mech_board: int
+    records, job_reader, handler, seed_board, mech_board: int
 ) -> None:
-    plain = _board(store, slug="rigid-board")
-    handler = ChecklistHandler(hub=Hub(store=store))
+    plain = seed_board("rigid-board", _review_batch())
+    checklist_handler = ChecklistHandler(hub=handler.hub)
     for ref_id, slug, applies in [
         (mech_board, "mech-board", True),
         (plain, "rigid-board", False),
     ]:
-        assigned = store.checklist_assignments_for_target(ref_id, target_kind="pcb")
+        assigned = records.checklist_assignments_for_target(ref_id, target_kind="pcb")
         names = {row["name"] for row in assigned}
         assert (_CHECKLIST in names) is applies
         assert "pcb-tapeout" in names
-        listing = handler.get(target=f"pcb:{slug}").body
+        listing = checklist_handler.get(target=f"pcb:{slug}").body
         assert (_CHECKLIST in listing) is applies
-        detail = handler.get(id=_CHECKLIST, target=f"pcb:{slug}").body
+        detail = checklist_handler.get(id=_CHECKLIST, target=f"pcb:{slug}").body
         assert ("no checklist assigned" not in detail) is applies
-        queued_names = {st.name for st in review.queue(store, ref_id).todo}
+        queued_names = {st.name for st in review.queue(job_reader(ref_id), ref_id).todo}
         assert queued_names & _ITEMS == (_ITEMS if applies else set())
 
 
+@pytest.mark.usefixtures("host_hooks")
 def test_explicit_assignment_still_works_on_rigid_board(
-    store: Store, mech_board: int
+    job_reader, handler, seed_board, mech_board: int
 ) -> None:
-    plain = _board(store, slug="rigid-board")
-    handler = ChecklistHandler(hub=Hub(store=store))
-    handler.edit(id=_CHECKLIST, op="assign", target="pcb:rigid-board")
-    assert {st.name for st in review.queue(store, plain).todo} >= _ITEMS
+    plain = seed_board("rigid-board", _review_batch())
+    checklist_handler = ChecklistHandler(hub=handler.hub)
+    checklist_handler.edit(id=_CHECKLIST, op="assign", target="pcb:rigid-board")
+    assert {st.name for st in review.queue(job_reader(plain), plain).todo} >= _ITEMS
     assert (
         "no checklist assigned"
-        not in handler.get(id=_CHECKLIST, target="pcb:rigid-board").body
+        not in checklist_handler.get(id=_CHECKLIST, target="pcb:rigid-board").body
     )
 
 
 @pytest.mark.parametrize("declaration", ["process", "tape_mask"])
 def test_stored_flex_process_and_coating_geometry_assign_checklist(
-    store: Store, mech_board: int, declaration: str
+    host, records, job_reader, handler, seed_board, mech_board: int, declaration: str
 ) -> None:
-    ref_id = _board(store, slug="declared-board")
+    ref_id = seed_board("declared-board", _review_batch())
     if declaration == "process":
-        store.pcb_merge_board_meta(ref_id, {"process": "flex-4layer-35um"})
+        with edit_design(host, "declared-board") as saved:
+            saved.board_meta = {
+                **(saved.board_meta or {}),
+                "process": "flex-4layer-35um",
+            }
     else:
-        store.pcb_apply(
-            slug="declared-board",
-            title="declared-board",
-            components=[],
-            nets=[],
-            connections=[],
-            features=[
-                {
-                    "ftype": "tape_mask",
-                    "layer": "top",
-                    "geom": {
-                        "polygon": [[0, 0], [2, 0], [2, 2], [0, 2]],
-                        "kind": "parylene",
-                    },
-                }
-            ],
+        handler.put(
+            id="declared-board",
+            args={
+                "features": [
+                    {
+                        "ftype": "tape_mask",
+                        "layer": "top",
+                        "geom": {
+                            "polygon": [[0, 0], [2, 0], [2, 2], [0, 2]],
+                            "kind": "parylene",
+                        },
+                    }
+                ]
+            },
         )
-    assigned = store.checklist_assignments_for_target(ref_id, target_kind="pcb")
+    assigned = records.checklist_assignments_for_target(ref_id, target_kind="pcb")
     assert _CHECKLIST in {row["name"] for row in assigned}
-    assert {st.name for st in review.queue(store, ref_id).todo} >= _ITEMS
+    assert {st.name for st in review.queue(job_reader(ref_id), ref_id).todo} >= _ITEMS
 
 
+@pytest.mark.usefixtures("host_hooks")
 def test_unassigned_rigid_board_cannot_reuse_old_clean_verdicts(
-    store: Store, mech_board: int
+    records, handler, seed_board, mech_board: int
 ) -> None:
-    _board(store, slug="rigid-board")
-    handler = ChecklistHandler(hub=Hub(store=store))
-    handler.edit(id=_CHECKLIST, op="assign", target="pcb:rigid-board")
+    seed_board("rigid-board", _review_batch())
+    checklist_handler = ChecklistHandler(hub=handler.hub)
+    checklist_handler.edit(id=_CHECKLIST, op="assign", target="pcb:rigid-board")
     for item in sorted(_ITEMS):
-        handler.edit(
+        checklist_handler.edit(
             id=_CHECKLIST,
             op="verdict",
             target="pcb:rigid-board",
@@ -298,16 +322,21 @@ def test_unassigned_rigid_board_cannot_reuse_old_clean_verdicts(
         "checklist": _CHECKLIST,
         "target": "pcb:rigid-board",
     }
-    assert checklist_clean.evaluate(store, spec) is True
-    handler.edit(id=_CHECKLIST, op="unassign", target="pcb:rigid-board")
-    assert checklist_clean.evaluate(store, spec) is None
+    assert checklist_clean.evaluate(records, spec) is True
+    checklist_handler.edit(id=_CHECKLIST, op="unassign", target="pcb:rigid-board")
+    assert checklist_clean.evaluate(records, spec) is None
 
 
+@pytest.mark.usefixtures("host_hooks")
 def test_op_review_and_job_record_every_mechanical_item_once(
-    store: Store, mech_board: int, monkeypatch: pytest.MonkeyPatch
+    records,
+    job_reader,
+    handler,
+    review_job,
+    model_answer,
+    mech_board: int,
 ) -> None:
-    model = _install(
-        monkeypatch,
+    model = model_answer(
         {
             "verdict": "not_checkable",
             "reason": "not checkable (gr520329): required geometry is absent",
@@ -316,23 +345,22 @@ def test_op_review_and_job_record_every_mechanical_item_once(
             "inputs": [],
         },
     )
-    pcb = PcbHandler(hub=Hub(store=store))
     # The named-item route must find an item outside pcb-tapeout.
     assert (
         "enqueued"
-        in pcb.put(
+        in handler.put(
             id="mech-board", args={"op": "review", "item": "post-coating-access"}
         ).body
     )
     assert (
         "enqueued"
-        in pcb.put(id="mech-board", args={"op": "review", "page_size": 60}).body
+        in handler.put(id="mech-board", args={"op": "review", "page_size": 60}).body
     )
-    summaries, failures = _run(store, mech_board, limit=60)
+    summaries, failures = review_job(mech_board, limit=60)
     assert not failures
-    checklist = store.checklist_get(_CHECKLIST)
+    checklist = records.checklist_get(_CHECKLIST)
     assert checklist is not None
-    verdicts = store.checklist_verdicts_latest_for_target(
+    verdicts = records.checklist_verdicts_latest_for_target(
         target_ref_id=mech_board, checklist_id=checklist["id"]
     )
     assert set(verdicts) == _ITEMS
@@ -344,25 +372,27 @@ def test_op_review_and_job_record_every_mechanical_item_once(
         assert not verdict["anchors"]
         assert "pcb:mech-env" in verdict["inputs"]
     assert all(name in "\n".join(summaries) for name in _ITEMS)
-    assert not review.queue(store, mech_board).todo
+    assert not review.queue(job_reader(mech_board), mech_board).todo
     calls = model.calls
-    repeated, failures = _run(store, mech_board, limit=60)
+    repeated, failures = review_job(mech_board, limit=60)
     assert not failures
     assert "nothing to review" in repeated[0]
     assert model.calls == calls
     assert (
         "nothing to review"
-        in pcb.put(
+        in handler.put(
             id="mech-board", args={"op": "review", "item": "post-coating-access"}
         ).body
     )
 
 
 def test_unsupported_geometry_cannot_silently_pass(
-    store: Store, mech_board: int, monkeypatch: pytest.MonkeyPatch
+    job_reader,
+    review_job,
+    model_answer,
+    mech_board: int,
 ) -> None:
-    _install(
-        monkeypatch,
+    model_answer(
         {
             "verdict": "pass",
             "reason": "looks fine",
@@ -371,11 +401,11 @@ def test_unsupported_geometry_cannot_silently_pass(
             "inputs": [],
         },
     )
-    summaries, failures = _run(store, mech_board, item="mounting-strain-relief")
+    summaries, failures = review_job(mech_board, item="mounting-strain-relief")
     assert not failures
     status = next(
         st
-        for st in review.queue(store, mech_board).statuses
+        for st in review.queue(job_reader(mech_board), mech_board).statuses
         if st.name == "mounting-strain-relief"
     )
     assert status.status == "not checkable"
@@ -384,54 +414,61 @@ def test_unsupported_geometry_cannot_silently_pass(
 
 
 def test_operating_temperature_needs_facts_even_for_generic_passive(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    host,
+    job_reader,
+    review_job,
+    model_answer,
+    seed_board,
 ) -> None:
-    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
-    ref, _, _ = store.pcb_apply(
-        slug="passive-temperature",
-        title="passive-temperature",
-        components=[
-            {
-                "refdes": "R1",
-                "label": "10k",
-                "footprint": "0402",
-                "pins": [{"name": "1"}, {"name": "2"}],
-            }
-        ],
-        nets=[{"name": "VCC"}, {"name": "GND"}],
-        connections=[
-            {"net": "VCC", "refdes": "R1", "pin": "1"},
-            {"net": "GND", "refdes": "R1", "pin": "2"},
-        ],
-        # gr524240: a partless component's `footprint` is a reference to
-        # a row this board carries — R1's '0402' must be authored here.
-        footprints=[
-            {
-                "name": "0402",
-                "pads": [
-                    {
-                        "pin": "1",
-                        "shape": "rect",
-                        "x": -0.5,
-                        "y": 0.0,
-                        "w": 0.8,
-                        "h": 0.9,
-                    },
-                    {
-                        "pin": "2",
-                        "shape": "rect",
-                        "x": 0.5,
-                        "y": 0.0,
-                        "w": 0.8,
-                        "h": 0.9,
-                    },
-                ],
-            }
-        ],
+    number = seed_board(
+        "passive-temperature",
+        dict(
+            components=[
+                {
+                    "refdes": "R1",
+                    "label": "10k",
+                    "footprint": "0402",
+                    "pins": [{"name": "1"}, {"name": "2"}],
+                }
+            ],
+            nets=[{"name": "VCC"}, {"name": "GND"}],
+            connections=[
+                {"net": "VCC", "refdes": "R1", "pin": "1"},
+                {"net": "GND", "refdes": "R1", "pin": "2"},
+            ],
+            # gr524240: a partless component's `footprint` is a reference to
+            # a row this board carries — R1's '0402' must be authored here.
+            footprints=[
+                {
+                    "name": "0402",
+                    "pads": [
+                        {
+                            "pin": "1",
+                            "shape": "rect",
+                            "x": -0.5,
+                            "y": 0.0,
+                            "w": 0.8,
+                            "h": 0.9,
+                        },
+                        {
+                            "pin": "2",
+                            "shape": "rect",
+                            "x": 0.5,
+                            "y": 0.0,
+                            "w": 0.8,
+                            "h": 0.9,
+                        },
+                    ],
+                }
+            ],
+        ),
     )
-    store.pcb_merge_board_meta(ref.id, {"environment": {"max_c": 85}})
-    _install(
-        monkeypatch,
+    with edit_design(host, "passive-temperature") as saved:
+        saved.board_meta = {
+            **(saved.board_meta or {}),
+            "environment": {"max_c": 85},
+        }
+    model_answer(
         {
             "verdict": "pass",
             "reason": "generic passive",
@@ -440,11 +477,11 @@ def test_operating_temperature_needs_facts_even_for_generic_passive(
             "inputs": [],
         },
     )
-    _, failures = _run(store, ref.id, item="operating-temperature")
+    _, failures = review_job(number, item="operating-temperature")
     assert not failures
     status = next(
         st
-        for st in review.queue(store, ref.id).statuses
+        for st in review.queue(job_reader(number), number).statuses
         if st.name == "operating-temperature"
     )
     assert status.status == "not checkable"
@@ -453,10 +490,14 @@ def test_operating_temperature_needs_facts_even_for_generic_passive(
 
 
 def test_environment_and_fab_features_invalidate_mechanical_verdicts(
-    store: Store, mech_board: int, monkeypatch: pytest.MonkeyPatch
+    host,
+    job_reader,
+    handler,
+    review_job,
+    model_answer,
+    mech_board: int,
 ) -> None:
-    _install(
-        monkeypatch,
+    model_answer(
         {
             "verdict": "not_checkable",
             "reason": "not checkable (gr520329): no assembly geometry",
@@ -465,31 +506,33 @@ def test_environment_and_fab_features_invalidate_mechanical_verdicts(
         },
     )
     item = "mounting-strain-relief"
-    _run(store, mech_board, item=item)
-    assert not review.queue(store, mech_board, item=item).todo
-    store.pcb_merge_board_meta(mech_board, {"environment": {"max_c": 85}})
-    changed = review.queue(store, mech_board, item=item).todo
+    review_job(mech_board, item=item)
+    assert not review.queue(job_reader(mech_board), mech_board, item=item).todo
+    with edit_design(host, "mech-board") as saved:
+        saved.board_meta = {
+            **(saved.board_meta or {}),
+            "environment": {"max_c": 85},
+        }
+    changed = review.queue(job_reader(mech_board), mech_board, item=item).todo
     assert len(changed) == 1 and changed[0].status.startswith("stale")
-    _run(store, mech_board, item=item)
-    assert not review.queue(store, mech_board, item=item).todo
+    review_job(mech_board, item=item)
+    assert not review.queue(job_reader(mech_board), mech_board, item=item).todo
     # pcb_graph omits feature geometry: the mechanical input must still move.
-    store.pcb_apply(
-        slug="mech-board",
-        title="mech-board",
-        components=[],
-        nets=[],
-        connections=[],
-        features=[
-            {
-                "ftype": "tape_mask",
-                "layer": "top",
-                "geom": {
-                    "polygon": [[0, 0], [2, 0], [2, 2], [0, 2]],
-                    "kind": "parylene",
-                },
-            }
-        ],
+    handler.put(
+        id="mech-board",
+        args={
+            "features": [
+                {
+                    "ftype": "tape_mask",
+                    "layer": "top",
+                    "geom": {
+                        "polygon": [[0, 0], [2, 0], [2, 2], [0, 2]],
+                        "kind": "parylene",
+                    },
+                }
+            ]
+        },
     )
-    changed = review.queue(store, mech_board, item=item).todo
+    changed = review.queue(job_reader(mech_board), mech_board, item=item).todo
     assert len(changed) == 1
     assert changed[0].status.startswith("stale (input changed: pcb:mech-env)")

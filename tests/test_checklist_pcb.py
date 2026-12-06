@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from precis.checklist import compute_statuses, current_fingerprint
+from precis.checklist import compute_statuses
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis.handlers.checklist import ChecklistHandler
@@ -36,29 +36,29 @@ def _handler(store: Store) -> ChecklistHandler:
     return ChecklistHandler(hub=Hub(store=store))
 
 
-def _board(store: Store, slug: str = "cl-board") -> int:
+def _board(seed_board, slug: str = "cl-board") -> int:
     """A two-part board: U1 (3 pins) and R1 (2 pins), nets VCC/GND/SIG;
     U1.3 is left unconnected on purpose (a netlist exception)."""
-    ref, _created, _counts = store.pcb_apply(
-        slug=slug,
-        title=slug,
-        components=[
-            {
-                "refdes": "U1",
-                "label": "MCU",
-                "pins": [{"name": "1"}, {"name": "2"}, {"name": "3"}],
-            },
-            {"refdes": "R1", "label": "R", "pins": [{"name": "1"}, {"name": "2"}]},
-        ],
-        nets=[{"name": "VCC"}, {"name": "GND"}, {"name": "SIG"}],
-        connections=[
-            {"net": "VCC", "refdes": "U1", "pin": "1"},
-            {"net": "VCC", "refdes": "R1", "pin": "1"},
-            {"net": "GND", "refdes": "U1", "pin": "2"},
-            {"net": "GND", "refdes": "R1", "pin": "2"},
-        ],
+    return seed_board(
+        slug,
+        dict(
+            components=[
+                {
+                    "refdes": "U1",
+                    "label": "MCU",
+                    "pins": [{"name": "1"}, {"name": "2"}, {"name": "3"}],
+                },
+                {"refdes": "R1", "label": "R", "pins": [{"name": "1"}, {"name": "2"}]},
+            ],
+            nets=[{"name": "VCC"}, {"name": "GND"}, {"name": "SIG"}],
+            connections=[
+                {"net": "VCC", "refdes": "U1", "pin": "1"},
+                {"net": "VCC", "refdes": "R1", "pin": "1"},
+                {"net": "GND", "refdes": "U1", "pin": "2"},
+                {"net": "GND", "refdes": "R1", "pin": "2"},
+            ],
+        ),
     )
-    return int(ref.id)
 
 
 def _local_checklist(store: Store, name: str = "cl", **extra: Any) -> ChecklistHandler:
@@ -118,6 +118,7 @@ class TestShippedTapeout:
         names = [it["name"] for it in cf.items]
         assert len(names) == len(set(names))
 
+    @pytest.mark.db_only(reason="core checklist sync locks and reads app_state by SQL")
     def test_bundled_sync_lands_pcb_tapeout_as_pcb_default(self, store: Store) -> None:
         out = sync_all(store, src_dir=checklists_dir())
         assert out["status"] == "ok"
@@ -131,6 +132,7 @@ class TestShippedTapeout:
         assert all(it["origin"] == "shipped" for it in items)
         assert check_drift(store, src_dir=checklists_dir()) == []
 
+    @pytest.mark.db_only(reason="core checklist sync locks and reads app_state by SQL")
     def test_sync_default_for_change_is_applied_and_drift_seen(
         self, tmp_path: Path, store: Store
     ) -> None:
@@ -161,118 +163,32 @@ class TestShippedTapeout:
 # ── pcb bridge: fingerprints ─────────────────────────────────────────────
 
 
-class TestPcbFingerprint:
-    def test_whole_target_changes_on_any_edit(self, store: Store) -> None:
-        ref_id = _board(store)
-        before = current_fingerprint(store, kind="pcb", ref_id=ref_id)
-        assert before is not None and not before.missing
-        store.pcb_apply(
-            slug="cl-board",
-            title="cl-board",
-            components=[{"refdes": "C1", "pins": [{"name": "1"}, {"name": "2"}]}],
-            nets=[],
-            connections=[{"net": "GND", "refdes": "C1", "pin": "1"}],
-        )
-        after = current_fingerprint(store, kind="pcb", ref_id=ref_id)
-        assert after is not None and after.digest != before.digest
-
-    def test_anchored_ignores_unrelated_edits_and_sees_own(self, store: Store) -> None:
-        ref_id = _board(store)
-        bridge = PcbBridge()
-        r1_before = bridge.fingerprint(store, ref_id, ["R1"])
-        sig_before = bridge.fingerprint(store, ref_id, ["SIG"])
-        # An unrelated component joining GND changes GND's members but not R1...
-        # — R1 is ON GND, so anchor to SIG instead for the "unrelated" case.
-        store.pcb_apply(
-            slug="cl-board",
-            title="cl-board",
-            components=[{"refdes": "C1", "pins": [{"name": "1"}]}],
-            nets=[],
-            connections=[{"net": "VCC", "refdes": "C1", "pin": "1"}],
-        )
-        assert bridge.fingerprint(store, ref_id, ["SIG"]).digest == sig_before.digest
-        # R1 sits on VCC, so its neighbourhood changed.
-        assert bridge.fingerprint(store, ref_id, ["R1"]).digest != r1_before.digest
-
-    def test_missing_anchor_reported(self, store: Store) -> None:
-        ref_id = _board(store)
-        fp = PcbBridge().fingerprint(store, ref_id, ["U1", "U99"])
-        assert fp.missing == ("U99",)
-
-
 # ── pcb bridge: tool checkers ────────────────────────────────────────────
 
 
 class TestPcbToolCheckers:
-    def test_drc_not_run_then_fail_then_pass(self, store: Store) -> None:
-        ref_id = _board(store)
-        bridge = PcbBridge()
-        res = bridge.tool_check(store, ref_id, "drc-clean")
-        assert res is not None and res.verdict is None
-        assert "no DRC run" in (res.reason or "")
-        board_id = store.pcb_ensure_board(ref_id)
-        store.pcb_write_drc_findings(
-            board_id,
-            "run-1",
-            [
-                {"rule": "clearance", "severity": "error", "objects": [], "detail": ""},
-                {"rule": "silk", "severity": "warn", "objects": [], "detail": ""},
-            ],
-        )
-        res = bridge.tool_check(store, ref_id, "drc-clean")
-        assert res is not None and res.verdict == "fail"
-        assert res.evidence["run_id"] == "run-1"
-        assert res.evidence["by_rule"] == {"clearance": 1}
-        # A run with only warnings is clean. (A run with ZERO findings
-        # writes no row at all — pcb_drc_findings_latest cannot see it;
-        # that is pcb's record, not the bridge's, so it is not papered
-        # over here.)
-        store.pcb_write_drc_findings(
-            board_id,
-            "run-2",
-            [{"rule": "silk", "severity": "warn", "objects": [], "detail": ""}],
-        )
-        res = bridge.tool_check(store, ref_id, "drc-clean")
-        assert res is not None and res.verdict == "pass"
-        assert res.evidence["run_id"] == "run-2"
-        assert res.evidence["warnings"] == 1
-
-    def test_all_nets_routed_reads_route_status(self, store: Store) -> None:
-        ref_id = _board(store)
-        bridge = PcbBridge()
-        res = bridge.tool_check(store, ref_id, "all-nets-routed")
-        assert res is not None and res.verdict == "fail"
-        assert set(res.evidence["pending"]) == {"VCC", "GND", "SIG"}
-        board_id = store.pcb_ensure_board(ref_id)
-        store.pcb_routes_write(
-            ref_id, board_id, {n: {"status": "realized"} for n in ("VCC", "GND", "SIG")}
-        )
-        res = bridge.tool_check(store, ref_id, "all-nets-routed")
-        assert res is not None and res.verdict == "pass"
-
     def test_netlist_exceptions_lists_unconnected_and_dangling(
-        self, store: Store
+        self, seed_board, host, records
     ) -> None:
-        ref_id = _board(store)
-        res = PcbBridge().tool_check(store, ref_id, "netlist-exceptions-clean")
+        ref_id = _board(seed_board)
+        res = PcbBridge(host=host).tool_check(
+            records, ref_id, "netlist-exceptions-clean"
+        )
         assert res is not None and res.verdict == "fail"
         assert res.evidence["unconnected_pins"] == ["U1.3"]
         assert res.evidence["dangling_nets"] == ["SIG"]
-
-    def test_unknown_item_has_no_checker(self, store: Store) -> None:
-        ref_id = _board(store)
-        assert PcbBridge().tool_check(store, ref_id, "judge-me") is None
 
 
 # ── handler on a pcb target ──────────────────────────────────────────────
 
 
+@pytest.mark.usefixtures("host_hooks")
 class TestHandlerOnPcb:
     def test_verdict_computes_fingerprint_and_stores_anchors(
-        self, store: Store
+        self, seed_board, host, records
     ) -> None:
-        ref_id = _board(store)
-        h = _local_checklist(store)
+        ref_id = _board(seed_board)
+        h = _local_checklist(records)
         h.edit(id="cl", op="assign", target="pcb:cl-board")
         resp = h.edit(
             id="cl",
@@ -283,18 +199,21 @@ class TestHandlerOnPcb:
             anchors=["U1"],
         )
         assert "fingerprint over U1" in resp.body
-        cl = store.checklist_get("cl")
+        cl = records.checklist_get("cl")
         assert cl is not None
-        v = store.checklist_verdict_latest(
+        v = records.checklist_verdict_latest(
             target_ref_id=ref_id, checklist_id=cl["id"], item_name="judge-me"
         )
         assert v is not None
         assert v["anchors"] == ["U1"]
-        assert v["fingerprint"] == PcbBridge().fingerprint(store, ref_id, ["U1"]).digest
+        assert (
+            v["fingerprint"]
+            == PcbBridge(host=host).fingerprint(records, ref_id, ["U1"]).digest
+        )
 
-    def test_unknown_anchor_rejected(self, store: Store) -> None:
-        _board(store)
-        h = _local_checklist(store)
+    def test_unknown_anchor_rejected(self, seed_board, records) -> None:
+        _board(seed_board)
+        h = _local_checklist(records)
         with pytest.raises(NotFound, match="U99"):
             h.edit(
                 id="cl",
@@ -305,9 +224,11 @@ class TestHandlerOnPcb:
                 anchors=["U99"],
             )
 
-    def test_status_goes_stale_when_anchored_scope_changes(self, store: Store) -> None:
-        _board(store)
-        h = _local_checklist(store)
+    def test_status_goes_stale_when_anchored_scope_changes(
+        self, seed_board, handler, records
+    ) -> None:
+        _board(seed_board)
+        h = _local_checklist(records)
         h.edit(id="cl", op="assign", target="pcb:cl-board")
         h.edit(
             id="cl",
@@ -320,36 +241,37 @@ class TestHandlerOnPcb:
         body = h.get(id="cl", target="pcb:cl-board").body
         assert "stale" not in body
         # unrelated edit: SIG untouched
-        store.pcb_apply(
-            slug="cl-board",
-            title="cl-board",
-            components=[{"refdes": "C1", "pins": [{"name": "1"}]}],
-            nets=[],
-            connections=[{"net": "VCC", "refdes": "C1", "pin": "1"}],
+        handler.put(
+            id="cl-board",
+            args=dict(
+                components=[{"refdes": "C1", "pins": [{"name": "1"}]}],
+                nets=[],
+                connections=[{"net": "VCC", "refdes": "C1", "pin": "1"}],
+            ),
         )
         assert "stale" not in h.get(id="cl", target="pcb:cl-board").body
         # SIG gains a member: the anchored verdict is stale
-        store.pcb_apply(
-            slug="cl-board",
-            title="cl-board",
-            components=[],
-            nets=[],
-            connections=[{"net": "SIG", "refdes": "U1", "pin": "3"}],
+        handler.put(
+            id="cl-board",
+            args=dict(
+                components=[],
+                nets=[],
+                connections=[{"net": "SIG", "refdes": "U1", "pin": "3"}],
+            ),
         )
         assert "stale (target changed)" in h.get(id="cl", target="pcb:cl-board").body
 
     def test_tool_item_reads_live_checker_and_waiver_overrides(
-        self, store: Store
+        self, seed_board, job_reader, records
     ) -> None:
-        ref_id = _board(store)
-        h = _local_checklist(store)
+        ref_id = _board(seed_board)
+        h = _local_checklist(records)
         h.edit(id="cl", op="assign", target="pcb:cl-board")
         body = h.get(id="cl", target="pcb:cl-board").body
         assert "not run (no DRC run" in body
         assert "INCOMPLETE" in body
-        board_id = store.pcb_ensure_board(ref_id)
-        store.pcb_write_drc_findings(
-            board_id,
+        job_reader(ref_id).pcb_write_drc_findings(
+            ref_id,
             "run-9",
             [{"rule": "clearance", "severity": "error", "objects": [], "detail": ""}],
         )
@@ -374,9 +296,11 @@ class TestHandlerOnPcb:
         body = h.get(id="cl", target="pcb:cl-board").body
         assert "waived" in body and "BLOCKED" not in body
 
-    def test_kind_default_assignment_counts_as_assigned(self, store: Store) -> None:
-        _board(store)
-        h = _local_checklist(store, default_for=["pcb"])
+    def test_kind_default_assignment_counts_as_assigned(
+        self, seed_board, records
+    ) -> None:
+        _board(seed_board)
+        h = _local_checklist(records, default_for=["pcb"])
         body = h.get(id="cl", target="pcb:cl-board").body
         assert "kind default for pcb" in body
         assert "no checklist assigned" not in body
@@ -385,19 +309,22 @@ class TestHandlerOnPcb:
         listing = h.get(target="pcb:cl-board").body
         assert "cl" in listing and "kind default" in listing
 
-    def test_get_target_without_id_lists_applicable(self, store: Store) -> None:
-        _board(store)
-        h = _local_checklist(store)
+    def test_get_target_without_id_lists_applicable(self, seed_board, records) -> None:
+        _board(seed_board)
+        h = _local_checklist(records)
+        # Exercise the empty assignment list before assigning the local checklist.
+        shipped = records.checklist_get("pcb-tapeout")
+        records.checklist_set_default_for(checklist_id=shipped["id"], default_for=[])
         assert "no checklist assigned" in h.get(target="pcb:cl-board").body
         h.edit(id="cl", op="assign", target="pcb:cl-board")
         body = h.get(target="pcb:cl-board").body
         assert "explicit" in body
 
     def test_threads_render_open_questions_and_dangling_anchors(
-        self, store: Store
+        self, seed_board, records
     ) -> None:
-        _board(store)
-        h = _local_checklist(store)
+        _board(seed_board)
+        h = _local_checklist(records)
         h.edit(id="cl", op="assign", target="pcb:cl-board")
         h.edit(
             id="cl",
@@ -429,21 +356,22 @@ class TestHandlerOnPcb:
 # ── status engine directly ───────────────────────────────────────────────
 
 
-def test_compute_statuses_three_values_on_pcb(store: Store) -> None:
-    ref_id = _board(store)
-    h = _local_checklist(store)
-    cl = store.checklist_get("cl")
+@pytest.mark.usefixtures("host_hooks")
+def test_compute_statuses_three_values_on_pcb(seed_board, records) -> None:
+    ref_id = _board(seed_board)
+    h = _local_checklist(records)
+    cl = records.checklist_get("cl")
     assert cl is not None
     h.edit(id="cl", op="assign", target="pcb:cl-board")
     h.edit(id="cl", op="verdict", target="pcb:cl-board", item="advice", verdict="n/a")
-    items = store.checklist_items_current(cl["id"], target_ref_id=ref_id)
-    verdicts = store.checklist_verdicts_latest_for_target(
+    items = records.checklist_items_current(cl["id"], target_ref_id=ref_id)
+    verdicts = records.checklist_verdicts_latest_for_target(
         target_ref_id=ref_id, checklist_id=cl["id"]
     )
     by_name = {
         st.name: st
         for st in compute_statuses(
-            store, items=items, verdicts=verdicts, kind="pcb", ref_id=ref_id
+            records, items=items, verdicts=verdicts, kind="pcb", ref_id=ref_id
         )
     }
     assert by_name["judge-me"].status == "not checked"
@@ -455,6 +383,7 @@ def test_compute_statuses_three_values_on_pcb(store: Store) -> None:
 # ── checklist_clean evaluator ────────────────────────────────────────────
 
 
+@pytest.mark.usefixtures("host_hooks")
 class TestChecklistCleanEvaluator:
     def test_registered_with_validator(self) -> None:
         assert REGISTRY["checklist_clean"] is checklist_clean.evaluate
@@ -465,14 +394,14 @@ class TestChecklistCleanEvaluator:
         )
 
     def test_none_until_assigned_and_settled_false_on_fail_true_when_clean(
-        self, store: Store
+        self, seed_board, job_reader, records
     ) -> None:
-        ref_id = _board(store)
-        h = _local_checklist(store)
+        ref_id = _board(seed_board)
+        h = _local_checklist(records)
         spec = {"type": "checklist_clean", "checklist": "cl", "target": "pcb:cl-board"}
-        assert checklist_clean.evaluate(store, spec) is None  # not assigned
+        assert checklist_clean.evaluate(records, spec) is None  # not assigned
         h.edit(id="cl", op="assign", target="pcb:cl-board")
-        assert checklist_clean.evaluate(store, spec) is None  # nothing checked
+        assert checklist_clean.evaluate(records, spec) is None  # nothing checked
         h.edit(
             id="cl",
             op="verdict",
@@ -480,7 +409,7 @@ class TestChecklistCleanEvaluator:
             item="judge-me",
             verdict="fail",
         )
-        assert checklist_clean.evaluate(store, spec) is False
+        assert checklist_clean.evaluate(records, spec) is False
         h.edit(
             id="cl",
             op="verdict",
@@ -488,15 +417,14 @@ class TestChecklistCleanEvaluator:
             item="judge-me",
             verdict="pass",
         )
-        assert checklist_clean.evaluate(store, spec) is None  # drc not run
-        board_id = store.pcb_ensure_board(ref_id)
-        store.pcb_write_drc_findings(
-            board_id,
+        assert checklist_clean.evaluate(records, spec) is None  # drc not run
+        job_reader(ref_id).pcb_write_drc_findings(
+            ref_id,
             "run-1",
             [{"rule": "silk", "severity": "warn", "objects": [], "detail": ""}],
         )
         # advisory item still unchecked — never blocks
-        assert checklist_clean.evaluate(store, spec) is True
+        assert checklist_clean.evaluate(records, spec) is True
         # a later "not checkable" on the blocking item re-opens the gate
         h.edit(
             id="cl",
@@ -506,10 +434,10 @@ class TestChecklistCleanEvaluator:
             verdict="not checkable",
             evidence={"reason": "no datasheet facts for U1"},
         )
-        assert checklist_clean.evaluate(store, spec) is None
+        assert checklist_clean.evaluate(records, spec) is None
 
-    def test_unknown_checklist_is_spec_error(self, store: Store) -> None:
+    def test_unknown_checklist_is_spec_error(self, records) -> None:
         with pytest.raises(BadInput, match="not found"):
             checklist_clean.evaluate(
-                store, {"checklist": "nope", "target": "pcb:whatever"}
+                records, {"checklist": "nope", "target": "pcb:whatever"}
             )

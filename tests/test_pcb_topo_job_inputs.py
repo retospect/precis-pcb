@@ -25,50 +25,11 @@ from precis_pcb import DANGLING_NET_NOTE_PREFIX, check_run, drc
 from precis_pcb.handler import PcbHandler
 from precis_pcb.job_types import pcb_place
 from tests._pcb_outline import closed_outline
-
-pytestmark = pytest.mark.db
-
-
-class _FakeCtx:
-    def __init__(self, store: Store, *, params: dict[str, Any]) -> None:
-        self.store = store
-        ref = store.insert_ref(
-            kind="job",
-            slug=None,
-            title="pcb_place test",
-            meta={"executor": "job_inproc", "job_type": "pcb_place"},
-        )
-        self.ref_id = int(ref.id)
-        self.title = "pcb_place test"
-        self.meta: dict[str, Any] = {"params": params}
-        self.failures: list[tuple[str, str | None]] = []
-        self.summaries: list[tuple[str, str]] = []
-
-    def record_failure(self, reason: str, *, failure_class: str | None = None) -> None:
-        self.failures.append((reason, failure_class))
-
-    def append_chunk(self, kind: str, text: str) -> None:
-        self.summaries.append((kind, text))
-
-    def set_status(self, value: str) -> None:  # pragma: no cover — unused here
-        pass
-
-    def set_meta(self, **kw: Any) -> None:
-        self.meta.update(kw)
-
-    def is_cancel_requested(self) -> bool:  # pragma: no cover — unused here
-        return False
+from tests.host_fixtures import edit_design
 
 
-def _dispatch(ctx: _FakeCtx) -> None:
+def _dispatch(ctx) -> None:
     pcb_place._dispatch(cast("Any", ctx), pcb_place.SPEC)
-
-
-def _seed(store: Store, slug: str, args: dict[str, Any]) -> int:
-    PcbHandler(hub=Hub(store=store)).put(id=slug, args=args)
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    return int(ref.id)
 
 
 def _topo(ref_id: int, **kw: Any) -> dict[str, Any]:
@@ -82,7 +43,7 @@ def _members(graph: dict[str, Any]) -> dict[str, set[tuple[str, str]]]:
     }
 
 
-def _summary(ctx: _FakeCtx) -> str:
+def _summary(ctx) -> str:
     return next(text for kind, text in ctx.summaries if kind == "job_summary")
 
 
@@ -125,7 +86,11 @@ _NEAR: dict[str, Any] = {
 
 @pytest.mark.parametrize("with_measure", [True, False])
 def test_topo_job_prices_the_stored_measures(
-    store: Store, monkeypatch: pytest.MonkeyPatch, with_measure: bool
+    seed_board,
+    place_context,
+    design,
+    monkeypatch: pytest.MonkeyPatch,
+    with_measure: bool,
 ) -> None:
     """One stored ``near``/proximity row yields a ``TopoMeasure`` and a
     non-zero measures share on the objective the anneal runs (the
@@ -134,8 +99,10 @@ def test_topo_job_prices_the_stored_measures(
     from precis_pcb import topoplace as tp
 
     args = {**_CROSSED, **({"measures": [_NEAR]} if with_measure else {})}
-    ref_id = _seed(store, f"topo-measures-{int(with_measure)}", args)
-    assert len(store.pcb_measures_list(ref_id)) == int(with_measure)
+    ref_id = seed_board(f"topo-measures-{int(with_measure)}", args)
+    assert len(
+        design(f"topo-measures-{int(with_measure)}").board.get("measures", [])
+    ) == int(with_measure)
 
     real = tp.topo_place
     seen: dict[str, Any] = {}
@@ -145,7 +112,7 @@ def test_topo_job_prices_the_stored_measures(
         return real(d, **kw)
 
     monkeypatch.setattr(tp, "topo_place", _spy)
-    ctx = _FakeCtx(store, params=_topo(ref_id))
+    ctx = place_context(_topo(ref_id))
     _dispatch(ctx)
 
     assert not ctx.failures, ctx.failures
@@ -218,13 +185,18 @@ _FLEX: dict[str, Any] = {
 }
 
 
-def test_topo_job_wires_the_flex_slot_pins_it_assigns(store: Store) -> None:
+def test_topo_job_wires_the_flex_slot_pins_it_assigns(
+    seed_board,
+    place_context,
+    design,
+    board_reader,
+) -> None:
     """The routed sketch rows of each slot net carry the MCU pin the
     solver chose, the netlist the check reads has the pin on the net (the
     authored netconns untouched), and a second run on the same board
     re-solves cleanly with one MCU pin per slot net."""
-    ref_id = _seed(store, "topo-flex", _FLEX)
-    ctx = _FakeCtx(store, params=_topo(ref_id, route=True, iters=200))
+    ref_id = seed_board("topo-flex", _FLEX)
+    ctx = place_context(_topo(ref_id, route=True, iters=200))
     _dispatch(ctx)
 
     assert not ctx.failures, ctx.failures
@@ -239,20 +211,20 @@ def test_topo_job_wires_the_flex_slot_pins_it_assigns(store: Store) -> None:
     route = ctx.meta["topo_run"]["route"]
     assert route["persisted"] is True
     wires = ctx.meta["topo_run"]["files"]["wires.json"]["nets"]
-    stored = store.pcb_routes_get(ref_id)
+    stored = design("topo-flex").routes["routes"]
     for net in ("SDA", "LED"):
         mcu = f"U1.{chosen[net]}"
         for rows in (wires, stored):
             ends = {e[k] for e in rows[net]["tree"] for k in ("a", "b")}
             assert mcu in ends, (net, rows[net]["tree"])
-    status = {r["name"]: r for r in store.pcb_route_status(ref_id)}
+    status = {r["name"]: r for r in board_reader(ref_id).pcb_route_status(ref_id)}
     assert not (status["LED"]["note"] or "").startswith(DANGLING_NET_NOTE_PREFIX)
     assert route["dangling"] == 0
 
     # The stored netlist as the check reads it (the effective graph);
     # the authored netconns keep the pins netless — the binding is
     # derived, tagged for the next topo run to release.
-    eff = check_run.effective_graph(store, ref_id)
+    eff = check_run.effective_graph(board_reader(ref_id), ref_id)
     nets = _members(eff)
     assert ("U1", chosen["SDA"]) in nets["SDA"]
     assert ("U1", chosen["LED"]) in nets["LED"]
@@ -260,7 +232,10 @@ def test_topo_job_wires_the_flex_slot_pins_it_assigns(store: Store) -> None:
     spares = {f"P{i}" for i in range(1, 5)} - set(chosen.values())
     assert netless >= {("U1", p) for p in spares}
     assert not netless & {("U1", p) for p in chosen.values()}
-    authored = {(u["refdes"], u["pin"]) for u in store.pcb_graph(ref_id)["unconnected"]}
+    authored = {
+        (u["refdes"], u["pin"])
+        for u in board_reader(ref_id).pcb_graph(ref_id)["unconnected"]
+    }
     assert authored >= {("U1", p) for p in chosen.values()}
     # gr520797's rule, fed what check_run feeds it: no slot pin is left
     # 'netless but assigned' (the spares still read as spares).
@@ -272,7 +247,7 @@ def test_topo_job_wires_the_flex_slot_pins_it_assigns(store: Store) -> None:
     assert not [f for f in findings if "slots" in f.objects[0]]
     spare_rows = {f.objects[0]["refdes"]: f.objects[0]["pins"] for f in findings}
     assert spare_rows["U1"] == tuple(sorted(spares))
-    snap = store.pcb_netlist_snapshot_latest(ref_id)
+    snap = design("topo-flex").snapshots[-1]
     assert snap is not None
     assert (snap["meta"]["source"], snap["meta"]["job"]) == ("topo_place", ctx.ref_id)
     assert {
@@ -283,17 +258,17 @@ def test_topo_job_wires_the_flex_slot_pins_it_assigns(store: Store) -> None:
 
     # A re-run releases the last run's bindings and re-solves: no
     # PinConflict, and no slot net ends up holding two MCU pins.
-    again = _FakeCtx(store, params=_topo(ref_id, route=True, iters=200, seed=2))
+    again = place_context(_topo(ref_id, route=True, iters=200, seed=2))
     _dispatch(again)
     assert not again.failures, again.failures
-    after = _members(check_run.effective_graph(store, ref_id))
+    after = _members(check_run.effective_graph(board_reader(ref_id), ref_id))
     rechosen = again.meta["topo_run"]["files"]["pins.json"]["pins"]
     for net in ("SDA", "LED"):
         assert {p for r, p in after[net] if r == "U1"} == {str(rechosen[net]["pin"])}
 
 
 def test_topo_rerun_seeds_the_slot_solve_with_the_last_pins(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    seed_board, place_context, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """gr520372: a re-place moved every flex pin and broke the firmware
     pin map. The released bindings still seed the re-solve: the job hands
@@ -301,8 +276,8 @@ def test_topo_rerun_seeds_the_slot_solve_with_the_last_pins(
     summary counts the slots that kept them."""
     from precis_pcb import topoplace as _tp
 
-    ref_id = _seed(store, "topo-prior", _FLEX)
-    first = _FakeCtx(store, params=_topo(ref_id, iters=200))
+    ref_id = seed_board("topo-prior", _FLEX)
+    first = place_context(_topo(ref_id, iters=200))
     _dispatch(first)
     assert not first.failures, first.failures
     pins = first.meta["topo_run"]["files"]["pins.json"]["pins"]
@@ -316,7 +291,7 @@ def test_topo_rerun_seeds_the_slot_solve_with_the_last_pins(
         return real(d, pose, proxy, prior=prior)
 
     monkeypatch.setattr(_tp, "assign_pins", spy)
-    again = _FakeCtx(store, params=_topo(ref_id, iters=200, seed=2))
+    again = place_context(_topo(ref_id, iters=200, seed=2))
     _dispatch(again)
     assert not again.failures, again.failures
     assert seen["prior"] == {
@@ -338,7 +313,7 @@ def test_topo_rerun_seeds_the_slot_solve_with_the_last_pins(
         "topo_place",
         lambda *a, **k: dataclasses.replace(place(*a, **k), kept_start=True),
     )
-    kept = _FakeCtx(store, params=_topo(ref_id, iters=50, seed=3))
+    kept = place_context(_topo(ref_id, iters=50, seed=3))
     _dispatch(kept)
     assert not kept.failures, kept.failures
     assert "no anneal pose beat the stored placement" in _summary(kept)
@@ -379,46 +354,49 @@ _TWO_SLOTS: dict[str, Any] = {
 
 
 def test_topo_rerun_releases_the_previous_slot_binding(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    seed_board, place_context, board_reader, host, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A pin the last topo run wired is a candidate again: held, it is
     'wired to another net' for every other slot and S_B has no feasible
     pin; released, the solve moves S_A to P2 and gives S_B its only pin."""
-    ref_id = _seed(store, "topo-rerun", _TWO_SLOTS)
-    board_id = int(store.pcb_graph(ref_id)["board"]["board_id"])
-    store.pcb_netlist_snapshot_write(
-        board_id,
-        content_hash="previous-run",
-        pins=[
-            {
-                "refdes": "U1",
-                "pin": "P1",
-                "net": "A",
-                "declared": None,
-                "solver_created": True,
-                "source": "topo",
-            }
-        ],
-        prior=[],
-        meta={"source": "topo_place", "slots": 1},
-    )
-    assert ("U1", "P1") in _members(check_run.effective_graph(store, ref_id))["A"]
+    ref_id = seed_board("topo-rerun", _TWO_SLOTS)
+    with edit_design(host, "topo-rerun") as saved:
+        saved.snapshots = [
+            dict(
+                content_hash="previous-run",
+                pins=[
+                    {
+                        "refdes": "U1",
+                        "pin": "P1",
+                        "net": "A",
+                        "declared": None,
+                        "solver_created": True,
+                        "source": "topo",
+                    }
+                ],
+                prior=[],
+                meta={"source": "topo_place", "slots": 1},
+            )
+        ]
+    assert ("U1", "P1") in _members(
+        check_run.effective_graph(board_reader(ref_id), ref_id)
+    )["A"]
 
     # Without the release the stale binding starves S_B.
     with monkeypatch.context() as m:
         m.setattr(pcb_place, "_release_topo_slots", lambda snapshot: snapshot)
-        held = _FakeCtx(store, params=_topo(ref_id))
+        held = place_context(_topo(ref_id))
         _dispatch(held)
     assert held.failures and "S_B" in held.failures[0][0]
     assert "no feasible pin" in held.failures[0][0]
 
-    ctx = _FakeCtx(store, params=_topo(ref_id))
+    ctx = place_context(_topo(ref_id))
     _dispatch(ctx)
     assert not ctx.failures, ctx.failures
     pins = ctx.meta["topo_run"]["files"]["pins.json"]["pins"]
     assert pins["S_A"] == {"refdes": "U1", "pin": "P2"}
     assert pins["S_B"] == {"refdes": "U1", "pin": "P1"}
-    nets = _members(check_run.effective_graph(store, ref_id))
+    nets = _members(check_run.effective_graph(board_reader(ref_id), ref_id))
     assert ("U1", "P2") in nets["A"] and ("U1", "P1") not in nets["A"]
     assert ("U1", "P1") in nets["B"]
 
@@ -428,7 +406,7 @@ def test_topo_rerun_releases_the_previous_slot_binding(
 
 @pytest.mark.parametrize("plane", [False, True])
 def test_stored_topo_singleton_plane_warning_reaches_drc(
-    store: Store, plane: bool
+    seed_board, place_context, board_reader, handler, plane: bool
 ) -> None:
     """gr561955: rebuild plane intent from storage after topo skips J1/1."""
     slug = f"topo-singleton-plane-{int(plane)}"
@@ -463,11 +441,10 @@ def test_stored_topo_singleton_plane_warning_reaches_drc(
         "connections": [{"net": "GND", "refdes": "J1", "pin": "1"}],
         "features": [closed_outline(0.0, 0.0, 30.0, 20.0)],
     }
-    ref_id = _seed(store, slug, args)
-    pcb = PcbHandler(hub=Hub(store=store))
+    ref_id = seed_board(slug, args)
     if plane:
-        pcb.put(id=slug, args={"op": "plane_net", "layer": "In1.Cu", "net": "GND"})
-    ctx = _FakeCtx(store, params=_topo(ref_id, route=True))
+        handler.put(id=slug, args={"op": "plane_net", "layer": "In1.Cu", "net": "GND"})
+    ctx = place_context(_topo(ref_id, route=True))
     _dispatch(ctx)
     assert not ctx.failures, ctx.failures
     route = ctx.meta["topo_run"]["route"]
@@ -475,10 +452,12 @@ def test_stored_topo_singleton_plane_warning_reaches_drc(
     assert route["tracks"] == route["vias"] == 0
     assert not route["persisted"]  # No copper means no new route rows either.
 
-    ran = check_run.run(store, ref_id, store.pcb_load(ref_id))
+    ran = check_run.run(
+        board_reader(ref_id), ref_id, board_reader(ref_id).pcb_load(ref_id)
+    )
     assert ran is not None
     findings = [f for f in ran.findings if f.rule == "single_pin_plane_net"]
-    body = pcb.get(id=slug, view="drc", args={"fresh": True}).body
+    body = handler.get(id=slug, view="drc", args={"fresh": True}).body
     if plane:
         (finding,) = findings
         assert finding.severity == "warn"
@@ -506,6 +485,47 @@ _DANGLING: dict[str, Any] = {
 }
 
 
+class _FakeCtx:
+    def __init__(self, store: Store, *, params: dict[str, Any]) -> None:
+        self.store = store
+        ref = store.insert_ref(
+            kind="job",
+            slug=None,
+            title="pcb_place test",
+            meta={"executor": "job_inproc", "job_type": "pcb_place"},
+        )
+        self.ref_id = int(ref.id)
+        self.title = "pcb_place test"
+        self.meta: dict[str, Any] = {"params": params}
+        self.failures: list[tuple[str, str | None]] = []
+        self.summaries: list[tuple[str, str]] = []
+
+    def record_failure(self, reason: str, *, failure_class: str | None = None) -> None:
+        self.failures.append((reason, failure_class))
+
+    def append_chunk(self, kind: str, text: str) -> None:
+        self.summaries.append((kind, text))
+
+    def set_status(self, value: str) -> None:  # pragma: no cover — unused here
+        pass
+
+    def set_meta(self, **kw: Any) -> None:
+        self.meta.update(kw)
+
+    def is_cancel_requested(self) -> bool:  # pragma: no cover — unused here
+        return False
+
+
+def _seed(store: Store, slug: str, args: dict[str, Any]) -> int:
+    PcbHandler(hub=Hub(store=store)).put(id=slug, args=args)
+    ref = store.get_ref(kind="pcb", id=slug)
+    assert ref is not None
+    return int(ref.id)
+
+
+@pytest.mark.db_only(
+    reason="JobEdit.pcb_routes_write omits the dangling-net note needed for status and persisted tallies"
+)
 def test_topo_route_meta_counts_dangling_nets_apart(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -30,11 +30,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
-from precis.store import Store
-from precis.workers.executors._common import TERMINAL, current_status
-from precis.workers.executors.job_inproc import run_job_inproc_pass
-from precis_pcb.handler import PcbHandler
 from tests.fixtures.pcb import nano_usb_pd_testboard_r2 as fx
 
 SLUG = "nano-usb-pd-r2-test"
@@ -269,63 +264,39 @@ def test_nano_headers_are_one_rigid_group_at_15_24mm() -> None:
 # ── the baseline run (slow) ───────────────────────────────────────────────────
 
 
-def _drain_one_job(store: Store, parent_id: int) -> None:
-    """Drain the queued job most recently enqueued under ``parent_id`` —
-    the same discipline ``test_pcb_second_reference_end_to_end.py`` uses:
-    not "whatever's next in the queue" (a shared per-worker test DB can
-    carry an orphan)."""
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT ref_id FROM refs WHERE kind = 'job' AND parent_id = %s "
-            "ORDER BY ref_id DESC LIMIT 1",
-            (parent_id,),
-        ).fetchone()
-    assert row is not None, f"no job was ever queued for parent_id={parent_id}"
-    job_ref_id = row[0]
-
-    for _ in range(25):
-        with store.pool.connection() as conn:
-            status = current_status(conn, job_ref_id)
-        if status in TERMINAL:
-            assert status == "succeeded", (
-                f"job {job_ref_id} failed to drain cleanly: status={status!r}"
-            )
-            return
-        result = run_job_inproc_pass(store, limit=1)
-        assert result["claimed"] == 1, f"expected a queued job, got {result}"
-    raise AssertionError(f"job {job_ref_id} never reached a terminal status")
-
-
 @pytest.mark.slow
 @pytest.mark.timeout(1740)  # CI worst 678s x2.5 for runner variance (gr503084)
-def test_nano_board_place_drc_baseline(store: Store) -> None:
+def test_nano_board_place_drc_baseline(
+    handler, records, run_queued_place, design
+) -> None:
     # The catalog footprints are the fixture's cache — seeded into the
     # test DB before the put so the catalog parts resolve to real pad
     # geometry. Read-only lookups at apply; no JLC/LCSC calls.
     for lcsc, fp in fx.CATALOG_FOOTPRINTS.items():
-        store.part_footprint_put(lcsc, fp)
+        handler.host.catalog.put_footprint(lcsc, fp)
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    created = pcb.put(id=SLUG, args=dict(fx.DESIGN))
+    created = handler.put(id=SLUG, args=dict(fx.DESIGN))
     assert "created" in created.body
-    ref = store.get_ref(kind="pcb", id=SLUG)
+    ref = records.get_ref(kind="pcb", id=SLUG)
     assert ref is not None
 
-    place_resp = pcb.put(id=SLUG, args={"op": "place", "seed": SEED})
+    place_resp = handler.put(id=SLUG, args={"op": "place", "seed": SEED})
     assert "enqueued" in place_resp.body
-    _drain_one_job(store, ref.id)
+    run_queued_place(ref.id)
 
     # --- DRC ------------------------------------------------------------
     # Record first, then read the view: view='drc' reuses a recorded run
     # whose design-revision stamp matches (gr496242), so the board pays
     # ONE DRC pass — the old order ran it twice (the view is read-only).
-    pcb._drc_run(ref.id, store.pcb_load(ref.id), record=True)
-    drc = pcb.get(id=SLUG, view="drc")
+    target, board_ref = handler._read_target(SLUG, edit=True)
+    target._drc_run(board_ref.id, target.store.pcb_load(board_ref.id), record=True)
+    target.store.commit(target.store.design.revision(), "check")
+    drc = handler.get(id=SLUG, view="drc")
     match = _DRC_HEAD_RE.search(drc.body)
     assert match is not None, f"DRC view head didn't match: {drc.body!r}"
     n_errors, n_warns = int(match.group(1)), int(match.group(2))
 
-    _run_id, findings = store.pcb_drc_findings_latest(ref.id)
+    findings = design(SLUG).checks[-1]["findings"]
     errors_by_rule = collections.Counter(
         f["rule"] for f in findings if f["severity"] == "error"
     )

@@ -88,6 +88,9 @@ def _state(store: Any, ref_id: int) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("op", ["place"])
+@pytest.mark.db_only(
+    reason="repeated document operations publish another head revision"
+)
 def test_enqueued_op_twice_is_one_job(pcb, store, op):
     slug = f"idem2-{op}"
     pcb.put(id=slug, args=_DESIGN)
@@ -117,6 +120,9 @@ _INLINE: list[tuple[str, dict[str, Any]]] = [
 
 @pytest.mark.parametrize(
     ("op", "extra"), _INLINE, ids=[f"{o}-{i}" for i, (o, _) in enumerate(_INLINE)]
+)
+@pytest.mark.db_only(
+    reason="repeated document operations publish another head revision"
 )
 def test_inline_op_twice_changes_nothing(pcb, store, op, extra):
     slug = f"idem2-inline-{op}"

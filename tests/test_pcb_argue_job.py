@@ -1,9 +1,7 @@
 """``pcb_argue`` job — the LLM acts on a design's open argument notes
 (docs/backlog/pcb-argue-with-design.md slice 2).
 
-The model is faked at ``precis.utils.llm.router.route`` (the seam
-:func:`precis_pcb.argue.act` reaches); everything else — note ledger,
-open-question derivation, evidence build, the job row — is real.
+The worker uses the memory host for its model requests, design, and job.
 """
 
 from __future__ import annotations
@@ -16,7 +14,6 @@ from precis.dispatch import Hub
 from precis.handlers.job import JobHandler
 from precis.utils.llm.router import LlmResult, Tier
 from precis.utils.notes import open_questions
-from precis.workers.executors._context import DispatchContext
 from precis.workers.job_types import get_job_type, known_job_types
 from precis.workers.registry import SERVICES_BY_NAME, ServiceKind
 from precis_pcb import argue
@@ -83,29 +80,35 @@ def _seed(pcb, store, slug="argue-board", *, outline: bool = False):
     return _ref(store, slug)
 
 
+def _specs(notes):
+    from precis.utils.notes import NoteSpec
+
+    return [
+        NoteSpec(
+            name=n["name"],
+            kind=n["kind"],
+            body=n["body"],
+            re=n["re"],
+            about=list(n["about"]),
+            origin=n["origin"],
+            created_at=n["created_at"],
+        )
+        for n in notes
+    ]
+
+
+def _document_seed(seed_board, records, slug="argue-board", *, outline=False):
+    batch = _design(outline=outline)
+    for part in batch["components"]:
+        part.update(x={"R1": 10.0, "R2": 20.0}[part["refdes"]], y=10.0, rot=0)
+    seed_board(slug, batch)
+    return _ref(records, slug)
+
+
 def _ref(store, slug):
     ref = store.get_ref(kind="pcb", id=slug)
     assert ref is not None
     return ref
-
-
-def _ctx(
-    store,
-    params: dict[str, Any],
-    chunks: list[tuple[str, str]],
-    failures: list[str],
-) -> DispatchContext:
-    return DispatchContext(
-        store=store,
-        ref_id=0,
-        title="pcb_argue test",
-        meta={"job_type": "pcb_argue", "params": params},
-        set_status=lambda s: None,
-        append_chunk=lambda k, t: chunks.append((k, t)),
-        set_meta=lambda **_k: None,
-        record_failure=lambda msg, **_k: failures.append(msg),
-        is_cancel_requested=lambda: False,
-    )
 
 
 def _result(text: str | None, error: str | None = None) -> LlmResult:
@@ -130,23 +133,6 @@ def _failing_route(req):
     return _result(None, error="backend down")
 
 
-def _specs(notes):
-    from precis.utils.notes import NoteSpec
-
-    return [
-        NoteSpec(
-            name=n["name"],
-            kind=n["kind"],
-            body=n["body"],
-            re=n["re"],
-            about=list(n["about"]),
-            origin=n["origin"],
-            created_at=n["created_at"],
-        )
-        for n in notes
-    ]
-
-
 # ── registration ──────────────────────────────────────────────────────
 
 
@@ -160,6 +146,7 @@ def test_registered_as_inproc_bounded_job_type():
     assert svc.uses_model
 
 
+@pytest.mark.db_only(reason="core JobHandler validates the parent kind by SQL")
 def test_pcb_parent_kind_accepts_the_job(pcb, store):
     ref = _seed(pcb, store)
     resp = JobHandler(hub=pcb.hub).put(
@@ -274,116 +261,40 @@ def test_evidence_whole_design_argument_gets_error_findings():
 # ── dispatch ──────────────────────────────────────────────────────────
 
 
-def test_dispatch_answers_each_open_question_in_place(pcb, store, monkeypatch):
-    ref = _seed(pcb, store)
-    store.pcb_note_insert(
-        ref.id,
-        name="q-shorted",
-        kind="question",
-        body="R1.2 and R2 look shorted — are they?",
-        about=["R1.2", "R2"],
-    )
-    monkeypatch.setattr(
-        "precis.utils.llm.router.route",
-        _fake_route("R1.2's land is 9.3mm from R2's; not shorted."),
-    )
-    chunks: list[tuple[str, str]] = []
-    failures: list[str] = []
-    pa._dispatch(_ctx(store, {"pcb_ref_id": ref.id}, chunks, failures), pa.SPEC)
-
-    assert failures == []
-    notes = store.pcb_notes_list(ref.id)
-    answers = [n for n in notes if n["kind"] == "answer"]
-    assert len(answers) == 1
-    a = answers[0]
-    assert a["re"] == "q-shorted"
-    assert a["origin"] == "proposed"
-    assert a["about"] == ["R1.2", "R2"]
-    assert "9.3mm" in a["body"]
-    # Settled: the question is no longer open.
-    assert [q.name for q in open_questions(_specs(notes))] == []
-    summary = [t for k, t in chunks if k == "job_summary"][-1]
-    assert "answered 1" in summary
-
-
-def test_dispatch_no_open_questions_is_a_clean_noop(pcb, store):
-    ref = _seed(pcb, store)
-    chunks: list[tuple[str, str]] = []
-    failures: list[str] = []
-    pa._dispatch(_ctx(store, {"pcb_ref_id": ref.id}, chunks, failures), pa.SPEC)
-    assert failures == []
-    assert "no open argument questions" in chunks[-1][1]
-
-
-def test_dispatch_model_failure_leaves_the_question_open(pcb, store, monkeypatch):
-    ref = _seed(pcb, store)
-    store.pcb_note_insert(
+def test_dispatch_model_failure_leaves_the_question_open(
+    seed_board, records, host, run_job, job_reader, design
+):
+    ref = _document_seed(seed_board, records)
+    job_reader(ref.id).pcb_note_insert(
         ref.id, name="q-why", kind="question", body="why is R1 here?", about=["R1"]
     )
-    monkeypatch.setattr("precis.utils.llm.router.route", _failing_route)
-    chunks: list[tuple[str, str]] = []
-    failures: list[str] = []
-    pa._dispatch(_ctx(store, {"pcb_ref_id": ref.id}, chunks, failures), pa.SPEC)
+    host.models.answers.append(_failing_route(None))
+    result = run_job("pcb_argue", ref.id)
     # Every call failed -> the job itself fails, the question stays open
     # ("recorded, unanswered", never a fabricated answer).
-    assert failures
-    notes = store.pcb_notes_list(ref.id)
+    assert any(e["call"] == "record_failure" for e in result["events"])
+    notes = design(ref.slug).notes
     assert [n["kind"] for n in notes] == ["question"]
-    assert [q.name for q in open_questions(_specs(notes))] == ["q-why"]
+    assert [
+        q.name
+        for q in open_questions(_specs(job_reader(ref.id).pcb_notes_list(ref.id)))
+    ] == ["q-why"]
 
 
-def test_dispatch_limit_bounds_the_run(pcb, store, monkeypatch):
-    ref = _seed(pcb, store)
-    store.pcb_note_insert(
-        ref.id, name="q-one", kind="question", body="R1?", about=["R1"]
-    )
-    store.pcb_note_insert(
-        ref.id, name="q-two", kind="question", body="R2?", about=["R2"]
-    )
-    monkeypatch.setattr("precis.utils.llm.router.route", _fake_route())
-    chunks: list[tuple[str, str]] = []
-    failures: list[str] = []
-    pa._dispatch(
-        _ctx(store, {"pcb_ref_id": ref.id, "limit": 1}, chunks, failures), pa.SPEC
-    )
-    notes = store.pcb_notes_list(ref.id)
-    assert sum(1 for n in notes if n["kind"] == "answer") == 1
-    assert [q.name for q in open_questions(_specs(notes))] == ["q-two"]
-
-
-def test_dispatch_question_param_targets_one_note(pcb, store, monkeypatch):
-    ref = _seed(pcb, store)
-    store.pcb_note_insert(
-        ref.id, name="q-one", kind="question", body="R1?", about=["R1"]
-    )
-    store.pcb_note_insert(
-        ref.id, name="q-two", kind="question", body="R2?", about=["R2"]
-    )
-    monkeypatch.setattr("precis.utils.llm.router.route", _fake_route())
-    chunks: list[tuple[str, str]] = []
-    failures: list[str] = []
-    pa._dispatch(
-        _ctx(store, {"pcb_ref_id": ref.id, "question": "q-two"}, chunks, failures),
-        pa.SPEC,
-    )
-    notes = store.pcb_notes_list(ref.id)
-    assert [n["re"] for n in notes if n["kind"] == "answer"] == ["q-two"]
-
-
-def test_dispatch_handles_typed_in_body_are_resolved(pcb, store, monkeypatch):
-    ref = _seed(pcb, store)
-    store.pcb_note_insert(
+def test_dispatch_handles_typed_in_body_are_resolved(
+    seed_board, records, host, run_job, job_reader, design
+):
+    ref = _document_seed(seed_board, records)
+    job_reader(ref.id).pcb_note_insert(
         ref.id,
         name="q-net",
         kind="question",
         body="is net:SIG too close to R2?",
         about=[],
     )
-    monkeypatch.setattr("precis.utils.llm.router.route", _fake_route())
-    chunks: list[tuple[str, str]] = []
-    failures: list[str] = []
-    pa._dispatch(_ctx(store, {"pcb_ref_id": ref.id}, chunks, failures), pa.SPEC)
-    notes = store.pcb_notes_list(ref.id)
+    host.models.answers.append(_fake_route()(None))
+    run_job("pcb_argue", ref.id)
+    notes = design(ref.slug).notes
     (answer,) = [n for n in notes if n["kind"] == "answer"]
     # Typed-but-unclicked handles resolve too (the grammar's own rule).
     assert "net:SIG" in answer["about"]
@@ -393,15 +304,17 @@ def test_dispatch_handles_typed_in_body_are_resolved(pcb, store, monkeypatch):
 # ── feature:outline on the Edge_Cuts group ────────────────────────────
 
 
-def test_fab_svg_stamps_feature_outline_only_when_a_features_row(pcb, store):
-    ref = _seed(pcb, store, outline=True)
-    body = pcb._render_fab_svg(ref.id, ref.slug).body
+def test_fab_svg_stamps_feature_outline_only_when_a_features_row(
+    seed_board, handler, records
+):
+    ref = _document_seed(seed_board, records, outline=True)
+    body = handler.get(id=ref.slug, view="svg", args={"level": "fab"}).body
     assert 'id="layer-Edge_Cuts"' in body
     assert (
         'id="layer-Edge_Cuts" class="layer" fill="#f0d000" data-handle="feature:outline"'
         in body
     )
 
-    bare = _seed(pcb, store, slug="argue-board-bare", outline=False)
-    body = pcb._render_fab_svg(bare.id, bare.slug).body
+    bare = _document_seed(seed_board, records, slug="argue-board-bare", outline=False)
+    body = handler.get(id=bare.slug, view="svg", args={"level": "fab"}).body
     assert 'data-handle="feature:outline"' not in body

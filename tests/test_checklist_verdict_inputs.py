@@ -28,11 +28,8 @@ import precis_pcb as pcb_pkg
 from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis.handlers.checklist import ChecklistHandler
-from precis.runtime import PrecisRuntime
 from precis.store import Store
 from precis.tools import core as tools_core
-
-pytestmark = pytest.mark.db
 
 _MARGIN_INPUT = "margin:fixed-derating"
 
@@ -55,6 +52,26 @@ def _board(store: Store, slug: str = "cl4-board") -> int:
         ],
     )
     return int(ref.id)
+
+
+def _document_board(seed_board, slug: str = "cl4-board") -> int:
+    return seed_board(
+        slug,
+        dict(
+            components=[
+                {
+                    "refdes": "U1",
+                    "label": "MCU",
+                    "pins": [{"name": "1"}, {"name": "2"}],
+                },
+            ],
+            nets=[{"name": "VCC"}, {"name": "GND"}],
+            connections=[
+                {"net": "VCC", "refdes": "U1", "pin": "1"},
+                {"net": "GND", "refdes": "U1", "pin": "2"},
+            ],
+        ),
+    )
 
 
 def _checklist(store: Store, name: str = "cl4") -> None:
@@ -90,10 +107,11 @@ def _assign(h: ChecklistHandler, name: str, target: str) -> None:
 # ── recording origin + inputs ─────────────────────────────────────────
 
 
-def test_verdict_records_origin_and_inputs(store: Store) -> None:
-    _board(store)
-    _checklist(store)
-    h = _handler(store)
+@pytest.mark.usefixtures("host_hooks")
+def test_verdict_records_origin_and_inputs(seed_board, records) -> None:
+    _document_board(seed_board)
+    _checklist(records)
+    h = _handler(records)
     h.edit(
         id="cl4",
         op="verdict",
@@ -103,11 +121,11 @@ def test_verdict_records_origin_and_inputs(store: Store) -> None:
         origin="machine",
         inputs={_MARGIN_INPUT: 1},
     )
-    cl = store.checklist_get("cl4")
+    cl = records.checklist_get("cl4")
     assert cl is not None
-    ref = store.get_ref(kind="pcb", id="cl4-board")
+    ref = records.get_ref(kind="pcb", id="cl4-board")
     assert ref is not None
-    v = store.checklist_verdict_latest(
+    v = records.checklist_verdict_latest(
         target_ref_id=ref.id,
         checklist_id=cl["id"],
         item_name="margin-checked",
@@ -117,12 +135,13 @@ def test_verdict_records_origin_and_inputs(store: Store) -> None:
     assert v["inputs"] == {_MARGIN_INPUT: 1}
 
 
-def test_verdict_defaults_to_human_origin(store: Store) -> None:
+@pytest.mark.usefixtures("host_hooks")
+def test_verdict_defaults_to_human_origin(seed_board, records) -> None:
     """A bare ``op='verdict'`` (and the notes vocab's 'user' default)
     records a HUMAN verdict — nothing existing turns droppable."""
-    _board(store)
-    _checklist(store)
-    h = _handler(store)
+    _document_board(seed_board)
+    _checklist(records)
+    h = _handler(records)
     h.edit(
         id="cl4",
         op="verdict",
@@ -130,11 +149,11 @@ def test_verdict_defaults_to_human_origin(store: Store) -> None:
         item="margin-checked",
         verdict="pass",
     )
-    cl = store.checklist_get("cl4")
+    cl = records.checklist_get("cl4")
     assert cl is not None
-    ref = store.get_ref(kind="pcb", id="cl4-board")
+    ref = records.get_ref(kind="pcb", id="cl4-board")
     assert ref is not None
-    v = store.checklist_verdict_latest(
+    v = records.checklist_verdict_latest(
         target_ref_id=ref.id,
         checklist_id=cl["id"],
         item_name="margin-checked",
@@ -142,10 +161,11 @@ def test_verdict_defaults_to_human_origin(store: Store) -> None:
     assert v is not None and v["origin"] == "human" and v["inputs"] == {}
 
 
-def test_verdict_rejects_bad_origin_and_inputs(store: Store) -> None:
-    _board(store)
-    _checklist(store)
-    h = _handler(store)
+@pytest.mark.usefixtures("host_hooks")
+def test_verdict_rejects_bad_origin_and_inputs(seed_board, records) -> None:
+    _document_board(seed_board)
+    _checklist(records)
+    h = _handler(records)
     with pytest.raises(BadInput, match="origin"):
         h.edit(
             id="cl4",
@@ -187,15 +207,16 @@ def test_store_rejects_unknown_verdict_origin(store: Store) -> None:
 # ── staleness on a consumed input ─────────────────────────────────────
 
 
+@pytest.mark.usefixtures("host_hooks")
 def test_bumped_input_revision_marks_consumers_stale(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    seed_board, records, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """AC5's mechanism: bumping the margin-policy revision marks exactly
     the verdicts that consumed it stale — a verdict that recorded no
     inputs stays current."""
-    _board(store)
-    _checklist(store)
-    h = _handler(store)
+    _document_board(seed_board)
+    _checklist(records)
+    h = _handler(records)
     _assign(h, "cl4", "pcb:cl4-board")
     for item, inputs in (
         ("margin-checked", {_MARGIN_INPUT: 1}),
@@ -223,12 +244,15 @@ def test_bumped_input_revision_marks_consumers_stale(
     assert "stale" not in other_row
 
 
-def test_human_verdict_with_inputs_goes_stale_too(store: Store, monkeypatch) -> None:
+@pytest.mark.usefixtures("host_hooks")
+def test_human_verdict_with_inputs_goes_stale_too(
+    seed_board, records, monkeypatch
+) -> None:
     """Human verdicts are not exempt from input staleness — they are
     SHOWN stale (the AC5 'stay, shown stale, not replaced' half)."""
-    _board(store)
-    _checklist(store)
-    h = _handler(store)
+    _document_board(seed_board)
+    _checklist(records)
+    h = _handler(records)
     _assign(h, "cl4", "pcb:cl4-board")
     h.edit(
         id="cl4",
@@ -243,12 +267,13 @@ def test_human_verdict_with_inputs_goes_stale_too(store: Store, monkeypatch) -> 
     assert "stale (input changed: margin:fixed-derating)" in body
 
 
-def test_unresolvable_input_never_marks_stale(store: Store, monkeypatch) -> None:
+@pytest.mark.usefixtures("host_hooks")
+def test_unresolvable_input_never_marks_stale(seed_board, records, monkeypatch) -> None:
     """An input name the kind's bridge cannot resolve cannot be
     re-derived — so it is never a staleness trigger."""
-    _board(store)
-    _checklist(store)
-    h = _handler(store)
+    _document_board(seed_board)
+    _checklist(records)
+    h = _handler(records)
     _assign(h, "cl4", "pcb:cl4-board")
     h.edit(
         id="cl4",
@@ -266,19 +291,20 @@ def test_unresolvable_input_never_marks_stale(store: Store, monkeypatch) -> None
 # ── op='forget' ───────────────────────────────────────────────────────
 
 
-def test_forget_drops_machine_keeps_human(store: Store) -> None:
-    _board(store)
-    _checklist(store)
-    h = _handler(store)
+@pytest.mark.usefixtures("host_hooks")
+def test_forget_drops_machine_keeps_human(seed_board, records) -> None:
+    _document_board(seed_board)
+    _checklist(records)
+    h = _handler(records)
     _assign(h, "cl4", "pcb:cl4-board")
-    ref = store.get_ref(kind="pcb", id="cl4-board")
-    cl = store.checklist_get("cl4")
+    ref = records.get_ref(kind="pcb", id="cl4-board")
+    cl = records.checklist_get("cl4")
     assert cl is not None and ref is not None
     for item, origin in (
         ("margin-checked", "machine"),
         ("other-item", "human"),
     ):
-        store.checklist_verdict_insert(
+        records.checklist_verdict_insert(
             target_ref_id=ref.id,
             checklist_id=cl["id"],
             item_name=item,
@@ -291,7 +317,7 @@ def test_forget_drops_machine_keeps_human(store: Store) -> None:
     assert "forgot 1 item(s)" in out.body and "margin-checked" in out.body
     # The machine verdict is gone from the live ledger; the human one
     # stays — and now reads "not checked" vs "pass" accordingly.
-    verdicts = store.checklist_verdicts_latest_for_target(
+    verdicts = records.checklist_verdicts_latest_for_target(
         target_ref_id=ref.id, checklist_id=cl["id"]
     )
     assert "margin-checked" not in verdicts
@@ -303,14 +329,15 @@ def test_forget_drops_machine_keeps_human(store: Store) -> None:
     assert "pass" in other_row and "stale" not in other_row
 
 
-def test_forget_scoped_by_item_and_consumed_input(store: Store) -> None:
-    _board(store)
-    _checklist(store)
-    h = _handler(store)
-    ref = store.get_ref(kind="pcb", id="cl4-board")
-    cl = store.checklist_get("cl4")
+@pytest.mark.usefixtures("host_hooks")
+def test_forget_scoped_by_item_and_consumed_input(seed_board, records) -> None:
+    _document_board(seed_board)
+    _checklist(records)
+    h = _handler(records)
+    ref = records.get_ref(kind="pcb", id="cl4-board")
+    cl = records.checklist_get("cl4")
     assert cl is not None and ref is not None
-    store.checklist_verdict_insert(
+    records.checklist_verdict_insert(
         target_ref_id=ref.id,
         checklist_id=cl["id"],
         item_name="margin-checked",
@@ -319,7 +346,7 @@ def test_forget_scoped_by_item_and_consumed_input(store: Store) -> None:
         origin="machine",
         inputs={_MARGIN_INPUT: 1},
     )
-    store.checklist_verdict_insert(
+    records.checklist_verdict_insert(
         target_ref_id=ref.id,
         checklist_id=cl["id"],
         item_name="other-item",
@@ -336,7 +363,7 @@ def test_forget_scoped_by_item_and_consumed_input(store: Store) -> None:
         consumed=_MARGIN_INPUT,
     )
     assert "margin-checked" in out.body
-    verdicts = store.checklist_verdicts_latest_for_target(
+    verdicts = records.checklist_verdicts_latest_for_target(
         target_ref_id=ref.id, checklist_id=cl["id"]
     )
     assert "margin-checked" not in verdicts
@@ -345,7 +372,7 @@ def test_forget_scoped_by_item_and_consumed_input(store: Store) -> None:
     out = h.edit(id="cl4", op="forget", target="pcb:cl4-board", item="other-item")
     assert "other-item" in out.body
     assert (
-        store.checklist_verdicts_latest_for_target(
+        records.checklist_verdicts_latest_for_target(
             target_ref_id=ref.id, checklist_id=cl["id"]
         )
         == {}
@@ -355,17 +382,18 @@ def test_forget_scoped_by_item_and_consumed_input(store: Store) -> None:
     assert "nothing forgotten" in out.body
 
 
-def test_forget_never_touches_human_verdicts(store: Store) -> None:
+@pytest.mark.usefixtures("host_hooks")
+def test_forget_never_touches_human_verdicts(seed_board, records) -> None:
     """The ledger's other half: a human verdict on the same item+input
     survives a forget that drops its machine sibling."""
-    _board(store)
-    _checklist(store)
-    h = _handler(store)
-    ref = store.get_ref(kind="pcb", id="cl4-board")
-    cl = store.checklist_get("cl4")
+    _document_board(seed_board)
+    _checklist(records)
+    h = _handler(records)
+    ref = records.get_ref(kind="pcb", id="cl4-board")
+    cl = records.checklist_get("cl4")
     assert cl is not None and ref is not None
     for origin in ("machine", "human"):
-        store.checklist_verdict_insert(
+        records.checklist_verdict_insert(
             target_ref_id=ref.id,
             checklist_id=cl["id"],
             item_name="margin-checked",
@@ -376,7 +404,7 @@ def test_forget_never_touches_human_verdicts(store: Store) -> None:
         )
     out = h.edit(id="cl4", op="forget", target="pcb:cl4-board")
     assert "forgot" in out.body
-    v = store.checklist_verdict_latest(
+    v = records.checklist_verdict_latest(
         target_ref_id=ref.id,
         checklist_id=cl["id"],
         item_name="margin-checked",
@@ -387,55 +415,53 @@ def test_forget_never_touches_human_verdicts(store: Store) -> None:
 # ── the MCP boundary ──────────────────────────────────────────────────
 
 
+@pytest.mark.usefixtures("host_hooks")
 def test_inputs_and_consumed_cross_the_mcp_edit_verb(
-    store: Store, runtime_with_store: PrecisRuntime
+    seed_board, records, mcp_runtime
 ) -> None:
     """``inputs=`` and ``consumed=`` must survive ``tools_core.edit`` (the
     callable FastMCP wires up), not only a direct handler call: record a
     machine verdict with inputs, then forget it scoped by consumed=."""
-    _board(store)
-    _checklist(store)
-    tools_core._runtime = runtime_with_store
-    try:
-        tools_core.edit(
-            kind="checklist",
-            id="cl4",
-            op="verdict",
-            target="pcb:cl4-board",
-            item="margin-checked",
-            verdict="pass",
-            origin="machine",
-            inputs={_MARGIN_INPUT: 1},
-        )
-        tools_core.edit(
-            kind="checklist",
-            id="cl4",
-            op="verdict",
-            target="pcb:cl4-board",
-            item="other-item",
-            verdict="pass",
-            origin="machine",
-            inputs={"skill:precis-pcb-review-help": 4},
-        )
-        cl = store.checklist_get("cl4")
-        ref = store.get_ref(kind="pcb", id="cl4-board")
-        assert cl is not None and ref is not None
-        v = store.checklist_verdict_latest(
-            target_ref_id=ref.id, checklist_id=cl["id"], item_name="margin-checked"
-        )
-        assert v is not None and v["inputs"] == {_MARGIN_INPUT: 1}
+    _document_board(seed_board)
+    _checklist(records)
+    mcp_runtime.hub.register_handler("checklist", _handler(records))
+    tools_core.edit(
+        kind="checklist",
+        id="cl4",
+        op="verdict",
+        target="pcb:cl4-board",
+        item="margin-checked",
+        verdict="pass",
+        origin="machine",
+        inputs={_MARGIN_INPUT: 1},
+    )
+    tools_core.edit(
+        kind="checklist",
+        id="cl4",
+        op="verdict",
+        target="pcb:cl4-board",
+        item="other-item",
+        verdict="pass",
+        origin="machine",
+        inputs={"skill:precis-pcb-review-help": 4},
+    )
+    cl = records.checklist_get("cl4")
+    ref = records.get_ref(kind="pcb", id="cl4-board")
+    assert cl is not None and ref is not None
+    v = records.checklist_verdict_latest(
+        target_ref_id=ref.id, checklist_id=cl["id"], item_name="margin-checked"
+    )
+    assert v is not None and v["inputs"] == {_MARGIN_INPUT: 1}
 
-        tools_core.edit(
-            kind="checklist",
-            id="cl4",
-            op="forget",
-            target="pcb:cl4-board",
-            consumed=_MARGIN_INPUT,
-        )
-        verdicts = store.checklist_verdicts_latest_for_target(
-            target_ref_id=ref.id, checklist_id=cl["id"]
-        )
-        assert "margin-checked" not in verdicts
-        assert "other-item" in verdicts
-    finally:
-        tools_core._runtime = None
+    tools_core.edit(
+        kind="checklist",
+        id="cl4",
+        op="forget",
+        target="pcb:cl4-board",
+        consumed=_MARGIN_INPUT,
+    )
+    verdicts = records.checklist_verdicts_latest_for_target(
+        target_ref_id=ref.id, checklist_id=cl["id"]
+    )
+    assert "margin-checked" not in verdicts
+    assert "other-item" in verdicts

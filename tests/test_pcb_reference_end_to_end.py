@@ -68,12 +68,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
-from precis.store import Store
-from precis.workers.executors._common import TERMINAL, current_status
-from precis.workers.executors.job_inproc import run_job_inproc_pass
-from precis_pcb.handler import PcbHandler
-
 # Heavy compute (a full simulated-annealing place + route pass over a
 # 29-component / 20-net / 81-connection design) — see
 # docs/conventions/testing.md § "Judging effectiveness".
@@ -103,74 +97,20 @@ def _fanout(connections: list[dict[str, Any]]) -> dict[str, int]:
     return counts
 
 
-def _drain_one_job(store: Store, parent_id: int) -> None:
-    """Drain the queued job most recently enqueued under ``parent_id``.
-
-    Not just "whatever's next in the queue" (gr295496): the shared
-    per-worker test DB can carry an orphaned job left behind by an
-    unrelated test file, and ``run_job_inproc_pass(limit=1)`` claims
-    strict priority/age order, so a stray row — not this design's own
-    job — gets claimed first and its failure misreads as OUR drain
-    failing. Loop passes, tolerating whatever unrelated row lands along
-    the way, until THIS design's own job reaches a terminal status.
-    """
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT ref_id FROM refs WHERE kind = 'job' AND parent_id = %s "
-            "ORDER BY ref_id DESC LIMIT 1",
-            (parent_id,),
-        ).fetchone()
-    assert row is not None, f"no job was ever queued for parent_id={parent_id}"
-    job_ref_id = row[0]
-
-    for _ in range(25):
-        with store.pool.connection() as conn:
-            status = current_status(conn, job_ref_id)
-        if status in TERMINAL:
-            with store.pool.connection() as conn:
-                meta_row = conn.execute(
-                    "SELECT meta FROM refs WHERE ref_id=%s", (job_ref_id,)
-                ).fetchone()
-            assert meta_row is not None, f"job {job_ref_id} disappeared"
-            job_meta = meta_row[0]
-            evidence = {
-                "job_id": job_ref_id,
-                "status": status,
-                "meta": job_meta,
-                "routes": store.pcb_routes_get(parent_id),
-            }
-            path = Path(".scratch/r14-route-gate")
-            path.mkdir(parents=True, exist_ok=True)
-            seed = job_meta["params"].get("seed", 0)
-            job_type = job_meta["job_type"]
-            (path / f"reference-{job_type}-seed{seed}.json").write_text(
-                json.dumps(evidence, indent=2, default=str), encoding="utf-8"
-            )
-            assert status == "succeeded", (
-                f"job {job_ref_id} failed to drain cleanly: status={status!r}; "
-                f"error={job_meta.get('error')}"
-            )
-            return
-        result = run_job_inproc_pass(store, limit=1)
-        assert result["claimed"] == 1, f"expected a queued job, got {result}"
-    raise AssertionError(f"job {job_ref_id} never reached a terminal status")
-
-
 @pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.timeout(600)  # CI junit worst 136s x4 for CI variance (gr503084)
 @pytest.mark.nightly(
     reason="57 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
 def test_esp32c3_reference_place_reads_back_retired_route_state(
-    store: Store, seed: int, record_property: Any
+    handler, records, reference_place, seed: int, record_property: Any
 ) -> None:
     with FIXTURE.open(encoding="utf-8") as fh:
         design: dict[str, Any] = json.load(fh)
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    created = pcb.put(id="esp32c3-ref", args=design)
+    created = handler.put(id="esp32c3-ref", args=design)
     assert "created" in created.body
-    ref = store.get_ref(kind="pcb", id="esp32c3-ref")
+    ref = records.get_ref(kind="pcb", id="esp32c3-ref")
     assert ref is not None
 
     # --- place ------------------------------------------------------
@@ -180,9 +120,9 @@ def test_esp32c3_reference_place_reads_back_retired_route_state(
     # cutting iters further would only make the measurement less
     # representative of what put(op='place') actually does for an agent,
     # for no speed win worth taking.
-    place_resp = pcb.put(id="esp32c3-ref", args={"op": "place", "seed": seed})
+    place_resp = handler.put(id="esp32c3-ref", args={"op": "place", "seed": seed})
     assert "enqueued" in place_resp.body
-    _drain_one_job(store, ref.id)
+    reference_place(ref.id)
 
     # --- the unrouted state is the expected one ----------------------
     # No route ran: every fanout>=2 net stays stored 'unrouted'.
@@ -194,7 +134,8 @@ def test_esp32c3_reference_place_reads_back_retired_route_state(
     assert len(fanout2_nets) == 11
 
     # --- read back: unrouted status + the retired-DRC answer -----------
-    status_rows = store.pcb_route_status(ref.id)
+    target, ref = handler._read_target(ref.slug)
+    status_rows = target.store.pcb_route_status(ref.id)
     non_unrouted = [
         (row["name"], row["status"])
         for row in status_rows
@@ -208,7 +149,7 @@ def test_esp32c3_reference_place_reads_back_retired_route_state(
     # view='drc' on this all-synthesized, no-copper board answers the
     # no-copper body — the intended contract (module docstring), asserted
     # rather than a findings table there is no real geometry to check.
-    drc = pcb.get(id="esp32c3-ref", view="drc")
+    drc = handler.get(id="esp32c3-ref", view="drc")
     assert "no copper stored" in drc.body
     assert "placer='topo'" in drc.body
 

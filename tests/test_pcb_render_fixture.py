@@ -46,11 +46,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
-from precis.store import Store
-from precis.workers.executors.job_inproc import run_job_inproc_pass
-from precis_pcb.handler import PcbHandler
-
 pytestmark = [
     pytest.mark.slow,
     pytest.mark.skipif(
@@ -62,25 +57,20 @@ pytestmark = [
 _FIXTURE_DIR = Path(__file__).parent / "fixtures" / "pcb"
 
 
-def _drain_one_job(store: Store) -> None:
-    result = run_job_inproc_pass(store, limit=1)
-    assert result["claimed"] == 1, f"expected exactly one queued job, got {result}"
-    assert result["failed"] == 0, f"job failed to drain cleanly: {result}"
-
-
-def test_render_the_named_fixture_to_svg(store: Store) -> None:
+def test_render_the_named_fixture_to_svg(
+    handler, records, run_queued_place, design, job_reader
+) -> None:
     name = os.environ["PRECIS_PCB_RENDER_FIXTURE"]
     path = Path(name) if os.path.isabs(name) else _FIXTURE_DIR / name
     with path.open(encoding="utf-8") as fh:
-        design: dict[str, Any] = json.load(fh)
-    planes = design.pop("planes", None) or []
+        batch: dict[str, Any] = json.load(fh)
+    planes = batch.pop("planes", None) or []
     seed = int(os.environ.get("PRECIS_PCB_RENDER_SEED", "1"))
     out = Path(os.environ.get("PRECIS_PCB_RENDER_OUT", "board_fixture.svg"))
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="renderfixture", args=design).body
+    assert "created" in handler.put(id="renderfixture", args=batch).body
     for entry in planes:
-        resp = pcb.put(
+        resp = handler.put(
             id="renderfixture",
             args={"op": "plane_net", "layer": entry["layer"], "net": entry["net"]},
         )
@@ -91,18 +81,22 @@ def test_render_the_named_fixture_to_svg(store: Store) -> None:
     # measure dragging a part across the board) unfinished.
     if os.environ.get("PRECIS_PCB_RENDER_ITERS"):
         place_args["iters"] = int(os.environ["PRECIS_PCB_RENDER_ITERS"])
-    assert "enqueued" in pcb.put(id="renderfixture", args=place_args).body
-    _drain_one_job(store)
+    assert "enqueued" in handler.put(id="renderfixture", args=place_args).body
+    ref = records.get_ref(kind="pcb", id="renderfixture")
+    assert ref is not None
+    run_queued_place(ref.id)
 
-    svg = pcb.get(id="renderfixture", view="svg", args={"level": "fab"}).body
+    svg = handler.get(id="renderfixture", view="svg", args={"level": "fab"}).body
     out.write_text(svg, encoding="utf-8")
 
     # DRC is pull-based (see test_pcb_fab_render_all_layers.py's warning):
     # run it so the tally below is a measurement, not a vacuous empty list.
-    pcb.get(id="renderfixture", view="drc")
-    ref = store.get_ref(kind="pcb", id="renderfixture")
-    assert ref is not None
-    _run_id, findings = store.pcb_drc_findings_latest(ref.id)
+    from precis_pcb import check_run
+
+    reader = job_reader(ref.id)
+    check_run.run(reader, ref.id, reader.pcb_load(ref.id), record=True)
+    checks = design("renderfixture").checks
+    findings = checks[-1]["findings"] if checks else []
     tally = collections.Counter(
         str(f["rule"]) for f in findings if f["severity"] == "error"
     )

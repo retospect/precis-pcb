@@ -31,11 +31,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
-from precis.store import Store
-from precis_pcb.handler import PcbHandler
-from tests.test_pcb_reference_end_to_end import _drain_one_job
-
 pytestmark = pytest.mark.slow
 
 FIXTURE = Path(__file__).parent / "fixtures" / "pcb" / "esp32c3_reference.json"
@@ -54,20 +49,21 @@ MAX_OFF90_FRAC = 0.10
 @pytest.mark.nightly(
     reason="65 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
-def test_esp32c3_placed_rotations_are_grid_values(store: Store, seed: int) -> None:
+def test_esp32c3_placed_rotations_are_grid_values(
+    handler, records, reference_place, design, seed: int
+) -> None:
     with FIXTURE.open(encoding="utf-8") as fh:
-        design: dict[str, Any] = copy.deepcopy(json.load(fh))
-    pcb = PcbHandler(hub=Hub(store=store))
+        batch: dict[str, Any] = copy.deepcopy(json.load(fh))
     slug = f"esp32c3-rotgrid-s{seed}"
-    assert "created" in pcb.put(id=slug, args=design).body
-    ref = store.get_ref(kind="pcb", id=slug)
+    assert "created" in handler.put(id=slug, args=batch).body
+    ref = records.get_ref(kind="pcb", id=slug)
     assert ref is not None
     place_args = {"op": "place", "seed": seed}
-    assert "enqueued" in pcb.put(id=slug, args=place_args).body
-    _drain_one_job(store, ref.id)
+    assert "enqueued" in handler.put(id=slug, args=place_args).body
+    reference_place(ref.id)
 
-    graph = store.pcb_graph(ref.id)
-    rots = {str(i["refdes"]): float(i["rot"]) for i in graph["instances"]}
+    components = design(slug).batch()["components"]
+    rots = {str(i["refdes"]): float(i["rot"]) for i in components}
     assert rots, "no placed instances"
     bad_range = {r: v for r, v in rots.items() if not 0.0 <= v < 360.0}
     snap = ROT_SNAP_DEG

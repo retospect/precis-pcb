@@ -15,15 +15,11 @@ Three layers:
 from __future__ import annotations
 
 import json
-import os
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
-from precis.store import Store
-from precis_pcb.handler import PcbHandler
+from precis_pcb.design_jobs import JobEdit
 from tests._pcb_outline import closed_outline
 from tests.fixtures.pcb import topo_bench as tb
 
@@ -286,32 +282,27 @@ def test_power_split_renders_and_drives_the_verdict() -> None:
     assert tb.verdicts(row2)["vias"] == "FAIL"  # 16 > 15 signal vias
 
 
-def test_topo_place_writes_copper(store: Store) -> None:
+def test_topo_place_writes_copper(handler, design, topo_bench_job, records) -> None:
     """The slice-5 contract end-to-end: ONE placer='topo' job commits
     the pose, routes it in-process and writes the copper + pcb_routes
     rows itself — no second op='route' leg exists."""
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="tiny-topo", args=_TINY).body
+    assert "created" in handler.put(id="tiny-topo", args=_TINY).body
     # force=True rides the place gate's escape hatch: the proxy placer
     # prices crossings + length only, so its pose can carry a placement
     # error the never-worse gate would refuse.
-    side, stage = tb._topo_side(store, pcb, "tiny-topo", seed=1, effort=200, force=True)
+    side, stage = topo_bench_job("tiny-topo", seed=1, effort=200, force=True)
     assert stage.crossings is not None and stage.evals is not None, side.note
     assert side.nets == 2, side.note
     assert side.routed is not None and side.routed > 0, side.note
-    ref = store.get_ref(kind="pcb", id="tiny-topo")
+    ref = records.get_ref(kind="pcb", id="tiny-topo")
     assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    assert any(r["ctype"] == "track" for r in store.pcb_copper_list(board_id))
+    assert any(
+        r["ctype"] == "track" for r in (design(ref.slug).routes or {}).get("copper", [])
+    )
     # The route stage's own report rides the job ref's meta.
-    with store.pool.connection() as conn:
-        job = conn.execute(
-            "SELECT meta FROM refs WHERE kind = 'job' AND parent_id = %s "
-            "ORDER BY ref_id DESC LIMIT 1",
-            (ref.id,),
-        ).fetchone()
+    job = records.get_ref(kind="job", id=_latest_job(records, ref.id))
     assert job is not None
-    route_meta = (job[0].get("topo_run") or {}).get("route") or {}
+    route_meta = (job.meta.get("topo_run") or {}).get("route") or {}
     assert route_meta.get("nets") == 2
     assert route_meta.get("realized", 0) > 0
     assert route_meta.get("tracks", 0) > 0
@@ -320,7 +311,10 @@ def test_topo_place_writes_copper(store: Store) -> None:
 
 
 def test_topo_route_widen_oracle_respects_class_min_clearance(
-    store: Store,
+    handler,
+    design,
+    topo_bench_job,
+    records,
 ) -> None:
     """gr520904 S6 follow-up on the job seam: ``_topo_route``'s widen
     oracle must judge against the resolved per-net rules — a class's
@@ -328,7 +322,7 @@ def test_topo_route_widen_oracle_respects_class_min_clearance(
     sees. The fixed-pose board runs a GND rail 0.94 mm under an
     hv-classed pad: the capability floor would still take the 1.0 mm
     ladder step (0.44 gap), the class floor forces 0.25."""
-    design: dict[str, Any] = {
+    batch: dict[str, Any] = {
         "footprints": [
             {
                 "name": "sip2w",
@@ -385,47 +379,39 @@ def test_topo_route_widen_oracle_respects_class_min_clearance(
         "net_classes": {"hv": {"min_clearance_mm": 0.8}},
         "features": [closed_outline(0.0, 0.0, 30.0, 15.0)],
     }
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="widen-cls", args=design).body
-    side, _stage = tb._topo_side(
-        store, pcb, "widen-cls", seed=1, effort=200, force=True
-    )
+    assert "created" in handler.put(id="widen-cls", args=batch).body
+    side, _stage = topo_bench_job("widen-cls", seed=1, effort=200, force=True)
     assert side.routed == 2, side.note
-    ref = store.get_ref(kind="pcb", id="widen-cls")
+    ref = records.get_ref(kind="pcb", id="widen-cls")
     assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
     gnd_widths = {
         r["width_mm"]
-        for r in store.pcb_copper_list(board_id)
+        for r in (design(ref.slug).routes or {}).get("copper", [])
         if r["ctype"] == "track" and r["net"] == "GND"
     }
     assert gnd_widths == {0.25}
 
 
-def _latest_job(store: Store, ref_id: int) -> int:
-    with store.pool.connection() as conn:
-        job = conn.execute(
-            "SELECT ref_id FROM refs WHERE kind = 'job' AND parent_id = %s "
-            "ORDER BY ref_id DESC LIMIT 1",
-            (ref_id,),
-        ).fetchone()
-    assert job is not None
-    return int(job[0])
+def _latest_job(records, ref_id):
+    jobs = records.recent_refs(["job"], parent_id=ref_id, limit=None)
+    assert jobs
+    return max(j.id for j in jobs)
 
 
 def _copper_key(row: dict[str, Any]) -> str:
     return json.dumps(row, sort_keys=True, default=str)
 
 
-def test_topo_route_is_opt_in_default_off(store: Store) -> None:
+def test_topo_route_is_opt_in_default_off(
+    handler, design, run_queued_place, records
+) -> None:
     """GRIPE_FIX ruling: routing is opt-in — a ``placer='topo'`` job
     with no ``route`` arg places only: stored copper stays untouched
     and ``meta.topo_run.route`` is absent."""
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="tiny-topo-noroute", args=_TINY).body
-    ref = store.get_ref(kind="pcb", id="tiny-topo-noroute")
+    assert "created" in handler.put(id="tiny-topo-noroute", args=_TINY).body
+    ref = records.get_ref(kind="pcb", id="tiny-topo-noroute")
     assert ref is not None
-    enq = pcb.put(
+    enq = handler.put(
         id="tiny-topo-noroute",
         args={
             "op": "place",
@@ -436,16 +422,19 @@ def test_topo_route_is_opt_in_default_off(store: Store) -> None:
         },
     )
     assert "enqueued" in enq.body
-    _job, status, _wall = tb._drain(store, ref.id)
-    assert status == tb.SUCCEEDED
-    board_id = store.pcb_ensure_board(ref.id)
-    assert store.pcb_copper_list(board_id) == []
-    topo_run = tb._job_meta(store, _latest_job(store, ref.id)).get("topo_run") or {}
+    run_queued_place(ref.id)
+    assert (design(ref.slug).routes or {}).get("copper", []) == []
+    topo_run = (
+        records.get_ref(kind="job", id=_latest_job(records, ref.id)).meta.get(
+            "topo_run"
+        )
+        or {}
+    )
     assert "route" not in topo_run
 
 
 def test_topo_route_empty_result_keeps_stored_copper(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    handler, design, topo_bench_job, records, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """An empty route result never wipes stored copper: the copper
     replace AND the ``pcb_routes`` rewrite are skipped together, so
@@ -456,17 +445,13 @@ def test_topo_route_empty_result_keeps_stored_copper(
     from precis_pcb import realize as pcb_realize
     from precis_pcb.topoplace import realise as _tprealise
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="tiny-topo-empty", args=_TINY).body
-    side, _stage = tb._topo_side(
-        store, pcb, "tiny-topo-empty", seed=1, effort=200, force=True
-    )
-    ref = store.get_ref(kind="pcb", id="tiny-topo-empty")
+    assert "created" in handler.put(id="tiny-topo-empty", args=_TINY).body
+    side, _stage = topo_bench_job("tiny-topo-empty", seed=1, effort=200, force=True)
+    ref = records.get_ref(kind="pcb", id="tiny-topo-empty")
     assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    seeded = store.pcb_copper_list(board_id)
+    seeded = (design(ref.slug).routes or {}).get("copper", [])
     assert any(r["ctype"] == "track" for r in seeded), side.note
-    seeded_routes = store.pcb_routes_get(ref.id)
+    seeded_routes = design(ref.slug).routes["routes"]
 
     empty_plan = types.SimpleNamespace(
         pieces=(),
@@ -486,17 +471,19 @@ def test_topo_route_empty_result_keeps_stored_copper(
     )
     # a different seed guarantees a fresh job (the idem key covers
     # params + design state, so a repeat run could collapse onto run 1)
-    tb._topo_side(store, pcb, "tiny-topo-empty", seed=2, effort=200, force=True)
-    copper = store.pcb_copper_list(board_id)
+    topo_bench_job("tiny-topo-empty", seed=2, effort=200, force=True)
+    copper = (design(ref.slug).routes or {}).get("copper", [])
     assert sorted(map(_copper_key, copper)) == sorted(map(_copper_key, seeded))
     # the per-net status rows are kept verbatim — they describe the
     # stored copper, which the empty route left in place
-    routes = store.pcb_routes_get(ref.id)
+    routes = design(ref.slug).routes["routes"]
     assert {k: _copper_key(v) for k, v in routes.items()} == {
         k: _copper_key(v) for k, v in seeded_routes.items()
     }
-    job_id = _latest_job(store, ref.id)
-    route_meta = (tb._job_meta(store, job_id).get("topo_run") or {}).get("route")
+    job_id = _latest_job(records, ref.id)
+    route_meta = (
+        records.get_ref(kind="job", id=job_id).meta.get("topo_run") or {}
+    ).get("route")
     assert route_meta is not None and route_meta.get("nets") == 2
     # gr540907: the meta may not silently disagree with the stored rows —
     # a skipped write-back says so and names the kept tallies.
@@ -508,12 +495,12 @@ def test_topo_route_empty_result_keeps_stored_copper(
         1 for r in seeded if r["ctype"] == "track"
     )
     assert "route produced nothing; stored copper kept" in tb.job_summary_text(
-        store, job_id
+        records, job_id
     )
 
 
 def test_topo_route_copper_and_route_rows_write_atomically(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    handler, design, topo_bench_job, records, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``pcb_copper_replace`` + ``pcb_routes_write`` share one tx: a
     routes-write raise rolls the copper replace back — the seeded
@@ -524,15 +511,11 @@ def test_topo_route_copper_and_route_rows_write_atomically(
     from precis_pcb import realize as pcb_realize
     from precis_pcb.topoplace import realise as _tprealise
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="tiny-topo-atomic", args=_TINY).body
-    side, _stage = tb._topo_side(
-        store, pcb, "tiny-topo-atomic", seed=1, effort=200, force=True
-    )
-    ref = store.get_ref(kind="pcb", id="tiny-topo-atomic")
+    assert "created" in handler.put(id="tiny-topo-atomic", args=_TINY).body
+    side, _stage = topo_bench_job("tiny-topo-atomic", seed=1, effort=200, force=True)
+    ref = records.get_ref(kind="pcb", id="tiny-topo-atomic")
     assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    seeded = store.pcb_copper_list(board_id)
+    seeded = (design(ref.slug).routes or {}).get("copper", [])
     assert any(r["ctype"] == "track" for r in seeded), side.note
 
     # A different result than the seeded copper — if the replace had
@@ -566,19 +549,19 @@ def test_topo_route_copper_and_route_rows_write_atomically(
     def _boom(*_a: Any, **_k: Any) -> int:
         raise RuntimeError("boom mid-write")
 
-    monkeypatch.setattr(store, "pcb_routes_write", _boom)
-    tb._topo_side(store, pcb, "tiny-topo-atomic", seed=2, effort=200, force=True)
-    copper = store.pcb_copper_list(board_id)
+    monkeypatch.setattr(JobEdit, "pcb_routes_write", _boom)
+    topo_bench_job("tiny-topo-atomic", seed=2, effort=200, force=True)
+    copper = (design(ref.slug).routes or {}).get("copper", [])
     assert sorted(map(_copper_key, copper)) == sorted(map(_copper_key, seeded))
     assert not any(r.get("width_mm") == 0.99 for r in copper)
-    job_id = _latest_job(store, ref.id)
+    job_id = _latest_job(records, ref.id)
     assert "topo-route: raised RuntimeError: boom mid-write" in tb.job_summary_text(
-        store, job_id
+        records, job_id
     )
 
 
 def test_topo_route_raise_fails_the_job_loudly(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    handler, topo_bench_job, records, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """S1: a raised route-stage error fails the job — never 'succeeded,
     0 copper'. ``meta.topo_run.route.error`` carries the raise text and
@@ -586,125 +569,31 @@ def test_topo_route_raise_fails_the_job_loudly(
     refusal."""
     from precis_pcb.topoplace import realise as _tprealise
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="tiny-topo-raise", args=_TINY).body
+    assert "created" in handler.put(id="tiny-topo-raise", args=_TINY).body
 
     def _boom(*_a: Any, **_k: Any) -> Any:
         raise RuntimeError("mesh exploded")
 
     monkeypatch.setattr(_tprealise, "route_design", _boom)
-    side, _stage = tb._topo_side(
-        store, pcb, "tiny-topo-raise", seed=1, effort=200, force=True
-    )
+    side, _stage = topo_bench_job("tiny-topo-raise", seed=1, effort=200, force=True)
     assert side.routed is None
     assert side.note == "topo route stage raised: RuntimeError: mesh exploded"
-    ref = store.get_ref(kind="pcb", id="tiny-topo-raise")
+    ref = records.get_ref(kind="pcb", id="tiny-topo-raise")
     assert ref is not None
-    job_id = _latest_job(store, ref.id)
-    route_meta = (tb._job_meta(store, job_id).get("topo_run") or {}).get("route")
+    job_id = _latest_job(records, ref.id)
+    route_meta = (
+        records.get_ref(kind="job", id=job_id).meta.get("topo_run") or {}
+    ).get("route")
     assert route_meta == {"error": "RuntimeError: mesh exploded"}
 
 
-# Opt-in only (scripts/pcb-topo-bench): the whole set runs two real
-# job-path pipelines per board — heater's anneal+route alone passes the
-# 300s global. 1h ceiling so a hung run still fails loudly.
-@pytest.mark.slow
-@pytest.mark.timeout(3600)
-@pytest.mark.skipif(
-    not os.environ.get("PRECIS_PCB_TOPO_BENCH_OUT"),
-    reason="opt-in: scripts/pcb-topo-bench sets PRECIS_PCB_TOPO_BENCH_OUT",
-)
-def test_topo_bench_table(store: Store) -> None:
-    rows = tb.run_bench(store)
-    out = Path(os.environ["PRECIS_PCB_TOPO_BENCH_OUT"])
-    out.parent.mkdir(parents=True, exist_ok=True)
-    from datetime import UTC, datetime
-
-    generated = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    out.write_text(
-        f"pcb topo-place vs anneal+vroute — {generated} UTC\n\n"
-        + tb.render(rows)
-        + "\n",
-        encoding="utf-8",
-    )
-    out.with_suffix(".json").write_text(
-        json.dumps(tb.bench_json(rows, generated_utc=generated), indent=1) + "\n",
-        encoding="utf-8",
-    )
-    print(tb.render(rows))
-    assert rows
-    assert all(r.anneal.nets is None or r.anneal.nets > 0 for r in rows)
-
-
-# ── _drain strict/lenient (gr524304) ────────────────────────────────────
-
-
-def _drain_fixture_refs(store: Store) -> tuple[int, int, int]:
-    """A board parent + the just-enqueued target job + a stray queued job
-    sharing the dev DB."""
-    parent = store.insert_ref(kind="pcb", slug="drain-gr524304", title="b", meta={})
-    target = store.insert_ref(kind="job", slug=None, title="target", meta={})
-    stray = store.insert_ref(kind="job", slug=None, title="stray", meta={})
-    return int(parent.id), int(target.id), int(stray.id)
-
-
-def test_drain_lenient_tolerates_stray_claims(
-    store: Store,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """gr524304: strict=False keeps passing while a stray queued job
-    shares the dev DB — the target still finishes and _drain returns,
-    noting the unexpected claim count instead of failing AFTER the real
-    work already ran."""
-    from precis.store import Tag
-
-    parent_id, target_id, _stray_id = _drain_fixture_refs(store)
-    calls = {"n": 0}
-
-    def _fake_pass(_store: Store, *, limit: int) -> dict[str, int]:
-        calls["n"] += 1
-        if calls["n"] == 1:
-            # The stray shares the pass: two claims where the strict
-            # assert expects exactly one.
-            return {"claimed": 2, "ok": 2, "failed": 0}
-        store.add_tag(
-            target_id,
-            Tag.parse_strict("STATUS:succeeded", kind="job"),
-            set_by="agent",
-            replace_prefix=True,
-        )
-        return {"claimed": 1, "ok": 1, "failed": 0}
-
-    monkeypatch.setattr(tb, "run_job_inproc_pass", _fake_pass)
-
-    job_id, status, wall = tb._drain(
-        store, parent_id, target_job_id=target_id, strict=False
-    )
-
-    assert (job_id, status) == (target_id, tb.SUCCEEDED)
-    assert wall >= 0.0
-    assert "claimed 2 job(s), not 1" in capsys.readouterr().out
-
-
-def test_drain_strict_still_raises_on_stray_claims(
-    store: Store, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The default stays exact: one pass claiming anything but exactly
-    one job is the AssertionError the bench has always raised."""
-    parent_id, target_id, _stray_id = _drain_fixture_refs(store)
-
-    def _fake_pass(_store: Store, *, limit: int) -> dict[str, int]:
-        return {"claimed": 2, "ok": 2, "failed": 0}
-
-    monkeypatch.setattr(tb, "run_job_inproc_pass", _fake_pass)
-
-    with pytest.raises(AssertionError, match="expected a queued job"):
-        tb._drain(store, parent_id, target_job_id=target_id)
-
-
 def test_topo_route_all_withdrawn_writes_failed_rows_and_not_run(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    handler,
+    design,
+    board_reader,
+    topo_bench_job,
+    records,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """gr537831 review: an emit set withdrawn whole produced no
     copper, and the route stage used to skip BOTH writes — no
@@ -718,8 +607,7 @@ def test_topo_route_all_withdrawn_writes_failed_rows_and_not_run(
     from precis_pcb import realize as pcb_realize
     from precis_pcb.topoplace import realise as _tprealise
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="tiny-topo-severed", args=_TINY).body
+    assert "created" in handler.put(id="tiny-topo-severed", args=_TINY).body
     severed_plan = types.SimpleNamespace(
         pieces=(),
         vias=(),
@@ -736,16 +624,15 @@ def test_topo_route_all_withdrawn_writes_failed_rows_and_not_run(
         "route_design",
         lambda *a, **k: (severed_plan, pcb_realize.RealizeResult((), (), ())),
     )
-    side, _stage = tb._topo_side(
-        store, pcb, "tiny-topo-severed", seed=1, effort=200, force=True
-    )
-    ref = store.get_ref(kind="pcb", id="tiny-topo-severed")
+    side, _stage = topo_bench_job("tiny-topo-severed", seed=1, effort=200, force=True)
+    ref = records.get_ref(kind="pcb", id="tiny-topo-severed")
     assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    assert store.pcb_copper_list(board_id) == []
+    assert (design(ref.slug).routes or {}).get("copper", []) == []
     # the run's verdict landed: every multi-member net is failed, not
     # 'unrouted' by default.
-    status = {r["name"]: r["status"] for r in store.pcb_route_status(ref.id)}
+    status = {
+        r["name"]: r["status"] for r in board_reader(ref.id).pcb_route_status(ref.id)
+    }
     assert status == {"N1": "failed", "N2": "failed"}
     # the bench never reads a missing DRC run as a clean 0.
     assert side.drc_errors is None
@@ -800,7 +687,7 @@ def _shove_fakes(
 
 
 def test_topo_route_shove_commits_the_routed_pose(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    handler, design, topo_bench_job, records, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """gr541685: a shove-kept plan was routed at a SHOVED pose but the
     board kept the anneal pose — persisted copper landed ~δ off the
@@ -811,8 +698,7 @@ def test_topo_route_shove_commits_the_routed_pose(
 
     from precis_pcb import realize as pcb_realize
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="tiny-topo-shove", args=_TINY).body
+    assert "created" in handler.put(id="tiny-topo-shove", args=_TINY).body
 
     def _plan(**kw: Any) -> Any:
         fields = {
@@ -844,28 +730,30 @@ def test_topo_route_shove_commits_the_routed_pose(
         (_plan(no_via=(0,)), pcb_realize.RealizeResult((), (), ())),
         (_plan(), pcb_realize.RealizeResult((marker,), (), ())),
     )
-    side, _stage = tb._topo_side(
-        store, pcb, "tiny-topo-shove", seed=1, effort=200, force=True
-    )
-    ref = store.get_ref(kind="pcb", id="tiny-topo-shove")
+    side, _stage = topo_bench_job("tiny-topo-shove", seed=1, effort=200, force=True)
+    ref = records.get_ref(kind="pcb", id="tiny-topo-shove")
     assert ref is not None
-    job_id = _latest_job(store, ref.id)
-    route_meta = (tb._job_meta(store, job_id).get("topo_run") or {}).get("route")
+    job_id = _latest_job(records, ref.id)
+    route_meta = (
+        records.get_ref(kind="job", id=job_id).meta.get("topo_run") or {}
+    ).get("route")
     assert route_meta is not None and "error" not in route_meta, side.note
     assert calls["route"] == 2 and route_meta["route_shove_rounds"] == 1
-    board_id = store.pcb_ensure_board(ref.id)
-    assert any(r.get("width_mm") == 0.2 for r in store.pcb_copper_list(board_id))
+    assert any(
+        r.get("width_mm") == 0.2
+        for r in (design(ref.slug).routes or {}).get("copper", [])
+    )
     # The routed pose is the committed pose: every stored instance sits
     # at the (x, y) the second route call ran at for that refdes.
     routed = calls["poses"][1]
     stored = {
-        i["refdes"]: (i["x"], i["y"]) for i in store.pcb_graph(ref.id)["instances"]
+        i["refdes"]: (i["x"], i["y"]) for i in design(ref.slug).batch()["components"]
     }
     for refdes, xy in routed.items():
         assert stored[refdes] == pytest.approx(xy, abs=1e-6)
     # The run record replays the same pose — stamped off the final ir,
     # after the route stage decided what actually committed.
-    record = tb._job_meta(store, job_id).get("run_record") or {}
+    record = records.get_ref(kind="job", id=job_id).meta.get("run_record") or {}
     poses = record.get("poses") or {}
     assert set(poses) == set(stored)
     for refdes, p in poses.items():
@@ -873,7 +761,7 @@ def test_topo_route_shove_commits_the_routed_pose(
 
 
 def test_topo_route_shove_empty_keeps_committed_pose(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    handler, design, topo_bench_job, records, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """gr541685 edge: a shoved plan that wins but emits NO copper
     persists nothing — the stored pose stays the anneal pose (matching
@@ -883,8 +771,7 @@ def test_topo_route_shove_empty_keeps_committed_pose(
 
     from precis_pcb import realize as pcb_realize
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="tiny-topo-shove-empty", args=_TINY).body
+    assert "created" in handler.put(id="tiny-topo-shove-empty", args=_TINY).body
 
     def _plan(**kw: Any) -> Any:
         fields = {
@@ -907,26 +794,26 @@ def test_topo_route_shove_empty_keeps_committed_pose(
         (_plan(no_via=(0,)), pcb_realize.RealizeResult((), (), ())),
         (_plan(), pcb_realize.RealizeResult((), (), ())),
     )
-    tb._topo_side(store, pcb, "tiny-topo-shove-empty", seed=1, effort=200, force=True)
-    ref = store.get_ref(kind="pcb", id="tiny-topo-shove-empty")
+    topo_bench_job("tiny-topo-shove-empty", seed=1, effort=200, force=True)
+    ref = records.get_ref(kind="pcb", id="tiny-topo-shove-empty")
     assert ref is not None
     assert calls["route"] == 2
     # Nothing persisted: stored poses keep the pose0 the place stage
     # committed — the shoved pose was only probed.
     routed0 = calls["poses"][0]
     stored = {
-        i["refdes"]: (i["x"], i["y"]) for i in store.pcb_graph(ref.id)["instances"]
+        i["refdes"]: (i["x"], i["y"]) for i in design(ref.slug).batch()["components"]
     }
     for refdes, xy in routed0.items():
         assert stored[refdes] == pytest.approx(xy, abs=1e-6)
-    job_id = _latest_job(store, ref.id)
-    record = tb._job_meta(store, job_id).get("run_record") or {}
+    job_id = _latest_job(records, ref.id)
+    record = records.get_ref(kind="job", id=job_id).meta.get("run_record") or {}
     for refdes, p in (record.get("poses") or {}).items():
         assert (p["x"], p["y"]) == pytest.approx(stored[refdes], abs=1e-6)
 
 
 def test_topo_route_legalise_pose_skips_the_failure_push(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    handler, design, topo_bench_job, records, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """td598637: the LP legalise re-route PRECEDES the failure-push
     shove — a ``route_design`` that surfaces a part pose on
@@ -943,8 +830,7 @@ def test_topo_route_legalise_pose_skips_the_failure_push(
     from precis_pcb.topoplace import realise as _tprealise
     from precis_pcb.topoplace import shove as _tpshove
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="tiny-topo-legalise", args=_TINY).body
+    assert "created" in handler.put(id="tiny-topo-legalise", args=_TINY).body
 
     def _plan(**kw: Any) -> Any:
         fields = {
@@ -1023,13 +909,13 @@ def test_topo_route_legalise_pose_skips_the_failure_push(
     monkeypatch.setattr(_tprealise, "route_design", _fake_route)
     monkeypatch.setattr(pcb_place, "_route_failure_pushes", _pushes)
 
-    side, _stage = tb._topo_side(
-        store, pcb, "tiny-topo-legalise", seed=1, effort=200, force=True
-    )
-    ref = store.get_ref(kind="pcb", id="tiny-topo-legalise")
+    side, _stage = topo_bench_job("tiny-topo-legalise", seed=1, effort=200, force=True)
+    ref = records.get_ref(kind="pcb", id="tiny-topo-legalise")
     assert ref is not None
-    job_id = _latest_job(store, ref.id)
-    route_meta = (tb._job_meta(store, job_id).get("topo_run") or {}).get("route")
+    job_id = _latest_job(records, ref.id)
+    route_meta = (
+        records.get_ref(kind="job", id=job_id).meta.get("topo_run") or {}
+    ).get("route")
     assert route_meta is not None and "error" not in route_meta, side.note
     # the LP re-route ran once; the push round was skipped whole
     # (_route_failure_pushes never ran; a post-route shove_pose call
@@ -1042,7 +928,7 @@ def test_topo_route_legalise_pose_skips_the_failure_push(
     # the legalise pose commits like a kept shove pose (gr541685)
     routed = calls["poses"][1]
     stored = {
-        i["refdes"]: (i["x"], i["y"]) for i in store.pcb_graph(ref.id)["instances"]
+        i["refdes"]: (i["x"], i["y"]) for i in design(ref.slug).batch()["components"]
     }
     for refdes, xy in routed.items():
         assert stored[refdes] == pytest.approx(xy, abs=1e-6)
@@ -1050,7 +936,12 @@ def test_topo_route_legalise_pose_skips_the_failure_push(
 
 @pytest.mark.parametrize("legalise_rounds", [1, 3])
 def test_topo_route_legalise_keep_best_then_pushes(
-    store: Store, monkeypatch: pytest.MonkeyPatch, legalise_rounds: int
+    handler,
+    design,
+    topo_bench_job,
+    records,
+    monkeypatch: pytest.MonkeyPatch,
+    legalise_rounds: int,
 ) -> None:
     """Stop on a tie or after three improving rounds with candidates left.
 
@@ -1065,8 +956,7 @@ def test_topo_route_legalise_keep_best_then_pushes(
     from precis_pcb.topoplace import realise as _tprealise
     from precis_pcb.topoplace import shove as _tpshove
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="tiny-topo-legalise-push", args=_TINY).body
+    assert "created" in handler.put(id="tiny-topo-legalise-push", args=_TINY).body
 
     def _plan(**kw: Any) -> Any:
         fields = {
@@ -1158,13 +1048,15 @@ def test_topo_route_legalise_keep_best_then_pushes(
     monkeypatch.setattr(_tprealise, "route_design", _fake_route)
     monkeypatch.setattr(pcb_place, "_route_failure_pushes", _pushes)
 
-    side, _stage = tb._topo_side(
-        store, pcb, "tiny-topo-legalise-push", seed=1, effort=200, force=True
+    side, _stage = topo_bench_job(
+        "tiny-topo-legalise-push", seed=1, effort=200, force=True
     )
-    ref = store.get_ref(kind="pcb", id="tiny-topo-legalise-push")
+    ref = records.get_ref(kind="pcb", id="tiny-topo-legalise-push")
     assert ref is not None
-    job_id = _latest_job(store, ref.id)
-    route_meta = (tb._job_meta(store, job_id).get("topo_run") or {}).get("route")
+    job_id = _latest_job(records, ref.id)
+    route_meta = (
+        records.get_ref(kind="job", id=job_id).meta.get("topo_run") or {}
+    ).get("route")
     assert route_meta is not None and "error" not in route_meta, side.note
     assert calls["route"] == legalise_rounds + 2
     assert route_meta["route_legalise_rounds"] == legalise_rounds
@@ -1179,7 +1071,7 @@ def test_topo_route_legalise_keep_best_then_pushes(
     assert route_meta["route_shove_mm"] == (abs(dx) + abs(dy)) * len(shove_pose_arg)
     routed = calls["poses"][-1]
     stored = {
-        i["refdes"]: (i["x"], i["y"]) for i in store.pcb_graph(ref.id)["instances"]
+        i["refdes"]: (i["x"], i["y"]) for i in design(ref.slug).batch()["components"]
     }
     for refdes, xy in routed.items():
         assert stored[refdes] == pytest.approx(xy, abs=1e-6)

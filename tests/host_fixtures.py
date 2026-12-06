@@ -10,6 +10,7 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import count
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -220,6 +221,80 @@ def run_job(host, records):
 
 
 @pytest.fixture
+def seed_board(handler, host):
+    """Put a batch and return its design number for a worker or kind hook."""
+
+    def seed(slug, batch):
+        handler.put(id=slug, args=batch)
+        number = host.documents().thing(slug)
+        assert number is not None
+        return number
+
+    return seed
+
+
+class _PlaceContext(SimpleNamespace):
+    @property
+    def summaries(self):
+        return [
+            (event["kind"], event["text"])
+            for event in self.observations()["events"]
+            if event["call"] == "append_chunk"
+        ]
+
+    @property
+    def failures(self):
+        return [
+            (event["message"], event["kwargs"].get("failure_class"))
+            for event in self.observations()["events"]
+            if event["call"] == "record_failure"
+        ]
+
+    @property
+    def meta(self):
+        return self.store.get_ref(kind="job", id=self.ref_id).meta
+
+
+@pytest.fixture
+def place_context(host, records):
+    """Observe dispatch callbacks, including callbacks before a refusal."""
+
+    def create(params):
+        job = records.insert_ref(
+            kind="job",
+            slug=None,
+            title="Place",
+            parent_id=params["pcb_ref_id"],
+            meta={"executor": "job_inproc", "job_type": "pcb_place", "params": params},
+        )
+        ctx, _, observations = job_context(records, job, None)
+        fields = dict(vars(ctx))
+        del fields["meta"]  # Read back the metadata persisted by the worker.
+        return _PlaceContext(host=host, observations=observations, **fields)
+
+    return create
+
+
+@pytest.fixture
+def job_reader(host, records):
+    from precis_pcb.design_jobs import JobEdit
+
+    return lambda number: JobEdit.for_number(host, records, number)
+
+
+@pytest.fixture
+def board_reader(handler):
+    """Open the current document reader for a kernel or a core kind hook."""
+
+    def read(number):
+        target, ref = handler._read_target(number)
+        assert ref is not None
+        return target.store
+
+    return read
+
+
+@pytest.fixture
 def run_queued_place(records, run_job):
     """Run the place job queued by the put and require it to finish successfully."""
 
@@ -232,6 +307,35 @@ def run_queued_place(records, run_job):
         )
         run_job("pcb_place", job.id)
         assert Tag.closed("STATUS", "succeeded") in records.tags_for(job.id)
+
+    return run
+
+
+@pytest.fixture
+def reference_place(run_queued_place, records, board_reader):
+    """Keep the per-seed diagnostic written by the reference-board tests."""
+
+    def run(parent):
+        try:
+            run_queued_place(parent)
+        finally:
+            (job,) = records.recent_refs(["job"], parent_id=parent, limit=None)
+            (status,) = [
+                t.value for t in records.tags_for(job.id) if t.prefix == "STATUS"
+            ]
+            seed = job.meta["params"].get("seed", 0)
+            path = (
+                Path(".scratch/r14-route-gate")
+                / f"reference-{job.meta['job_type']}-seed{seed}.json"
+            )
+            path.parent.mkdir(parents=True, exist_ok=True)
+            data = dict(
+                job_id=job.id,
+                status=status,
+                meta=job.meta,
+                routes=board_reader(parent).pcb_routes_get(parent),
+            )
+            path.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
 
     return run
 
@@ -449,6 +553,7 @@ class MemoryRecords:
         self._allocate = host.documents().allocate
         self._lock = host.documents()._lock
         self._refs = {}
+        self._hints = []
         self._heartbeats = {}
         self._edges = {}
         self._tags = defaultdict(dict)
@@ -647,8 +752,18 @@ class MemoryRecords:
             ]
         )
 
+    def emit_hint(self, hint):
+        self._hints.append(hint)
+
     def list_refs(
-        self, *, kind=None, order_by="updated_desc", id_max=None, limit=50, offset=0
+        self,
+        *,
+        kind=None,
+        order_by="updated_desc",
+        id_max=None,
+        id_min=None,
+        limit=50,
+        offset=0,
     ):
         kinds = {kind} if isinstance(kind, str) else kind
         rows = [
@@ -657,6 +772,7 @@ class MemoryRecords:
             if ref.retired_at is None
             and (kinds is None or ref.kind in kinds)
             and (id_max is None or ref.id <= id_max)
+            and (id_min is None or ref.id >= id_min)
         ]
         field, direction = order_by.rsplit("_", 1)
         attr = {"id": "id", "updated": "updated_at", "created": "created_at"}[field]
@@ -1053,6 +1169,56 @@ class MemoryRecords:
             [row for row in self._chunks[ref_id] if row.chunk_kind == chunk_kind]
         )
 
+    def pcb_job_run_files(self, job_id):
+        job = self.get_ref(kind="job", id=job_id)
+        run = job.meta.get("topo_run") if job else None
+        if not isinstance(run, dict):
+            return None
+        files = run.get("files")
+        files = dict(files) if isinstance(files, dict) else {}
+        summary = files.get("summary.txt")
+        route = run.get("route")
+        return {
+            "files": files,
+            "summary": str(summary) if summary is not None else "",
+            "route": dict(route) if isinstance(route, dict) else {},
+        }
+
+    def checklist_sources_text(self, checklist_id, conn):
+        from precis.store import Store
+
+        return Store.checklist_sources_text(self, checklist_id, conn)
+
+    def checklist_note_bodies(self, checklist_id, *, conn=None):
+        return [
+            r["body"]
+            for r in self._notes
+            if r["checklist_id"] == checklist_id and r["retired_at"] is None
+        ]
+
+    def checklist_verdict_evidence_texts(self, checklist_id, *, conn=None):
+        current = {
+            (r["target_ref_id"], r["item_name"]): r["evidence"]
+            for r in self._verdicts
+            if r["checklist_id"] == checklist_id and r["retired_at"] is None
+        }
+        return [
+            text
+            for evidence in current.values()
+            for text in (evidence or {}).values()
+            if isinstance(text, str) and text.strip()
+        ]
+
+    def checklist_graph_ref_id(self, checklist_id, *, conn=None):
+        return next(
+            (
+                r.id
+                for r in self._refs.values()
+                if r.kind == "checklist" and r.meta.get("checklist_id") == checklist_id
+            ),
+            None,
+        )
+
     def checklist_create(self, *, name, origin="local", default_for=None, conn=None):
         row = dict(
             id=len(self._checklists) + 1,
@@ -1396,7 +1562,23 @@ def append_conversation_turn(
 
 @pytest.fixture
 def host():
-    return MemoryHost(allocate=count(1).__next__)
+    host = MemoryHost(allocate=count(1).__next__)
+    queue = host.jobs.queue
+
+    def queue_job(**request):
+        reply = queue(**request)
+        if reply.reused:
+            return replace(
+                reply,
+                body=(
+                    f"existing job id={reply.ref_id} for idem_key={request['idem_key']!r} "
+                    "is still active (returning that id instead of creating a duplicate)"
+                ),
+            )
+        return reply
+
+    host.jobs.queue = queue_job
+    return host
 
 
 @pytest.fixture
@@ -1675,6 +1857,109 @@ def secured_web_client(host, records, handler, tmp_path):
         host, records, tmp_path, handler=handler, auth_required=True
     ) as client:
         yield client
+
+
+@pytest.fixture
+def host_hooks(host, records, monkeypatch):
+    """Supply the memory host when core discovers a PCB hook by class."""
+    from functools import partial
+
+    from precis import dispatch
+    from precis.handlers.checklist import ChecklistHandler
+
+    lock_definition = ChecklistHandler._lock_definition
+
+    def lock(checklist_id, conn):
+        # MemoryRecords.atomic already holds the shared writer lock.
+        if conn is not records:
+            lock_definition(checklist_id, conn)
+
+    monkeypatch.setattr(ChecklistHandler, "_lock_definition", staticmethod(lock))
+    lookup = dispatch.kind_hook
+
+    def bound(kind, method):
+        hook = lookup(kind, method)
+        if kind == "pcb" and method in {
+            "checklist_bridge",
+            "checklist_default_applies",
+            "drc_clean_verdict",
+        }:
+            return partial(hook, host=host)
+        return hook
+
+    monkeypatch.setattr(dispatch, "kind_hook", bound)
+
+
+@pytest.fixture
+def review_job(run_job):
+    def run(number, **params):
+        events = run_job("pcb_review", number, **params)["events"]
+        return (
+            [
+                e["text"]
+                for e in events
+                if e["call"] == "append_chunk" and e["kind"] == "job_summary"
+            ],
+            [e["message"] for e in events if e["call"] == "record_failure"],
+        )
+
+    return run
+
+
+@pytest.fixture
+def model_answer(host, monkeypatch):
+    """Answer through the host model interface and retain its request log."""
+    from tests.test_pcb_review_job import _Model
+
+    ask = host.models.ask
+
+    def install(answer):
+        model = _Model(answer)
+
+        def reply(**request):
+            host.models.answers.append(model(SimpleNamespace(**request)))
+            return ask(**request)
+
+        monkeypatch.setattr(host.models, "ask", reply)
+        return model
+
+    return install
+
+
+@pytest.fixture
+def topo_bench_job(handler, records, run_job, job_reader, monkeypatch):
+    """Run the benchmark's one-board path with document measurements and memory jobs."""
+    from time import monotonic
+
+    from tests.fixtures.pcb import topo_bench as bench
+
+    def drain(rows, parent):
+        (job,) = [
+            j
+            for j in rows.recent_refs(["job"], parent_id=parent, limit=None)
+            if Tag.closed("STATUS", "queued") in rows.tags_for(j.id)
+        ]
+        start = monotonic()
+        run_job("pcb_place", job.id)
+        (status,) = [t.value for t in rows.tags_for(job.id) if t.prefix == "STATUS"]
+        return job.id, status, monotonic() - start
+
+    measure = bench._measure
+
+    def measure_documents(rows, pcb, slug, wall):
+        target, ref = pcb._read_target(slug)
+        reader = job_reader(ref.id)
+        # A document has one board; the benchmark asks for its identity.
+        reader.pcb_ensure_board = reader.pcb_board_ref_id
+        target.store = reader
+        return measure(reader, target, slug, wall)
+
+    monkeypatch.setattr(bench, "_drain", drain)
+    monkeypatch.setattr(bench, "_measure", measure_documents)
+    monkeypatch.setattr(
+        bench, "_job_meta", lambda rows, job: rows.get_ref(kind="job", id=job).meta
+    )
+    return lambda slug, **options: bench._topo_side(records, handler, slug, **options)
 
 
 @pytest.fixture

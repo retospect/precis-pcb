@@ -10,11 +10,9 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import drc as pcb_drc
 from precis_pcb import session as pcb_session
-from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
 
 _RECT = closed_outline(0, 0, 40, 30)["geom"]["path"]
@@ -91,27 +89,20 @@ _DESIGN: dict[str, Any] = {
 }
 
 
-@pytest.mark.db
-def test_op_route_refuses_before_any_outline_check(store) -> None:
+def test_op_route_refuses_before_any_outline_check(handler, records) -> None:
     """Routing is retired (gr515107): ``op='route'`` raises the retired
     refusal — not the outline refusal — and enqueues nothing, on an
     outline-less board and on a closed one alike."""
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(id="no-outline", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="no-outline")
+    handler.put(id="no-outline", args=_DESIGN)
+    ref = records.get_ref(kind="pcb", id="no-outline")
     assert ref is not None
 
     with pytest.raises(BadInput, match="routing is retired") as exc:
-        pcb.put(id="no-outline", args={"op": "route"})
+        handler.put(id="no-outline", args={"op": "route"})
     assert '"op": "place"' in str(exc.value.next)
 
     # A closed outline changes nothing: the op is gone, not gated.
-    pcb.put(id="no-outline", args={"features": [closed_outline()]})
+    handler.put(id="no-outline", args={"features": [closed_outline()]})
     with pytest.raises(BadInput, match="routing is retired"):
-        pcb.put(id="no-outline", args={"op": "route"})
-    with store.pool.connection() as conn:
-        n = conn.execute(
-            "SELECT count(*) FROM refs WHERE kind = 'job' AND parent_id = %s",
-            (ref.id,),
-        ).fetchone()[0]
-    assert n == 0
+        handler.put(id="no-outline", args={"op": "route"})
+    assert records.recent_refs(["job"], parent_id=ref.id, limit=None) == []

@@ -30,12 +30,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
-from precis.store import Store
-from precis.workers.executors._common import TERMINAL, current_status
-from precis.workers.executors.job_inproc import run_job_inproc_pass
-from precis_pcb.handler import PcbHandler
-
 pytestmark = pytest.mark.slow
 
 FIXTURE = Path(__file__).parent / "fixtures" / "pcb" / "motor_power_reference.json"
@@ -50,45 +44,14 @@ def _fanout(connections: list[dict[str, Any]]) -> dict[str, int]:
     return counts
 
 
-def _drain_one_job(store: Store, parent_id: int) -> None:
-    """Drain the queued job most recently enqueued under ``parent_id``.
-
-    Not just "whatever's next in the queue" (gr295496): the shared
-    per-worker test DB can carry an orphaned job left behind by an
-    unrelated test file, and ``run_job_inproc_pass(limit=1)`` claims
-    strict priority/age order, so a stray row — not this design's own
-    job — gets claimed first and its failure misreads as OUR drain
-    failing. Loop passes, tolerating whatever unrelated row lands along
-    the way, until THIS design's own job reaches a terminal status.
-    """
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT ref_id FROM refs WHERE kind = 'job' AND parent_id = %s "
-            "ORDER BY ref_id DESC LIMIT 1",
-            (parent_id,),
-        ).fetchone()
-    assert row is not None, f"no job was ever queued for parent_id={parent_id}"
-    job_ref_id = row[0]
-
-    for _ in range(25):
-        with store.pool.connection() as conn:
-            status = current_status(conn, job_ref_id)
-        if status in TERMINAL:
-            assert status == "succeeded", (
-                f"job {job_ref_id} failed to drain cleanly: status={status!r}"
-            )
-            return
-        result = run_job_inproc_pass(store, limit=1)
-        assert result["claimed"] == 1, f"expected a queued job, got {result}"
-    raise AssertionError(f"job {job_ref_id} never reached a terminal status")
-
-
 @pytest.mark.timeout(300)  # CI worst ~120s x2.5 for runner variance (gr503084)
 @pytest.mark.parametrize("seed", _SEEDS)
 @pytest.mark.nightly(
     reason="42 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
-def test_motor_power_board_place_seed(store: Store, seed: int) -> None:
+def test_motor_power_board_place_seed(
+    handler, records, run_queued_place, seed: int
+) -> None:
     """One test per seed, not one 5-seed loop — the same discipline the
     nano sweep uses (per-seed ids spread over the shards; a single test
     pinned whole to one shard can't be balanced away, gr495187)."""
@@ -98,25 +61,24 @@ def test_motor_power_board_place_seed(store: Store, seed: int) -> None:
     fanout = _fanout(design["connections"])
     fanout2_nets = {name for name, n in fanout.items() if n >= 2}
 
-    pcb = PcbHandler(hub=Hub(store=store))
-
     slug = f"motor-power-ref-s{seed}"
-    created = pcb.put(id=slug, args=design)
+    created = handler.put(id=slug, args=design)
     assert "created" in created.body
-    ref = store.get_ref(kind="pcb", id=slug)
+    ref = records.get_ref(kind="pcb", id=slug)
     assert ref is not None
 
     t0 = time.perf_counter()
-    place_resp = pcb.put(id=slug, args={"op": "place", "seed": seed})
+    place_resp = handler.put(id=slug, args={"op": "place", "seed": seed})
     assert "enqueued" in place_resp.body
-    _drain_one_job(store, ref.id)
+    run_queued_place(ref.id)
     runtime_s = time.perf_counter() - t0
 
     # Routing is retired (gr515107): every fanout>=2 net stays 'unrouted'
     # — the expected state, not a failure. Was the routed-count
     # measurement; the honest population stays fanout >= 2, computed off
     # the fixture so a fixture edit can't drift the two apart.
-    status_rows = store.pcb_route_status(ref.id)
+    target, ref = handler._read_target(ref.slug)
+    status_rows = target.store.pcb_route_status(ref.id)
     non_unrouted = [
         (row["name"], row["status"])
         for row in status_rows
@@ -130,7 +92,7 @@ def test_motor_power_board_place_seed(store: Store, seed: int) -> None:
     # only errors are the per-net `unrouted` rows — the expected
     # unrouted signature (a board with real cached pads gets a real
     # findings table, not the no-copper bail).
-    drc = pcb.get(id=slug, view="drc")
+    drc = handler.get(id=slug, view="drc")
     assert "(pads-only DRC — no routed copper yet)" in drc.body
     error_rules = {
         cols[2]
