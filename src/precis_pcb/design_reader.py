@@ -66,6 +66,8 @@ class DesignReader:
             fold_lines=copy.deepcopy(design.fold_lines or []),
         )
         meta = board["meta"]
+        if design.order is not None:
+            meta.update(copy.deepcopy(design.order))
         if design.phase is not None:
             meta["phase"] = design.phase
         if design.last_place is not None:
@@ -656,7 +658,7 @@ class ViewReader(DesignReader):
                 "package": (self.catalog.part(n) or {}).get("package"),
             }
             for n in numbers
-            if (fp := self.catalog.footprint(n)) is not None
+            if (fp := self.part_footprint_get(n)) is not None
         }
 
     def _numbers(self) -> list[str]:
@@ -679,7 +681,7 @@ class ViewReader(DesignReader):
             }
             | {"holes": fp.get("holes") or [], "graphics": fp.get("graphics") or []}
             for n in self._numbers()
-            if (fp := self.catalog.footprint(n)) is not None
+            if (fp := self.part_footprint_get(n)) is not None
         }
 
     def pcb_bom_availability(self, ref_id: int) -> list[dict[str, Any]]:
@@ -740,8 +742,11 @@ class ViewReader(DesignReader):
 
     def datasheet_states(self, ref_id: int) -> dict[str, dict[str, Any]]:
         self._one(ref_id)
+        return self.part_datasheet_states(self._numbers())
+
+    def part_datasheet_states(self, numbers):
         states = {}
-        for number in self._numbers():
+        for number in numbers:
             part_id = self.part_ref_id(number)
             part = (
                 self.get_ref(kind="part", id=part_id) if part_id is not None else None
@@ -942,7 +947,7 @@ class EditReader(ViewReader):
             self.design.routes = None
         return True
 
-    def commit(self, before: str, op: str) -> None:
+    def commit(self, before: str, op: str, *, footprint_replaced: bool = False) -> None:
         design = self.design
         revision = design.revision()
         if design.routes is not None and design.routes["for"] == before:
@@ -954,6 +959,13 @@ class EditReader(ViewReader):
         origins = design_ops.check_origins(design.log)
         lost = {}
         for check in design.checks:
+            if footprint_replaced:
+                # The table revision includes the cache row's fetched_at.
+                # A board edit or undo cannot restore that catalogue state.
+                if check["run"] in origins:
+                    lost[check["run"]] = [None, None]
+                check.update({"for": None, "routes": None})
+                continue
             if check.get("phase") is None and check is not design.checks[-1]:
                 continue
             run = check["run"]

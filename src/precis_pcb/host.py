@@ -22,9 +22,10 @@ The files of a run are documents under ``<slug>/runs/<id>/``. The job
 writes ``run.json`` there with its outcome as its last document. A run
 without it is unfinished.
 
-A handler given a host reads one design through it: the documents and
-the catalogue. Writes, the list of designs and the search are not moved
-yet.
+A handler given a host reads and writes a design through it: the
+documents, the catalogue and the queue of jobs. Tags, links, events and
+the records of other kinds it still takes from the host's own store. The
+job types and the web pages are not moved yet.
 """
 
 from __future__ import annotations

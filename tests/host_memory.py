@@ -44,6 +44,7 @@ class _Designs(MemoryStore):
         super().__init__(by=by)
         self._first_number = first_number
         self._namespace = namespace
+        self.assigned_numbers: dict[str, list[int]] = {}
         self._numbers: dict[str, int] = {}
         self._things: dict[int, _Thing] = {}
 
@@ -119,7 +120,12 @@ class _Designs(MemoryStore):
                         continue
                     thing.description = None
                 if description is not None:
-                    number = len(self._things) + self._first_number
+                    assigned = self.assigned_numbers.get(slug)
+                    number = (
+                        assigned.pop(0)
+                        if assigned
+                        else max(self._things, default=self._first_number - 1) + 1
+                    )
                     self._numbers[slug] = number
                     self._things[number] = _Thing(
                         slug, description.identity, description
@@ -200,8 +206,12 @@ class _Jobs:
                     idem_key=idem_key,
                 )
             )
+            number = len(self.queued)
             answer = _Queued(
-                f"Queued {job_type} under {parent_id}", len(self.queued), False
+                f"created job id={number} (STATUS:queued, job_type={job_type!r}, executor={executor!r}, origin='background'). "
+                f'poll: get {{"path": "job/get", "id": {number}}}.',
+                number,
+                False,
             )
             self._answers[idem_key] = answer
             return answer

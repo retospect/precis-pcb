@@ -45,10 +45,7 @@ from precis.store._parts_ops import AMBIENT_CONN
 from precis.store.types import Ref
 from precis.utils.callform import render_verb
 from precis_pcb import (
-    CAP_DIELECTRIC_RANK,
     DEFAULT_STACKUP,
-    PIN_CURRENT_ROLES,
-    PIN_ETYPES,
 )
 from precis_pcb import drc as pcb_drc
 from precis_pcb import generators as pcb_generators
@@ -68,6 +65,14 @@ from precis_pcb.design_batch import (
     _json_same,
     _pcb_environment_meta,
     _resolve_stackup,
+    check_stackup_planes,
+)
+from precis_pcb.design_edits import (
+    part_label,
+    patch_pins,
+    pin_topology,
+    validate_removal,
+    validate_rename,
 )
 from precis_pcb.rows import (
     first_present as _first_present,
@@ -99,48 +104,6 @@ _SNAPSHOT_KEEP = 5
 def _jsonb_or_none(value: Any) -> Jsonb | None:
     """psycopg Jsonb for a nullable JSONB column."""
     return Jsonb(value) if value is not None else None
-
-
-#: The ``parts.params`` attribute names ``op='part'``'s value restamp
-#: reads, in precedence order — the jlcparts/LCSC parametric spellings
-#: ``normalize_jlcparts_row`` stores verbatim (the same names
-#: ``pcb.passive._RES_PARAM_OHM_KEYS`` and ``bom_nudge._JLC_UNITS``
-#: read). An IC/diode/connector row carries none of them. The .epro2
-#: ATTR spellings differ — ``epro._PART_VALUE_KEYS``.
-_CATALOG_VALUE_KEYS = (
-    "Resistance",
-    "Resistance (Ohms)",
-    "Resistance(Ω)",
-    "Capacitance",
-    "Inductance",
-    "Value",
-)
-
-
-def _catalog_part_value(params: dict[str, Any]) -> str | None:
-    """The catalog row's value token for ``op='part'``'s restamp — the
-    first non-empty ``parts.params`` attribute under
-    :data:`_CATALOG_VALUE_KEYS`, else ``None`` (the stored value then
-    keeps the same COALESCE rule the geometry fields get)."""
-    for key in _CATALOG_VALUE_KEYS:
-        v = params.get(key)
-        if isinstance(v, str) and v.strip():
-            return v.strip()
-        if isinstance(v, (int, float)) and not isinstance(v, bool):
-            return str(v)
-    return None
-
-
-def _value_token_norm(token: str) -> str:
-    """A value token's compare form — case-folded, minus one trailing
-    unit suffix — so the label's ``2.7M`` matches the catalog's
-    ``2.7MΩ`` while ``4.7k`` never reads as ``4.7`` (gr553735 review:
-    the in-place label swap is token-bounded, not a substring hit)."""
-    t = token.strip().lower()
-    for unit in ("ohms", "ohm", "ω", "f", "h"):
-        if t.endswith(unit) and len(t) > len(unit):
-            return t[: -len(unit)]
-    return t
 
 
 #: Sentinel default for :meth:`PcbMixin.pcb_move_instance`'s ``fixed=``
@@ -1648,43 +1611,18 @@ class PcbMixin:
         prow = conn.execute(
             "SELECT params FROM parts WHERE lcsc = %s", (lcsc,)
         ).fetchone()
-        new_value = (
-            value
-            if value is not None
-            else _catalog_part_value(
-                dict(prow[0]) if prow is not None and prow[0] else {}
-            )
-        )
-        old_meta = dict(row[6] or {})
-        old_value = (old_meta.get("part") or {}).get("value")
-        old_value = str(old_value) if old_value is not None else ""
         stored_label = str(row[5])
-        new_label = label
-        label_warn = ""
-        if label is None:
-            if old_value and new_value and old_value != new_value:
-                tokens = stored_label.split(" ")
-                old_norm = _value_token_norm(old_value)
-                for i, tok in enumerate(tokens):
-                    if _value_token_norm(tok) == old_norm:
-                        tokens[i] = new_value
-                        new_label = " ".join(tokens)
-                        break
-            if new_label is None and stored_label != refdes:
-                if new_value:
-                    named = {_value_token_norm(t) for t in stored_label.split(" ")}
-                    if _value_token_norm(new_value) not in named:
-                        label_warn = (
-                            f"label {stored_label!r} kept — it does not name "
-                            f"the bound part's value {new_value!r} "
-                            "(hand-written label)"
-                        )
-                else:
-                    label_warn = (
-                        f"catalog row {lcsc} names no value — stored value "
-                        f"and label {stored_label!r} kept; the label may be "
-                        "stale (label=/value= can set it)"
-                    )
+        stored_value = ((row[6] or {}).get("part") or {}).get("value")
+        old_value = str(stored_value) if stored_value is not None else ""
+        new_value, new_label, label_warn = part_label(
+            refdes,
+            lcsc,
+            label,
+            value,
+            stored_label,
+            old_value,
+            dict(prow[0]) if prow is not None and prow[0] else {},
+        )
         conn.execute(
             "UPDATE pcb_components SET "
             "  part_lcsc = %s, "
@@ -2416,19 +2354,9 @@ class PcbMixin:
         with self._pcb_tx() as conn:
             comp_id = self._pcb_live_component(conn, ref_id, refdes)
             pins = self._pcb_live_pins(conn, comp_id)
-            if old not in pins:
-                if new in pins:
-                    return {"status": "unchanged", "net": pins[new][1]}
-                raise ValueError(
-                    f"component {refdes}: no pin {old!r} — its pins are {sorted(pins)}"
-                )
-            if new in pins:
-                raise ValueError(
-                    f"component {refdes}: pin {new!r} already exists, so "
-                    f"{old!r} cannot take its name; remove {old!r} with "
-                    "op='pin_remove' and re-put its connection on "
-                    f"{new!r}"
-                )
+            if old not in pins and new in pins:
+                return {"status": "unchanged", "net": pins[new][1]}
+            validate_rename(refdes, pins, old, new)
             conn.execute(
                 "UPDATE pcb_pins SET name = %s WHERE pin_id = %s",
                 (new, pins[old][0]),
@@ -2459,15 +2387,7 @@ class PcbMixin:
                 conn, ref_id, [({}, comp_id, refdes)]
             )
             fp = fps.get(comp_id)
-            if fp is not None and any(
-                pcb_padplace.pad_label(pad, fp.get("pin_map") or {}) == pin
-                for pad in fp.get("pads") or []
-            ):
-                raise ValueError(
-                    f"component {refdes}: pin {pin!r} is a pad of the cached "
-                    "footprint, not a ghost; mark it unused with op='pins' "
-                    f"(pins=[{{'name':{pin!r},'unused':true}}]) instead"
-                )
+            validate_removal(refdes, pin, fp)
             pin_id = pins[pin][0]
             conn.execute("DELETE FROM pcb_netconns WHERE pin_id = %s", (pin_id,))
             conn.execute(
@@ -2597,63 +2517,6 @@ class PcbMixin:
             n += result.rowcount
         return n
 
-    #: ``op='pins'`` (me692814 slice 2) — the
-    #: pin-annotation dict's allowed keys. ``pad`` is deliberately absent:
-    #: pad binding stays with the canonical-pad rule — this op edits a
-    #: pin's SEMANTICS (what the ERC rules read), never its geometry, and
-    #: ``tags``/``description``/``note`` stay authoring-time fields.
-    _PIN_PATCH_KEYS = frozenset(
-        {
-            "name",
-            "etype",
-            "rail",
-            "max_voltage_v",
-            "vih",
-            "vil",
-            "max_current_a",
-            "est_current_a",
-            "fmax_hz",
-            "current_role",
-            "nc",
-            "unused",
-            "must_terminate",
-            "min_dielectric",
-            "source",
-            "assume",
-        }
-    )
-
-    #: ``op='pins'`` keys that are numbers when present.
-    _PIN_PATCH_NUMERIC = (
-        "max_voltage_v",
-        "vih",
-        "vil",
-        "max_current_a",
-        "est_current_a",
-        "fmax_hz",
-    )
-
-    #: ``op='pins'`` keys stored verbatim in ``pcb_pins.meta``.
-    #: ``min_dielectric`` (slice 3) is the design-layer stand-in for the
-    #: part fact's ``dielectric ≥`` — declared on the CONSUMER's pin
-    #: (e.g. an IC's ``power_in``), ``drc.check_passive_rating`` binds it
-    #: to every parsed capacitor on the pin's rail. ``fmax_hz`` +
-    #: ``assume`` (gr520810) are the first-use classification's
-    #: frequency fact and its datasheet-less provenance.
-    _PIN_PATCH_META = (
-        "rail",
-        "max_voltage_v",
-        "vih",
-        "vil",
-        "max_current_a",
-        "est_current_a",
-        "fmax_hz",
-        "current_role",
-        "min_dielectric",
-        "source",
-        "assume",
-    )
-
     def pcb_patch_pins(
         self,
         ref_id: int,
@@ -2706,115 +2569,15 @@ class PcbMixin:
             (int(inst[0]),),
         ).fetchall()
         by_name = {str(r[1]): r for r in rows}
-        # Validate the WHOLE batch before writing — one bad name refuses
-        # the call (same all-or-nothing discipline as _validate_pin_
-        # declarations), and the error names the part's real pins.
-        seen: set[str] = set()
-        for p in pins:
-            if not isinstance(p, dict):
-                raise ValueError(
-                    f"component {refdes}: a pins[] entry must be a dict, got {p!r}"
-                )
-            name = str(p.get("name") or "").strip()
-            if not name:
-                raise ValueError(f"component {refdes}: a pins[] entry needs a name")
-            bad_keys = set(p) - self._PIN_PATCH_KEYS
-            if bad_keys:
-                raise ValueError(
-                    f"component {refdes}: pin {name!r} carries field(s) "
-                    f"{sorted(bad_keys)} — op='pins' annotates semantics "
-                    f"({sorted(self._PIN_PATCH_KEYS)}); pad binding stays "
-                    "with the canonical-pad rule"
-                )
-            if name in seen:
-                raise ValueError(
-                    f"component {refdes}: pin {name!r} annotated twice in "
-                    "one call — give each pin once"
-                )
-            seen.add(name)
-            if name not in by_name:
-                raise ValueError(
-                    f"component {refdes}: no pin {name!r} — the component's "
-                    f"pins are {sorted(by_name)}"
-                )
-            etype = p.get("etype")
-            if etype is not None and str(etype).strip() not in PIN_ETYPES:
-                raise ValueError(
-                    f"component {refdes}: pin {name!r} etype {etype!r} is "
-                    f"not in the ERC vocabulary {sorted(PIN_ETYPES)}"
-                )
-            role = p.get("current_role")
-            if role is not None and str(role).strip() not in PIN_CURRENT_ROLES:
-                raise ValueError(
-                    f"component {refdes}: pin {name!r} current_role "
-                    f"{role!r} is not in {sorted(PIN_CURRENT_ROLES)}"
-                )
-            diel = p.get("min_dielectric")
-            if (
-                diel is not None
-                and str(diel).strip().lower() not in CAP_DIELECTRIC_RANK
-            ):
-                raise ValueError(
-                    f"component {refdes}: pin {name!r} min_dielectric "
-                    f"{diel!r} is not a ranked dielectric class "
-                    f"({sorted(CAP_DIELECTRIC_RANK)})"
-                )
-            for key in self._PIN_PATCH_NUMERIC:
-                v = p.get(key)
-                if v is not None and (
-                    isinstance(v, bool) or not isinstance(v, int | float)
-                ):
-                    raise ValueError(
-                        f"component {refdes}: pin {name!r} {key} must be a "
-                        f"number, got {v!r}"
-                    )
-        changed: list[str] = []
-        unchanged: list[str] = []
-        for p in pins:
-            name = str(p["name"]).strip()
-            pin_id, _n, tags0, meta0 = by_name[name]
-            tags = list(tags0 or [])
-            meta = dict(meta0 or {})
-            if "etype" in p:
-                # An explicit re-annotation REPLACES the etype tag (the op
-                # is the pin editor; a same-value one is just idempotent),
-                # and `etype: null` clears it.
-                tags = [t for t in tags if t not in PIN_ETYPES]
-                if p["etype"] is not None:
-                    tags.append(str(p["etype"]).strip())
-            for marker in ("nc", "unused", "must_terminate"):
-                if marker not in p:
-                    continue
-                if p[marker]:
-                    meta[marker] = True
-                else:
-                    meta.pop(marker, None)
-            if meta.get("nc") and "nc" not in tags:
-                tags.append("nc")
-            if not meta.get("nc") and "nc" in tags:
-                tags.remove("nc")
-            for key in self._PIN_PATCH_META:
-                if key not in p:
-                    continue
-                if p[key] is None:
-                    meta.pop(key, None)
-                elif key == "min_dielectric":
-                    # Canonicalised to the rank table's keyspace so the
-                    # reader never case-folds.
-                    meta[key] = str(p[key]).strip().lower()
-                elif key in ("rail", "current_role", "source"):
-                    meta[key] = str(p[key]).strip()
-                else:
-                    meta[key] = p[key]
-            if sorted(tags) == sorted(list(tags0 or [])) and meta == dict(meta0 or {}):
-                unchanged.append(name)
-                continue
+        result, updates = patch_pins(
+            refdes, pins, {n: (r[2], r[3]) for n, r in by_name.items()}
+        )
+        for name, (tags, meta) in updates.items():
             conn.execute(
                 "UPDATE pcb_pins SET tags = %s, meta = %s WHERE pin_id = %s",
-                (tags, Jsonb(meta), int(pin_id)),
+                (tags, Jsonb(meta), int(by_name[name][0])),
             )
-            changed.append(name)
-        return {"refdes": refdes, "changed": changed, "unchanged": unchanged}
+        return result
 
     def _pcb_insert_instance(
         self,
@@ -5305,7 +5068,6 @@ class PcbMixin:
         net's ``pcb_routes`` row (status ``'unrouted'``) if none exists yet
         — pinning a side is a legitimate first edit to an as-yet-unrouted
         net's sketch. Returns whether the net resolved."""
-        key = "|".join(sorted((a, b)))
         with self._pcb_tx() as conn:
             board_id = self._pcb_ensure_board(conn, ref_id)
             net = conn.execute(
@@ -5322,12 +5084,7 @@ class PcbMixin:
                 (board_id, net_id),
             ).fetchone()
             entries = list(row[1]) if row is not None and row[1] else []
-            entries = [
-                e
-                for e in entries
-                if "|".join(sorted((e.get("a", ""), e.get("b", "")))) != key
-            ]
-            entries.append({"a": a, "b": b, "side": int(side)})
+            entries = pin_topology(entries, a, b, side)
             if row is None:
                 conn.execute(
                     "INSERT INTO pcb_routes (board_id, net_id, topology, status) "
@@ -5777,21 +5534,6 @@ class PcbMixin:
         preset_name: str | None,
         slug: str | None,
     ) -> dict[str, str]:
-        # `plane_net` on a stackup entry was a DEAD key until op='stackup'
-        # — nothing in the engine read it, so the v1 DEFAULT_STACKUP's own
-        # In1.Cu/GND declaration never poured anything. Applying it through
-        # the same `pcb_planes` write `op='plane_net'` uses makes the
-        # declaration true instead of decorative; a named net that does not
-        # exist is an error, never a silent skip.
-        declared = {e["name"]: e["plane_net"] for e in stackup if "plane_net" in e}
-        # `pour_nets` declares the same thing for a fill-carried net on a
-        # signal layer (gr486958): exactly one named net -> the same
-        # pcb_planes write. A layer listing several is recorded only —
-        # one sheet cannot pour two nets.
-        for e in stackup:
-            pour_nets = e.get("pour_nets") or []
-            if e["name"] not in declared and len(pour_nets) == 1:
-                declared[str(e["name"])] = str(pour_nets[0])
         existing = {
             str(r[0]): str(r[1])
             for r in conn.execute(
@@ -5802,25 +5544,6 @@ class PcbMixin:
                 (board_id,),
             ).fetchall()
         }
-        clashes = [
-            f"{layer} already pours {existing[layer]!r}"
-            for layer, net in declared.items()
-            if layer in existing and existing[layer] != net
-        ]
-        if clashes:
-            raise BadInput(
-                "stackup: " + "; ".join(clashes) + " — a layer is one sheet "
-                "of copper, so drop the plane_net here or reassign the layer",
-                next=(
-                    'create {"path": "pcb/put", "op": "plane_net", '
-                    '"layer": "In1.Cu", "net": "GND"}'
-                ),
-            )
-        # CHECKED before any of it is WRITTEN. `pcb_assign_plane` returns 0
-        # for a net that does not resolve, so assigning-and-checking in one
-        # pass would leave the first declaration written and the second
-        # rejected — the board keeping half of an instruction this call
-        # then reports as an error, with the stackup itself never stored.
         known = {
             str(r[0])
             for r in conn.execute(
@@ -5828,41 +5551,7 @@ class PcbMixin:
                 (ref_id,),
             ).fetchall()
         }
-        missing = [
-            f"{layer}: no net {net!r}"
-            for layer, net in declared.items()
-            if net not in known
-        ]
-        # A `fill` is resolved at route time from the stackup (never mirrored
-        # into pcb_planes, so dropping the key turns the fill off), but a
-        # fill naming no net is the same author error as a plane_net.
-        missing += [
-            f"{e['name']}: fill names no net {e['fill']!r}"
-            for e in stackup
-            if e.get("fill") and str(e["fill"]) not in known
-        ]
-        if missing:
-            raise BadInput(
-                "stackup: " + "; ".join(missing) + " — author the nets before "
-                "declaring a plane_net or fill for them, or omit the key"
-                + (
-                    "; a preset's ground net is renamed with ground="
-                    if preset_name
-                    else ""
-                ),
-                next=(
-                    render_verb(
-                        "put",
-                        "pcb",
-                        op="stackup",
-                        preset=str(preset_name),
-                        ground="<your ground net>",
-                    )
-                    if preset_name
-                    else f"{render_verb('get', 'pcb', id=str(slug))}"
-                ),
-            )
-        return declared
+        return check_stackup_planes(stackup, existing, known, preset_name, slug)
 
     def pcb_apply_stackup_planes(
         self,

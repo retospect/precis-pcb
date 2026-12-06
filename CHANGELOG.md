@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- A host-backed `PcbHandler` edits pins, parts, pads, mounting nuts and the
+  stackup on design documents. It resolves title and tag edits, links and
+  upload requests against those documents. It uses the host catalogue for
+  footprints, queues `datasheets` and `review` jobs through the host,
+  records supplier orders in `order.json` and compares EasyEDA imports
+  with stored boards. A fork starts its own history. Deleting a design
+  preserves its earlier document versions.
+
 - A host-backed `PcbHandler.put` creates and extends a design in one
   document write. It judges the batch before publishing it, keeps the
   construction trace with the design, and uses the host for catalogue

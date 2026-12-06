@@ -582,3 +582,69 @@ def dump_ops(store: Store, out: Path) -> None:
         (root / "meta.json").write_text(
             json.dumps(_plain(meta), sort_keys=True, indent=1) + "\n", encoding="utf-8"
         )
+
+
+# Calls with inputs owned by the host rather than the design.
+OP_LIVE_ONLY = {
+    ("016-pad-edit-check", 2): "recent_refs reads pin assignments for the check.",
+    ("028-fork-edit", 1): "links_for reads outbound links copied to the new design.",
+    ("029-fork-preview", 1): "links_for counts the source's outbound links.",
+    (
+        "037-review-page",
+        1,
+    ): "checklist_get, items, assignments and verdicts determine the review queue.",
+    (
+        "038-review-item",
+        1,
+    ): "checklist_get, items, assignments and verdicts determine the review queue.",
+    (
+        "039-review-unknown",
+        1,
+    ): "checklist items determine the available choices in the refusal.",
+    (
+        "040-datasheets-pending",
+        1,
+    ): "Part records hold pulls and datasheet links. recent_refs reads pending jobs.",
+    (
+        "041-datasheets-force",
+        1,
+    ): "Part records hold the previous failed pull. recent_refs reads pending jobs.",
+    (
+        "048-link-serves-remove",
+        1,
+    ): "get_ref resolves the quest and add_link_or_propose writes the edge.",
+    (
+        "048-link-serves-remove",
+        2,
+    ): "get_ref resolves the quest and remove_link removes the edge.",
+    (
+        "049-link-related",
+        1,
+    ): "get_ref resolves the quest and add_link_or_propose writes the edge.",
+    ("054-tags-create", 1): "add_tag attaches the tag to the host record.",
+    ("055-tags-add", 1): "add_tag attaches the tags to the host record.",
+    ("057-untags-remove", 1): "add_tag attaches the tag to the host record.",
+    ("057-untags-remove", 2): "remove_tag removes the tag from the host record.",
+    ("058-untags-mixed", 1): "add_tag attaches the tag to the host record.",
+    ("058-untags-mixed", 2): "remove_tag acts on the tags held by the host record.",
+}
+
+OP_OPEN = {
+    ("016-pad-edit-check", 2): (
+        "pcb_copper_list reads tracks without ORDER BY. The export sorts copper "
+        "by canonical JSON. The check lists the two B.Cu connectivity witnesses "
+        "in opposite order in its answer and saved finding."
+    ),
+}
+
+OP_DIFFERS = {
+    ("016-pad-edit-check", 2): {"new_run", "baseline_revisions"},
+    ("028-fork-edit", 1): {"fork_time"},
+    ("028-fork-edit", 2): {"fork_time"},
+    ("032-order-cart", 1): {"order_time"},
+    # The database gives a design put under a deleted slug a new record.
+    # On documents the host keeps the thing of the slug (identity None).
+    ("045-delete-recreate", 2): {"same_thing"},
+    ("037-review-page", 1): {"job_id"},
+    ("038-review-item", 1): {"job_id"},
+}

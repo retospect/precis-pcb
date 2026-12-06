@@ -216,29 +216,29 @@
   "search": []
  },
  "ops": {
-  "batch_upload_link": false,
+  "batch_upload_link": true,
   "check": true,
   "class_rules": true,
-  "corner_nuts": false,
-  "datasheets": false,
-  "footprint": false,
-  "fork": false,
-  "import_epro": false,
+  "corner_nuts": true,
+  "datasheets": true,
+  "footprint": true,
+  "fork": true,
+  "import_epro": true,
   "move": true,
-  "order": false,
-  "pad": false,
-  "part": false,
+  "order": true,
+  "pad": true,
+  "part": true,
   "phase": true,
-  "pin_remove": false,
-  "pin_rename": false,
-  "pin_side": false,
-  "pins": false,
+  "pin_remove": true,
+  "pin_rename": true,
+  "pin_side": true,
+  "pins": true,
   "place": true,
   "plane_net": true,
   "profile": true,
-  "review": false,
+  "review": true,
   "rip": true,
-  "stackup": false,
+  "stackup": true,
   "undo": true
  },
  "reader_methods": [
@@ -344,6 +344,7 @@
    "handler.py"
   ],
   "pcb_apply_stackup_planes": [
+   "design_batch.py",
    "handler.py"
   ],
   "pcb_archive_rows": [
@@ -370,6 +371,7 @@
    "export_files.py"
   ],
   "pcb_check_stackup_planes": [
+   "design_batch.py",
    "handler.py"
   ],
   "pcb_copper_list": [
@@ -431,6 +433,7 @@
    "board_script.py",
    "check_run.py",
    "checklist_bridge.py",
+   "design_edits.py",
    "export_files.py",
    "handler.py",
    "hooks.py",
@@ -531,6 +534,7 @@
    "board_script.py",
    "check_run.py",
    "checklist_bridge.py",
+   "design_edits.py",
    "handler.py",
    "ingest/pcb_epro.py",
    "job_types/pcb_argue.py",
@@ -539,6 +543,7 @@
   "pcb_measures_list": [
    "board_script.py",
    "check_run.py",
+   "design_edits.py",
    "export_files.py",
    "handler.py",
    "ingest/pcb_epro.py",
@@ -556,6 +561,7 @@
   ],
   "pcb_move_instance": [
    "design_batch.py",
+   "design_edits.py",
    "handler.py",
    "ingest/pcb_epro.py",
    "job_types/pcb_place.py",

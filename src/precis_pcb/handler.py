@@ -100,6 +100,7 @@ import copy
 import csv
 import dataclasses
 import difflib
+import functools
 import hashlib
 import io
 import json
@@ -108,6 +109,7 @@ import math
 import tempfile
 import urllib.parse
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -130,7 +132,6 @@ from precis.store.types import ChunkInsert, Tag
 from precis.utils import handle_registry
 from precis.utils.embed_query import embed_query
 from precis.utils.link_tag_ops import (
-    apply_link_ops,
     apply_tag_ops,
     format_link_tag_ack,
     require_link_target,
@@ -205,7 +206,13 @@ from precis_pcb.capabilities import (
     process_layer_counts,
 )
 from precis_pcb.design_batch import BatchEdit
-from precis_pcb.design_files import load_design
+from precis_pcb.design_edits import (
+    OperationEdit,
+    cache_footprint,
+    designs_using_part,
+)
+from precis_pcb.design_files import load_design, remove_design
+from precis_pcb.design_links import record_link
 from precis_pcb.design_reader import (
     DocumentRefs,
     EditReader,
@@ -403,7 +410,23 @@ _COMMON_OPS = (
 )
 
 _OPS = (*_COMMON_OPS, "undo")
+_BOUND_OPS = {
+    "order",
+    "review",
+    "place",
+    "datasheets",
+    "footprint",
+    "part",
+    "pad",
+    "stackup",
+    "corner_nuts",
+    "pin_side",
+    "pin_remove",
+    "pin_rename",
+    "pins",
+}
 _DOCUMENT_OPS = {
+    *_BOUND_OPS,
     "undo",
     "route",
     "phase",
@@ -1653,22 +1676,22 @@ class PcbHandler(PcbKindHooks, Handler):
                 slug = self._pad_selector_args(slug, args)
             if op == "undo" and self.host is None:
                 raise BadInput(_DOCUMENT_HISTORY_ONLY)
-            if self.host is not None and str(op) in _DOCUMENT_OPS:
+            if self.host is not None:
                 if (tags or untags) and self.hub.store is None:
                     method = "add_tag" if tags else "remove_tag"
                     raise RecordsRequired(f"{method} requires the host's records store")
                 try:
-                    ref, resp = self._document_op(slug, str(op), args)
+                    for tag in [*(tags or []), *(untags or [])]:
+                        Tag.parse_strict(tag, kind="pcb")
+                    context = self.hub.store.tx() if tags or untags else nullcontext()
+                    with context as tx:
+                        ref, resp = self._document_op(slug, str(op), args, tx=tx)
+                        return self._with_op_tags(resp, ref.id, tags, untags, tx)
                 except RevisionConflict as exc:
                     raise BadInput(STALE_EDIT) from exc
-            else:
-                ref = resolve_live_slug_ref(self.store, kind="pcb", id=slug)
-                resp = self._dispatch_op(ref, str(op), args)
-            if tags or untags:
-                resp = dataclasses.replace(
-                    resp, body=resp.body + self._put_tags(ref.id, tags, untags)
-                )
-            return resp
+            ref = resolve_live_slug_ref(self.store, kind="pcb", id=slug)
+            resp = self._dispatch_op(ref, str(op), args)
+            return self._with_op_tags(resp, ref.id, tags, untags, None)
         components = list(args.get("components") or [])
         nets = list(args.get("nets") or [])
         connections = list(args.get("connections") or [])
@@ -2023,14 +2046,14 @@ class PcbHandler(PcbKindHooks, Handler):
             + "\n"
         )
 
-    def _put_tags(
-        self, ref_id: int, tags: list[str] | None, untags: list[str] | None
-    ) -> str:
-        """``put(tags=/untags=)`` on the op path — the same D3 shortcut the
-        batch write applies inside its transaction; the op has already
-        committed here, so the ops run in their own."""
-        n_add, n_rm = apply_tag_ops(self.store, "pcb", ref_id, tags=tags, untags=untags)
-        return f"\ntags: +{n_add}, -{n_rm}"
+    def _with_op_tags(self, resp, ref_id, tags, untags, tx):
+        if not (tags or untags):
+            return resp
+        records = self.hub.store if self.host is not None else self.store
+        n_add, n_rm = apply_tag_ops(
+            records, "pcb", ref_id, tags=tags, untags=untags, conn=tx
+        )
+        return dataclasses.replace(resp, body=f"{resp.body}\ntags: +{n_add}, -{n_rm}")
 
     def _put_echo(self, ref_id: int) -> str:
         """What the put left stored that the TOC does not show: the §1b
@@ -2104,6 +2127,10 @@ class PcbHandler(PcbKindHooks, Handler):
         fact block yet (:mod:`precis.vendor.datasheets`); returns
         ``(pulls_queued, facts_queued)``."""
         if isinstance(edit := self.store, BatchEdit):
+            if isinstance(edit, OperationEdit):
+                if edit._numbers():
+                    edit._records("recent_refs")
+                edit.commit(edit.before, "datasheets")
             return edit.queue_datasheets(force=force)
         job = self.hub.sibling("job")
         return (
@@ -2152,42 +2179,61 @@ class PcbHandler(PcbKindHooks, Handler):
                     "domain='electrical'",
                 )
 
-    def _document_ref(self, slug: str) -> tuple[Designs, Any]:
+    def _document_ref(self, slug: str, *, tx: Any = None) -> tuple[Designs, Any]:
         assert self.host is not None
-        documents = self.host.documents()
+        documents = (
+            self.host.documents(tx=tx) if tx is not None else self.host.documents()
+        )
         ref = resolve_live_slug_ref(
             DocumentRefs(documents, self.hub), kind="pcb", id=slug
         )
         return documents, ref
 
     def _document_op(
-        self, slug: str, op: str, args: dict[str, Any]
+        self, slug: str, op: str, args: dict[str, Any], *, tx: Any = None
     ) -> tuple[Any, Response]:
-        if op in ("undo", "route"):
-            documents, ref = self._document_ref(slug)
-            if op == "route":
+        if op not in _DOCUMENT_OPS or op in ("undo", "route"):
+            documents, ref = self._document_ref(slug, tx=tx)
+            if op != "undo":
                 return ref, self._dispatch_op(ref, op, args)
             return ref, Response(
                 body=design_ops.undo(documents, ref.slug, to=args.get("to")).text
             )
-        target, ref = self._read_target(slug, edit=True)
+        target, ref = self._read_target(slug, edit=True, operation=op, tx=tx)
         reader = target.store
         before = reader.design.revision()
         response = target._dispatch_op(ref, op, args)
+        if op == "footprint":
+            reader._catalog_documents()
         reader.commit(before, op)
+        if op == "footprint":
+            for number, fp in reader.pending_footprints.items():
+                cache_footprint(self.host.catalog, number, fp)
         return ref, response
 
     # ── get ──────────────────────────────────────────────────────────
-    def _read_target(self, slug: str, *, edit: bool = False) -> tuple[PcbHandler, Any]:
+    def _read_target(
+        self,
+        slug: str,
+        *,
+        edit: bool = False,
+        operation: str | None = None,
+        tx: Any = None,
+    ) -> tuple[PcbHandler, Any]:
         """Bind the handler to one loaded design for this call."""
         if self.host is None:
             return self, resolve_live_slug_ref(self.store, kind="pcb", id=slug)
-        documents, target = self._document_ref(slug)
+        documents, target = self._document_ref(slug, tx=tx)
         design = load_design(documents, target.slug)
         scoped = copy.copy(self)
-        reader = (EditReader if edit else ViewReader)(
-            design, target.id, self.host.catalog, self.hub.store, documents
-        )
+        if operation in _BOUND_OPS or operation in ("fork", "link"):
+            reader = OperationEdit.bind(
+                self.host, self.hub.store, documents, design, target.id, True
+            )
+        else:
+            reader = (EditReader if edit else ViewReader)(
+                design, target.id, self.host.catalog, self.hub.store, documents
+            )
         scoped.store = reader
         scoped._view_queries = reader
         scoped._capacity_map_cache = {}
@@ -2587,6 +2633,11 @@ class PcbHandler(PcbKindHooks, Handler):
         # idempotency below is untouched; an unreadable record is a miss,
         # never a failure.
         if isinstance(self.store, BatchEdit):
+            if isinstance(edit := self.store, OperationEdit):
+                hit = edit.previous_placement(digest, idem_key, snap.graph)
+                if hit is not None:
+                    return self._replay_op(ref, op, hit, snap)
+                edit.commit(edit.before, op)
             queue = self.host.jobs.queue
         else:
             hit = pcb_run_record.lookup(
@@ -2795,7 +2846,14 @@ class PcbHandler(PcbKindHooks, Handler):
         digest = pcb_session.content_hash(
             self.store.pcb_graph(ref.id), {**params, "queue": queued}
         )
-        job_resp = self.hub.sibling("job").put(
+        queue = (
+            self.host.jobs.queue
+            if self.host is not None
+            else self.hub.sibling("job").put
+        )
+        if isinstance(edit := self.store, OperationEdit):
+            edit.commit(edit.before, "review")
+        job_resp = queue(
             job_type="pcb_review",
             executor="job_inproc",
             parent_id=ref.id,
@@ -3010,14 +3068,17 @@ class PcbHandler(PcbKindHooks, Handler):
                     )
             canon.append((rd, c, lbl, val))
 
-        with self.store.pool.connection() as conn:
-            known = {
-                str(r[0])
-                for r in conn.execute(
-                    "SELECT lcsc FROM parts WHERE lcsc = ANY(%s)",
-                    ([c for _, c, _l, _v in canon],),
-                ).fetchall()
-            }
+        if self.host is not None:
+            known = {c for _, c, _, _ in canon if self.host.catalog.part(c) is not None}
+        else:
+            with self.store.pool.connection() as conn:
+                known = {
+                    str(r[0])
+                    for r in conn.execute(
+                        "SELECT lcsc FROM parts WHERE lcsc = ANY(%s)",
+                        ([c for _, c, _l, _v in canon],),
+                    ).fetchall()
+                }
         missing = sorted({c for _, c, _l, _v in canon if c not in known})
         if missing:
             raise BadInput(
@@ -4006,14 +4067,17 @@ class PcbHandler(PcbKindHooks, Handler):
             and (f.get("geom") or {}).get("style") == pcb_mounts.NUT_STYLE
         ]
         self.store.pcb_features_retire(ref.id, old_nuts)
-        self.store.pcb_apply(
-            slug=ref.slug,
-            title=ref.title or ref.slug,
-            components=[],
-            nets=[],
-            connections=[],
-            features=new,
-        )
+        if isinstance(edit := self.store, OperationEdit):
+            edit.add_features(new)
+        else:
+            self.store.pcb_apply(
+                slug=ref.slug,
+                title=ref.title or ref.slug,
+                components=[],
+                nets=[],
+                connections=[],
+                features=new,
+            )
         radius = new[0]["geom"]["corner_radius_mm"]
         return Response(
             body=(
@@ -5098,6 +5162,12 @@ class PcbHandler(PcbKindHooks, Handler):
         apply_real_pin_offsets`), off ``pcb_footprints_for``/
         ``part_footprint_get`` fresh on every call — nothing derived is
         stored on the design itself, so there is no re-derive step here."""
+        if ref is None and self.host is not None:
+            get_fp = self.host.catalog.footprint
+            put_fp = functools.partial(cache_footprint, self.host.catalog)
+        else:
+            get_fp = self.store.part_footprint_get
+            put_fp = self.store.part_footprint_put
         footprint_data = args.get("footprint")
         raw_parts = args.get("parts")
         if raw_parts is None:
@@ -5126,9 +5196,9 @@ class PcbHandler(PcbKindHooks, Handler):
             if ref is not None:
                 judged = self._put_footprints_judged(ref, {lcsc: data})
             else:
-                self.store.part_footprint_put(lcsc, data)
+                put_fp(lcsc, data)
                 judged = JudgeReport()
-            row = self.store.part_footprint_get(lcsc)
+            row = get_fp(lcsc)
             return Response(
                 body=f"# footprint {lcsc} — authored\n"
                 + render_agent_table(
@@ -5168,7 +5238,7 @@ class PcbHandler(PcbKindHooks, Handler):
         for raw in parts:
             lcsc = pcb_catalog.lcsc_id(raw) or raw.upper()
             try:
-                if not force and self.store.part_footprint_get(lcsc) is not None:
+                if not force and get_fp(lcsc) is not None:
                     continue
                 pulled = fetch_footprint(lcsc)
                 if pulled is not None:
@@ -5185,14 +5255,14 @@ class PcbHandler(PcbKindHooks, Handler):
             # ref=None (design-free): the catalogue-wide cache row is
             # written without a judged pass — there is no board to judge.
             for lcsc, data in fetched.items():
-                self.store.part_footprint_put(lcsc, data)
+                put_fp(lcsc, data)
             judged = JudgeReport()
         rows: list[dict[str, str]] = []
         n_ok = 0
         for raw in parts:
             lcsc = raw.upper()
             error = errors.get(lcsc)
-            row = self.store.part_footprint_get(lcsc)
+            row = get_fp(lcsc)
             if row is None and error is None:
                 error = (
                     "no EasyEDA footprint for this part (symbol-only, or unrecognized)"
@@ -5286,9 +5356,14 @@ class PcbHandler(PcbKindHooks, Handler):
                 f"{judged.unjudged} — check view='drc'\n"
             )
         for lcsc in lcscs:
-            others = self.store.pcb_designs_using_part(
-                lcsc, exclude_ref_id=ref.id if ref is not None else None
-            )
+            if self.host is not None:
+                others = designs_using_part(
+                    self.host.documents(), lcsc, ref.id if ref else None
+                )
+            else:
+                others = self.store.pcb_designs_using_part(
+                    lcsc, exclude_ref_id=ref.id if ref is not None else None
+                )
             if others:
                 names = ", ".join(others[:5]) + (
                     f" (+{len(others) - 5} more)" if len(others) > 5 else ""
@@ -5427,7 +5502,9 @@ class PcbHandler(PcbKindHooks, Handler):
         preview = dict(create_req)
         preview["fileKey"] = "<uploaded at confirm>"
 
-        client = pcb_jlc_order.JlcOrderClient(store=self.store)
+        client = pcb_jlc_order.JlcOrderClient(
+            store=self.hub.store if self.host else self.store
+        )
         if self._order_dry_run(args):
             lines = [
                 f"# order {slug} — DRY RUN (nothing created at JLCPCB)",
@@ -6888,7 +6965,7 @@ class PcbHandler(PcbKindHooks, Handler):
                 f"op='import_epro' writes a NEW board; id={slug!r} is its source",
                 next=f"{render_verb('put', 'pcb', id=f'{slug}-fork', args={'op': 'fork', 'from': str(src_slug)})}",
             )
-        resolve_live_slug_ref(self.store, kind="pcb", id=src_slug)
+        self._read_target(src_slug)
         raise BadInput(
             "op='import_epro' refuses a board-to-board copy — the .epro2 "
             "round-trip drops part/LCSC fields, routed copper and nets "
@@ -6909,17 +6986,20 @@ class PcbHandler(PcbKindHooks, Handler):
         from precis_pcb.epro import EproError
         from precis_pcb.ingest.pcb_epro import EproImportError, import_epro
 
-        src_ref = resolve_live_slug_ref(self.store, kind="pcb", id=src_slug)
-        build = self.epro_build(int(src_ref.id))
+        source, src_ref = self._read_target(src_slug)
+        build = source.epro_build(int(src_ref.id))
         if build is None:
             raise BadInput(
                 f"pcb {src_slug!r} has no board yet; there is nothing to export",
                 next=f"{render_verb('get', 'pcb', id=str(src_slug))} shows what it holds",
             )
-        existing = self.store.get_ref(kind="pcb", id=slug)
+        destination = (
+            BatchEdit.open(self.host, self.hub.store, slug) if self.host else self.store
+        )
+        existing = destination.get_ref(kind="pcb", id=slug)
         try:
             result = import_epro(
-                self.store,
+                destination,
                 build.blob,
                 slug=slug,
                 title=f"{build.slug} re-import",
@@ -6997,8 +7077,18 @@ class PcbHandler(PcbKindHooks, Handler):
                 f"op='fork' writes a NEW board; id={slug!r} is its source",
                 next=f"{render_verb('put', 'pcb', id=f'{slug}-fork', args={'op': 'fork', 'from': str(src)})}",
             )
-        src_ref = resolve_live_slug_ref(self.store, kind="pcb", id=src)
-        owner = self.store.live_slug_owner(slug)
+        target, src_ref = self._read_target(src, operation="fork")
+        edit = target.store if self.host else None
+        if edit is None:
+            owner = self.store.live_slug_owner(slug)
+        else:
+            owner = DocumentRefs(edit.documents, self.hub).get_ref(kind="pcb", id=slug)
+            if owner is not None:
+                owner.kind = "pcb"
+            elif edit.records is not None:
+                owner = edit.records.live_slug_owner(slug)
+                if owner is not None and owner.kind == "pcb":
+                    owner = None  # The documents own PCB identities.
         if owner is not None:
             # cite_key is a global namespace — a slug held by another
             # kind is just as taken (gr517405).
@@ -7009,9 +7099,13 @@ class PcbHandler(PcbKindHooks, Handler):
             )
         ttl = (title or f"{src_ref.title} (fork)").strip() or slug
         dry_run = bool(args.get("dry_run"))
+        if edit is not None:
+            edges = edit.fork_edges()
+            counts = edit.fork_counts(edges)
         if dry_run:
-            with self.store.tx() as conn:
-                counts = self.store.pcb_fork_counts(conn, src_ref.id)
+            if edit is None:
+                with self.store.tx() as conn:
+                    counts = self.store.pcb_fork_counts(conn, src_ref.id)
             lines = [
                 f"# fork {src_ref.slug or src} → {slug}: would copy "
                 f"{sum(counts.values())} row(s)",
@@ -7020,20 +7114,28 @@ class PcbHandler(PcbKindHooks, Handler):
                 "'dry_run' writes it.",
             ]
             return Response(body="\n".join(lines))
-        with self.store.tx() as conn:
-            ref, counts = self.store.pcb_fork(conn, src_ref, slug=slug, title=ttl)
-            if tags or untags:
-                apply_tag_ops(
-                    self.store,
-                    "pcb",
-                    ref.id,
-                    tags=tags,
-                    untags=untags,
-                    conn=conn,
-                )
-        handle = handle_registry.try_format("pcb", ref.id)
+        records = edit.records if edit is not None else self.store
+        if edit is not None:
+            for tag in [*(tags or []), *(untags or [])]:
+                Tag.parse_strict(tag, kind="pcb")
+        try:
+            with records.tx() as conn:
+                if edit is not None:
+                    number = edit.fork(slug, ttl, edges, conn)
+                else:
+                    ref, counts = self.store.pcb_fork(
+                        conn, src_ref, slug=slug, title=ttl
+                    )
+                    number = ref.id
+                if tags or untags:
+                    apply_tag_ops(
+                        records, "pcb", number, tags=tags, untags=untags, conn=conn
+                    )
+        except RevisionConflict as exc:
+            raise BadInput(STALE_EDIT) from exc
+        handle = handle_registry.try_format("pcb", number)
         lines = [
-            f"# fork {src} → {slug} ({handle or ref.id}): copied "
+            f"# fork {src} → {slug} ({handle or number}): copied "
             f"{sum(counts.values())} row(s)",
             *[f"{table}: {n}" for table, n in counts.items() if n],
             f"title: {ttl}",
@@ -7069,7 +7171,7 @@ class PcbHandler(PcbKindHooks, Handler):
                 next=f"{batch_door.put_call(slug)} with title=/tags=",
             )
         ref = resolve_live_slug_ref(
-            self.store,
+            DocumentRefs(self.host.documents(), self.hub) if self.host else self.store,
             kind="pcb",
             id=slug,
             next_hint=f"{batch_door.create_call(slug)} first — the upload "
@@ -9907,8 +10009,7 @@ class PcbHandler(PcbKindHooks, Handler):
     ) -> Response:
         """Add or remove a link from this design to another ref
         (gr485159 — a board could not ``serve`` the quest that owns it,
-        so the verb belongs here). The shared :func:`apply_link_ops` door —
-        the same one every other slug kind uses — carries the relation
+        so the verb belongs here). The link door uses the common relation
         vocabulary, the constraint table (``serves`` is acyclic) and
         lazy target minting; ``rel=None`` adds ``related-to``."""
         if id is None:
@@ -9918,15 +10019,19 @@ class PcbHandler(PcbKindHooks, Handler):
             )
         target = require_link_target("pcb", target)
         validate_link_mode(mode)
-        ref = resolve_live_slug_ref(self.store, kind="pcb", id=str(id).strip())
-        n_added, n_removed, proposals = apply_link_ops(
-            self.store,
-            ref.id,
-            link=target if mode == "add" else None,
-            unlink=target if mode == "remove" else None,
-            rel=rel,
-            hub=getattr(self, "hub", None),
-        )
+        source, ref = self._read_target(str(id).strip(), operation="link")
+        try:
+            n_added, n_removed, proposals = record_link(
+                self.hub.store,
+                ref,
+                target,
+                rel,
+                mode,
+                self.hub,
+                edit=source.store if self.host is not None else None,
+            )
+        except RevisionConflict as exc:
+            raise BadInput(STALE_EDIT) from exc
         return Response(
             body=format_link_tag_ack(
                 kind=self.spec.kind,
@@ -9952,12 +10057,27 @@ class PcbHandler(PcbKindHooks, Handler):
                 'destroy {"path": "pcb/delete"} requires id= (the design slug)',
                 next='destroy {"path": "pcb/delete", "id": "slug"}',
             )
-        ref = resolve_live_slug_ref(self.store, kind="pcb", id=str(id).strip())
-        # ``reason=`` (gr523119): a design delete is a ref soft-delete, so
-        # it lands the same ``agent/deleted`` audit row the numeric kinds
-        # write (gr503546) — inside ``pcb_delete``'s own transaction.
-        counts = self.store.pcb_delete(ref.id, reason=reason)
-        n = counts.get("pcb_instances", 0)
+        target, ref = self._read_target(str(id).strip())
+        if self.host is None:
+            counts = self.store.pcb_delete(ref.id, reason=reason)
+            n = counts.get("pcb_instances", 0)
+        else:
+            design = target.store.design
+            n = len(design.board["components"])
+            records = self.hub.store
+            try:
+                with records.tx() if hasattr(records, "tx") else nullcontext() as tx:
+                    remove_design(self.host.documents(tx=tx), ref.slug, expect=design)
+                    if reason and reason.strip() and hasattr(records, "append_event"):
+                        records.append_event(
+                            ref.id,
+                            source="agent",
+                            event="deleted",
+                            payload={"reason": reason.strip()},
+                            conn=tx,
+                        )
+            except RevisionConflict as exc:
+                raise BadInput(STALE_EDIT) from exc
         return Response(body=f"retired pcb design {ref.slug} ({n} instance(s))")
 
     # ── search ───────────────────────────────────────────────────────

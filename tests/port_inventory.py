@@ -17,9 +17,8 @@ The following apparent store calls are functions on imported modules:
 
 No store calls are added by hand.
 
-An operation of the handler is marked true when design_ops.OPS has one of
-that name or design_ops.run dispatches it to undo. "check" is marked true as well: design_ops.apply runs it apart
-from the table. The views are listed and not yet marked: the handler picks
+An operation is marked true when the handler dispatches it on the design
+documents or through one of its document-aware entry points. The views are listed and not yet marked: the handler picks
 a view inside get, so the source does not say which store methods one view
 reaches.
 """
@@ -157,8 +156,8 @@ def inventory(root: Path) -> dict:
     def tuple_names(name: str) -> list[str]:
         values = []
         items = tuples[name]
-        if not isinstance(items, ast.Tuple):
-            raise ValueError(f"Expected a tuple for {name}")
+        if not isinstance(items, (ast.Tuple, ast.Set)):
+            raise ValueError(f"Expected a collection for {name}")
         for item in items.elts:
             if isinstance(item, ast.Starred) and isinstance(item.value, ast.Name):
                 values.extend(tuple_names(item.value.id))
@@ -170,45 +169,12 @@ def inventory(root: Path) -> dict:
     if len(ops) != len(set(ops)):
         raise ValueError("Duplicate operation in the handler's _OPS")
 
-    design_ops = parse(src / "design_ops.py")
-    apply = next(
-        n
-        for n in design_ops.body
-        if isinstance(n, ast.FunctionDef) and n.name == "apply"
-    )
-    # apply admits OP_NAMES, then runs check in its own branch.
-    bindings = assignments(design_ops)
-    admitted = bindings["OP_NAMES"]
-    check_listed = isinstance(admitted, ast.Tuple) and any(
-        isinstance(item, ast.Constant) and item.value == "check"
-        for item in admitted.elts
-    )
-    check_branch = any(
-        isinstance(node, ast.IfExp)
-        and ast.unparse(node.test) == "op == 'check'"
-        and isinstance(node.body, ast.Call)
-        and isinstance(node.body.func, ast.Name)
-        and node.body.func.id == "_op_check"
-        for node in ast.walk(apply)
-    )
-    document_table = bindings.get("OPS")
-    if not isinstance(document_table, ast.Dict):
-        raise ValueError("Expected the dictionary design_ops.OPS")
-    keys = {ast.literal_eval(key) for key in document_table.keys}
-    coverage = {name: name in keys for name in sorted(ops)}
-    if check_listed and check_branch and "check" in coverage:
-        coverage["check"] = True
-
-    run = next(
-        n for n in design_ops.body if isinstance(n, ast.FunctionDef) and n.name == "run"
-    )
-    if "undo" in coverage:
-        coverage["undo"] = any(
-            isinstance(n, ast.Call)
-            and isinstance(n.func, ast.Name)
-            and n.func.id == "undo"
-            for n in ast.walk(run)
-        )
+    supported = {
+        op
+        for group in ("_DOCUMENT_OPS", "_IMPORT_OPS", "_FORK_OPS", "_DOOR_OPS")
+        for op in tuple_names(group)
+    }
+    coverage = {name: name in supported for name in sorted(ops)}
 
     reader = class_methods(parse(src / "design_reader.py"), "DesignReader")
     return {

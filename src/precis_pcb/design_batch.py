@@ -29,7 +29,14 @@ from precis_pcb import padplace as pcb_padplace
 from precis_pcb import silk as pcb_silk
 from precis_pcb.board_script import _deauth_pad
 from precis_pcb.capabilities import capability_for, validate_class_voltage
-from precis_pcb.design_files import Design, load_design, split_batch, write_design
+from precis_pcb.design_files import (
+    Design,
+    content_hash,
+    design_revision,
+    load_design,
+    split_batch,
+    write_design,
+)
 from precis_pcb.design_reader import EditReader, RecordsRequired
 from precis_pcb.docstore import canonical_json
 
@@ -406,6 +413,84 @@ def _feature(f):
     return entry
 
 
+def apply_features(batch, features, counts):
+    for f in features:
+        if planes.is_plane_net_feature(f):
+            continue
+        feature = _feature(f)
+        kept = batch.setdefault("features", [])
+        if feature["ftype"] == "outline":
+            old = [f for f in kept if f["ftype"] == "outline"]
+            counts["outline_replaced"] += len(old)
+            kept[:] = [f for f in kept if f not in old]
+        kept.append(feature)
+        counts["features"] += 1
+
+
+def check_stackup_planes(stackup, existing, known, preset_name, slug):
+    declared = {e["name"]: e["plane_net"] for e in stackup if "plane_net" in e}
+    # `pour_nets` declares the same thing for a fill-carried net on a
+    # signal layer (gr486958): exactly one named net -> the same
+    # pcb_planes write. A layer listing several is recorded only —
+    # one sheet cannot pour two nets.
+    for e in stackup:
+        pour_nets = e.get("pour_nets") or []
+        if e["name"] not in declared and len(pour_nets) == 1:
+            declared[str(e["name"])] = str(pour_nets[0])
+    clashes = [
+        f"{layer} already pours {existing[layer]!r}"
+        for layer, net in declared.items()
+        if layer in existing and existing[layer] != net
+    ]
+    if clashes:
+        raise BadInput(
+            "stackup: " + "; ".join(clashes) + " — a layer is one sheet "
+            "of copper, so drop the plane_net here or reassign the layer",
+            next=(
+                'create {"path": "pcb/put", "op": "plane_net", '
+                '"layer": "In1.Cu", "net": "GND"}'
+            ),
+        )
+    # CHECKED before any of it is WRITTEN. `pcb_assign_plane` returns 0
+    # for a net that does not resolve, so assigning-and-checking in one
+    # pass would leave the first declaration written and the second
+    # rejected — the board keeping half of an instruction this call
+    # then reports as an error, with the stackup itself never stored.
+    missing = [
+        f"{layer}: no net {net!r}"
+        for layer, net in declared.items()
+        if net not in known
+    ]
+    # A `fill` is resolved at route time from the stackup (never mirrored
+    # into pcb_planes, so dropping the key turns the fill off), but a
+    # fill naming no net is the same author error as a plane_net.
+    missing += [
+        f"{e['name']}: fill names no net {e['fill']!r}"
+        for e in stackup
+        if e.get("fill") and str(e["fill"]) not in known
+    ]
+    if missing:
+        raise BadInput(
+            "stackup: " + "; ".join(missing) + " — author the nets before "
+            "declaring a plane_net or fill for them, or omit the key"
+            + (
+                "; a preset's ground net is renamed with ground=" if preset_name else ""
+            ),
+            next=(
+                render_verb(
+                    "put",
+                    "pcb",
+                    op="stackup",
+                    preset=str(preset_name),
+                    ground="<your ground net>",
+                )
+                if preset_name
+                else f"{render_verb('get', 'pcb', id=str(slug))}"
+            ),
+        )
+    return declared
+
+
 def _json_same(a: Any, b: Any) -> bool:
     """Structural equality tolerant of the jsonb round-trip — numbers
     compare by value (an authored ``10`` reads back ``10.0``), dicts and
@@ -601,17 +686,29 @@ class BatchEdit(EditReader):
             if existing
             else Design(slug, slug, {"components": [], "nets": [], "connections": []})
         )
+        return cls.bind(
+            host,
+            records,
+            documents,
+            design,
+            documents.thing(slug) if existing else 0,
+            existing,
+        )
+
+    @classmethod
+    def bind(cls, host, records, documents, design, ref_id, existing):
         # The private judge needs an identity before the first publication.
         # Only the number obtained after publication can address host records.
         reader = cls(
             design,
-            documents.thing(slug) if existing else 0,
+            ref_id,
             host.catalog,
             records,
             documents,
         )
         reader.host = host
         reader.before = design.revision() if existing else None
+        reader.original_title = design.title
         reader.had_parts = bool(reader._numbers())
         reader.exists = existing
         reader.keep_routes = (
@@ -669,6 +766,7 @@ class BatchEdit(EditReader):
             if tx is not None:
                 self.documents = self.host.documents(tx=tx)
             self.carry_routes()
+            self._carry_title_checks()
             if self.before is None:
                 write_design(self.documents, self.design, expect=None, op="put")
             else:
@@ -681,6 +779,25 @@ class BatchEdit(EditReader):
                     self.records, "pcb", self.ref_id, tags=tags, untags=untags, conn=tx
                 )
         return self.get_ref(kind="pcb", id=self.ref_id), counts
+
+    def _carry_title_checks(self):
+        # The table check stamps cover geometry and copper. A title edit
+        # changes the document hashes without changing either check input.
+        design = self.design
+        if not design.checks or self.original_title == design.title:
+            return
+        board = {**design.board_document(), "title": self.original_title}
+        if (
+            design_revision(board, design.placement_document(), design.trace)
+            != self.before
+        ):
+            return
+        routes = design.routes_document()
+        prior = content_hash({**routes, "for": self.before}) if routes else None
+        for check in design.checks:
+            if check["for"] == self.before and check["routes"] == prior:
+                check["for"] = design.revision()
+                check["routes"] = content_hash(routes) if routes else None
 
     def _part_links(self, numbers, tx):
         placed = defaultdict(list)
@@ -795,17 +912,23 @@ class BatchEdit(EditReader):
         self.design.fixed_copper = [r for r in old if r.get("fixed_id") not in numbers]
         return len(old) - len(self.design.fixed_copper)
 
-    def queue_datasheets(self, *, force):
+    def queue_datasheets(self, *, force, numbers=None, parent_id=None):
+        if numbers is None:
+            numbers = self._numbers()
+        if parent_id is None:
+            parent_id = self.ref_id
+        if numbers:
+            self._records("recent_refs")
         pending = set()
         pulls = facts = 0
         try:
-            states = self.datasheet_states(self.ref_id)
+            states = self.part_datasheet_states(numbers)
             for number, state in states.items():
                 if datasheets._needs_pull(state, force):
                     q = self.host.jobs.queue(
                         job_type=datasheets.JOB_TYPE,
                         executor="job_inproc",
-                        parent_id=self.ref_id,
+                        parent_id=parent_id,
                         params={"lcsc": number},
                         idem_key=datasheets.idem_key(number),
                     )
@@ -818,7 +941,7 @@ class BatchEdit(EditReader):
                 "Could not queue datasheet pulls for %s", self.ref_id, exc_info=True
             )
         try:
-            states = self.datasheet_states(self.ref_id)
+            states = self.part_datasheet_states(numbers)
             if not states:
                 return pulls, facts
             since = datetime.now(UTC) - timedelta(days=1)
@@ -854,7 +977,7 @@ class BatchEdit(EditReader):
                 q = self.host.jobs.queue(
                     job_type=datasheets.FACTS_JOB_TYPE,
                     executor="claude_inproc",
-                    parent_id=self.ref_id,
+                    parent_id=parent_id,
                     params={"lcsc": number},
                     idem_key=datasheets.facts_idem_key(number),
                 )
@@ -1111,17 +1234,7 @@ class BatchEdit(EditReader):
             ):
                 batch.setdefault("measures", []).append(measure)
             counts["measures"] += 1
-        for f in features:
-            if planes.is_plane_net_feature(f):
-                continue
-            feature = _feature(f)
-            kept = batch.setdefault("features", [])
-            if feature["ftype"] == "outline":
-                old = [f for f in kept if f["ftype"] == "outline"]
-                counts["outline_replaced"] += len(old)
-                kept[:] = [f for f in kept if f not in old]
-            kept.append(feature)
-            counts["features"] += 1
+        apply_features(batch, features, counts)
         design.board, design.poses = split_batch(batch)
         if stackup is not None:
             self._stackup_planes(stackup, preset, declared_nets)
@@ -1255,73 +1368,28 @@ class BatchEdit(EditReader):
             self.design.poses.pop(refdes, None)
 
     def _stackup_planes(self, stackup, preset_name, known):
+        declared = self.pcb_check_stackup_planes(
+            self.ref_id,
+            self.ref_id,
+            stackup,
+            preset_name=preset_name,
+            slug=self.design.slug,
+            known=known,
+        )
+        self.pcb_apply_stackup_planes(self.ref_id, declared)
+
+    def pcb_check_stackup_planes(
+        self, ref_id, board_id, stackup, *, preset_name, slug, known=None
+    ):
         existing = {
             r["layer"]: r["net"]
             for r in sorted(self._all_planes(), key=lambda r: (r["layer"], r["net"]))
         }
-        slug = self.design.slug
-        declared = {e["name"]: e["plane_net"] for e in stackup if "plane_net" in e}
-        # `pour_nets` declares the same thing for a fill-carried net on a
-        # signal layer (gr486958): exactly one named net -> the same
-        # pcb_planes write. A layer listing several is recorded only —
-        # one sheet cannot pour two nets.
-        for e in stackup:
-            pour_nets = e.get("pour_nets") or []
-            if e["name"] not in declared and len(pour_nets) == 1:
-                declared[str(e["name"])] = str(pour_nets[0])
-        clashes = [
-            f"{layer} already pours {existing[layer]!r}"
-            for layer, net in declared.items()
-            if layer in existing and existing[layer] != net
-        ]
-        if clashes:
-            raise BadInput(
-                "stackup: " + "; ".join(clashes) + " — a layer is one sheet "
-                "of copper, so drop the plane_net here or reassign the layer",
-                next=(
-                    'create {"path": "pcb/put", "op": "plane_net", '
-                    '"layer": "In1.Cu", "net": "GND"}'
-                ),
-            )
-        # CHECKED before any of it is WRITTEN. `pcb_assign_plane` returns 0
-        # for a net that does not resolve, so assigning-and-checking in one
-        # pass would leave the first declaration written and the second
-        # rejected — the board keeping half of an instruction this call
-        # then reports as an error, with the stackup itself never stored.
-        missing = [
-            f"{layer}: no net {net!r}"
-            for layer, net in declared.items()
-            if net not in known
-        ]
-        # A `fill` is resolved at route time from the stackup (never mirrored
-        # into pcb_planes, so dropping the key turns the fill off), but a
-        # fill naming no net is the same author error as a plane_net.
-        missing += [
-            f"{e['name']}: fill names no net {e['fill']!r}"
-            for e in stackup
-            if e.get("fill") and str(e["fill"]) not in known
-        ]
-        if missing:
-            raise BadInput(
-                "stackup: " + "; ".join(missing) + " — author the nets before "
-                "declaring a plane_net or fill for them, or omit the key"
-                + (
-                    "; a preset's ground net is renamed with ground="
-                    if preset_name
-                    else ""
-                ),
-                next=(
-                    render_verb(
-                        "put",
-                        "pcb",
-                        op="stackup",
-                        preset=str(preset_name),
-                        ground="<your ground net>",
-                    )
-                    if preset_name
-                    else f"{render_verb('get', 'pcb', id=str(slug))}"
-                ),
-            )
+        if known is None:
+            known = {n["name"] for n in self.design.board["nets"]}
+        return check_stackup_planes(stackup, existing, known, preset_name, slug)
+
+    def pcb_apply_stackup_planes(self, ref_id, declared):
         for layer, net in declared.items():
             design_ops.assign_plane(self.design, layer, net, None)
 
@@ -1375,7 +1443,7 @@ class BatchEdit(EditReader):
         fps = {
             n: rows.export_footprint_row(n, fp)
             for n in footprint_numbers
-            if (fp := self.catalog.footprint(n)) is not None
+            if (fp := self.part_footprint_get(n)) is not None
         }
         self.design.footprints = {"board": self.design.slug, "footprints": fps}
         if missing := sorted(footprint_numbers - fps.keys()):

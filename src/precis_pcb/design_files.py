@@ -801,8 +801,8 @@ def remove_design(store: DocumentStore, slug: str, *, expect: Any) -> list[str]:
     The archive stays (``<slug>/archive/``), and so does every document
     that is not of the form (an ``out/gerbers.zip``).
 
-    ``expect``: :data:`ANY`, or the design revision the stored design must
-    be at (:class:`~precis_pcb.docstore.RevisionConflict` otherwise, and
+    ``expect``: a loaded design (checks every loaded document version),
+    :data:`ANY`, or the design revision the stored design must be at (:class:`~precis_pcb.docstore.RevisionConflict` otherwise, and
     nothing is removed).
 
     ``board.json`` goes first. A design is there when its ``board.json``
@@ -810,15 +810,23 @@ def remove_design(store: DocumentStore, slug: str, *, expect: Any) -> list[str]:
     leaves no design, and documents that belong to none; removing the
     design again removes those."""
     prefix = _slug(slug) + "/"
+    there = _own(store, prefix)
     expected: dict[str, Any] = {}
-    if expect is not ANY:
+    if isinstance(expect, Design):
+        if expect.slug != slug or expect.stored is None:
+            raise ValueError("delete expects a design loaded from this slug")
+        expected = expect.stored
+        for local in sorted(set(there) | set(expected)):
+            revision = store.revision(prefix + local)
+            if revision != expected.get(local):
+                raise RevisionConflict(prefix + local, expected.get(local), revision)
+    elif expect is not ANY:
         if not isinstance(expect, str):
-            raise TypeError("expect= is a design revision or ANY")
+            raise TypeError("expect= is a loaded design, a design revision or ANY")
         at, found = _stored_revision(store, prefix)
         if at != expect:
             raise RevisionConflict(prefix + BOARD, expect, at)
         expected = dict(found)
-    there = _own(store, prefix)
     first = [local for local in (BOARD, PLACEMENT) if local in there]
     order = [*first, *(local for local in there if local not in first)]
     store.apply(

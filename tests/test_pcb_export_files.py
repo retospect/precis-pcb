@@ -1659,7 +1659,7 @@ def _reader_graph_expected(store: Any, ref_id: int) -> dict[str, Any]:
     meta = {
         k: v
         for k, v in board["meta"].items()
-        if k not in {"drc_runs_by_phase", "drc_revisions", "drc_scopes", "jlc_order"}
+        if k not in {"drc_runs_by_phase", "drc_revisions", "drc_scopes"}
     }
     # The batch may encode a non-default stackup in meta for replay.
     batch = board_batch(store, store.get_ref(kind="pcb", id=ref_id).slug)[0]
