@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- `precis_pcb.host` says what the kind asks of its host once a design is
+  documents, as Protocols: `Namespace` and `Things` for the host's own
+  record of a design, `Catalog`, `Jobs`, `Models`, and `Host` that holds
+  them. `NAMESPACE` is what the kind hands the host: with it the host
+  finds the design of a document and describes it (title, search text,
+  counts) for its record, which the kind never writes. Nothing calls the
+  module yet.
+
 - The document store (`precis_pcb.docstore`) has earlier states.
   `versions(name)` lists the states of a document, newest first, each a
   `Version` with its revision, its time and its author; `read(name,

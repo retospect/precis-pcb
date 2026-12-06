@@ -573,6 +573,23 @@ _KNOWN_UNWIRED: dict[str, str] = {
         ".py"
     ),
     # ---- class methods/properties: legitimately unwired ------------------
+    **{
+        f"src/precis_pcb/host.py::{member}": "the seam of the port; its first caller is the handler's reads"
+        for member in (
+            "Namespace.design_of",
+            "Namespace.describe",
+            "Things.thing",
+            "Things.slug_of",
+            "Catalog.part",
+            "Catalog.footprint",
+            "Catalog.put_footprint",
+            "Catalog.refresh",
+            "Jobs.queue",
+            "Models.ask",
+            "Models.embed",
+            "Host.documents",
+        )
+    },
     # The short forms of the document store. The interface is one shape for
     # every package that keeps documents, and `tests/docstore_contract.py`
     # holds each store to all of it. In this package `design_files` reads

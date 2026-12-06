@@ -125,3 +125,34 @@ STORE_METHODS = {
     "tags_for": ("thing", ""),
     "tx": ("tx", ""),
 }
+
+
+# Each entry follows the callers, including uses on records of other kinds.
+SEAM = {
+    "add_link": "gap: the route-loop template links one host todo to another as blocked-by",
+    "checklist_assignment_live": "gap: review tests a checklist assignment on the design",
+    "checklist_get": "gap: review and the quest board look up host checklists by name",
+    "checklist_items_current": "gap: review and the quest board need current items for a target",
+    "checklist_verdict_insert": "gap: review records a machine verdict with evidence and input revisions",
+    "checklist_verdicts_latest_for_target": "gap: review and the quest board need the latest verdict per item",
+    "close": "gone: the CLI no longer owns a database connection for a document design",
+    "ensure_part_ref": "gap: the thumbnail cache needs a writable host part record for a C-number",
+    "events_for": "documents: log.jsonl for live designs and archive/events.json for retired exports",
+    "fetch_refs_by_ids": "host: raw and links views use the host record and tags, other views need only slug_of and board.json for existence",
+    "get_ref": "gap: job existence, conversation ownership and part thumbnail metadata need other kinds of record. PCB identity comes from Things, live title and metadata from design documents, and the exported ref from archive/ref.json",
+    "list_refs": "host: list live designs by number and title. The file export can enumerate board.json names",
+    "live_slug_owner": "gap: fork checks who owns a live slug across all host kinds",
+    "part_footprint_get": "catalog.footprint",
+    "part_footprint_put": "catalog.put_footprint",
+    "part_footprints_many": "catalog.footprint",
+    "part_ref_id": "gap: script annotations need a host part handle and reviews need the part ref for the datasheet facts revision",
+    "parts_by_mpns": "gap: EPRO import needs candidate C-numbers and manufacturers by MPN",
+    "parts_in_package": "gap: EPRO import needs candidate C-numbers and parameters by package",
+    "pcb_guarded_tx": "gap: chat dry-run and apply guard the shown design, catalogue and conversation together with host history",
+    "pcb_judged_tx": "gap: a judged edit can change the shared footprint cache with the design. Document-only edits can be judged in memory before apply",
+    "pcb_retired_ref_ids": "gone: enumerating retired database rows is specific to the migration export",
+    "pcb_view_tx": "gap: web views and argument selection need a repeatable snapshot across design documents and host data",
+    "recent_refs": "gap: the topo view and checker need recent child jobs and their run files, including pins.json. The file reader currently returns no jobs",
+    "tags_for": "gap: the quest board reads status tags of jobs and todos. Design tags and the raw view belong to the host",
+    "tx": "gap: chat transcript and part thumbnail writes need a host transaction and host record operations. Fork with tags needs documents(tx=...), while imports, placement and replay can apply document changes together",
+}

@@ -1,5 +1,6 @@
 """Keep the port inventory and the hand-classified plan aligned with the source."""
 
+import inspect
 import json
 import subprocess
 import sys
@@ -8,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
+from precis_pcb.host import Catalog, Designs, Host, Jobs, Models
 from tests.port_inventory import inventory
-from tests.port_plan import STORE_METHODS
+from tests.port_plan import SEAM, STORE_METHODS
 
 ROOT = Path(__file__).resolve().parents[1]
 KINDS = {"reader", "read", "write", "thing", "catalog", "jobs", "tx", "other"}
@@ -60,3 +62,26 @@ def test_summary(current):
     print(summary, end="", file=sys.stderr)
     kinds = Counter(kind for kind, _ in STORE_METHODS.values())
     assert sum(kinds[kind] for kind in KINDS) == len(current["store_methods"])
+
+
+def test_seam_covers_host_calls():
+    kinds = {"thing", "catalog", "jobs", "tx", "other"}
+    assert SEAM.keys() == {"get_ref", "recent_refs"} | {
+        name for name, (kind, _) in STORE_METHODS.items() if kind in kinds
+    }
+    services = {
+        "documents": Designs,
+        "catalog": Catalog,
+        "jobs": Jobs,
+        "models": Models,
+        "host": Host,
+    }
+    for name, value in SEAM.items():
+        assert isinstance(value, str), name
+        kind, colon, reason = value.partition(": ")
+        if colon:
+            assert kind in {"documents", "host", "gone", "gap"} and reason.strip(), name
+        else:
+            service, dot, method = value.partition(".")
+            assert dot and service in services and not method.startswith("_"), name
+            assert inspect.isfunction(getattr(services[service], method, None)), name
