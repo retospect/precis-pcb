@@ -322,13 +322,6 @@ HOOK_LIVE_ONLY = {
     "052-import-deleted": "The host owns the producing job.",
     "067-import-never": "The producing job must be absent in the host's records.",
 }
-HOOK_OPEN = {
-    "024-input-revisions": (
-        "The pcb:mech-env digest includes the order of the derived copper rows. "
-        "The database read the two tracks at y=9 then y=8. routes.json sorts "
-        "them at export and retains no database row order."
-    ),
-}
 HOOK_DIFFERS = {
     "005-default-deleted": {"deleted_rows"},
     "007-drc-verdict-stale": {"run_id"},
@@ -336,14 +329,14 @@ HOOK_DIFFERS = {
     "009-drc-verdict-waived": {"run_id"},
     "010-drc-verdict-warnings": {"run_id"},
     "011-drc-verdict-deleted": {"deleted_rows"},
-    "012-fingerprint-edits": {"board_number"},
+    "012-fingerprint-edits": {"document_fingerprint"},
     "013-fingerprint-deleted": {"deleted_rows"},
     "015-tool-errors": {"run_id"},
     "016-tool-stale": {"run_id"},
     "017-tool-warnings": {"run_id"},
     "018-tool-waived": {"run_id"},
     "021-tool-deleted": {"deleted_rows"},
-    "024-input-revisions": {"board_number", "feature_numbers"},
+    "024-input-revisions": {"document_mech_env"},
     "025-input-deleted": {"deleted_rows"},
     "048-netlist-deleted-id": {"deleted_rows"},
     "055-drc-verdict-clean": {"run_id"},
@@ -496,7 +489,6 @@ def _record(store, root, case):
         "outside": [],
     }
     if case.name == "024-input-revisions":
-        meta["feature_ids"] = [f["feature_id"] for f in store.pcb_features_list(number)]
         meta["part_facts"] = {}
         for part in (_FACT_PART, _NO_PART):
             part_id = store.part_ref_id(part)

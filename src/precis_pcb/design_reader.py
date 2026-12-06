@@ -422,7 +422,30 @@ class _BlankLogTime:
         return ""
 
 
-class ViewReader(DesignReader):
+class BoardGraphReader(DesignReader):
+    """The job and hook graph, using the pins declared in the design."""
+
+    def _graph_footprints(self) -> dict[str, dict[str, Any]]:
+        # The design contains its declared pins. The footprint currently in
+        # the catalogue can change after the design was authored.
+        return {}
+
+    def as_job_graph(self, graph: dict[str, Any]) -> dict[str, Any]:
+        # The placement manifest hashes pcb_graph. The slug and the last
+        # place/route summaries belong to the design ref, not the board row.
+        meta = graph["board"]["meta"]
+        for key in ("slug", "last_place", "last_route"):
+            meta.pop(key, None)
+            for authored in (self.design.board.get("meta"), self.design.board_meta):
+                if authored and key in authored:
+                    meta[key] = authored[key]
+        for instance in graph["instances"]:
+            instance.pop("label_spot", None)
+            instance.pop("supply", None)
+        return graph
+
+
+class ViewReader(BoardGraphReader):
     """The read surface of one get, addressed by the design's thing number."""
 
     def __init__(
@@ -438,11 +461,6 @@ class ViewReader(DesignReader):
         self.catalog = catalog
         self.records = records
         self.documents = documents
-
-    def _graph_footprints(self) -> dict[str, dict[str, Any]]:
-        # The design contains its declared pins. The footprint currently in
-        # the catalogue can change after the design was authored.
-        return {}
 
     def _part(self, number: str | None) -> Mapping[str, Any]:
         return (self.catalog.part(number) or {}) if number else {}

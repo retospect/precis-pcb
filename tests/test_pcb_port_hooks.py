@@ -1,5 +1,6 @@
 """Inventory of class hooks and the opt-in database recorder."""
 
+import hashlib
 import inspect
 import json
 import os
@@ -13,7 +14,6 @@ from precis_pcb.hooks import PcbKindHooks
 from tests.port_hooks import (
     HOOK_DIFFERS,
     HOOK_LIVE_ONLY,
-    HOOK_OPEN,
     HOOKS,
     LEFT_OUT,
     NEVER_FOR,
@@ -94,41 +94,96 @@ class _Records:
         raise AssertionError(name)
 
 
-def _check_hashes(reader, number, meta, call, got, expected, *, database_copper=None):
-    """Compute each digest with its own row numbers. Preserve every other field."""
-    from precis_pcb.checklist_bridge import _digest, _graph, mech_env_design
+def _document_hashes(docs, slug):
+    """Build the two payloads from the loaded files without the hook or a host."""
+    from precis_pcb import local, route_state
+    from precis_pcb.design_files import load_design
+    from precis_pcb.design_ops import _kernel_batch
+    from precis_pcb.design_reader import DesignReader
 
-    if call.get("anchors") == []:
-        graph = _graph(reader, number)
-        graph["board"]["meta"].pop("drc_runs_by_phase", None)
-        assert graph["board"]["board_id"] == number
-        assert got == {"digest": _digest(graph), "missing": []}
-        graph["board"]["board_id"] = meta["board_id"]
-        assert expected == {"digest": _digest(graph), "missing": []}
-        return False
+    design = load_design(docs, slug)
+    batch = _kernel_batch(design, derived=True)
+    graph = local.batch_to_graph(batch)
+    board = graph["board"]
+    board.update(name="main", fold_lines=design.fold_lines or [])
+    meta = board["meta"]
+    meta.update(design.order or {})
+    if design.phase is not None:
+        meta["phase"] = design.phase
+    for key in ("slug", "last_place", "last_route"):
+        meta.pop(key, None)
+        for authored in (design.board.get("meta") or {}, design.board_meta or {}):
+            if key in authored:
+                meta[key] = authored[key]
+    for key in ("drc_runs_by_phase", "drc_revisions", "drc_scopes"):
+        meta.pop(key, None)
+    if isinstance(meta.get("forked_from"), dict):
+        meta["forked_from"].pop("ref_id", None)
+    if isinstance(meta.get("generated"), dict):
+        trace = meta["generated"].get("trace")
+        if isinstance(trace, dict):
+            trace.pop("run_job", None)
+    routes = design.routes or {}
+    if routes.get("for") != design.revision():
+        routes = {}
+    graph["route_status"] = route_state.summarize(
+        [(routes.get("routes") or {}).get(n["name"]) or {} for n in graph["nets"]]
+    )
+    parts = (design.parts or {}).get("parts", {})
+    used = set()
+    for inst in graph["instances"]:
+        number = inst["part_lcsc"]
+        if number:
+            used.add(number.strip().upper())
+        part = parts.get(number, {})
+        inst["part_description"] = part.get("description")
+        inst["extended_part"] = part.get("basic") is False
+        if part.get("params"):
+            inst["part_params"] = part["params"]
+        inst.pop("room_id", None)
+        inst.pop("label_spot", None)
+        inst.pop("supply", None)
 
-    payload = mech_env_design(reader, number)
-    assert got == _digest(payload)
-    assert payload["board"]["board_id"] == number
-    payload["board"]["board_id"] = meta["board_id"]
-    # The first recording predates feature_ids in meta.json. For its sole
-    # outline the original digest verifies row 13. New recordings carry the IDs.
-    for i, (row, old) in enumerate(
-        zip(payload["features"], meta.get("feature_ids", [13]), strict=True), 1
-    ):
-        assert row["feature_id"] == i
-        row["feature_id"] = old
-    if _digest(payload) == expected:
-        return False
-    # _routed inserts exactly these two tracks in descending y order.
-    # Prove both complete digests, including all the copper geometry.
-    copper = payload["copper"]
-    assert [r["segments"][0]["start"][1] for r in copper] == [8, 9]
-    copper.reverse()
-    if database_copper is not None:
-        assert copper == database_copper
-    assert _digest(payload) == expected
-    return True
+    def json_order(row):
+        return json.dumps(
+            row, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+
+    reader = DesignReader(design)
+    features = [
+        {k: v for k, v in row.items() if k != "feature_id"}
+        for row in reader.pcb_features_list(reader.ref_id)
+    ]
+    copper = [
+        {k: v for k, v in row.items() if k != "fixed_id"}
+        for row in [*design.fixed_copper, *routes.get("copper", [])]
+    ]
+    mechanical = {
+        "board": board,
+        "features": sorted(features, key=json_order),
+        "copper": sorted(copper, key=json_order),
+        "footprints": {
+            k: v
+            for k, v in reader.pcb_footprints_for(reader.ref_id).items()
+            if k in used
+        },
+        "local_footprints": reader.pcb_local_footprints_for(reader.ref_id),
+    }
+
+    def digest(payload):
+        data = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+        return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+    return digest(graph), digest(mechanical)
+
+
+def _expected_digest(kinds, call, docs, slug, recorded):
+    if "document_fingerprint" in kinds and call.get("anchors") == []:
+        whole, _ = _document_hashes(docs, slug)
+        return {"digest": whole, "missing": []}
+    if "document_mech_env" in kinds and call.get("name") == "pcb:mech-env":
+        return _document_hashes(docs, slug)[1]
+    return recorded
 
 
 def _missing_expected(case, call, recorded):
@@ -190,7 +245,6 @@ def _compare_recording(case, folder):
     if docs.revision(slug + "/board.json") is not None:
         assert docs.thing(slug) == meta["ref_id"]
     assert len(meta["calls"]) == len(case.calls)
-    copper_order = False
     for i, (template, call) in enumerate(
         zip(case.calls, meta["calls"], strict=True), 1
     ):
@@ -218,17 +272,9 @@ def _compare_recording(case, folder):
                     expected[1] = expected[1].replace(other["board"], call["board"])
             else:
                 expected = _missing_expected(case, call, expected)
-        if "board_number" in HOOK_DIFFERS.get(case.name, ()) and (
-            call.get("anchors") == [] or call.get("name") == "pcb:mech-env"
-        ):
-            from precis_pcb.design_jobs import JobEdit
-
-            reader = JobEdit.for_number(host, records, meta["ref_id"])
-            copper_order |= _check_hashes(
-                reader, meta["ref_id"], meta, call, got, expected
-            )
-        else:
-            assert got == expected
+        assert got == _expected_digest(
+            HOOK_DIFFERS.get(case.name, ()), call, docs, slug, expected
+        )
         if case.hook == "import_sandbox_run":
             from tests.test_pcb_port_web import _compare_history
             from tests.test_pcb_port_writes import _contents, _documents
@@ -252,9 +298,6 @@ def _compare_recording(case, folder):
         if case.hook == "import_sandbox_run":
             assert records.job_reads == [call["run_job"] for call in meta["calls"]]
 
-    if copper_order:
-        pytest.xfail(HOOK_OPEN[case.name])
-
 
 @pytest.mark.skipif(
     not _RECORDING or not Path(_RECORDING).is_dir(),
@@ -266,6 +309,114 @@ def test_documents_hook_as_the_recording(case):
     if not folder.is_dir():
         pytest.skip(f"case missing from the recording: {case.name}")
     _compare_recording(case, folder)
+
+
+def _bridge_hashes(host, slug):
+    bridge = PcbKindHooks.checklist_bridge(host=host)
+    number = host.documents().thing(slug)
+    return (
+        bridge.fingerprint(None, number, []).digest,
+        bridge.input_revision(None, number, "pcb:mech-env"),
+    )
+
+
+@pytest.mark.skipif(
+    not _RECORDING or not Path(_RECORDING).is_dir(),
+    reason="set PRECIS_PCB_HOOKS_DIR to the recording",
+)
+def test_recorded_routed_design_matches_both_document_hashes():
+    from tests.host_memory import MemoryHost
+    from tests.test_pcb_port_ops import _restore
+
+    name = "024-input-revisions"
+    slug = "hook-" + name
+    host = MemoryHost()
+    _restore(host.documents(), Path(_RECORDING) / name / "before")
+    assert _bridge_hashes(host, slug) == _document_hashes(host.documents(), slug)
+
+
+def test_verdict_hashes_follow_document_content():
+    from precis_pcb.design_files import Design
+    from precis_pcb.docstore import Write
+    from tests.host_memory import MemoryHost
+
+    design = Design(
+        "board",
+        "Board",
+        {
+            "components": [{"refdes": "U1", "part": "C123", "pins": [{"name": "1"}]}],
+            "connections": [{"refdes": "U1", "pin": "1", "net": "A"}],
+            "nets": [{"name": "A"}],
+            "features": [{"ftype": "hole", "x": x} for x in (4, 2)],
+            "meta": {
+                "forked_from": {"ref_id": 81, "slug": "source"},
+                "generated": {"trace": {"run_job": 16, "root": "abc"}},
+            },
+        },
+        poses={"U1": {"x": 1, "y": 2}},
+        fixed_copper=[{"ctype": "via", "fixed": True, "fixed_id": 83, "net": "A"}],
+        footprints={"footprints": {"C123": {"pads": [{"number": "1"}]}}},
+        parts={
+            "parts": {"C123": {"description": "saved", "basic": False, "params": {}}},
+            "missing": [],
+        },
+        routes={
+            "routes": {"A": {"status": "realized"}},
+            "planes": [],
+            "copper": [
+                {"ctype": "track", "net": "A", "width_mm": w} for w in (0.4, 0.2)
+            ],
+        },
+    )
+
+    def hashes(number):
+        host = MemoryHost(first_number=number)
+        host.catalog.parts["C123"] = {"description": f"live {number}"}
+        host.catalog.footprints["C123"] = {"pads": [{"number": str(number)}]}
+        # Both exports describe current routes for their authored feature order.
+        design.routes["for"] = design.revision()
+        files = {
+            "board.json": design.board_document(),
+            "placement.json": design.placement_document(),
+            "routes.json": design.routes_document(),
+            "parts.json": {"form": 1, **design.parts},
+            "footprints.json": design.footprints,
+        }
+        docs = host.documents()
+        docs.apply([Write("board/" + k, v, expect=None) for k, v in files.items()])
+        assert docs.thing("board") == number
+        result = _bridge_hashes(host, "board")
+        assert result == _document_hashes(docs, "board")
+        return result
+
+    whole, mechanical = hashes(7)
+    assert hashes(89) == (whole, mechanical)
+    design.board["features"].reverse()
+    design.routes["copper"].reverse()
+    design.fixed_copper[0]["fixed_id"] += 1
+    assert hashes(7) == (whole, mechanical)
+    design.board["meta"]["forked_from"]["ref_id"] += 1
+    design.board["meta"]["generated"]["trace"]["run_job"] += 1
+    design.board["components"][0]["room_id"] = 99
+    design.board["meta"] |= {
+        key: {"netlist": "run"}
+        for key in ("drc_revisions", "drc_runs_by_phase", "drc_scopes")
+    }
+    assert hashes(7) == (whole, mechanical)
+    design.poses["U1"]["x"] += 1
+    moved, same_mechanical = hashes(7)
+    assert moved != whole and same_mechanical == mechanical
+    design.board["features"][0]["x"] += 1
+    same_graph, changed_feature = hashes(7)
+    assert same_graph == moved and changed_feature != mechanical
+    design.routes["copper"][0]["width_mm"] += 1
+    current_graph, wider_track = hashes(7)
+    assert wider_track != changed_feature
+    design.parts["parts"]["C123"]["description"] = "revised"
+    revised_part, same_geometry = hashes(7)
+    assert revised_part != current_graph and same_geometry == wider_track
+    design.footprints["footprints"]["C123"]["centroid"] = {"x": 1, "y": 2}
+    assert hashes(7)[1] != wider_track
 
 
 def test_hook_host_signatures():
@@ -367,7 +518,6 @@ def _translate_answer(answer, old, new, *, runs=None):
 @pytest.mark.parametrize("case", HOOKS, ids=lambda c: c.name)
 def test_documents_hook_as_the_database(store, tmp_path, case):
     from precis.dispatch import Hub
-    from precis_pcb.design_jobs import JobEdit
     from precis_pcb.handler import PcbHandler
     from tests.port_hooks import (
         _EDITS,
@@ -381,7 +531,6 @@ def test_documents_hook_as_the_database(store, tmp_path, case):
         hook_answer,
         prepare_hook,
     )
-    from tests.port_jobs import _board_id
     from tests.port_ops import _part_numbers, _snapshot
     from tests.port_puts import _catalog
     from tests.test_pcb_port_ops import _restore
@@ -428,21 +577,11 @@ def test_documents_hook_as_the_database(store, tmp_path, case):
 
     hub = Hub(store=store)
     kinds = HOOK_DIFFERS.get(case.name, ())
-    hashes = {}
-    copper = None
-    if "board_number" in kinds:
-        hashes["board_id"] = _board_id(store, number)
-    if "feature_numbers" in kinds:
-        hashes["feature_ids"] = [
-            f["feature_id"] for f in store.pcb_features_list(number)
-        ]
-        copper = store.pcb_copper_list(hashes["board_id"])
     runs = None
     if "run_id" in kinds:
         runs = tuple(store.pcb_drc_findings_latest(n)[0] for n in (number, other))
         assert all(runs)
 
-    copper_order = False
     for i, template in enumerate(case.calls, 1):
         if edit := _EDITS.get(case.name, {}).get(i):
             _edit(PcbHandler(hub=hub), slug, edit)
@@ -474,15 +613,7 @@ def test_documents_hook_as_the_database(store, tmp_path, case):
                 never["ref_id"] = NEVER
             expected = hook_answer(store, slug, NEVER, case, never)
         expected = _translate_answer(expected, (slug, number), (twin, other), runs=runs)
-        if "board_number" in kinds and (
-            right.get("anchors") == [] or right.get("name") == "pcb:mech-env"
-        ):
-            reader = JobEdit.for_number(host, store, other)
-            copper_order |= _check_hashes(
-                reader, other, hashes, right, got, expected, database_copper=copper
-            )
-        else:
-            assert got == expected
+        assert got == _expected_digest(kinds, right, docs, twin, expected)
         if importing:
             after = tmp_path / "after" / str(i)
             _snapshot(store, after, [slug], {})
@@ -497,5 +628,3 @@ def test_documents_hook_as_the_database(store, tmp_path, case):
                 assert exported["board.json"]["title"] == slug
                 exported["board.json"]["title"] = twin
                 assert _documents(docs, twin) == exported
-    if copper_order:
-        pytest.xfail(HOOK_OPEN[case.name])

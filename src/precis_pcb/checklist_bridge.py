@@ -21,7 +21,9 @@ from typing import Any
 
 import precis_pcb.plugin  # noqa: F401  (attaches the pcb_* store operations)
 from precis.checklist.status import Fingerprint, ToolResult
-from precis_pcb.design_hooks import hook_store
+from precis_pcb.design_hooks import hook_store, verdict_reader
+from precis_pcb.design_reader import BoardGraphReader
+from precis_pcb.docstore import canonical_json
 from precis_pcb.route_state import route_state
 
 #: How many offending names a tool result quotes before truncating.
@@ -66,11 +68,7 @@ def mech_env_applies(design: dict[str, Any]) -> bool:
 
 def mech_env_design(store: Any, ref_id: int) -> dict[str, Any]:
     """Review geometry omitted by pcb_graph; use the existing stored rows."""
-    graph = _graph(store, ref_id)
-    board = dict(graph.get("board") or {})
-    board["meta"] = {
-        k: v for k, v in (board.get("meta") or {}).items() if k != "drc_runs_by_phase"
-    }
+    board = _whole_graph(store.pcb_graph(ref_id))["board"]
     board_id = board.get("board_id")
     return {
         "board": board,
@@ -102,6 +100,60 @@ def _graph(store: Any, ref_id: int) -> dict[str, Any]:
         }
         graph["board"] = {**board, "meta": meta}
     return graph
+
+
+def _whole_graph(graph: dict[str, Any]) -> dict[str, Any]:
+    """The graph hashed by a board-wide verdict, with DRC bookkeeping removed."""
+    board = dict(graph.get("board") or {})
+    board["meta"] = {
+        k: v
+        for k, v in (board.get("meta") or {}).items()
+        if k not in ("drc_revisions", "drc_scopes", "drc_runs_by_phase")
+    }
+    return {**graph, "board": board}
+
+
+def _document_graph(reader: BoardGraphReader) -> dict[str, Any]:
+    graph = _whole_graph(reader.as_job_graph(reader.pcb_graph(reader.ref_id)))
+    board = graph["board"]
+    del board["board_id"]
+    # A fork or trace import can persist a host record number in board.json.
+    fork = board["meta"].get("forked_from")
+    if isinstance(fork, dict):
+        fork.pop("ref_id", None)
+    generated = board["meta"].get("generated")
+    trace = generated.get("trace") if isinstance(generated, dict) else None
+    if isinstance(trace, dict):
+        trace.pop("run_job", None)
+    for instance in graph["instances"]:
+        instance.pop("room_id", None)
+    return graph
+
+
+def _document_mech_env(reader: BoardGraphReader) -> dict[str, Any]:
+    graph = _document_graph(reader)
+    features = reader.pcb_features_list(reader.ref_id)
+    for feature in features:
+        del feature["feature_id"]
+    copper = reader.pcb_copper_list(reader.ref_id)
+    for row in copper:
+        row.pop("fixed_id", None)
+    used = {
+        str(i["part_lcsc"]).strip().upper()
+        for i in graph["instances"]
+        if i["part_lcsc"]
+    }
+    return {
+        "board": graph["board"],
+        "features": sorted(features, key=canonical_json),
+        "copper": sorted(copper, key=canonical_json),
+        "footprints": {
+            k: v
+            for k, v in reader.pcb_footprints_for(reader.ref_id).items()
+            if k in used
+        },
+        "local_footprints": reader.pcb_local_footprints_for(reader.ref_id),
+    }
 
 
 def _check_drc(store: Any, ref_id: int) -> ToolResult:
@@ -201,21 +253,15 @@ class PcbBridge:
         self, store: Any, ref_id: int, anchors: Sequence[str]
     ) -> Fingerprint:
         store = hook_store(store, self.host, ref_id)
-        graph = _graph(store, ref_id)
         if not anchors:
-            # A check run records its run id under ``board.meta`` (the
-            # phase baseline pointer); that is bookkeeping, not a design
-            # change — ``pcb_review`` runs its own check every job, and a
-            # fingerprint that moved with it would turn every current
-            # ``not checkable`` verdict stale on an unchanged design.
-            board = dict(graph.get("board") or {})
-            meta = {
-                k: v
-                for k, v in (board.get("meta") or {}).items()
-                if k != "drc_runs_by_phase"
-            }
-            graph = {**graph, "board": {**board, "meta": meta}}
+            reader = verdict_reader(store, ref_id)
+            graph = (
+                _document_graph(reader)
+                if reader is not None
+                else _whole_graph(store.pcb_graph(ref_id))
+            )
             return Fingerprint(_digest(graph))
+        graph = _graph(store, ref_id)
         instances = {i["refdes"]: i for i in graph.get("instances") or []}
         nets = {n["name"]: n for n in graph.get("nets") or []}
         scope: dict[str, Any] = {}
@@ -253,9 +299,11 @@ class PcbBridge:
 
     def input_revision(self, store: Any, ref_id: int, name: str) -> Any:
         if name == MECH_ENV_INPUT:
-            return _digest(
-                mech_env_design(hook_store(store, self.host, ref_id), ref_id)
-            )
+            store = hook_store(store, self.host, ref_id)
+            reader = verdict_reader(store, ref_id)
+            if reader is not None:
+                return _digest(_document_mech_env(reader))
+            return _digest(mech_env_design(store, ref_id))
         # ``part:<C#>`` — the part's datasheet-facts rev (slice 7's
         # pcb_review records it per consumed part): a corrected fact
         # marks every verdict that read it stale. A part with no ref yet

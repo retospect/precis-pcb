@@ -127,19 +127,7 @@ class JobEdit(ArgumentEdit):
         return self._records("checklist_verdict_insert")(**fields)
 
     def pcb_graph(self, ref_id):
-        graph = super().pcb_graph(ref_id)
-        # The placement manifest hashes pcb_graph. The slug and the last
-        # place/route summaries belong to the design ref, not the board row.
-        meta = graph["board"]["meta"]
-        for key in ("slug", "last_place", "last_route"):
-            meta.pop(key, None)
-            for authored in (self.design.board.get("meta"), self.design.board_meta):
-                if authored and key in authored:
-                    meta[key] = authored[key]
-        for instance in graph["instances"]:
-            instance.pop("label_spot", None)
-            instance.pop("supply", None)
-        return graph
+        return self.as_job_graph(super().pcb_graph(ref_id))
 
     def pcb_load(self, ref_id):
         design = super().pcb_load(ref_id)

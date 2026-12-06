@@ -1,6 +1,7 @@
 """The design reads of a kind hook, including a number with no board."""
 
 from precis_pcb.design_jobs import JobEdit
+from precis_pcb.design_reader import BoardGraphReader
 
 
 class _MissingBoard:
@@ -48,3 +49,11 @@ def hook_store(store, host, number):
         return store
     reader = JobEdit.for_number(host, store, number)
     return reader if reader is not None else _MissingBoard()
+
+
+def verdict_reader(reader, number):
+    """Use the host job or hook's loaded design and its saved catalogue facts."""
+    if isinstance(reader, JobEdit):
+        reader._one(number)
+        return BoardGraphReader(reader.design)
+    return None

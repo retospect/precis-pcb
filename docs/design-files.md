@@ -683,9 +683,44 @@ The core can pass the host to the PCB kind hooks.
 
 Differences for hooks on a migrated design include the following.
 
-- A whole-board fingerprint uses the design's number in place of the board row's number. A stored verdict with the old fingerprint becomes stale when the numbers differ.
-- The mechanical input digest includes that board number and each feature's position in document order in place of its feature row number. A changed digest stales a verdict that consumed `pcb:mech-env`.
-- The mechanical digest also covers copper order. The database row order is lost when the export sorts the tracks in `routes.json`.
+- The whole-board fingerprint hashes the job graph of the loaded documents:
+  `board`, `instances` by refdes, `nets` by name with members by
+  `(refdes, pin)`, `net_classes`, `roles`, `unconnected` by
+  `(refdes, pin)`, and `route_status` (counts from current routes).
+  To reproduce it, build `local.batch_to_graph` from the kernel batch
+  with poses and generator output as described above. Use the batch's
+  local footprints for pins. Take instance description, parameters and
+  Extended status from `parts.json` as described above. Omit
+  `label_spot`, `supply` and `room_id` from instances. The graph has
+  no instance, pin or net row numbers. It retains `n_pins` because
+  it counts distinct pin names.
+- In both hashes the board has its stackup, `name` equal to `"main"`,
+  `fold_lines` (default `[]`) and `meta`. Start with kernel board
+  metadata, overlay the fields of the order document except `form`,
+  then the board's phase when present. Keep `slug`, `last_place` and
+  `last_route` only as authored in batch metadata or its `board_meta`
+  overlay. Omit `board_id`. From `meta` remove `drc_runs_by_phase`,
+  `drc_revisions`, `drc_scopes`, `forked_from.ref_id` and
+  `generated.trace.run_job`. Keep the other fields of the fork and trace.
+- The `pcb:mech-env` input hashes an object with five keys:
+  `board` as above, `features`, `copper`, `footprints` and
+  `local_footprints`. Use the expanded feature rows of
+  `DesignReader.pcb_features_list` (`ftype`, `x`, `y`, `layer`,
+  `fixed`, `note`, `rot`, `geom`), omitting `feature_id`. Combine
+  `placement.json`'s fixed copper with `routes.json`'s copper when
+  `for` matches the design revision. Omit each row's `fixed_id`. Sort
+  features and combined copper separately by ascending `docstore.canonical_json`
+  of the remaining row (sorted keys, compact separators, literal Unicode).
+  Keep duplicates and the order inside each row. Take saved footprints for
+  the used part numbers from `footprints.json`, keyed by LCSC number.
+  Take normalized local footprints from the expanded batch, keyed by name.
+  Both maps carry `pads`, `pin_map`, `courtyard`, `centroid`, `holes`
+  and `graphics`. Missing catalogue fields are null except for `holes`
+  and `graphics`, which default to empty lists.
+- For both payloads, `_digest` returns the lowercase hexadecimal SHA-256
+  of the UTF-8 bytes of `json.dumps(payload, sort_keys=True, default=str,
+  separators=(",", ":"), ensure_ascii=True)`.
+- Verdicts that recorded either value on the database read stale once when the design moves to documents.
 - A gate message or tool result quotes the check's stored run ID. Export preserves it. An independently run check has its own ID.
 - A deleted design number gives the same answer as a number that never held a board. A surviving database check can report stale where documents report no run. Whole-board and mechanical hashes then describe an absent board.
 - Sandbox import keeps the trace in `trace.json`. The handler publishes the design and its head together. The host owns the search description and record identity. Import writes no trace chunk or search card.

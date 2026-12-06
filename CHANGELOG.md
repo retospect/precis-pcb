@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- With a host, `PcbBridge` computes the whole-board fingerprint and the
+  `pcb:mech-env` input revision from design documents. Moving the same
+  documents to another store or reordering feature and copper rows
+  preserves both values.
+
 - Chat Apply records the proposal's `turn` on the `move` head and, on a
   store without history, in `log.jsonl`. The chat panel stops offering
   the proposal, and a second Apply reports "proposal already applied".
