@@ -226,9 +226,9 @@ def _missing_expected(case, call, recorded):
 
 def _compare_recording(case, folder):
 
+    from tests.host_fixtures import recording_host as _host
     from tests.port_hooks import NEVER, _bind, _edit, hook_answer
     from tests.test_pcb_port_ops import _restore
-    from tests.test_pcb_port_puts import _host
     from tests.test_pcb_port_reads import _handler
 
     meta = json.loads((folder / "meta.json").read_bytes())
@@ -326,7 +326,7 @@ def _bridge_hashes(host, slug):
     reason="set PRECIS_PCB_HOOKS_DIR to the recording",
 )
 def test_recorded_routed_design_matches_both_document_hashes():
-    from tests.host_memory import MemoryHost
+    from tests.host_fixtures import MemoryHost
     from tests.test_pcb_port_ops import _restore
 
     name = "024-input-revisions"
@@ -339,7 +339,7 @@ def test_recorded_routed_design_matches_both_document_hashes():
 def test_verdict_hashes_follow_document_content():
     from precis_pcb.design_files import Design
     from precis_pcb.docstore import Write
-    from tests.host_memory import MemoryHost
+    from tests.host_fixtures import MemoryHost
 
     design = Design(
         "board",
@@ -451,7 +451,7 @@ def test_hook_without_host_reads_database():
 
 def test_all_hooks_without_design_tables(tmp_path):
     from precis_pcb.checklist_bridge import _digest
-    from tests.host_memory import MemoryHost
+    from tests.host_fixtures import MemoryHost
     from tests.port_hooks import _prepare_run
 
     records = _Records({"calls": [{"run_job": 73}]})
@@ -520,6 +520,7 @@ def _translate_answer(answer, old, new, *, runs=None):
 def test_documents_hook_as_the_database(store, tmp_path, case):
     from precis.dispatch import Hub
     from precis_pcb.handler import PcbHandler
+    from tests.host_fixtures import recording_host as _host
     from tests.port_hooks import (
         _EDITS,
         _FACT_PART,
@@ -535,7 +536,6 @@ def test_documents_hook_as_the_database(store, tmp_path, case):
     from tests.port_ops import _part_numbers, _snapshot
     from tests.port_puts import _catalog
     from tests.test_pcb_port_ops import _restore
-    from tests.test_pcb_port_puts import _host
     from tests.test_pcb_port_writes import _contents, _documents
 
     slug = "hook-" + case.name

@@ -24,6 +24,9 @@ from precis_pcb.job_types import _job_store, pcb_place
 from precis_pcb.session import content_hash
 from precis_pcb.session_store import load_snapshot
 from precis_pcb.topoplace.runstore import manifest_run_hash
+from tests.host_fixtures import job_recording_records as _records
+from tests.host_fixtures import memory_job as _memory_job
+from tests.host_fixtures import recording_host as _host
 from tests.port_data import recording
 from tests.port_jobs import (
     JOB_DIFFERS,
@@ -33,12 +36,11 @@ from tests.port_jobs import (
     LEFT_OUT,
     dump_jobs,
     job_before,
-    job_context,
     run_job,
 )
 from tests.port_reads import DESIGNS
 from tests.test_pcb_port_ops import _restore
-from tests.test_pcb_port_puts import _host, _revisions
+from tests.test_pcb_port_puts import _revisions
 from tests.test_pcb_port_writes import _contents, _documents
 
 
@@ -160,50 +162,6 @@ _OUT = os.environ.get("PRECIS_PCB_JOBS_OUT")
 )
 def test_the_jobs_are_recorded(store):
     dump_jobs(store, Path(os.environ["PRECIS_PCB_JOBS_OUT"]))
-
-
-def _records(meta):
-    """The installed checklists and the host records visible before dispatch."""
-    from precis.jobs.checklist_sync import load_checklist_file
-    from precis_pcb.checklists import checklists_dir
-
-    # A forbidden design read fails even for a missing design.
-    class Records:
-        def __init__(self):
-            self.unexpected = []
-
-        def __getattr__(self, name):
-            self.unexpected.append(name)
-            raise AssertionError(f"unexpected records call: {name}")
-
-    records = Records()
-    records.recent_refs = lambda *a, **kw: []
-    records.part_ref_id = lambda number: None
-    files = [load_checklist_file(p) for p in sorted(checklists_dir().glob("*.yaml"))]
-    checklists = {
-        f.name: dict(id=i, name=f.name, default_for=f.default_for)
-        for i, f in enumerate(files, 1)
-    }
-    verdicts = meta["outside_before"].get("verdicts", {})
-    records.checklist_get = checklists.get
-    records.checklist_assignment_live = lambda **kw: False
-    records.checklist_items_current = lambda i, **kw: [
-        dict(row, rev=1) for row in files[i - 1].items
-    ]
-    records.checklist_verdicts_latest_for_target = lambda checklist_id, **kw: (
-        verdicts.get(files[checklist_id - 1].name, {})
-    )
-    records.checklist_verdict_insert = Mock()
-    return records
-
-
-def _memory_job(host, records, case, meta, *, persist=False):
-    job = SimpleNamespace(**meta["outside_before"]["job"])
-    ctx, _, result = job_context(records, job, case, host=host, persist=persist)
-    spec = get_job_type(case.job_type)
-    spec.dispatch(ctx, spec)
-    assert host.models.requests == result()["requests"]
-    return json.loads(json.dumps(result(), allow_nan=False))
 
 
 def _compare(
@@ -546,7 +504,7 @@ def test_job_without_host_uses_the_database():
 
 def _standalone(case):
     from precis_pcb.design_files import design_from_batch, write_design
-    from tests.host_memory import MemoryHost
+    from tests.host_fixtures import MemoryHost
 
     host = MemoryHost(first_number=73)
     slug = "test-board"

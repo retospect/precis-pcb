@@ -15,6 +15,7 @@ import pytest
 from precis.batch_door import BATCH_KEYS
 from precis_pcb.design_reader import RecordsRequired
 from precis_pcb.docstore import Delete, Write, canonical_json
+from tests.host_fixtures import recording_host as _host
 from tests.host_memory import MemoryHost
 from tests.port_data import recording
 from tests.port_puts import (
@@ -127,23 +128,6 @@ _OUT = os.environ.get("PRECIS_PCB_PUTS_OUT")
 )
 def test_the_puts_are_recorded(store):
     dump_puts(store, Path(os.environ["PRECIS_PCB_PUTS_OUT"]))
-
-
-def _host(meta, records, *, catalog_seeds=None):
-    host = MemoryHost(first_number=meta["ref_id"] or 1)
-    for row in meta["catalog"]["availability"]:
-        number = row["part_lcsc"]
-        if row["basic"] is not None:
-            host.catalog.parts[number] = {
-                **(catalog_seeds or {}).get(number, {}),
-                **row,
-            }
-        if records is not None and (pid := records.part_ref_id(number)) is not None:
-            host.catalog.records[number] = pid
-    host.catalog.footprints.update(
-        {k: v for k, v in meta["catalog"]["footprints"].items() if v is not None}
-    )
-    return host
 
 
 def _revisions(docs):

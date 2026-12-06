@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from threading import Lock
+from threading import RLock
 from typing import Any
 
 from precis_pcb.docstore import (
@@ -40,9 +40,15 @@ class _Found:
 
 
 class _Designs(MemoryStore):
-    def __init__(self, namespace: Namespace, by: str | None, first_number: int) -> None:
+    def __init__(
+        self, namespace: Namespace, by: str | None, first_number: int, allocate=None
+    ) -> None:
         super().__init__(by=by)
         self._first_number = first_number
+        self.allocate = allocate or (
+            lambda: max(self._things, default=self._first_number - 1) + 1
+        )
+        self.on_change = None
         self._namespace = namespace
         self.assigned_numbers: dict[str, list[int]] = {}
         self._numbers: dict[str, int] = {}
@@ -116,9 +122,11 @@ class _Designs(MemoryStore):
                 for slug in slugs
                 if slug is not None
             }
+            changed = set()
             for slug, description in descriptions.items():
                 number = self._numbers.get(slug)
                 if number is not None:
+                    changed.add(number)
                     thing = self._things[number]
                     live = thing.description is not None
                     # A live thing stays the design's while the identity
@@ -134,15 +142,15 @@ class _Designs(MemoryStore):
                     thing.description = None
                 if description is not None:
                     assigned = self.assigned_numbers.get(slug)
-                    number = (
-                        assigned.pop(0)
-                        if assigned
-                        else max(self._things, default=self._first_number - 1) + 1
-                    )
+                    number = assigned.pop(0) if assigned else self.allocate()
+                    changed.add(number)
                     self._numbers[slug] = number
                     self._things[number] = _Thing(
                         slug, description.identity, description
                     )
+            if self.on_change is not None:
+                for number in sorted(changed):
+                    self.on_change(number, self.slug_of(number), self.described(number))
             return made
 
 
@@ -193,11 +201,13 @@ class _Queued:
 
 
 class _Jobs:
-    def __init__(self) -> None:
+    def __init__(self, allocate=None, lock=None) -> None:
+        self.allocate = allocate or (lambda: len(self.queued))
+        self.on_queue = None
         self.queued: list[dict[str, Any]] = []
         self.assigned_numbers: list[int] = []
         self._answers: dict[str, _Queued] = {}
-        self._lock = Lock()
+        self._lock = lock or RLock()
 
     def queue(
         self,
@@ -223,7 +233,7 @@ class _Jobs:
             number = (
                 self.assigned_numbers.pop(0)
                 if self.assigned_numbers
-                else len(self.queued)
+                else self.allocate()
             )
             answer = _Queued(
                 f"created job id={number} (STATUS:queued, job_type={job_type!r}, executor={executor!r}, origin='background'). "
@@ -232,6 +242,8 @@ class _Jobs:
                 False,
             )
             self._answers[idem_key] = answer
+            if self.on_queue is not None:
+                self.on_queue(number, self.queued[-1])
             return answer
 
 
@@ -268,10 +280,11 @@ class MemoryHost:
         by: str | None = None,
         *,
         first_number: int = 1,
+        allocate=None,
     ) -> None:
-        self._documents = _Designs(namespace, by, first_number)
+        self._documents = _Designs(namespace, by, first_number, allocate)
         self.catalog = _Catalog()
-        self.jobs = _Jobs()
+        self.jobs = _Jobs(allocate, self._documents._lock)
         self.models = _Models()
 
     def documents(self, *, tx: Any = None) -> _Designs:

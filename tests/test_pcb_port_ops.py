@@ -8,20 +8,18 @@ from contextlib import nullcontext
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from precis.errors import BadInput
-from precis.jobs.checklist_sync import load_checklist_file
-from precis.utils import handle_registry
-from precis_pcb.checklists import checklists_dir
 from precis_pcb.design_files import design_revision, list_designs
 from precis_pcb.design_ops import OP_NAMES
 from precis_pcb.design_reader import RecordsRequired
 from precis_pcb.docstore import Delete, Write
-from tests.host_memory import MemoryHost
+from tests.host_fixtures import MemoryHost
+from tests.host_fixtures import op_recording_records as _records
+from tests.host_fixtures import recording_host as _host
 from tests.port_data import recording
 from tests.port_ops import (
     LEFT_OUT,
@@ -33,7 +31,7 @@ from tests.port_ops import (
     op_answer,
 )
 from tests.port_reads import DESIGNS
-from tests.test_pcb_port_puts import _host, _revisions
+from tests.test_pcb_port_puts import _revisions
 from tests.test_pcb_port_reads import _handler
 from tests.test_pcb_port_writes import _contents, _documents
 
@@ -285,122 +283,6 @@ def test_documents_op_as_the_database(store, tmp_path):
         opened.extend(_compare(tmp_path / case.name, case, records=store))
     if opened:
         pytest.xfail("\n".join(opened))
-
-
-def _records(case, meta):
-    """The same host-side inputs that _prepare supplied the recorder."""
-    methods = [
-        "tx",
-        "recent_refs",
-        "links_for",
-        "fetch_refs_by_ids",
-        "add_link",
-        "add_tag",
-        "remove_tag",
-        "live_slug_owner",
-        "get_ref",
-        "part_ref_id",
-        "tags_for",
-        "checklist_get",
-        "checklist_items_current",
-        "checklist_assignment_live",
-        "checklist_verdicts_latest_for_target",
-        "resolve_handle",
-        "valid_relations",
-        "relation_constraints",
-        "ancestors",
-        "add_link_or_propose",
-        "remove_link",
-    ]
-    records = Mock(spec=methods)
-    records.tx.side_effect = lambda: nullcontext(object())
-    records.recent_refs.return_value = records.links_for.return_value = []
-    records.fetch_refs_by_ids.return_value = {}
-    records.live_slug_owner.return_value = None
-    records.tags_for.return_value = []
-    numbers = {
-        row["part_lcsc"]: i
-        for i, row in enumerate(meta["catalog"]["availability"], 1000)
-        if row["basic"] is not None
-    }
-    records.part_ref_id.side_effect = numbers.get
-
-    def get_ref(*, kind, id, **kw):
-        if kind == "part" and id in numbers.values():
-            force = case.name == "041-datasheets-force"
-            return SimpleNamespace(
-                id=id,
-                kind=kind,
-                meta={
-                    "datasheet_pull": {
-                        "status": "failed",
-                        "reason": "no_url",
-                        "at": "2000-01-01T00:00:00Z",
-                    }
-                }
-                if force
-                else {},
-            )
-        if (
-            case.op == "link"
-            and kind == "quest"
-            and id == int(meta["calls"][0][1]["target"].split(":")[1])
-        ):
-            return SimpleNamespace(id=id, kind=kind, meta={})
-        return None
-
-    records.get_ref.side_effect = get_ref
-    if case.op == "review":
-        files = [
-            load_checklist_file(p) for p in sorted(checklists_dir().glob("*.yaml"))
-        ]
-        records.checklist_get.side_effect = lambda name: next(
-            (
-                dict(id=i, name=f.name, default_for=f.default_for)
-                for i, f in enumerate(files)
-                if f.name == name
-            ),
-            None,
-        )
-        records.checklist_items_current.side_effect = lambda index, **kw: [
-            dict(row, rev=1) for row in files[index].items
-        ]
-        records.checklist_assignment_live.return_value = False
-        records.checklist_verdicts_latest_for_target.return_value = {}
-    if case.op == "link":
-        records.resolve_handle.side_effect = lambda handle: SimpleNamespace(
-            kind="quest",
-            ref_id=handle_registry.parse(handle)[2],
-            chunk_ord=None,
-            redirected_from=None,
-        )
-        records.valid_relations.return_value = set()
-        records.relation_constraints.return_value = {
-            "serves": SimpleNamespace(
-                slug="serves",
-                constrained=True,
-                domain_kinds=None,
-                range_kinds=None,
-                functional=False,
-                acyclic=True,
-            )
-        }
-        records.ancestors.return_value = []
-        edges = set()
-
-        def add(*, conn, **edge):
-            edges.add(tuple(sorted(edge.items())))
-
-        def remove(*, conn, **edge):
-            key = tuple(sorted(edge.items()))
-            if key not in edges:
-                return 0
-            edges.remove(key)
-            return 1
-
-        records.add_link_or_propose.side_effect = add
-        records.remove_link.side_effect = remove
-    return records
 
 
 @pytest.mark.skipif(

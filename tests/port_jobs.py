@@ -6,15 +6,12 @@ import json
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from precis.dispatch import Hub
 from precis.jobs.checklist_sync import sync_all
-from precis.workers.executors import _common
-from precis.workers.executors._context import DispatchContext
 from precis.workers.job_types import get_job_type
 from precis_pcb import review
 from precis_pcb.checklist_bridge import MECH_ENV_CHECKLIST
@@ -22,12 +19,13 @@ from precis_pcb.checklists import checklists_dir
 from precis_pcb.export_files import _plain
 from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
+from tests.host_fixtures import job_context
 from tests.port_ops import Call, _op, _part_numbers, _snapshot, op_answer
 from tests.port_puts import _catalog, _jobs
 from tests.port_reads import DESIGNS
-from tests.test_pcb_argue_job import _fake_route, _seed
+from tests.test_pcb_argue_job import _seed
 from tests.test_pcb_measure_builder_shape import _board as measure_board
-from tests.test_pcb_review_job import _PASS, _Model
+from tests.test_pcb_review_job import _PASS
 from tests.test_pcb_review_job import _board as review_board
 from tests.test_pcb_topo import _all_fixed_design
 from tests.test_pcb_topo_job_inputs import _FLEX
@@ -283,90 +281,6 @@ def _job(store, case, slug):
     assert job is not None
     assert job.meta["params"] == {"pcb_ref_id": ref.id, **case.params}, case.name
     return job
-
-
-def job_context(store, job, case, *, host=None, persist=False):
-    """Record the callbacks in order. With a real job, also perform each callback."""
-    events = []
-    requests = []
-    renewals = 0
-
-    def append_chunk(kind, text):
-        events.append({"call": "append_chunk", "kind": kind, "text": text})
-        if persist:
-            _common.append_chunk(store, job.id, kind, text)
-
-    def record_failure(message, **kwargs):
-        events.append({"call": "record_failure", "message": message, "kwargs": kwargs})
-        if persist:
-            _common.record_failure(
-                store, job.id, message, gripe_rollback=None, **kwargs
-            )
-
-    def set_meta(**fields):
-        events.append({"call": "set_meta", "kwargs": deepcopy(fields)})
-        if persist:
-            with store.tx() as conn:
-                _common.set_meta(conn, job.id, **fields)
-
-    def set_status(value):
-        events.append({"call": "set_status", "value": value})
-        if persist:
-            _common.set_status(store, job.id, value)
-
-    def renew():
-        nonlocal renewals
-        renewals += 1
-        events.append({"call": "renew_lease"})
-        return True
-
-    fields = dict(
-        store=store,
-        ref_id=job.id,
-        title=job.title,
-        meta=job.meta,
-        set_status=set_status,
-        append_chunk=append_chunk,
-        set_meta=set_meta,
-        record_failure=record_failure,
-        is_cancel_requested=lambda: False,
-        renew_lease=renew,
-    )
-    fake = (
-        _Model(case.model) if case.job_type == "pcb_review" else _fake_route(case.model)
-    )
-
-    def route(req):
-        events.append({"call": "model_request", "index": len(requests)})
-        requests.append(
-            {
-                k: getattr(req, k)
-                for k in ("tier", "source", "prompt", "max_usd", "timeout_s", "ref_id")
-            }
-        )
-        assert case.model is not None, f"{case.name}: unexpected model call"
-        return fake(req)
-
-    if host is None:
-        ctx = DispatchContext(**fields)
-    else:
-        ctx = SimpleNamespace(host=host, **fields)
-        ask = host.models.ask
-
-        def ask_host(**request):
-            events.append({"call": "model_request", "index": len(requests)})
-            requests.append(deepcopy(request))
-            assert case.model is not None, f"{case.name}: unexpected model call"
-            host.models.answers.append(fake(SimpleNamespace(**request)))
-            return ask(**request)
-
-        host.models.ask = ask_host
-
-    return (
-        ctx,
-        route,
-        lambda: dict(events=events, requests=requests, lease_renewals=renewals),
-    )
 
 
 def run_job(store, case: JobCase, slug: str) -> dict:

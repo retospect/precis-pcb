@@ -4,9 +4,7 @@ import html
 import json
 import os
 import re
-import sys
 import time
-from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime
@@ -16,11 +14,17 @@ from urllib.parse import quote
 
 import pytest
 
+from tests.host_fixtures import ConversationRecordingRecords as _ConversationRecords
+from tests.host_fixtures import WebRecordingRecords as _Records
+from tests.host_fixtures import append_conversation_turn
+from tests.host_fixtures import host_client as _client
+
 pytest.importorskip("fastapi")
 
 from precis.utils.llm.router import LlmRequest
 from precis_pcb.design_web import PageEdit
 from precis_pcb.web import pcb_design, pcb_parts, quest_board, routes
+from tests.host_fixtures import recording_host as _host
 from tests.port_data import recording
 from tests.port_reads import DESIGNS
 from tests.port_web import (
@@ -35,7 +39,6 @@ from tests.port_web import (
 from tests.precis_web.test_pcb import pcb_client  # noqa: F401 (fixture)
 from tests.test_pcb_port_jobs import _clock
 from tests.test_pcb_port_ops import _restore
-from tests.test_pcb_port_puts import _host
 from tests.test_pcb_port_writes import _contents, _documents
 
 
@@ -122,154 +125,7 @@ def test_router_factory():
     assert second.routes[-1].name == route.name
 
 
-def _client(host, records, tmp_path, *, live_runtime=None):
-    from fastapi.testclient import TestClient
-
-    from precis.dispatch import Hub
-    from precis_pcb.handler import PcbHandler
-    from precis_pcb.web import register
-    from precis_web.app import create_app
-    from precis_web.config import WebConfig
-
-    if live_runtime is not None:
-        # Leave the regular boot verdict and all other handlers intact.
-        # The test app supplies the host at the PCB construction boundary.
-        from functools import partialmethod
-
-        from precis.dispatch import boot
-        from precis.runtime import PrecisRuntime
-
-        with pytest.MonkeyPatch.context() as patch:
-            patch.setattr(
-                PcbHandler, "__init__", partialmethod(PcbHandler.__init__, host=host)
-            )
-            hub = boot(store=records, boot_writes=False)
-        assert hub.handler_for("pcb").host is host
-        runtime = PrecisRuntime(config=live_runtime.config, hub=hub)
-    else:
-        hub = Hub(store=records)
-        handler = PcbHandler(hub=hub, host=host)
-        hub.register_handler("pcb", handler)
-
-        def dispatch(verb, call, **kw):
-            fields = dict(call)
-            assert fields.pop("kind") == "pcb"
-            if "__extras__" in fields:
-                fields["args"] = fields.pop("__extras__")
-            return getattr(handler, verb)(**fields).body, False
-
-        runtime = SimpleNamespace(store=records, hub=hub, dispatch_with_status=dispatch)
-    with pytest.MonkeyPatch.context() as patch:
-        if live_runtime is None:
-            patch.setattr(
-                "precis_web.plugins.load_web_plugins",
-                lambda app: register(app, host=host),
-            )
-        else:
-            patch.setattr(
-                "precis_pcb.web.register", lambda app: register(app, host=host)
-            )
-        app = create_app(
-            runtime=runtime,
-            web_config=WebConfig(auth_required=False, corpus_dir=tmp_path),
-        )
-    return TestClient(app)
-
-
 _RECORDING = recording("web")
-
-
-class _Records:
-    def __init__(self):
-        self.part = SimpleNamespace(id=1, meta={})
-        self.forbidden = []
-
-    def ensure_part_ref(self, lcsc):
-        return self.part.id
-
-    def update_ref(self, number, *, meta_patch):
-        assert number == self.part.id
-        self.part.meta.update(meta_patch)
-
-    def get_ref(self, *, kind, id, **kw):
-        if kind == "pcb":
-            self.forbidden.append("get_ref(pcb)")
-            raise AssertionError(self.forbidden)
-        if kind == "part" and id == self.part.id:
-            return self.part
-        return None
-
-    def recent_refs(self, *args, **kw):
-        return []
-
-    def recent_heartbeats(self):
-        return []
-
-    def __getattr__(self, key):
-        if key.startswith("pcb_") or key in {
-            "pool",
-            "execute",
-            "tx",
-            "resolve_live_slug_ref",
-            "load_snapshot",
-        }:
-            # The host shell asks for its own navigation counts.
-            if sys._getframe(1).f_globals["__name__"] in {
-                "precis_web.nav",
-                "precis.todo.asks_view",
-            }:
-                raise AttributeError(key)
-            self.forbidden.append(key)
-            raise AssertionError(f"design accessed records.{key}")
-        raise AttributeError(key)
-
-
-class _ConversationRecords(_Records):
-    """The host's serialized append boundary, backed by an in-memory conversation."""
-
-    def __init__(self, ref, block):
-        super().__init__()
-        self.number = ref["id"]
-        self.at = datetime.fromisoformat(block["created_at"])
-        self.conv = None
-        self.blocks = []
-        self.edges = []
-        self.chunks = SimpleNamespace(
-            list_chunks_for_ref=lambda number, **kw: list(self.blocks)
-        )
-
-    def get_ref(self, *, kind, id, **kw):
-        if kind == "conv":
-            return (
-                self.conv if self.conv and id in (self.conv.slug, self.number) else None
-            )
-        return super().get_ref(kind=kind, id=id, **kw)
-
-    def links_for(self, number, *, relation, direction):
-        assert (number, relation, direction) == (self.number, "related-to", "out")
-        return self.edges
-
-    def atomic(self):
-        return nullcontext(self)
-
-    def append(
-        self, *, slug, body, meta, ref_meta, related_ref_id, conn, before_append, **kw
-    ):
-        assert conn is self
-        self.conv = SimpleNamespace(
-            id=self.number, slug=slug, meta=ref_meta, retired_at=None
-        )
-        before_append(conn)
-        block = SimpleNamespace(
-            ord=len(self.blocks), created_at=self.at, text=body, meta=meta
-        )
-        self.blocks.append(block)
-        self.edges = [
-            SimpleNamespace(
-                src_ref_id=self.number, dst_ref_id=related_ref_id, relation="related-to"
-            )
-        ]
-        return SimpleNamespace(turn=f"{slug}~{block.ord}")
 
 
 def _clock_inputs(patch, case, folder, meta):
@@ -431,7 +287,7 @@ def test_documents_page_as_the_recording(case, tmp_path, monkeypatch):
             )
             assert not records.forbidden
             pytest.skip(WEB_LIVE_ONLY[case.name])
-        from tests.test_pcb_port_jobs import _records as checklist_records
+        from tests.host_fixtures import job_recording_records as checklist_records
 
         checklists = checklist_records({"outside_before": {}})
         for name in (
@@ -482,7 +338,7 @@ def test_documents_page_as_the_recording(case, tmp_path, monkeypatch):
         records = _ConversationRecords(chat["ref"], chat["chunks"][0])
         monkeypatch.setattr(
             "precis.handlers.conversation.ConversationHandler.append_turn",
-            lambda self, **kw: records.append(**kw),
+            lambda self, **kw: append_conversation_turn(records.rows, **kw),
         )
         _clock(monkeypatch, "precis_web.timefmt", chat["chunks"][0]["created_at"])
     _clock_inputs(monkeypatch, case, folder, meta)
@@ -760,7 +616,7 @@ def test_without_host_resolves_design_in_records(tmp_path):
 def _standalone(tmp_path):
     from precis.dispatch import Hub
     from precis_pcb.handler import PcbHandler
-    from tests.host_memory import MemoryHost
+    from tests.host_fixtures import MemoryHost
     from tests.port_jobs import _GROUPED
 
     host = MemoryHost()
@@ -815,7 +671,7 @@ def test_chat_apply_from_the_same_loaded_head(history, monkeypatch):
     from precis_pcb import design_ops
     from precis_pcb.design_files import design_from_batch, write_design
     from precis_pcb.web import design_turn
-    from tests.host_memory import MemoryHost
+    from tests.host_fixtures import MemoryHost
 
     host = MemoryHost()
     docs = host.documents()
@@ -825,7 +681,7 @@ def test_chat_apply_from_the_same_loaded_head(history, monkeypatch):
     records = _ConversationRecords({"id": 2}, {"created_at": "2000-01-01T00:00:00Z"})
     monkeypatch.setattr(
         "precis.handlers.conversation.ConversationHandler.append_turn",
-        lambda self, **kw: records.append(**kw),
+        lambda self, **kw: append_conversation_turn(records.rows, **kw),
     )
     design = design_from_batch(
         "board",

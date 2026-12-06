@@ -21,7 +21,7 @@ from collections.abc import Iterator
 
 import pytest
 
-pytest_plugins = ["precis.testing"]
+pytest_plugins = ["precis.testing", "tests.host_fixtures"]
 
 # The pcb tests of the server surface were written against the typed verb
 # tools; pin that profile before ``precis.server`` is first imported, as
@@ -49,6 +49,9 @@ from tests._node import require_node  # noqa: F401 (fixture for needs_node)
 
 
 def pytest_configure(config: pytest.Config) -> None:
+    config.addinivalue_line(
+        "markers", "db_only(reason): behaviour requires the database path"
+    )
     config.addinivalue_line(
         "markers",
         "allow_network: permit outbound Python sockets for an integration "
