@@ -752,6 +752,8 @@ def _board_document() -> dict[str, Any]:
             {"form": 1, "for": None, "routes": None, "run": "", "findings": [1]},
             r"check\.run: must not be empty; check\.findings\[0\]: object expected, got number",
         ),
+        ("point_mm", [1], r"point_mm: expected at least 2 items"),
+        ("point_mm", [1, 2, 3], r"point_mm: expected at most 2 items"),
         ("trace", [], r"trace: object expected"),
         ("trace", {}, r"trace: 'frames' is missing"),
         ("trace", {"frames": {}}, r"trace.frames: array expected"),
@@ -837,7 +839,7 @@ def test_the_loader_names_the_document(store: DocumentStore) -> None:
 
 _KEYWORDS = {
     "$ref", "type", "const", "enum", "not", "pattern", "minLength", "required",
-    "properties", "additionalProperties", "propertyNames", "items", "description",
+    "properties", "additionalProperties", "propertyNames", "items", "minItems", "maxItems", "description",
 }  # fmt: skip
 
 
@@ -847,7 +849,7 @@ def test_the_schema_uses_only_what_the_validator_knows() -> None:
     schema = design_files._schema()
     assert sorted(schema["$defs"]) == [
         "archive", "batch", "board", "change", "check", "component", "design", "footprints", "legacy_head",
-        "note", "order", "parts", "placement", "pose", "revision", "routes", "snapshot", "time", "trace",
+        "note", "order", "parts", "placement", "point_mm", "pose", "profile", "revision", "routes", "snapshot", "time", "trace",
     ]  # fmt: skip
 
     def walk(node: Any, where: str) -> None:

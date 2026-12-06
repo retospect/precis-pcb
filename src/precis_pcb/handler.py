@@ -212,7 +212,14 @@ from precis_pcb.design_edits import (
     cache_footprint,
     designs_using_part,
 )
-from precis_pcb.design_files import load_design, remove_design
+from precis_pcb.design_files import (
+    FORM,
+    content_hash,
+    load_design,
+    remove_design,
+    require_current_documents,
+    write_design,
+)
 from precis_pcb.design_links import record_link
 from precis_pcb.design_reader import (
     DocumentRefs,
@@ -362,6 +369,7 @@ _INLINE_EDIT_OPS = (
     "stackup",
     "phase",
     "profile",
+    "mechanical",
     "pins",
     "pin_rename",
     "pin_remove",
@@ -430,6 +438,7 @@ _DOCUMENT_OPS = {
     "route",
     "phase",
     "profile",
+    "mechanical",
     "move",
     "plane_net",
     "class_rules",
@@ -2115,6 +2124,8 @@ class PcbHandler(PcbKindHooks, Handler):
             )
         target, ref = self._read_target(slug, edit=True, operation=op, tx=tx)
         reader = target.store
+        if op == "mechanical" and set(args) == {"op"}:
+            return ref, target._publish_profile(ref)
         before = reader.design.revision()
         response = target._dispatch_op(ref, op, args)
         if op == "footprint":
@@ -2233,6 +2244,8 @@ class PcbHandler(PcbKindHooks, Handler):
         tags = target.store.tags_for(ref.id)
         if tags:
             head += "\ntags: " + " ".join(str(t) for t in tags)
+        if note := target._profile_note():
+            head += "\n" + note
         return Response(body=head + "\n" + target._toc(design))
 
     # ── auto-place ─────────────────────────────────────
@@ -6094,6 +6107,53 @@ class PcbHandler(PcbKindHooks, Handler):
             )
         return out
 
+    def _mechanical_profile(self, ref_id: int, model: dict[str, Any]) -> dict[str, Any]:
+        ir = self._build_ir(ref_id, self.store.pcb_graph(ref_id))
+        return pcb_export.mechanical_profile(
+            model,
+            self.store.pcb_features_list(ref_id),
+            holes=[
+                {"x": h.x, "y": h.y, "diameter": h.drill_mm} for h in ir.mounting_holes
+            ],
+        )
+
+    def _profile_note(self) -> str:
+        design = self.store.design
+        if design.profile is None:
+            status = "missing"
+        elif design.profile["for"] != design.revision():
+            status = "stale"
+        else:
+            return ""
+        refresh = render_verb("put", "pcb", id=design.slug, op="mechanical")
+        return f"{design.slug}/profile.json is {status}. Refresh with {refresh}"
+
+    def _publish_profile(self, ref: Any) -> Response:
+        reader = self.store
+        design = reader.design
+        revision = design.revision()
+        geometry = self._mechanical_profile(ref.id, self._export_model(ref.id))
+        document = {"form": FORM, "for": revision, **geometry}
+        if content_hash(document) == content_hash(design.profile):
+            require_current_documents(reader.documents, design)
+            status = "current"
+        else:
+            design.profile = document
+            write_design(reader.documents, design, expect=revision, op="mechanical")
+            status = "wrote"
+        outline = document["outline"]
+        size = f"{len(outline)} points"
+        if outline:
+            xs, ys = zip(*outline, strict=True)
+            size += f", {max(xs) - min(xs):g} x {max(ys) - min(ys):g} mm"
+        return Response(
+            body=(
+                f"{status} {design.slug}/profile.json (outline {size}, "
+                f"{len(document['holes'])} holes, {len(document['blocks'])} blocks, "
+                f"{len(document['keepouts'])} keepouts) for {revision}"
+            )
+        )
+
     def _render_export(self, ref_id: int, view: str, args: dict[str, Any]) -> Response:
         """Write a fab artifact (BOM / CPL / KiCad netlist / Specctra DSN /
         mechanical profile / the gerber bundle) off the IR. Pure — no binary
@@ -6126,19 +6186,7 @@ class PcbHandler(PcbKindHooks, Handler):
             ),
             "mechanical": (
                 "json",
-                lambda: json.dumps(
-                    pcb_export.mechanical_profile(
-                        model,
-                        self.store.pcb_features_list(ref_id),
-                        holes=[
-                            {"x": h.x, "y": h.y, "diameter": h.drill_mm}
-                            for h in self._build_ir(
-                                ref_id, self.store.pcb_graph(ref_id)
-                            ).mounting_holes
-                        ],
-                    ),
-                    indent=2,
-                ),
+                lambda: json.dumps(self._mechanical_profile(ref_id, model), indent=2),
             ),
         }
         ext, build = builders[view]
@@ -6152,6 +6200,8 @@ class PcbHandler(PcbKindHooks, Handler):
         path.write_text(content, encoding="utf-8")
         warns = self._export_warnings(model, view)
         head = f"# exported {slug} → {view.upper()}\n{path}  ({len(content):,} bytes)"
+        if view == "mechanical" and (note := self._profile_note()):
+            head += "\n" + note
         if warns:
             head += "\n" + "\n".join(f"⚠️  {w}" for w in warns)
         # Echo a short preview so the agent sees the shape without re-reading.

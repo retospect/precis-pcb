@@ -12,6 +12,7 @@ from precis_pcb.design_files import (
     LOG,
     NOTES,
     ORDER,
+    PROFILE,
     SNAPSHOTS,
     DesignError,
     _lines,
@@ -83,7 +84,7 @@ def convert_design(source: DocumentStore, dest: DocumentStore, slug: str) -> Non
         _check_head(source, prefix, names, revision)
 
     changes = [Write(prefix + DESIGN, value, expect=None)]
-    kinds = {ORDER: "order"}
+    kinds = {ORDER: "order", PROFILE: "profile"}
     for family, kind in ((CHECKS, "check"), (SNAPSHOTS, "snapshot")):
         kinds.update(
             {

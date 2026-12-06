@@ -149,6 +149,7 @@ def test_copy_current_documents(tmp_path):
         opts.func(opts)
 
     source.write_json("one/design.json", {"current": 1}, expect=None)
+    source.write_json("one/profile.json", {"for": "1" * 64}, expect=None)
     source.write_bytes("one/runs/r/artifact.bin", b"\x00\xff", expect=None)
     source.write_json("retired/archive/ref.json", None, expect=None)
     export("one")
@@ -162,6 +163,7 @@ def test_copy_current_documents(tmp_path):
         export("one")
     assert refused.value.code == 3
     assert target.read("one/design.json").json == {"current": 1}
+    source.delete("one/profile.json", expect=source.revision("one/profile.json"))
     target.write_bytes("one/working.txt", b"keep", expect=None)
     target.write_json("one/checks/0001.json", {}, expect=None)
     export("--force")

@@ -160,6 +160,50 @@
         "last_route": {"type": "object"}
       }
     },
+    "point_mm": {
+      "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}
+    },
+    "profile": {
+      "description": "profile.json holds the mechanical export in millimetres at the named design revision.",
+      "type": "object",
+      "required": ["form", "for", "units", "thickness_mm", "outline", "holes", "blocks", "keepouts"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {"type": "integer", "const": 1},
+        "for": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "units": {"const": "mm"},
+        "thickness_mm": {"type": "number"},
+        "outline": {"type": "array", "items": {"$ref": "#/$defs/point_mm"}},
+        "holes": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["x", "y", "diameter"], "additionalProperties": false,
+            "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "diameter": {"type": "number"}}
+          }
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["refdes", "x", "y", "layer", "height_mm"], "additionalProperties": false,
+            "properties": {
+              "refdes": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"},
+              "layer": {"type": "string"}, "height_mm": {"type": ["number", "null"]}
+            }
+          }
+        },
+        "keepouts": {
+          "type": "array",
+          "items": {
+            "type": "object", "required": ["poly", "layers", "reason"], "additionalProperties": false,
+            "properties": {
+              "poly": {"type": "array", "items": {"$ref": "#/$defs/point_mm"}},
+              "layers": {"type": "array", "items": {"type": "string"}},
+              "reason": {"type": ["string", "null"]}
+            }
+          }
+        }
+      }
+    },
     "check": {
       "description": "checks/<n>.json: one check run, its findings and the revision they judge. Every scope names routes: the SHA-256 of the canonical JSON of routes present when recorded, or null when none was present. A change to either stamp makes the check stale.",
       "type": "object",

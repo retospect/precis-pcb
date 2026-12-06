@@ -224,6 +224,9 @@ def _compare(directory, case, monkeypatch, *, records=None, export_root=None):
             read = replace(
                 case, args={**case.args, "dir": str(export_root / meta["slug"])}
             )
+    # Compare the original answers with the mechanical profile current.
+    if case.view == "mechanical" or (case.view is None and not case.id):
+        handler.put(id=meta["slug"], args={"op": "mechanical"})
     actual = answer(handler, meta["slug"], read)
     expected = (directory / "views" / (case.name + ".txt")).read_bytes().decode()
 

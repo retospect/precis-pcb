@@ -363,6 +363,7 @@ LEFT_OUT = {
     "note": "The ledger is written by the web and argue paths. PcbHandler.put has no note writer.",
     "log": "The log reads ref events. PcbHandler.put has no log-entry writer.",
     "import_epro.file": "A file import writes through CLI/web ingest. The handler only accepts export:<slug>.",
+    "mechanical": "Added after the database path, so it has no recording; test_published_mechanical_profile covers it.",
 }
 
 

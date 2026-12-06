@@ -16,6 +16,7 @@ design in the earlier layout needs conversion before it can be loaded.
 | Document | What it is | Who writes it |
 |---|---|---|
 | `<slug>/design.json` | Form 1 object with required `form`, `board` and `placement`. Optional members are `script`, `trace`, `routes`, `footprints` and `parts`. Absent members are omitted. | the author and design operations |
+| `<slug>/profile.json` | Derived mechanical geometry for structural-engineering readers. | `put` with `op='mechanical'` |
 | `<slug>/checks/<n>.json` | One check run each: its findings, the revision they judge and which routes were present when they ran. | the checker |
 | `<slug>/snapshots/<n>.json` | Resolved netlists. | the netlist resolver |
 | `<slug>/notes.jsonl` | Design notes, one JSON object per line. | people and agents |
@@ -62,6 +63,7 @@ at rest or on which store holds it.
 
 Derived documents name what they belong to:
 
+- `profile.json` has `for`, the design revision used to compute its geometry.
 - `routes` has `for`: the revision it was computed for.
 - A check has `for`, and `routes`: the SHA-256 of the canonical JSON of the
   `routes` present when it ran, or null when there were none, whatever
@@ -69,8 +71,9 @@ Derived documents name what they belong to:
 
 A derived document is stale when what it names is not what is there now. A
 `for` of null is stale: unknown is not current. `Design.stale()` lists the
-stale entries (`routes.json` for the routes member, and `checks/<run>` by the name of the
-run). The writer submits `design.json`, its side documents and the
+stale entries (`profile.json` for the mechanical profile, `routes.json` for
+the routes member, and `checks/<run>` by the name of the run). The writer
+submits `design.json`, its side documents and the
 log in one store unit. A directory replaces whole files in order, with
 the log last. A process interrupted between files can leave a derived
 document stale.
@@ -137,6 +140,20 @@ and which are allowed. In short:
   optionally `last_route` (the summary of the run). In form 1 each net may
   also have a `note` with the router's reason for its status. Older records
   can omit it. The topo route summary uses it to count dangling nets separately.
+- **`profile.json`** holds the geometry from `view='mechanical'` plus two
+  required fields. `form` is the integer 1 and `for` is the 64-character
+  lowercase hexadecimal design revision. `units` is the string `"mm"`.
+  All coordinates, lengths and heights are numbers in millimetres.
+  - `thickness_mm` is the board thickness (the mechanical export uses 1.6 mm).
+  - `outline` is an ordered array of `[x, y]` points in board coordinates.
+    The export uses the outline feature when present and otherwise a bounding box.
+  - `holes` is an array of objects with numeric `x`, `y` and `diameter`.
+    These are the routing model's mounting holes, including footprint holes
+    transformed to each placed part's board coordinates.
+  - `blocks` is an array of placed parts with string `refdes` and `layer`,
+    numeric `x` and `y`, and `height_mm` (number or null if unknown).
+  - `keepouts` is an array of objects with `poly` (an ordered array of
+    `[x, y]` points), `layers` (an array of strings) and `reason` (string or null).
 - **`checks/<n>.json`**: `form`, `for`, `routes`, `run` (the run's name),
   `phase`, `scope`, `pads_only`, `at`, `findings` (a list of objects).
 - **`snapshots/<n>.json`**: `form`, `content_hash`, `pins`, `prior`, `meta`,
@@ -164,7 +181,7 @@ deletion, newest first. Version numbers start at 1. Each row gives the
 operation recorded for that occurrence of the digest, its time and its
 author where known, the full version digest, and its before and after design
 revisions, proposing turn and stale check stamps where recorded. The newest
-version is current. Checking, adding a
+version is current. Publishing the mechanical profile, checking, adding a
 note or snapshot, and placing an order append log facts without creating
 a design version. Changing routes can create a version at the same design
 revision.
@@ -172,8 +189,8 @@ revision.
 `undo` restores the preceding version. `undo to=3` restores version 3.
 Both restore the entire document, including optional members, and append
 an `undo` line in the same unit. The restore becomes the newest version.
-Check runs, snapshots, orders, notes and job artifacts survive. Undo
-reprojects check freshness from the recorded stamps when applicable.
+The mechanical profile, check runs, snapshots, orders, notes and job artifacts
+survive. Undo reprojects check freshness from the recorded stamps when applicable.
 A directory store has only its current version and refuses undo.
 
 ## The archive
@@ -344,8 +361,8 @@ precis pcb convert-designs --from SOURCE --to DEST [SLUG ...]
 
 With no slugs the converter selects all old designs. It validates each
 design and the documents its current head names before writing anything
-for that slug. It copies checks, snapshots, notes, orders, runs and
-archive documents, preserves the existing log bytes and appends a
+for that slug. It copies an existing `profile.json`, checks, snapshots, notes,
+orders, runs and archive documents, preserves the existing log bytes and appends a
 `convert` line. The line has `at: null` and `before: null`, so converting
 the same input gives the same output. Its `after` is the source design
 revision. Conversion creates the first destination version. The source
@@ -579,6 +596,15 @@ document writes, including the change log. An applied proposal's
 same design revision. The `place` job key uses the operation, the design
 number and the digest of the placement inputs and parameters. Repeating
 the request returns the existing job. A call without a host raises `BadInput`.
+
+`put` with `op='mechanical'` publishes `<slug>/profile.json`
+and a `profile` log entry in one store unit. An identical document at the
+same revision skips the write. Passing a named fabrication `profile` to
+the operation still sets the board's fabrication rules.
+A stored mechanical profile is stale whenever its `for` differs from the
+current design revision, including after an undo to a different revision.
+The design summary and mechanical export response give the refresh call
+when the document is missing or stale.
 
 The following differences are relative to 0.3.
 

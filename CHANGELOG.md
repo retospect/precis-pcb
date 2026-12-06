@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `put` with `op='mechanical'` publishes the mechanical export
+  in `<slug>/profile.json` at the loaded design revision. The design
+  summary and `view='mechanical'` show how to refresh a missing or stale profile.
+
 - `design.json` holds the board, placement, script, trace, routes, footprints and parts. History and undo use its store versions. Every store records changes in `log.jsonl`. `precis pcb convert-designs` converts 0.3.0 directory stores.
 
 - The document store is the package `mcp-dispatch-store` (0.1): the

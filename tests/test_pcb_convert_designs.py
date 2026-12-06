@@ -91,6 +91,20 @@ def test_failures_are_per_slug_and_reported(capsys):
         "missing/head.json", fixture.read_json("blinky/head.json"), expect=None
     )
     source.write_json("valid/board.json", board, expect=None)
+    source.write_json(
+        "valid/profile.json",
+        {
+            "form": 1,
+            "for": "0" * 64,
+            "units": "mm",
+            "thickness_mm": 1.6,
+            "outline": [],
+            "holes": [],
+            "blocks": [],
+            "keepouts": [],
+        },
+        expect=None,
+    )
     source.write_bytes("valid/runs/1/art.bin", b"\x00\xff", expect=None)
     source.write_json("valid/archive/ref.json", {"form": 1}, expect=None)
     raw = b' { "op": "import" }'
@@ -101,7 +115,7 @@ def test_failures_are_per_slug_and_reported(capsys):
     assert missing.startswith("FAIL missing: head.json names missing ")
     assert ok == "PASS valid" and not dest.names("bad/") and not dest.names("missing/")
     assert dest.read_bytes("valid/log.jsonl").startswith(raw + b"\n")
-    for n in ("valid/runs/1/art.bin", "valid/archive/ref.json"):
+    for n in ("valid/runs/1/art.bin", "valid/archive/ref.json", "valid/profile.json"):
         assert source.read(n) == dest.read(n)
     # A second conversion of the same seven inputs makes the same initial version and log.
     again = MemoryStore()

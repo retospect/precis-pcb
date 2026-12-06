@@ -7,9 +7,12 @@ plus the handler export views on a stored design.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from precis_pcb import export
+from precis_pcb.design_files import validate
+from tests.test_pcb_declared_pins import _mini_design
 
 # ── a small placed board (centroid coords in mm) ─────────────────────
 _MODEL = {
@@ -434,7 +437,6 @@ def test_handler_dsn_and_netlist_views(handler, tmp_path):
 def test_handler_mechanical_view(handler, tmp_path):
     handler.put(id="sensor", args=_BOARD)
     handler.get(id="sensor", view="mechanical", args={"dir": str(tmp_path)})
-    import json
 
     prof = json.loads((tmp_path / "sensor.json").read_text(encoding="utf-8"))
     assert prof["holes"][0]["diameter"] == 3.2
@@ -443,3 +445,78 @@ def test_handler_mechanical_view(handler, tmp_path):
     # lid keep-out); pcb_load dropping it made every block height None.
     u1 = next(b for b in prof["blocks"] if b["refdes"] == "U1")
     assert u1["height_mm"] == 3.1
+
+
+def test_published_mechanical_profile(handler, host, design, tmp_path, monkeypatch):
+    board = _mini_design()
+    board["footprints"] = [
+        {**board["footprints"][0], "holes": [{"x": 1, "y": 2, "dia_mm": 1}]}
+    ]
+    board["features"].append(
+        {"ftype": "keepout", "geom": {"poly": [[0, 3], [1, 3], [0, 4]]}}
+    )
+    handler.put(id="sensor", args=board)
+    docs = host.documents()
+    name = "sensor/profile.json"
+    initial = design("sensor").revision()
+    history = docs.versions("sensor/design.json")
+
+    def views(status):
+        mechanical = handler.get(
+            id="sensor", view="mechanical", args={"dir": str(tmp_path)}
+        )
+        for body in (mechanical.body, handler.get(id="sensor").body):
+            lines = [line for line in body.splitlines() if name in line]
+            if status:
+                (line,) = lines
+                assert (
+                    status in line
+                    and '"op": "mechanical"' in line
+                    and '"id": "sensor"' in line
+                )
+            else:
+                assert not lines
+        return json.loads((tmp_path / "sensor.json").read_bytes())
+
+    geometry = views("missing")
+    assert docs.revision(name) is None
+    assert {"x": -7, "y": 2, "diameter": 1} in geometry["holes"]
+    calls = []
+    apply = docs.apply
+
+    def track(changes):
+        calls.append(list(changes))
+        return apply(calls[-1])
+
+    monkeypatch.setattr(docs, "apply", track)
+    report = handler.put(id="sensor", args={"op": "mechanical"}).body
+    assert len(report.splitlines()) == 1
+    assert all(
+        s in report for s in (initial, "4 points", "2 holes", "2 blocks", "1 keepouts")
+    )
+    assert len(calls) == 1
+    assert docs.versions("sensor/design.json") == history
+    doc = docs.read_json(name)
+    validate(doc, "profile")
+    assert doc == {"form": 1, "for": initial, **geometry}
+    assert "profile" not in docs.read_json("sensor/design.json")
+    log = design("sensor").log[-1]
+    assert log["op"] == "mechanical" and log["before"] == log["after"] == initial
+    assert "version" not in log
+    handler.put(id="sensor", args={"op": "mechanical"})
+    assert len(calls) == 1
+
+    handler.put(id="sensor", args={"op": "move", "refdes": "U1", "x": -9})
+    moved = design("sensor").revision()
+    assert moved != initial and docs.read_json(name) == doc
+    geometry = views("stale")
+    assert {"x": -8, "y": 2, "diameter": 1} in geometry["holes"]
+    handler.put(id="sensor", args={"op": "mechanical"})
+    assert docs.read_json(name) == {"form": 1, "for": moved, **geometry}
+    assert views(None) == geometry
+    published = docs.versions(name)
+    handler.put(id="sensor", args={"op": "undo"})
+    assert design("sensor").revision() == initial
+    assert docs.versions(name) == published
+    assert docs.read_json(name)["for"] == moved
+    views("stale")

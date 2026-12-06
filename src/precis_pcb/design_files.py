@@ -8,8 +8,8 @@ board-script API ``precis_geom.pcb``.
 
 The store keeps the authored and derived design members together in
 ``design.json``. Its versions are the undo list. Checks, snapshots, notes,
-orders and the operation log live beside it and survive undo. The design
-revision still hashes the board, placement and optional trace members.
+profiles, orders and the operation log live beside it and survive undo.
+The design revision hashes the board, placement and optional trace members.
 
 Run ``python -m precis_pcb.design_files --help`` for the two commands:
 ``from-script`` (a board script to a design) and ``show``.
@@ -78,6 +78,7 @@ NOTES = "notes.jsonl"
 LOG = "log.jsonl"
 DESIGN = "design.json"
 ORDER = "order.json"
+PROFILE = "profile.json"
 CHECKS = "checks/"
 SNAPSHOTS = "snapshots/"
 #: Documents under this prefix are kept and not read: :func:`load_design`
@@ -144,7 +145,7 @@ def _is(value: Any, name: str) -> bool:
 def _problems(value: Any, schema: dict[str, Any], where: str) -> list[str]:
     """What of ``value`` is not as ``schema`` says. Knows the keywords the
     schema file uses: $ref, type, const, enum, not, pattern, minLength,
-    required, properties, additionalProperties, propertyNames, items."""
+    required, properties, additionalProperties, propertyNames, items, minItems, maxItems."""
     if "$ref" in schema:
         target = schema["$ref"].removeprefix("#/$defs/")
         return _problems(value, _schema()["$defs"][target], where)
@@ -182,9 +183,14 @@ def _problems(value: Any, schema: dict[str, Any], where: str) -> list[str]:
                 out.append(f"{where}: unknown key {key!r}")
             elif isinstance(extra, dict):
                 out += _problems(member, extra, f"{where}.{key}")
-    if isinstance(value, list) and "items" in schema:
-        for index, item in enumerate(value):
-            out += _problems(item, schema["items"], f"{where}[{index}]")
+    if isinstance(value, list):
+        if "minItems" in schema and len(value) < schema["minItems"]:
+            out.append(f"{where}: expected at least {schema['minItems']} items")
+        if "maxItems" in schema and len(value) > schema["maxItems"]:
+            out.append(f"{where}: expected at most {schema['maxItems']} items")
+        if "items" in schema:
+            for index, item in enumerate(value):
+                out += _problems(item, schema["items"], f"{where}[{index}]")
     return out
 
 
@@ -198,7 +204,7 @@ def _kind(value: Any) -> str:
 def validate(document: Any, kind: str, name: str = "") -> None:
     """Check one document against the entry ``kind`` of the schema
     (``design``, ``board``, ``placement``, ``trace``, ``routes``, ``check``, ``snapshot``,
-    ``footprints``, ``parts``, ``note``, ``change``, ``order``, ``archive``).
+    ``profile``, ``footprints``, ``parts``, ``note``, ``change``, ``order``, ``archive``).
     :class:`DesignError` names up to five of the problems."""
     problems = _problems(document, {"$ref": f"#/$defs/{kind}"}, name or kind)
     if problems:
@@ -313,6 +319,9 @@ class Design:
     #: The construction trace as written by precis_geom.trace_schema.
     trace: dict[str, Any] | None = None
 
+    #: Published mechanical geometry, including its form and design revision.
+    profile: dict[str, Any] | None = None
+
     def batch(self) -> dict[str, Any]:
         """The component rows, including any maker bindings, rejoined with their poses."""
         return join_batch(self.board, self.poses)
@@ -365,13 +374,15 @@ class Design:
 
     def stale(self) -> list[str]:
         """The derived documents that do not belong to the design as it is:
-        ``routes.json`` when it is of another revision, and each check
+        ``routes.json`` or ``profile.json`` from another revision, and each check
         (named by its run) that is of another revision or judged other
         routes."""
         now = self.revision()
         routes = self.routes_document()
         routed = None if routes is None else content_hash(routes)
         out = [ROUTES] if routes is not None and routes.get("for") != now else []
+        if self.profile is not None and self.profile["for"] != now:
+            out.append(PROFILE)
         for check in self.checks:
             judged = check.get("routes")
             if check.get("for") != now or judged != routed:
@@ -515,6 +526,7 @@ def load_design(store: DocumentStore, slug: str) -> Design:
         fold_lines=board.get("fold_lines"),
         board_meta=board.get("board_meta"),
         order=content(optional(ORDER, "order")),
+        profile=optional(PROFILE, "profile"),
     )
     for family, kind, into in (
         (CHECKS, "check", design.checks),
@@ -533,7 +545,7 @@ def load_design(store: DocumentStore, slug: str) -> Design:
 def _own(store: DocumentStore, prefix: str) -> list[str]:
     """The documents of the form the store has under ``prefix``, by their
     name below it: not the archive, not a document of another kind."""
-    ours = {DESIGN, NOTES, LOG, ORDER}
+    ours = {DESIGN, NOTES, LOG, ORDER, PROFILE}
     there = []
     for name in store.names(prefix):
         local = name[len(prefix) :]
@@ -609,6 +621,9 @@ def write_design(
     if order is not None:
         validate(order, "order", prefix + ORDER)
         wanted[ORDER] = order
+    if design.profile is not None:
+        validate(design.profile, "profile", prefix + PROFILE)
+        wanted[PROFILE] = design.profile
     revision = design.revision()
     entry = {
         "op": op,
