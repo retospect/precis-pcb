@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- The document store (`precis_pcb.docstore`) has earlier states.
+  `versions(name)` lists the states of a document, newest first, each a
+  `Version` with its revision, its time and its author; `read(name,
+  revision)` gives an earlier state; `restore(name, revision, expect=)`
+  makes one the current state again, and `Restore` does so as a change of
+  `apply`, in one unit with writes and deletes. A removed document keeps
+  its states and can be brought back. `history` says whether a store keeps
+  them: the memory store does, the directory store has the current state
+  alone.
+- The revision of a document is fixed and no longer opaque: the SHA-256
+  of its bytes, for a `.json` name of its canonical JSON, whose spelling
+  is written out in the text of `DocumentStore` so that a store in another
+  package gives the same revisions. No revision changed. A string with a
+  surrogate code point alone is refused as `BadDocument` (was a
+  `UnicodeEncodeError`).
+- `tests/docstore_contract.py` holds a store to both, with fixed examples
+  of the revision.
+
 ## 0.2.0 (6 Dec 2026)
 
 The plugin of 0.1.0 and, beside it, the stored designs as files: the

@@ -3,19 +3,19 @@
 The contract is ``tests/docstore_contract.py``: one function over a store
 factory, with nothing of this package in it, so that a store built
 elsewhere is held to the same text. Here it runs against
-:class:`MemoryStore` and :class:`DirectoryStore`, one case per rule. What
-is of these two stores only (their revisions are hashes of the content),
-and what only a directory can show (the files it leaves, what it ignores),
-follows.
+:class:`MemoryStore` and :class:`DirectoryStore`, one case per rule. Tests
+for their clocks, file layout and JSON spellings follow.
 """
 
 from __future__ import annotations
 
 import ast
 import json
+import os
 import sys
 import tempfile
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +30,9 @@ from precis_pcb.docstore import (
     DirectoryStore,
     DocumentStore,
     MemoryStore,
+    Restore,
     RevisionConflict,
+    Version,
     Write,
     canonical_json,
     check_name,
@@ -126,7 +128,7 @@ def test_a_unit_is_atomic_in_memory_and_not_on_a_directory(tmp_path: Path) -> No
 def test_the_revision_is_a_hash_of_the_content(store: DocumentStore) -> None:
     """Of the value for JSON, so its spelling does not count, and the same
     in both stores, so a design moved from one to the other keeps its
-    documents' revisions. A caller of the interface must not count on it."""
+    documents' revisions."""
     value = {"b": [1, 2.5, None, True], "a": {"é": "x", "n": -0.0}}
     assert store.write_json("d/board.json", value, expect=None) == revision_of(value)
     first = store.write_json("a.json", {"x": 1, "y": [1, 2]}, expect=None)
@@ -223,7 +225,81 @@ def test_readable_json_keeps_on_one_line_what_fits_in_a_hundred_characters() -> 
     ]
 
 
+# --- what only memory keeps ------------------------------------------------
+
+
+def test_memory_uses_the_current_utc_time_by_default() -> None:
+    store = MemoryStore()
+    before = datetime.now(UTC)
+    revision = store.write_bytes("a", b"x", expect=None)
+    after = datetime.now(UTC)
+    [version] = store.versions("a")
+    assert version.revision == revision and version.by is None
+    assert version.at is not None and version.at.utcoffset() == timedelta(0)
+    assert before <= version.at <= after
+
+
+def test_memory_dates_and_attributes_each_change_of_a_unit_together() -> None:
+    start = datetime(2026, 12, 6, 9, tzinfo=timezone(timedelta(hours=2)))
+    times = iter(start + timedelta(hours=i) for i in range(3))
+    store = MemoryStore(by="editor", clock=lambda: next(times))
+    assert store.history is True
+    a = store.write_json("a.json", None, expect=None)
+    made = store.apply(
+        [Write("a.json", False, expect=a), Write("b", b"x", expect=None)]
+    )
+    store.apply(
+        [Restore("a.json", a, expect=made["a.json"]), Delete("b", expect=made["b"])]
+    )
+    first = start.astimezone(UTC)
+    second, third = first + timedelta(hours=1), first + timedelta(hours=2)
+    assert store.versions("a.json") == [
+        Version(a, third, "editor"),
+        Version(made["a.json"], second, "editor"),
+        Version(a, first, "editor"),
+    ]
+    assert store.versions("b") == [
+        Version(None, third, "editor"),
+        Version(made["b"], second, "editor"),
+    ]
+    assert all(
+        v.at is not None and v.at.utcoffset() == timedelta(0)
+        for v in store.versions("a.json")
+    )
+
+
+def test_memory_keeps_times_in_order_when_the_clock_steps_back() -> None:
+    first = datetime(2026, 12, 6, tzinfo=UTC)
+    times = iter([first, first - timedelta(seconds=1)])
+    store = MemoryStore(clock=lambda: next(times))
+    a = store.write_bytes("a", b"one", expect=None)
+    made = store.apply([Write("a", b"two", expect=a), Write("b", b"x", expect=None)])
+    assert store.versions("a") == [
+        Version(made["a"], first, None),
+        Version(a, first, None),
+    ]
+    assert store.versions("b") == [Version(made["b"], first, None)]
+
+
 # --- what only a directory shows -------------------------------------------
+
+
+def test_directory_dates_its_current_revision_from_the_file(tmp_path: Path) -> None:
+    store = DirectoryStore(tmp_path)
+    assert store.history is False
+    path = tmp_path / "board.json"
+    revision = store.write_json(path.name, {"a": 1}, expect=None)
+    # A hand-edited spelling and time make an accidental rewrite observable.
+    path.write_bytes(b'{ "a" : 1 }')
+    os.utime(path, (1234567890, 1234567890))
+    expected = [Version(revision, datetime.fromtimestamp(1234567890, UTC), None)]
+    assert store.versions(path.name) == expected
+    assert store.restore(path.name, revision, expect=revision) == revision
+    assert store.apply([Restore(path.name, revision, expect=ANY)]) == {
+        path.name: revision
+    }
+    assert store.versions(path.name) == expected
+    assert path.read_bytes() == b'{ "a" : 1 }'
 
 
 def test_directory_layout_and_what_it_ignores(tmp_path: Path) -> None:

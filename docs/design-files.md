@@ -242,37 +242,55 @@ and not against a file system:
   `a/b.json` where `a` was takes two units.
 - A document is JSON or bytes, and the name says which: a name that ends in
   `.json` is a JSON value, every other name is bytes.
-- A document has a revision, an opaque string that is another after every
-  change. `read(name)` gives the content and the revision of one state.
-- Every write and every delete says what it expects to replace (`expect=`,
+- A document's revision is the lower-case hexadecimal SHA-256 of its bytes.
+  For JSON it hashes the UTF-8 bytes of the canonical value, with no byte
+  order mark or trailing newline. The module text gives the exact spelling.
+  For example, changing the order of object keys keeps the revision, while
+  changing `1` to `1.0` gives a different revision.
+- `read(name)` gives the current content and revision together.
+  `read(name, revision)` gives that state if the store holds it for that
+  name, and raises `DocumentMissing` otherwise.
+- `versions(name)` lists states newest first. Each has a revision, a UTC
+  time and an author when known. A store with `history` records a removal
+  with revision `None`. Writing the same revision twice in succession
+  gives one entry. Writing A, B and then A gives three. A name never
+  written has an empty list.
+- `restore(name, revision, expect=...)` writes a held revision again and
+  returns it. Restoring the current revision just checks the expectation.
+  A removed document can be brought back with `expect=None`.
+- Every write, delete and restore says what it expects to replace (`expect=`,
   which has no default): a revision, `None` for "must not exist yet", or
   `ANY`. It is refused (`RevisionConflict`) when the document is in another
   state.
-- `apply(changes)` makes several writes and deletes as one unit. Everything
+- `apply(changes)` makes writes, deletes and restores as one unit. Everything
   is checked before anything is changed, so a unit that is refused changes
   nothing. A store says with `atomic` whether a unit also survives the
   death of the process whole or not at all.
 - The operations are `names(prefix)`, `revision`, `read`, `read_json`,
-  `read_bytes`, `write_json`, `write_bytes`, `delete` and `apply`. There are
-  no directories, no modification times, no partial reads and no appending:
-  `notes.jsonl` and `log.jsonl` are replaced whole.
+  `read_bytes`, `write_json`, `write_bytes`, `delete`, `versions`, `restore`
+  and `apply`. Even `notes.jsonl` and `log.jsonl` are replaced whole.
 
 Two stores are written. `DirectoryStore` keeps each document as a file under
 a root and is not atomic: the files of a unit are replaced one after the
 other, under a lock. A file there whose path is not a legal name (a
 `README.md`, a file that starts with a dot) is not a document: it is not
 listed and it is left alone. A name that is a directory there cannot be
-written, whatever the directory holds. `MemoryStore` keeps the documents in a dict and
-is the working copy a change is tried in: `round_trip(design)` writes a
-design there and reads it back, and refuses a design that does not come
-back as it went in. A store over records of a database (a JSON value or a
+written, whatever the directory holds. Its `history` is false. It lists
+only the current file, with its modification time in UTC and no author,
+and gives an empty list after removal.
+
+`MemoryStore` keeps all states for its lifetime. Each unit records one
+time for all its changes, with an optional author. It is the working copy
+in which `round_trip(design)` writes a design and reads it back to check
+that it comes back as it went in. A store over records of a database (a JSON value or a
 blob per record, the record's hash as the revision, a unit in one
 transaction) fits the interface and is not written here.
 
 The interface is meant to be the same in every package that keeps
 documents. `tests/docstore_contract.py` is its contract as one function,
 `check_store(make, api)`: `make()` gives a fresh, empty store and `api` is
-the module with `ANY`, `Write`, `Delete`, `Document` and the four errors.
+the module with `ANY`, `Write`, `Delete`, `Restore`, `Document`, `Version`
+and the four errors.
 It imports the standard library only and nothing of this package, so the
 file is copied as it is to where another store is built.
 

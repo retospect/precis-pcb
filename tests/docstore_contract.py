@@ -4,22 +4,25 @@
 
 ``make()`` gives a fresh, empty store. ``api`` is the module (or any
 object) that holds what a caller needs beside the store: ``ANY``, ``Write``,
-``Delete``, ``Document``, ``BadName``, ``BadDocument``, ``DocumentMissing``
-and ``RevisionConflict``. Each check in :data:`CHECKS` is one rule, takes
+``Delete``, ``Restore``, ``Document``, ``Version``, ``BadName``, ``BadDocument``,
+``DocumentMissing`` and ``RevisionConflict``. Each check in :data:`CHECKS` is one rule, takes
 ``(store, api)`` and wants a store of its own.
 
 The interface the checks hold a store to::
 
     atomic: bool
+    history: bool
     names(prefix="") -> list[str]                 sorted
     revision(name) -> str | None                  None: no such document
-    read(name) -> Document                        name, revision, json or data
+    versions(name) -> list[Version]               newest first
+    read(name, revision=None) -> Document                        name, revision, json or data
     read_json(name) -> Any
     read_bytes(name) -> bytes
     write_json(name, value, *, expect) -> str     the new revision
     write_bytes(name, data, *, expect) -> str
     delete(name, *, expect) -> None
-    apply(changes) -> dict[str, str | None]       Write and Delete, one unit
+    restore(name, revision, *, expect) -> str
+    apply(changes) -> dict[str, str | None]       Write, Delete and Restore, one unit
 
 This file imports the standard library only and nothing of the package it
 lies in, so that it is copied as it is to wherever a store is built. It
@@ -29,6 +32,8 @@ does not need pytest: a failed rule is an ``AssertionError``.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import FrozenInstanceError, is_dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 __all__ = ["CHECKS", "check_store"]
@@ -132,6 +137,9 @@ def what_json_cannot_carry_is_refused(store: Any, api: Any) -> None:
         {"x": {1, 2}},
         {"x": b"bytes"},
         [object()],
+        # a surrogate code point alone: UTF-8 cannot carry it
+        {"x": "\ud800"},
+        {"\udfff": 1},
     ):
         _raises(api.BadDocument, store.write_json, "a.json", value, expect=api.ANY)
         unit = [api.Write("a.json", value, expect=api.ANY)]
@@ -404,6 +412,218 @@ def a_name_is_not_a_directory_of_another(store: Any, api: Any) -> None:
     ]
 
 
+def a_revision_is_the_sha256_of_the_document(store: Any, api: Any) -> None:
+    # Computed with hashlib.sha256(data).hexdigest(). For JSON, data was
+    # json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+    # allow_nan=False).encode("utf-8"). For bytes it was the input itself.
+    examples = [
+        ({}, "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"),
+        (
+            {"z": {"é": False, "a": True}, "a": 2},
+            "572d74eb429a08317945e47ef2600953feb69fe4b7f5402ea71851ebf25d9686",
+        ),
+        ("café", "28380feb8724d669bc8d4cf5b5a5bb1adbdc61b81ebd06f3fabc567b4f3b0fc5"),
+        (
+            'a\n\x01"\\b',
+            "27c300c72c9862c66866e3d77fcb0d88d3d4106f7fcf5aabf86e44ccf35e2b09",
+        ),
+        (1, "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b"),
+        (1.0, "d0ff5974b6aa52cf562bea5921840c032a860a91a3512f7fe8f768f6bbe005f6"),
+        (-0.0, "c26617c7ccbcaa6631b45d851b8cf56e21d2ca624bdb1193afdbd4b560702cec"),
+        (
+            [0.1, 1e-7, 1e16],
+            "0f5c4264fef101a95e94b9d140dffd7e7f8a5a57d5ba9725ea2d2943bdfe0249",
+        ),
+        (None, "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b"),
+        (
+            b"\x00\xff\n",
+            "712450d3c4a79eea9509e75dc1dacdeff58034df538536cfae2da882bd8a0c50",
+        ),
+    ]
+    for value, digest in examples:
+        if isinstance(value, bytes):
+            name, write = "data.bin", store.write_bytes
+        else:
+            name, write = "value.json", store.write_json
+        assert write(name, value, expect=api.ANY) == digest
+        assert store.revision(name) == store.read(name).revision == digest
+        other = "unit/" + name
+        assert store.apply([api.Write(other, value, expect=api.ANY)]) == {other: digest}
+        assert store.revision(other) == store.read(other).revision == digest
+
+
+def _revisions(store: Any, api: Any, name: str) -> list[str | None]:
+    versions = store.versions(name)
+    assert isinstance(versions, list)
+    times = []
+    for version in versions:
+        assert isinstance(version, api.Version)
+        assert version.by is None or isinstance(version.by, str)
+        if version.at is not None:
+            assert isinstance(
+                version.at, datetime
+            ) and version.at.utcoffset() == timedelta(0)
+            times.append(version.at)
+    assert times == sorted(times, reverse=True)
+    return [version.revision for version in versions]
+
+
+def a_store_lists_the_states_it_keeps(store: Any, api: Any) -> None:
+    assert isinstance(store.history, bool)
+    version = api.Version(revision=None, at=None, by=None)
+    assert is_dataclass(version)
+    _raises(FrozenInstanceError, setattr, version, "by", "writer")
+    name = "board.json"
+    assert store.versions(name) == []
+    first = store.write_json(name, {"a": 1, "b": 2}, expect=None)
+    assert _revisions(store, api, name) == [first]
+    original = store.versions(name)
+    assert store.write_json(name, {"b": 2, "a": 1}, expect=first) == first
+    assert _revisions(store, api, name) == [first]
+    if store.history:
+        assert store.versions(name) == original
+    second = store.write_json(name, None, expect=first)
+    assert _revisions(store, api, name) == (
+        [second, first] if store.history else [second]
+    )
+    current = store.read(name, revision=second)
+    assert (current.name, current.revision, current.json, current.data) == (
+        name,
+        second,
+        None,
+        None,
+    )
+    if store.history:
+        old = store.read(name, revision=first)
+        assert (old.name, old.revision, old.json, old.data) == (
+            name,
+            first,
+            {"a": 1, "b": 2},
+            None,
+        )
+        old.json.clear()
+        assert store.read(name, first).json == {"a": 1, "b": 2}
+    else:
+        _raises(api.DocumentMissing, store.read, name, revision=first)
+        _raises(api.DocumentMissing, store.restore, name, first, expect=second)
+    assert store.write_json(name, {"a": 1, "b": 2}, expect=second) == first
+    assert _revisions(store, api, name) == (
+        [first, second, first] if store.history else [first]
+    )
+    if store.history:
+        assert store.restore(name, second, expect=first) == second
+        assert store.revision(name) == second and store.read_json(name) is None
+        assert _revisions(store, api, name) == [second, first, second, first]
+
+
+def a_removed_document_can_be_read_and_restored_if_its_state_is_kept(
+    store: Any, api: Any
+) -> None:
+    name = "out.bin"
+    revision = store.write_bytes(name, b"old", expect=None)
+    store.delete(name, expect=revision)
+    _raises(api.DocumentMissing, store.read, name)
+    assert store.revision(name) is None and name not in store.names()
+    if store.history:
+        assert _revisions(store, api, name) == [None, revision]
+        old = store.read(name, revision)
+        assert (old.name, old.revision, old.data, old.json) == (
+            name,
+            revision,
+            b"old",
+            None,
+        )
+        _raises(api.RevisionConflict, store.restore, name, revision, expect=revision)
+        assert store.restore(name, revision, expect=None) == revision
+        assert _revisions(store, api, name) == [revision, None, revision]
+        assert store.read_bytes(name) == b"old"
+    else:
+        assert store.versions(name) == []
+        _raises(api.DocumentMissing, store.read, name, revision)
+        _raises(api.DocumentMissing, store.restore, name, revision, expect=None)
+
+
+def a_restore_checks_the_name_revision_and_expectation(store: Any, api: Any) -> None:
+    name = "a.json"
+    revision = store.write_json(name, 1, expect=None)
+    other = store.write_json("b.json", 2, expect=None)
+    _raises(TypeError, api.Restore, name, revision)
+    _raises(TypeError, api.Restore, name, revision, api.ANY)
+    _raises(TypeError, store.restore, name, revision)
+    _raises(TypeError, store.restore, name, revision, api.ANY)
+    _raises(TypeError, store.restore, name, revision, expect=7)
+    _raises(TypeError, store.read_json, name, revision=revision)
+    _raises(TypeError, store.read_bytes, "out.bin", revision=revision)
+    before = store.versions(name)
+    for bad in ("A.json", "../a.json"):
+        _raises(api.BadName, store.versions, bad)
+        _raises(api.BadName, store.read, bad, revision=revision)
+        _raises(api.BadName, store.restore, bad, revision, expect=None)
+        _raises(api.BadName, store.apply, [api.Restore(bad, revision, expect=None)])
+    for target in (name, "absent.json"):
+        _raises(api.DocumentMissing, store.read, target, revision=other)
+        _raises(api.DocumentMissing, store.restore, target, other, expect=api.ANY)
+    for expect in (None, other):
+        exc = _raises(
+            api.RevisionConflict, store.restore, name, revision, expect=expect
+        )
+        assert (exc.name, exc.expected, exc.found) == (name, expect, revision)
+    assert store.restore(name, revision, expect=revision) == revision
+    assert store.versions(name) == before
+
+
+def a_restore_and_a_write_are_one_unit(store: Any, api: Any) -> None:
+    first = store.write_json("a.json", 1, expect=None)
+    second = store.write_json("a.json", 2, expect=first)
+    target = first if store.history else second
+    restore = api.Restore("a.json", target, expect=second)
+    write = api.Write("b.json", 1, expect=None)
+    before = store.versions("a.json")
+    for error, changes in (
+        (api.RevisionConflict, [restore, api.Write("b.json", 1, expect=second)]),
+        (api.RevisionConflict, [write, api.Restore("a.json", target, expect=first)]),
+        (api.DocumentMissing, [write, api.Restore("absent.json", target, expect=None)]),
+        (ValueError, [restore, api.Write("a.json", 3, expect=second)]),
+        (ValueError, [restore, api.Delete("a.json", expect=second)]),
+        (ValueError, [restore, restore]),
+        (api.BadName, [restore, api.Write("a.json/sub", b"", expect=None)]),
+    ):
+        _raises(error, store.apply, changes)
+        assert store.versions("a.json") == before and store.versions("b.json") == []
+        assert store.read_json("a.json") == 2 and store.names() == ["a.json"]
+    if not store.history:
+        _raises(
+            api.DocumentMissing,
+            store.apply,
+            [write, api.Restore("a.json", first, expect=second)],
+        )
+        assert store.versions("b.json") == []
+    assert store.apply([write, restore]) == {"a.json": target, "b.json": first}
+    assert store.read_json("a.json") == (1 if store.history else 2)
+    assert store.read_json("b.json") == 1
+    if store.history:
+        assert _revisions(store, api, "a.json") == [first, second, first]
+    else:
+        assert store.versions("a.json") == before
+
+
+def a_restore_obeys_the_name_rules_of_a_write(store: Any, api: Any) -> None:
+    revision = store.write_bytes("a", b"a", expect=None)
+    store.delete("a", expect=revision)
+    child = store.write_bytes("a/b", b"b", expect=None)
+    _raises(api.BadName, store.restore, "a", revision, expect=None)
+    _raises(
+        api.BadName,
+        store.apply,
+        [api.Delete("a/b", expect=child), api.Restore("a", revision, expect=None)],
+    )
+    assert store.names() == ["a/b"]
+    store.delete("a/b", expect=child)
+    store.write_bytes("a", b"a", expect=None)
+    _raises(api.BadName, store.restore, "a/b", child, expect=None)
+    assert store.names() == ["a"]
+
+
 #: The rules, each a function of ``(store, api)`` on a fresh store.
 CHECKS: tuple[Callable[[Any, Any], None], ...] = (
     a_store_says_whether_a_unit_is_atomic,
@@ -422,6 +642,12 @@ CHECKS: tuple[Callable[[Any, Any], None], ...] = (
     a_unit_is_several_changes,
     a_unit_that_is_refused_changes_nothing,
     a_name_is_not_a_directory_of_another,
+    a_revision_is_the_sha256_of_the_document,
+    a_store_lists_the_states_it_keeps,
+    a_removed_document_can_be_read_and_restored_if_its_state_is_kept,
+    a_restore_checks_the_name_revision_and_expectation,
+    a_restore_and_a_write_are_one_unit,
+    a_restore_obeys_the_name_rules_of_a_write,
 )
 
 

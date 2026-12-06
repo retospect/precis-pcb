@@ -588,7 +588,14 @@ _KNOWN_UNWIRED: dict[str, str] = {
             "package calls it"
         )
         for owner in ("DocumentStore", "MemoryStore", "DirectoryStore")
-        for method in ("read_json", "write_json", "write_bytes", "delete")
+        for method in (
+            "read_json",
+            "write_json",
+            "write_bytes",
+            "delete",
+            "versions",
+            "restore",
+        )
     },
 }
 
