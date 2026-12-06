@@ -30,7 +30,6 @@ Mixin assumes the concrete Store provides ``self.pool``/``self.tx``/
 from __future__ import annotations
 
 import logging
-import math
 import time
 from collections.abc import Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -50,20 +49,26 @@ from precis_pcb import (
     DEFAULT_STACKUP,
     PIN_CURRENT_ROLES,
     PIN_ETYPES,
-    PRESET_SIDES,
-    STACKUP_PRESETS,
-    stackup_preset,
 )
 from precis_pcb import drc as pcb_drc
 from precis_pcb import generators as pcb_generators
 from precis_pcb import geom as pcb_geom
-from precis_pcb import ir as pcb_ir
 from precis_pcb import padplace as pcb_padplace
 from precis_pcb import planes as pcb_planes
 from precis_pcb import route_state as pcb_route_state
 from precis_pcb import rows as pcb_rows
-from precis_pcb import silk as pcb_silk
-from precis_pcb.capabilities import capability_for, validate_class_voltage
+from precis_pcb.capabilities import validate_class_voltage
+from precis_pcb.design_batch import (
+    _REPUT_COMPONENT_META_KEYS,
+    _REPUT_INSTANCE_META_KEYS,
+    _check_written_facts,
+    _copper_envelope,
+    _envelope_mismatch,
+    _ignored_fields,
+    _json_same,
+    _pcb_environment_meta,
+    _resolve_stackup,
+)
 from precis_pcb.rows import (
     first_present as _first_present,
 )
@@ -89,52 +94,6 @@ log = logging.getLogger(__name__)
 #: Resolved netlist snapshots kept per board (newest first); older ones
 #: are derived history nothing reads.
 _SNAPSHOT_KEEP = 5
-
-
-def _pcb_environment_meta(meta: dict[str, Any] | None) -> dict[str, Any]:
-    """Validate batch declarations before any reference or board is written."""
-    patch: dict[str, Any] = {}
-    for key, vocabulary in (
-        (
-            "coating",
-            ("none", "parylene", "conformal-acrylic", "conformal-silicone", "potting"),
-        ),
-        ("environment", ("indoor", "outdoor", "wet", "submerged")),
-    ):
-        if meta is not None and key in meta:
-            value = meta[key]
-            if not isinstance(value, str) or value not in vocabulary:
-                raise BadInput(
-                    f"meta.{key} {value!r} is not supported",
-                    next=(
-                        render_verb(
-                            "put",
-                            "pcb",
-                            id="<id>",
-                            args={"meta": {key: vocabulary[0]}},
-                        )
-                        + f"; {key} takes one of: "
-                        + ", ".join(vocabulary)
-                    ),
-                )
-            patch[key] = value
-    if meta is not None and "enclosure" in meta:
-        enclosure = meta["enclosure"]
-        if not isinstance(enclosure, bool) and not (
-            isinstance(enclosure, str)
-            and enclosure.strip()
-            and len(enclosure) <= 120
-            and "\n" not in enclosure
-            and "\r" not in enclosure
-        ):
-            raise BadInput(
-                f"meta.enclosure {enclosure!r} is not a bool or short string",
-                next='create {"path": "pcb/put", "id": "<id>", "args_meta": {"enclosure": false}}; '
-                "enclosure takes True, False, or a nonblank single-line string "
-                "of at most 120 characters",
-            )
-        patch["enclosure"] = enclosure
-    return patch
 
 
 def _jsonb_or_none(value: Any) -> Jsonb | None:
@@ -184,23 +143,6 @@ def _value_token_norm(token: str) -> str:
     return t
 
 
-def _json_same(a: Any, b: Any) -> bool:
-    """Structural equality tolerant of the jsonb round-trip — numbers
-    compare by value (an authored ``10`` reads back ``10.0``), dicts and
-    lists recursively. :meth:`PcbMixin._pcb_reput_existing` uses it to tell
-    "authored the same value the row already holds" (idempotent, not
-    ignored) from "authored a change that was dropped" (gr520369)."""
-    if isinstance(a, bool) != isinstance(b, bool):
-        return False
-    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return math.isclose(float(a), float(b), rel_tol=0.0, abs_tol=1e-9)
-    if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(_json_same(a[k], b[k]) for k in a)
-    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
-        return len(a) == len(b) and all(_json_same(x, y) for x, y in zip(a, b))
-    return a == b
-
-
 #: Sentinel default for :meth:`PcbMixin.pcb_move_instance`'s ``fixed=``
 #: kwarg — lets a caller pass ``fixed=None`` to explicitly CLEAR the lock,
 #: distinct from omitting the kwarg (leave the lock alone).
@@ -213,37 +155,6 @@ _UNSET: Any = object()
 #: "same footprint" can sit a few hundredths of a mm apart; a mismatch
 #: that actually matters (a different land pattern) is an order bigger.
 _LOCAL_FP_MATCH_TOL_MM = 0.05
-
-
-def _check_written_facts(c: dict[str, Any], refdes: str) -> None:
-    """Refuse a component row whose ``fixed_side``, ``group_fixed``,
-    ``label_spot`` or ``pad_overrides`` is not what ``op='move'`` and
-    ``op='pad'`` would have written. A batch carries them for a new part
-    (the batch of a stored design does), and the operations judge them when
-    they write: a put judges them here, by their shape."""
-    for key in ("fixed_side", "group_fixed"):
-        if c.get(key) is not None and not isinstance(c[key], bool):
-            raise BadInput(
-                f"pcb component {refdes!r}: {key!r} is a boolean flag "
-                f"(true/false), got {c[key]!r}",
-                next=f"{key}: true|false (JSON bool, not a string)",
-            )
-    spot = c.get("label_spot")
-    if spot is not None and spot not in pcb_silk.LABEL_SPOT_ORDER:
-        raise BadInput(
-            f"pcb component {refdes!r}: label_spot must be one of "
-            f"{', '.join(pcb_silk.LABEL_SPOT_ORDER)} (got {spot!r})",
-            options=list(pcb_silk.LABEL_SPOT_ORDER),
-        )
-    if c.get("pad_overrides") is not None:
-        problem = pcb_padplace.pad_overrides_problem(c["pad_overrides"])
-        if problem:
-            raise BadInput(
-                f"pcb component {refdes!r}: pad_overrides {problem}",
-                next="pad_overrides is the map op='pad' writes: {pad number: "
-                "{dx, dy, w, h, drill} | {remove: true} | {add: {pad}}}, and "
-                "'#holes': {add: [{x, y, dia_mm}], remove: [hole number]}",
-            )
 
 
 def pads_differ(local_pads: Any, catalog_pads: Any) -> str | None:
@@ -303,30 +214,6 @@ def footprint_differ(local: dict[str, Any], catalog: dict[str, Any]) -> str | No
         if a != b:
             return f"pin map: pad {num} is {a!r} locally, {b!r} in catalog"
     return None
-
-
-#: pcb-pre-place-route-blocks Slice 1 — the fab process
-#: :meth:`PcbMixin._pcb_fixed_copper_board_envelope`'s rule-envelope gate
-#: compares a fixed-copper row against — pinned to ``4layer`` for the same
-#: reason :data:`precis_pcb.generators._FAB_PROCESS` is (no per-board
-#: process selection exists yet; lift both together once
-#: ``put(stackup=...)`` authoring lands).
-_FIXED_COPPER_FAB_PROCESS = "4layer"
-#: envelope key -> :class:`precis_pcb.capabilities.CapabilityRow.jlc_min`
-#: key. These, plus ``layers`` (from ``pcb_boards.stackup``, checked
-#: separately), are the ONLY facts genuinely "on the board" today: the
-#: board carries no authored clearance/track/via-size rule row anywhere in
-#: the schema, so the gate compares against the same fixed capability
-#: floor every generator already reads
-#: (:func:`precis_pcb.generators.resolve_ewod_sizing`) rather than
-#: inventing a second, unauthored source of truth. A row's envelope may
-#: omit any of these — an omitted field is never checked.
-_FIXED_COPPER_ENVELOPE_FIELDS = {
-    "min_clearance_mm": "trace_spacing_mm",
-    "min_track_mm": "trace_width_mm",
-    "via_drill_mm": "drill_mm",
-    "via_diameter_mm": "via_diameter_mm",
-}
 
 
 #: The connection of the open :meth:`PcbMixin.pcb_judged_tx`, if any. While
@@ -1499,29 +1386,6 @@ class PcbMixin:
             if fields:
                 ignored[refdes] = fields
 
-    #: A re-put's ``i.meta`` placement-constraint keys, diffed against the
-    #: stored instance meta (:meth:`_pcb_reput_ignored_fields`).
-    _REPUT_INSTANCE_META_KEYS = (
-        "group",
-        "group_offset",
-        "pattern",
-        "pattern_instance",
-        "edge_mate",
-        "pad_overrides",
-        "label_spot",
-    )
-
-    #: A re-put's ``c.meta`` component-fact keys, diffed against the
-    #: stored component meta. ``part_meta`` is handled separately — it
-    #: stores under ``meta['part']``, not its own key. ``polarized`` is
-    #: absent on purpose: component metadata a re-put PATCHES
-    #: (:meth:`_pcb_reput_existing`), never an ignored field.
-    _REPUT_COMPONENT_META_KEYS = (
-        "pin_swap_groups",
-        "pin_decls",
-        "supplies",
-    )
-
     @classmethod
     def _pcb_reput_ignored_fields(
         cls,
@@ -1551,135 +1415,28 @@ class PcbMixin:
         from the stored binding reports ``"pins (pad)"`` — no op sets a
         pin's pad (``op='pins'`` refuses it, and a connection mints the
         pin padless), so it is insert-only too."""
-        i_meta = row[7] or {}
-        c_meta = row[16] or {}
-        fields: list[str] = []
-
-        def changed(key: str, stored: Any) -> None:
-            authored = c.get(key)
-            if authored is not None and not _json_same(authored, stored):
-                fields.append(key)
-
-        changed("x", row[1])
-        changed("y", row[2])
-        if c.get("rot") is not None or c.get("rot_deg") is not None:
-            try:
-                authored_rot = _rot_deg(c)
-            except (TypeError, ValueError):
-                authored_rot = None
-            if authored_rot is not None and (
-                row[3] is None
-                or not math.isclose(
-                    float(authored_rot), float(row[3]), rel_tol=0.0, abs_tol=1e-9
-                )
-            ):
-                fields.append("rot")
-        changed("layer", row[4])
-        changed("fixed", row[5])
-        if c.get("roles") is not None and sorted(map(str, c["roles"] or [])) != sorted(
-            map(str, row[6] or [])
-        ):
-            fields.append("roles")
-        for k in cls._REPUT_INSTANCE_META_KEYS:
-            changed(k, i_meta.get(k))
-        changed("max_travel_mm", row[8])
-        changed("fixed_side", bool(row[18]))
-        changed("group_fixed", bool(row[19]))
-        # An authored label '' stores as the refdes
-        # (`_pcb_insert_component`'s `label or refdes`), so diff the
-        # EFFECTIVE value — a re-put authoring `label: ''` on the part it
-        # names is idempotent, not a change.
-        authored_label = c.get("label")
-        if authored_label is not None and not _json_same(
-            str(authored_label or refdes), row[9]
-        ):
-            fields.append("label")
-        part = c.get("part_lcsc") or c.get("part")
-        if (
-            part is not None
-            and str(part).strip().upper() != str(row[10] or "").strip().upper()
-        ):
-            fields.append("part")
-        changed("footprint", row[11])
-        changed("courtyard", row[12])
-        changed("centroid", row[13])
-        changed("height_mm", row[14])
-        changed("note", row[15])
-        # ``value`` lives at ``meta.part.value`` (the stamped value;
-        # op='part' rewrites it, gr553735) — diffed against the stored
-        # blob the same presence-based way.
-        changed("value", (c_meta.get("part") or {}).get("value"))
-        for k in cls._REPUT_COMPONENT_META_KEYS:
-            changed(k, c_meta.get(k))
-        changed("part_meta", c_meta.get("part"))
-
-        if c.get("pins"):
-            declared = set(pins) | {
-                str(p.get("name") or "").strip()
-                for p in c["pins"]
-                if isinstance(p, dict)
-            }
-            new_name = False
-            dropped = False
-            prose = False
-            pad_diff = False
-            for p in c["pins"]:
-                if not isinstance(p, dict):
-                    continue
-                name = str(p.get("name") or "").strip()
-                if not name:
-                    continue
-                stored_pin = pins.get(name)
-                if stored_pin is None:
-                    # A name the component still lacks after this batch's
-                    # own connections had their chance to mint it: the
-                    # declaration was dropped outright, and op='pins'
-                    # refuses unknown names — reported separately so the
-                    # reply can name the step that DOES create it.
-                    new_name = True
-                    continue
-                st_tags, st_meta, st_desc, st_note, st_pad = stored_pin
-                # An authored pad that disagrees with the stored binding
-                # is dropped like every other pin field — a pin's pad is
-                # written once at insert and NO op revisits it (op='pins'
-                # refuses 'pad'; a connection mints the pin padless, so
-                # any authored pad on this batch's own minted pin reads as
-                # a difference here). Batch-internal pad conflicts are
-                # refused by validate_pin_declarations before this point.
-                if (
-                    p.get("pad") is not None
-                    and str(p["pad"]).strip() != str(st_pad or "").strip()
-                ):
-                    pad_diff = True
-                # A bare {name, pad} re-declaration wires connections; it
-                # asserts no semantics, so it is not a dropped change.
-                if set(p) - {"name", "pad"}:
-                    try:
-                        tags, meta = pcb_rows.pin_tags_meta(p, refdes, declared)
-                    except ValueError:
-                        dropped = True
-                        break
-                    if sorted(map(str, tags)) != sorted(
-                        map(str, st_tags)
-                    ) or not _json_same(meta, st_meta):
-                        dropped = True
-                    if (
-                        p.get("description") is not None
-                        and not _json_same(p.get("description"), st_desc)
-                    ) or (
-                        p.get("note") is not None
-                        and not _json_same(p.get("note"), st_note)
-                    ):
-                        prose = True
-            if dropped:
-                fields.append("pins")
-            if prose:
-                fields.append("pins (description/note)")
-            if new_name:
-                fields.append("pins (new name)")
-            if pad_diff:
-                fields.append("pins (pad)")
-        return fields
+        stored = {
+            **{k: (row[7] or {}).get(k) for k in _REPUT_INSTANCE_META_KEYS},
+            **{k: (row[16] or {}).get(k) for k in _REPUT_COMPONENT_META_KEYS},
+            "part_meta": (row[16] or {}).get("part"),
+            "x": row[1],
+            "y": row[2],
+            "rot": row[3],
+            "layer": row[4],
+            "fixed": row[5],
+            "roles": row[6],
+            "max_travel_mm": row[8],
+            "label": row[9],
+            "part": row[10],
+            "footprint": row[11],
+            "courtyard": row[12],
+            "centroid": row[13],
+            "height_mm": row[14],
+            "note": row[15],
+            "fixed_side": row[18],
+            "group_fixed": row[19],
+        }
+        return _ignored_fields(c, refdes, stored, pins)
 
     def _pcb_reconcile_part_edges(
         self, conn: Connection, ref_id: int, *, dry_run: bool = False
@@ -5134,11 +4891,7 @@ class PcbMixin:
             "SELECT stackup FROM pcb_boards WHERE board_id = %s", (board_id,)
         ).fetchone()
         stackup = row[0] if row is not None else DEFAULT_STACKUP
-        cap = capability_for(_FIXED_COPPER_FAB_PROCESS)
-        out: dict[str, float | int | None] = {"layers": len(stackup)}
-        for env_key, cap_key in _FIXED_COPPER_ENVELOPE_FIELDS.items():
-            out[env_key] = cap.jlc_min.get(cap_key)
-        return out
+        return _copper_envelope(len(stackup))
 
     def _pcb_fixed_copper_envelope_mismatch(
         self, conn: Connection, board_id: int, envelope: dict[str, Any]
@@ -5151,28 +4904,7 @@ class PcbMixin:
         if not envelope:
             return None
         current = self._pcb_fixed_copper_board_envelope(conn, board_id)
-        if "layers" in envelope:
-            want = envelope["layers"]
-            have = current["layers"]  # always an int -- len(stackup)
-            assert have is not None
-            if int(want) != int(have):
-                return (
-                    f"fixed copper envelope mismatch: fabric solved for "
-                    f"{want} layers, board has {have}"
-                )
-        for env_key in _FIXED_COPPER_ENVELOPE_FIELDS:
-            if env_key not in envelope:
-                continue
-            want = envelope[env_key]
-            have = current.get(env_key)
-            if have is None or not math.isclose(
-                float(want), float(have), rel_tol=1e-6, abs_tol=1e-6
-            ):
-                return (
-                    f"fixed copper envelope mismatch: fabric solved for "
-                    f"{env_key}={want!r}, board's current floor is {have!r}"
-                )
-        return None
+        return _envelope_mismatch(envelope, current)
 
     def pcb_fixed_copper_put(
         self,
@@ -5928,66 +5660,7 @@ class PcbMixin:
                     (Jsonb({"placement_sides": str(sides_only)}), board_id),
                 )
             return None
-        preset_name: str | None = None
-        sides: str | None = None
-        if preset is not None:
-            preset_name = str(preset).strip()
-            if preset_name not in STACKUP_PRESETS:
-                raise BadInput(
-                    f"meta.stackup_preset {preset_name!r} is not a stackup preset",
-                    next="meta.stackup_preset takes one of "
-                    + ", ".join(sorted(STACKUP_PRESETS)),
-                )
-            resolved = stackup_preset(preset_name)
-            if isinstance(layers, list) and len(layers) != len(resolved):
-                raise BadInput(
-                    f"meta.stackup_preset {preset_name!r} expands to "
-                    f"{len(resolved)} layers but meta.stackup_layers lists "
-                    f"{len(layers)} — the two keys disagree",
-                    next="drop one of the keys, or pick a preset whose "
-                    "count matches: " + ", ".join(sorted(STACKUP_PRESETS)),
-                )
-            sides = str(
-                meta.get("placement_sides") or PRESET_SIDES.get(preset_name) or "both"
-            )
-        else:
-            if not isinstance(layers, list):
-                raise BadInput(
-                    "meta.stackup_layers must be a list of layer entries "
-                    f"(names or stackup dicts), got {type(layers).__name__}",
-                    next="meta.stackup_layers lists copper layers top→bottom "
-                    f"(outer pair {list(pcb_ir.OUTER_LAYER_NAMES)}), or use "
-                    "meta.stackup_preset with one of "
-                    + ", ".join(sorted(STACKUP_PRESETS)),
-                )
-            resolved = [
-                entry
-                if isinstance(entry, dict)
-                else {
-                    "name": str(entry),
-                    "role": "signal",
-                    **(
-                        {"routable": True}
-                        if str(entry) not in pcb_ir.OUTER_LAYER_NAMES
-                        else {}
-                    ),
-                }
-                for entry in layers
-            ]
-            # No preset to name a sides default — an authored
-            # placement_sides still reaches the board meta (gr515869).
-            authored_sides = meta.get("placement_sides")
-            if authored_sides is not None:
-                sides = str(authored_sides)
-        try:
-            stackup = pcb_ir.validate_stackup(resolved)
-        except ValueError as exc:
-            raise BadInput(
-                str(exc),
-                next="meta.stackup_layers lists copper layers top→bottom "
-                f"(outer pair {list(pcb_ir.OUTER_LAYER_NAMES)}), or use "
-                "meta.stackup_preset with one of " + ", ".join(sorted(STACKUP_PRESETS)),
-            ) from exc
+        stackup, preset_name, sides = _resolve_stackup(meta, preset, layers)
         self._pcb_set_stackup(conn, board_id, stackup, preset_name, sides)
         return stackup, preset_name
 

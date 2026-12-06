@@ -4157,7 +4157,11 @@ def test_every_enqueue_op_option_is_an_accepted_put_key():
     import inspect
     import re
 
-    src = inspect.getsource(PcbHandler._enqueue_op)
+    # The request (its options) is built in ``_placement_request``, which
+    # ``_enqueue_op`` and the document path's replay both call.
+    src = inspect.getsource(PcbHandler._enqueue_op) + inspect.getsource(
+        PcbHandler._placement_request
+    )
     read = set(re.findall(r'opts(?:\.get\(|\[)"([a-z_]+)"', src))
     assert "groups" in read
     assert read <= PcbHandler.ARGS_KEYS["put"], read - PcbHandler.ARGS_KEYS["put"]

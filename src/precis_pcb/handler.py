@@ -126,7 +126,7 @@ from precis.mcpd.verbcall import render_verb
 from precis.protocol import ArgsSpec, ArgsView, Handler, KindSpec
 from precis.response import Response
 from precis.store._mappers import SEMANTIC_DISTANCE_FLOOR
-from precis.store.types import ChunkInsert
+from precis.store.types import ChunkInsert, Tag
 from precis.utils import handle_registry
 from precis.utils.embed_query import embed_query
 from precis.utils.link_tag_ops import (
@@ -204,6 +204,7 @@ from precis_pcb.capabilities import (
     capability_for,
     process_layer_counts,
 )
+from precis_pcb.design_batch import BatchEdit
 from precis_pcb.design_files import load_design
 from precis_pcb.design_reader import (
     DocumentRefs,
@@ -1551,6 +1552,30 @@ class PcbHandler(PcbKindHooks, Handler):
         args = args or {}
         if "batch_ref" in args:
             id, args = self._batch_ref_args(id, args)
+        if (
+            self.host is None
+            or args.get("op") is not None
+            or not str(id if id is not None else "").strip()
+        ):
+            return self._put(id, title, args, tags, untags)
+        target = copy.copy(self)
+        try:
+            reader = BatchEdit.open(self.host, self.hub.store, str(id).strip())
+            target.store = target._view_queries = reader
+            target._capacity_map_cache = {}
+            return target._put(id, title, args, tags, untags)
+        except RevisionConflict as exc:
+            raise BadInput(STALE_EDIT) from exc
+
+    def _put(
+        self,
+        id: str | int | None,
+        title: str | None,
+        args: dict[str, Any],
+        tags: list[str] | None,
+        untags: list[str] | None,
+    ) -> Response:
+        edit = self.store if isinstance(self.store, BatchEdit) else None
         if "run" in args:
             from precis_pcb.workspace import RUN_NEXT, run_batch
 
@@ -1564,7 +1589,11 @@ class PcbHandler(PcbKindHooks, Handler):
                     {k: v for k, v in batch.items() if k != "trace"}, sort_keys=True
                 ).encode("utf-8")
             ).hexdigest()
-            prior = self.store.get_ref(kind="pcb", id=str(id).strip()) if id else None
+            prior = (
+                self.store.get_ref(kind="pcb", id=str(id).strip())
+                if id and (self.host is None or str(id).strip())
+                else None
+            )
             if prior is not None:
                 generated = (prior.meta or {}).get("generated") or {}
                 if generated.get("pcb_batch_sha") != digest:
@@ -1625,6 +1654,9 @@ class PcbHandler(PcbKindHooks, Handler):
             if op == "undo" and self.host is None:
                 raise BadInput(_DOCUMENT_HISTORY_ONLY)
             if self.host is not None and str(op) in _DOCUMENT_OPS:
+                if (tags or untags) and self.hub.store is None:
+                    method = "add_tag" if tags else "remove_tag"
+                    raise RecordsRequired(f"{method} requires the host's records store")
                 try:
                     ref, resp = self._document_op(slug, str(op), args)
                 except RevisionConflict as exc:
@@ -1745,7 +1777,9 @@ class PcbHandler(PcbKindHooks, Handler):
                     ignored=ignored,
                     applied=applied,
                 )
-                if trace_doc is not None:
+                if trace_doc is not None and edit is not None:
+                    edit.design.trace = trace_doc
+                elif trace_doc is not None:
                     pending = pcb_frames.pending_trace_chunk(
                         conn,
                         int(ref.id),
@@ -1787,7 +1821,7 @@ class PcbHandler(PcbKindHooks, Handler):
                     )
                     counts["seeds_legalized"] = reposed
                     counts["seeds_unplaced"] = unplaced
-                if tags or untags:
+                if (tags or untags) and edit is None:
                     # D3 shortcut, same door as the tag verb — inside the
                     # judged transaction so a bad tag rolls the write back.
                     tag_counts["v"] = apply_tag_ops(
@@ -1798,6 +1832,8 @@ class PcbHandler(PcbKindHooks, Handler):
                         untags=untags,
                         conn=conn,
                     )
+                if edit is not None:
+                    edit.carry_routes()
                 return ref, created, counts, n_classes
 
             (ref, created, counts, n_classes), judged = self._judged_mutation(
@@ -1805,6 +1841,17 @@ class PcbHandler(PcbKindHooks, Handler):
                 apply,
                 ref_id_of=lambda r: int(r[0].id),
             )
+            replay = None
+            if edit is not None and autoplace:
+                opts = autoplace if isinstance(autoplace, dict) else {}
+                snap, _, digest, idem = self._placement_request(ref, "place", opts)
+                hit = edit.previous_placement(digest, idem, snap.graph)
+                if hit is not None:
+                    replay = self._replay_op(ref, "place", hit, snap)
+            if edit is not None:
+                for tag in [*(tags or []), *(untags or [])]:
+                    Tag.parse_strict(tag, kind="pcb")
+                ref, tag_counts["v"] = edit.publish(tags, untags)
         except BadInput:
             # BadInput is also a ValueError (gr514202); keep its own hint.
             raise
@@ -1826,7 +1873,9 @@ class PcbHandler(PcbKindHooks, Handler):
             # `args={'autoplace':{...}}` still works, just asynchronously
             # now. See precis-pcb-help for the replacement.
             opts = autoplace if isinstance(autoplace, dict) else {}
-            body = self._enqueue_op(ref, "place", opts)
+            body = (
+                replay if replay is not None else self._enqueue_op(ref, "place", opts)
+            )
             return Response(
                 body=(
                     "⚠️  DEPRECATED: the autoplace argument now ENQUEUES a "
@@ -2054,6 +2103,8 @@ class PcbHandler(PcbKindHooks, Handler):
         extraction per part that has (or is pulling) a datasheet but no
         fact block yet (:mod:`precis.vendor.datasheets`); returns
         ``(pulls_queued, facts_queued)``."""
+        if isinstance(edit := self.store, BatchEdit):
+            return edit.queue_datasheets(force=force)
         job = self.hub.sibling("job")
         return (
             pcb_datasheets.enqueue_pulls(self.store, job, ref_id, force=force),
@@ -2341,6 +2392,10 @@ class PcbHandler(PcbKindHooks, Handler):
             if any(
                 rule == "via_pad_keepout" for rule, _ in engine.pose_conflicts(si, x, y)
             ):
+                if isinstance(edit := self.store, BatchEdit):
+                    edit.unplace_seed(rd)
+                    unplaced += 1
+                    continue
                 conn.execute(
                     "UPDATE pcb_instances SET x = NULL, y = NULL "
                     "WHERE ref_id = %s AND refdes = %s AND retired_at IS NULL",
@@ -2420,13 +2475,12 @@ class PcbHandler(PcbKindHooks, Handler):
             board_id=ref.slug,
         )
 
-    def _enqueue_op(self, ref: Any, op: str, opts: dict[str, Any]) -> str:
-        """Enqueue a ``pcb_place`` worker job — NEVER
-        computes inline (the serve thread-pool starvation lesson; the
-        optimizer measures ~880 moves/s, so minutes per board, not
-        milliseconds). Idempotent per (design, op, content-hash): a
-        re-submit against unchanged design state + params collapses onto
-        the in-flight/prior job rather than minting a duplicate."""
+    def _placement_request(
+        self, ref: Any, op: str, opts: dict[str, Any]
+    ) -> tuple[Any, dict[str, Any], str, str]:
+        """The snapshot, the job parameters, their digest and the
+        idempotency key of a placement request with these options. It
+        queues nothing."""
         snap = pcb_session_store.load_snapshot(self.store, ref.id)
         graph = snap.graph
         self._require_layout_ready(ref, snap)
@@ -2513,6 +2567,16 @@ class PcbHandler(PcbKindHooks, Handler):
             graph, params, session_state=snap.session_state()
         )
         idem_key = f"pcb_{op}:{ref.id}:{digest}"
+        return snap, params, digest, idem_key
+
+    def _enqueue_op(self, ref: Any, op: str, opts: dict[str, Any]) -> str:
+        """Enqueue a ``pcb_place`` worker job — NEVER
+        computes inline (the serve thread-pool starvation lesson; the
+        optimizer measures ~880 moves/s, so minutes per board, not
+        milliseconds). Idempotent per (design, op, content-hash): a
+        re-submit against unchanged design state + params collapses onto
+        the in-flight/prior job rather than minting a duplicate."""
+        snap, params, digest, idem_key = self._placement_request(ref, op, opts)
         # D2 (design-rerun-pull S1): a terminal run whose record matches
         # this exact request — on its input digest (a stored-and-recovered
         # board) or its result digest (an unchanged one) — serves the
@@ -2522,16 +2586,20 @@ class PcbHandler(PcbKindHooks, Handler):
         # hit). A non-terminal job never carries a record, so in-flight
         # idempotency below is untouched; an unreadable record is a miss,
         # never a failure.
-        hit = pcb_run_record.lookup(
-            self.store,
-            ref.id,
-            op,
-            digest,
-            pcb_run_record.footprint_fingerprint(graph),
-        )
-        if hit is not None:
-            return self._replay_op(ref, op, hit, snap)
-        job_resp = self.hub.sibling("job").put(
+        if isinstance(self.store, BatchEdit):
+            queue = self.host.jobs.queue
+        else:
+            hit = pcb_run_record.lookup(
+                self.store,
+                ref.id,
+                op,
+                digest,
+                pcb_run_record.footprint_fingerprint(snap.graph),
+            )
+            if hit is not None:
+                return self._replay_op(ref, op, hit, snap)
+            queue = self.hub.sibling("job").put
+        job_resp = queue(
             job_type=f"pcb_{op}",
             executor="job_inproc",
             parent_id=ref.id,
@@ -2649,6 +2717,8 @@ class PcbHandler(PcbKindHooks, Handler):
         "cluster worker's code" caveat would be wrong."""
         from precis.workers.nursery import HOST_DARK_SILENCE_MIN
 
+        if isinstance(edit := self.store, BatchEdit):
+            return edit.claiming_worker_live(HOST_DARK_SILENCE_MIN)
         with self.store.pool.connection() as conn:
             row = conn.execute(
                 "SELECT 1 FROM host_heartbeat "
@@ -7036,7 +7106,7 @@ class PcbHandler(PcbKindHooks, Handler):
                 "the uploaded file, or send them in their own put)",
             )
         ref = resolve_live_slug_ref(
-            self.store,
+            DocumentRefs(self.host.documents(), self.hub) if self.host else self.store,
             kind="pcb",
             id=slug,
             next_hint=f"{batch_door.create_call(slug)} creates it; then "

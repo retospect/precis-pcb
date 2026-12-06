@@ -418,6 +418,7 @@ def _catalog(store, case):
     with store.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
         availability = cur.execute(
             """SELECT wanted.part_lcsc, p.mfr_part, p.basic, p.stock, p.price,
+                      p.description, p.package, p.height_mm,
                       p.params, p.refreshed_at, coalesce(a.discontinued, false) AS discontinued,
                       a.ewma_stock, a.restock_count
                FROM unnest(%s::text[]) AS wanted(part_lcsc)
@@ -534,3 +535,50 @@ def dump_puts(store: Store, out: Path) -> None:
         (root / "meta.json").write_text(
             json.dumps(_plain(meta), sort_keys=True, indent=1) + "\n", encoding="utf-8"
         )
+
+
+_PART_RECORDS = "The board's contains links and datasheet decisions read part records."
+PUT_LIVE_ONLY = {
+    **dict.fromkeys(
+        [
+            ("005-catalog-cache-and-miss", 1),
+            ("009-second-changes-part-number", 1),
+            ("009-second-changes-part-number", 2),
+            ("017-repeat-datasheet-jobs", 1),
+            ("017-repeat-datasheet-jobs", 2),
+        ],
+        _PART_RECORDS,
+    ),
+    (
+        "018-autoplace-job",
+        2,
+    ): "recent_refs and recent_heartbeats resolve prior placements and worker availability.",
+    ("015-job-bound-trace", 1): "get_ref checks the producing job.",
+    ("019-change-checked-board", 1): "add_tag writes the design's tag.",
+    ("019-change-checked-board", 3): "recent_refs reads pin assignments for the check.",
+    ("019-change-checked-board", 4): "remove_tag removes the design's tag.",
+}
+_ELECTRODE_CALLS = [
+    ("006-second-adds-part", 1),
+    ("006-second-adds-part", 2),
+    ("012-second-changes-title", 1),
+    ("012-second-changes-title", 2),
+    ("013-generator-reapply", 1),
+    ("013-generator-reapply", 2),
+    ("013-generator-reapply", 3),
+    ("013-generator-reapply", 4),
+]
+PUT_OPEN = dict.fromkeys(
+    _ELECTRODE_CALLS,
+    "Equal in the live comparison, where both paths run on one platform. Against a "
+    "recording made on another platform the EWOD expansion's offset curves have "
+    "intermediate vertices the recording lacks; every recorded vertex is there, in order.",
+)
+# Fixed copper numbers come from a database-wide sequence. The document
+# comparison requires one consistent translation for the lifetime of the board.
+PUT_DIFFERS = {
+    **{key: {"fixed_ids"} for key in _ELECTRODE_CALLS},
+    ("019-change-checked-board", 3): {"new_run"},
+    ("019-change-checked-board", 4): {"saved_run"},
+    ("018-autoplace-job", 2): {"job_id"},
+}

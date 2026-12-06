@@ -447,6 +447,7 @@
   ],
   "pcb_fixed_copper_list": [
    "check_run.py",
+   "design_batch.py",
    "export_files.py",
    "handler.py",
    "ingest/pcb_epro.py",
@@ -519,6 +520,7 @@
    "argue.py",
    "auto_check/placement_legal.py",
    "board_script.py",
+   "design_batch.py",
    "export_files.py",
    "handler.py",
    "job_types/pcb_argue.py",
@@ -553,6 +555,7 @@
    "handler.py"
   ],
   "pcb_move_instance": [
+   "design_batch.py",
    "handler.py",
    "ingest/pcb_epro.py",
    "job_types/pcb_place.py",
@@ -620,6 +623,7 @@
    "route_state.py"
   ],
   "pcb_routes_get": [
+   "design_batch.py",
    "export_files.py",
    "handler.py",
    "session_store.py"
@@ -631,6 +635,7 @@
    "handler.py"
   ],
   "pcb_set_board_profile": [
+   "design_batch.py",
    "handler.py"
   ],
   "pcb_set_class_rules": [

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A host-backed `PcbHandler.put` creates and extends a design in one
+  document write. It judges the batch before publishing it, keeps the
+  construction trace with the design, and uses the host for catalogue
+  facts, tags and queued jobs.
+
 - A handler given a host runs `put` with `op` `move`, `plane_net`,
   `class_rules`, `profile`, `phase`, `rip` and `check` on the design's
   documents: the judging and the answer are those of the database path,
