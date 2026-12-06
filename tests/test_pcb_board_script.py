@@ -170,6 +170,7 @@ def test_tiny_batch_roundtrips_byte_equal() -> None:
     _roundtrip(_tiny_batch())
 
 
+@pytest.mark.db_only(reason="built on documents in a later step")
 def test_environment_meta_script_roundtrip_reaches_board(store) -> None:
     """gr524298: Board metadata survives script emission and the upload path."""
     meta = {"coating": "parylene", "enclosure": True, "environment": "wet"}
@@ -191,7 +192,7 @@ def test_environment_meta_script_roundtrip_reaches_board(store) -> None:
     _roundtrip(readback)
 
 
-def test_consign_flows_from_builder_through_store_to_the_exporters(store) -> None:
+def test_consign_flows_from_builder_through_store_to_the_exporters(handler) -> None:
     """gr519925: ``Board.part(consign=Consign(...))`` → the component row's
     ``supply`` key → instance ``meta`` → the export model → off the JLCPCB
     BOM and onto the consigned sheet."""
@@ -201,7 +202,7 @@ def test_consign_flows_from_builder_through_store_to_the_exporters(store) -> Non
     # U1 is an ordinary cached LCSC part; C9 is consigned with an authored
     # (design-local) footprint — a consigned part has no catalog row, so its
     # real pads can only come from the board, not the LCSC cache.
-    store.part_footprint_put(
+    handler.host.catalog.put_footprint(
         "C2838500",
         {
             "pads": [
@@ -266,19 +267,12 @@ def test_consign_flows_from_builder_through_store_to_the_exporters(store) -> Non
     rebuilt = {c["refdes"]: c for c in Board.from_batch(batch).to_batch()["components"]}
     assert rebuilt["C9"]["supply"] == rows["C9"]["supply"]
 
-    ref, _, _ = store.pcb_apply(
-        slug="consign-script",
-        title="Consign script",
-        components=batch["components"],
-        nets=batch.get("nets", []),
-        connections=batch.get("connections", []),
-        footprints=batch.get("footprints", []),
-        meta=batch.get("meta", {}),
-    )
-    load = store.pcb_load(ref.id)
+    handler.put(id="consign-script", title="Consign script", args=batch)
+    target, ref = handler._read_target("consign-script")
+    load = target.store.pcb_load(ref.id)
     c9 = next(i for i in load["instances"] if i["refdes"] == "C9")
     assert c9["supply"]["mpn"] == "DMT334R2S474M3DTA0"
-    model = pcb_export.export_model(load, store.pcb_graph(ref.id))
+    model = pcb_export.export_model(load, target.store.pcb_graph(ref.id))
     bom = pcb_export.bom_csv(model)
     assert ",C9," not in bom and "DMT334" not in bom
     assert "C2838500" in bom
@@ -555,6 +549,7 @@ def test_a_fanout_of_a_role_is_named_not_dropped() -> None:
     assert "b.role('drv', voltage=300.0)" in emit(batch, "t", "test")
 
 
+@pytest.mark.db_only(reason="built on documents in a later step")
 def test_readback_roundtrip_store(store) -> None:
     """Slice 4's chain minus the epro front end: ``pcb_apply`` ->
     ``board_batch`` -> ``emit`` -> ``to_batch`` equal."""
@@ -574,6 +569,7 @@ def test_readback_roundtrip_store(store) -> None:
     assert _exec(text).build().to_batch() == got
 
 
+@pytest.mark.db_only(reason="built on documents in a later step")
 def test_readback_epro_fixture(store) -> None:
     """``tests/test_pcb_epro_import.py::_zip`` -> import -> ``board_batch``
     -> ``emit`` -> ``to_batch`` byte-equal — footprint ``holes`` and pad
@@ -683,6 +679,7 @@ def _rules_board() -> bytes:
     return buf.getvalue()
 
 
+@pytest.mark.db_only(reason="built on documents in a later step")
 def test_epro_rules_survive_script_roundtrip(store) -> None:
     """gr539992: the design rules a .epro2 carries — net classes with their
     widths/clearances, a board keepout, the derived stackup — used to be
@@ -776,6 +773,7 @@ def test_epro_rules_survive_script_roundtrip(store) -> None:
     assert "not mapped" in text.split('"""')[1]
 
 
+@pytest.mark.db_only(reason="built on documents in a later step")
 def test_readback_carries_stackup_and_plane_assignments(store) -> None:
     """The stored stackup (board row) and pcb_planes rows reach the batch:
     an .epro2 import writes both outside ``meta``, so without reading them

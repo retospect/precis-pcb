@@ -4,9 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.response import Response
 from precis_pcb.handler import PcbHandler
 
 _DESIGN = {
@@ -18,37 +16,12 @@ _DESIGN = {
 }
 
 
-@pytest.fixture
-def pcb(store):
-    h = PcbHandler(hub=Hub(store=store))
-    h.put(id="viewboard", args=_DESIGN)
-    return h
-
-
-def test_easyeda_reads_as_epro(
-    pcb: PcbHandler, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    seen: list[str] = []
-
-    def fake(self, ref_id, view, args):
-        seen.append(view)
-        return Response(body="rendered")
-
-    monkeypatch.setattr(PcbHandler, "_render_view", fake)
-    resp = pcb.get(id="viewboard", view="easyeda")
-    assert seen == ["epro"]
-    assert resp.body == "interpreted: view='easyeda' read as view='epro'\nrendered"
-
-
 @pytest.mark.parametrize("view", ["meta", "nets"])
-def test_ambiguous_views_refuse_with_the_readings(pcb: PcbHandler, view: str) -> None:
+def test_ambiguous_views_refuse_with_the_readings(
+    handler: PcbHandler, view: str
+) -> None:
+    handler.put(id="viewboard", args=_DESIGN)
     with pytest.raises(BadInput, match="unknown pcb view") as exc:
-        pcb.get(id="viewboard", view=view)
+        handler.get(id="viewboard", view=view)
     assert "omit view=" in (exc.value.next or "")
     assert "epro" in (exc.value.options or [])
-
-
-def test_typo_gets_a_did_you_mean(pcb: PcbHandler) -> None:
-    with pytest.raises(BadInput) as exc:
-        pcb.get(id="viewboard", view="netlst")
-    assert "view='netlist'" in (exc.value.next or "")

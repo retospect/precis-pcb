@@ -17,12 +17,11 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import local
 from precis_pcb import session as pcb_session
 from precis_pcb import session_store as pcb_session_store
-from precis_pcb.handler import PcbHandler
+from precis_pcb.design_jobs import JobEdit
 from tests._pcb_outline import closed_outline
 
 _P2: dict[str, Any] = {
@@ -78,55 +77,45 @@ _GND_ROW = {
 }
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
-def _ref_id(store, slug: str) -> int:
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    return int(ref.id)
-
-
-def test_plane_net_feature_lands_as_a_plane_row_not_a_feature_row(pcb, store):
+def test_plane_net_feature_lands_as_a_plane_row_not_a_feature_row(
+    handler, design, plane_rows
+):
     """One authored ``pcb_planes`` row, no ``pcb_features`` row of ftype
     ``plane_net``, the put counts it apart from the features, and
     ``view='planes'`` lists it. A re-put is idempotent (the assign is an
     upsert keyed by board/layer/net)."""
-    resp = pcb.put(id="pnf-lands", args=_batch(_PLANE))
+    resp = handler.put(id="pnf-lands", args=_batch(_PLANE))
     assert "+1 plane(s)" in resp.body
     # The outline is the only placed feature; the plane is not one.
     assert "+1 feature(s)" in resp.body
-    ref_id = _ref_id(store, "pnf-lands")
-    assert store.pcb_planes_list(ref_id) == [_GND_ROW]
-    assert [f["ftype"] for f in store.pcb_features_list(ref_id)] == ["outline"]
+    assert plane_rows("pnf-lands") == [_GND_ROW]
+    assert [f["ftype"] for f in design("pnf-lands").board["features"]] == ["outline"]
 
-    planes = pcb.get(id="pnf-lands", view="planes").body
+    planes = handler.get(id="pnf-lands", view="planes").body
     assert "no plane assignments" not in planes
     assert "In1.Cu" in planes and "GND" in planes
 
-    pcb.put(id="pnf-lands", args=_batch(_PLANE))
-    assert store.pcb_planes_list(ref_id) == [_GND_ROW]
-    assert [f["ftype"] for f in store.pcb_features_list(ref_id)] == ["outline"]
+    handler.put(id="pnf-lands", args=_batch(_PLANE))
+    assert plane_rows("pnf-lands") == [_GND_ROW]
+    assert [f["ftype"] for f in design("pnf-lands").board["features"]] == ["outline"]
 
 
-def test_plane_net_feature_priority_is_written(pcb, store):
-    resp = pcb.put(id="pnf-prio", args=_batch({**_PLANE, "priority": 3}))
+def test_plane_net_feature_priority_is_written(handler, plane_rows):
+    resp = handler.put(id="pnf-prio", args=_batch({**_PLANE, "priority": 3}))
     assert "+1 plane(s)" in resp.body
-    assert store.pcb_planes_list(_ref_id(store, "pnf-prio")) == [
-        {**_GND_ROW, "priority": 3}
-    ]
+    assert plane_rows("pnf-prio") == [{**_GND_ROW, "priority": 3}]
 
 
-def test_job_ir_sees_the_plane(pcb, store):
+def test_job_ir_sees_the_plane(handler, host, records):
     """The job side (``workers/job_types/pcb_place.py``): the snapshot's
     ``planes`` are the stored rows, and ``apply_plane_assignments``
     promotes GND onto In1.Cu of a fresh IR — the bitmask the topo router's
     ``_plane_nets`` reads. Before this change it was 0 on every stored
     board, so GND was routed as a signal tree."""
-    pcb.put(id="pnf-ir", args=_batch(_PLANE))
-    design = pcb_session_store.load_snapshot(store, _ref_id(store, "pnf-ir"))
+    handler.put(id="pnf-ir", args=_batch(_PLANE))
+    number = host.documents().thing("pnf-ir")
+    reader = JobEdit.for_number(host, records, number)
+    design = pcb_session_store.load_snapshot(reader, number)
     assert design.planes == [_GND_ROW]
     ir = pcb_session.build_ir(
         design.graph, outline=pcb_session.outline_from_features(design.features)
@@ -140,30 +129,31 @@ def test_job_ir_sees_the_plane(pcb, store):
     assert int(ir.net_plane_layers[s]) == 0
 
 
-def test_plane_net_feature_naming_an_absent_net_refuses_the_put(pcb, store):
+def test_plane_net_feature_naming_an_absent_net_refuses_the_put(handler, host):
     """Same discipline as a stackup ``plane_net`` naming no net: refused
     with the ``op='plane_net'`` repair, and nothing of the put lands —
     the design is not even created."""
     with pytest.raises(BadInput, match="no net 'NOPE'") as exc:
-        pcb.put(id="pnf-absent", args=_batch({**_PLANE, "net": "NOPE"}))
+        handler.put(id="pnf-absent", args=_batch({**_PLANE, "net": "NOPE"}))
     assert '"op": "plane_net"' in str(exc.value.next)
     assert '"layer": "In1.Cu"' in str(exc.value.next)
     assert '"net": "NOPE"' in str(exc.value.next)
-    assert store.get_ref(kind="pcb", id="pnf-absent") is None
+    assert host.documents().thing("pnf-absent") is None
 
 
-def test_refused_plane_net_feature_leaves_an_existing_board_untouched(pcb, store):
+def test_refused_plane_net_feature_leaves_an_existing_board_untouched(
+    handler, design, plane_rows
+):
     """On a board that already exists the refusal rolls back the WHOLE
     re-put: the good plane declaration beside the bad one is not written,
     and neither is the new feature the same batch carried."""
-    pcb.put(id="pnf-partial", args=_batch(_PLANE))
-    ref_id = _ref_id(store, "pnf-partial")
-    before_planes = store.pcb_planes_list(ref_id)
-    before_features = store.pcb_features_list(ref_id)
+    handler.put(id="pnf-partial", args=_batch(_PLANE))
+    before_planes = plane_rows("pnf-partial")
+    before_features = design("pnf-partial").board["features"]
     assert before_planes == [_GND_ROW]
 
     with pytest.raises(BadInput, match="In2.Cu: no net 'NOPE'"):
-        pcb.put(
+        handler.put(
             id="pnf-partial",
             args=_batch(
                 _PLANE,
@@ -172,104 +162,103 @@ def test_refused_plane_net_feature_leaves_an_existing_board_untouched(pcb, store
                 {"ftype": "testpoint", "x": 1.0, "y": 1.0, "layer": "F.Cu"},
             ),
         )
-    assert store.pcb_planes_list(ref_id) == before_planes
-    assert store.pcb_features_list(ref_id) == before_features
+    assert plane_rows("pnf-partial") == before_planes
+    assert design("pnf-partial").board["features"] == before_features
 
 
-def test_local_design_yields_the_same_rows_as_the_store(pcb, store):
+def test_local_design_yields_the_same_rows_as_the_store(handler, plane_rows):
     """Shared-converter parity: the laptop path's ``design.planes`` and
     the stored ``pcb_planes_list`` rows are the same dicts, so the bench
     and the job pour the same board."""
     batch = _batch({**_PLANE, "priority": 2})
-    pcb.put(id="pnf-parity", args=batch)
+    handler.put(id="pnf-parity", args=batch)
     local_rows = local._design(batch, None).planes
-    assert local_rows == store.pcb_planes_list(_ref_id(store, "pnf-parity"))
+    assert local_rows == plane_rows("pnf-parity")
     assert local_rows == [{**_GND_ROW, "priority": 2}]
 
 
-def test_batch_without_a_plane_feature_counts_no_planes(pcb, store):
-    resp = pcb.put(id="pnf-none", args=_batch())
+def test_batch_without_a_plane_feature_counts_no_planes(handler, plane_rows):
+    resp = handler.put(id="pnf-none", args=_batch())
     assert "plane(s)" not in resp.body
-    assert store.pcb_planes_list(_ref_id(store, "pnf-none")) == []
+    assert plane_rows("pnf-none") == []
 
 
-def test_plane_net_on_a_layer_the_stackup_lacks_is_refused(pcb, store):
+def test_plane_net_on_a_layer_the_stackup_lacks_is_refused(handler, host):
     """A layer outside the board's stackup was stored then silently skipped
     by ``apply_plane_assignments``; now it is refused, naming the layer and
     listing the stackup's. Judged against the batch's own ``meta.stackup``:
     a 2-layer preset has no In1.Cu even though the default does."""
     with pytest.raises(BadInput, match="'Nope.Cu'") as exc:
-        pcb.put(
+        handler.put(
             id="pnf-layer",
             args=_batch({**_PLANE, "layer": "Nope.Cu"}),
         )
     assert "In1.Cu" in (exc.value.options or [])
-    assert store.get_ref(kind="pcb", id="pnf-layer") is None
+    assert host.documents().thing("pnf-layer") is None
 
     with pytest.raises(BadInput, match="'In1.Cu'") as exc:
-        pcb.put(
+        handler.put(
             id="pnf-layer-2l",
             args={**_batch(_PLANE), "meta": {"stackup_preset": "2l"}},
         )
     assert list(exc.value.options or []) == ["F.Cu", "B.Cu"]
-    assert store.get_ref(kind="pcb", id="pnf-layer-2l") is None
+    assert host.documents().thing("pnf-layer-2l") is None
 
 
-def test_two_whole_board_nets_on_one_layer_are_refused(pcb, store):
+def test_two_whole_board_nets_on_one_layer_are_refused(handler, host, plane_rows):
     """Within a batch, and against a stored whole-board row; the same net
     re-put stays idempotent."""
     with pytest.raises(BadInput, match="one sheet of copper"):
-        pcb.put(
+        handler.put(
             id="pnf-clash",
             args=_batch(_PLANE, {**_PLANE, "net": "S"}),
         )
-    assert store.get_ref(kind="pcb", id="pnf-clash") is None
+    assert host.documents().thing("pnf-clash") is None
 
-    pcb.put(id="pnf-clash-2", args=_batch(_PLANE))
-    ref_id = _ref_id(store, "pnf-clash-2")
+    handler.put(id="pnf-clash-2", args=_batch(_PLANE))
     with pytest.raises(BadInput, match="'S' and 'GND'"):
-        pcb.put(id="pnf-clash-2", args=_batch({**_PLANE, "net": "S"}))
-    assert store.pcb_planes_list(ref_id) == [_GND_ROW]
-    pcb.put(id="pnf-clash-2", args=_batch(_PLANE))
-    assert store.pcb_planes_list(ref_id) == [_GND_ROW]
+        handler.put(id="pnf-clash-2", args=_batch({**_PLANE, "net": "S"}))
+    assert plane_rows("pnf-clash-2") == [_GND_ROW]
+    handler.put(id="pnf-clash-2", args=_batch(_PLANE))
+    assert plane_rows("pnf-clash-2") == [_GND_ROW]
 
 
 @pytest.mark.parametrize("missing", ["layer", "net"])
-def test_plane_net_feature_missing_layer_or_net_is_refused(pcb, store, missing):
+def test_plane_net_feature_missing_layer_or_net_is_refused(handler, host, missing):
     feature = {k: v for k, v in _PLANE.items() if k != missing}
     with pytest.raises(BadInput, match="needs a layer and a net") as exc:
-        pcb.put(id="pnf-shape", args=_batch(feature))
+        handler.put(id="pnf-shape", args=_batch(feature))
     assert "'ftype':'plane_net'" in str(exc.value.next)
-    assert store.get_ref(kind="pcb", id="pnf-shape") is None
+    assert host.documents().thing("pnf-shape") is None
     with pytest.raises(BadInput, match="needs a layer and a net"):
         local._design(_batch({**_PLANE, missing: "  "}), None)
 
 
 @pytest.mark.parametrize("bad", [True, 2.5, "10"])
-def test_plane_net_feature_non_integer_priority_is_refused(pcb, store, bad):
+def test_plane_net_feature_non_integer_priority_is_refused(handler, host, bad):
     with pytest.raises(BadInput, match="priority must be an integer"):
-        pcb.put(id="pnf-prio-bad", args=_batch({**_PLANE, "priority": bad}))
-    assert store.get_ref(kind="pcb", id="pnf-prio-bad") is None
+        handler.put(id="pnf-prio-bad", args=_batch({**_PLANE, "priority": bad}))
+    assert host.documents().thing("pnf-prio-bad") is None
 
 
-def test_type_alias_plane_net_feature_is_a_plane_not_a_dead_row(pcb, store):
+def test_type_alias_plane_net_feature_is_a_plane_not_a_dead_row(
+    handler, design, plane_rows
+):
     """``_pcb_insert_feature`` reads ``ftype`` or ``type``; the plane test
     must too, or ``{"type": "plane_net"}`` files a dead feature row."""
     feature = {"type": "plane_net", "layer": "In1.Cu", "net": "GND"}
-    resp = pcb.put(id="pnf-type", args=_batch(feature))
+    resp = handler.put(id="pnf-type", args=_batch(feature))
     assert "+1 plane(s)" in resp.body
-    ref_id = _ref_id(store, "pnf-type")
-    assert store.pcb_planes_list(ref_id) == [_GND_ROW]
-    assert [f["ftype"] for f in store.pcb_features_list(ref_id)] == ["outline"]
+    assert plane_rows("pnf-type") == [_GND_ROW]
+    assert [f["ftype"] for f in design("pnf-type").board["features"]] == ["outline"]
 
 
-def test_reput_with_priority_omitted_keeps_the_stored_priority(pcb, store):
+def test_reput_with_priority_omitted_keeps_the_stored_priority(handler, plane_rows):
     """As ``op='plane_net'`` does: an omitted priority is not a reset to 0."""
-    pcb.put(id="pnf-keep", args=_batch({**_PLANE, "priority": 3}))
-    ref_id = _ref_id(store, "pnf-keep")
-    pcb.put(id="pnf-keep", args=_batch(_PLANE))
-    assert store.pcb_planes_list(ref_id) == [{**_GND_ROW, "priority": 3}]
-    pcb.put(id="pnf-keep", args=_batch({**_PLANE, "priority": 5}))
-    assert store.pcb_planes_list(ref_id) == [{**_GND_ROW, "priority": 5}]
+    handler.put(id="pnf-keep", args=_batch({**_PLANE, "priority": 3}))
+    handler.put(id="pnf-keep", args=_batch(_PLANE))
+    assert plane_rows("pnf-keep") == [{**_GND_ROW, "priority": 3}]
+    handler.put(id="pnf-keep", args=_batch({**_PLANE, "priority": 5}))
+    assert plane_rows("pnf-keep") == [{**_GND_ROW, "priority": 5}]
     # The laptop reader still gets a number.
     assert local._design(_batch(_PLANE), None).planes == [_GND_ROW]

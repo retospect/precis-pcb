@@ -236,7 +236,7 @@ def test_the_converted_row_steers_and_is_judged_where_the_raw_one_was_not() -> N
 
 
 @pytest.fixture
-def handler(store: Any) -> PcbHandler:
+def db_handler(store: Any) -> PcbHandler:
     return PcbHandler(hub=Hub(store=store))
 
 
@@ -267,10 +267,10 @@ def _ref_id(store: Any, slug: str) -> int:
 
 
 def test_put_stores_a_builder_near_as_a_soft_proximity(
-    handler: PcbHandler, store: Any
+    handler: PcbHandler, design
 ) -> None:
     handler.put(id="mb-near", args=_board((10.0, 11.8), _near()))
-    (row,) = store.pcb_measures_list(_ref_id(store, "mb-near"))
+    (row,) = design("mb-near").board["measures"]
     assert (row["metric"], row["goal"], row["strength"], row["weight"]) == (
         "proximity",
         2.0,
@@ -278,34 +278,32 @@ def test_put_stores_a_builder_near_as_a_soft_proximity(
         1.0,
     )
     assert row["operands"] == _INSTANCES
-    assert (row["direction"], row["meta"]) == (None, {})
+    assert (row.get("direction"), row["meta"]) == (None, {})
     body = handler.get(id="mb-near", view="measures").body
     assert "proximity\tsoft\t2\t1.8\tok" in body, body
 
 
-def test_put_hard_builder_measure_fails_the_check(
-    handler: PcbHandler, store: Any
-) -> None:
+def test_put_hard_builder_measure_fails_the_check(handler: PcbHandler, design) -> None:
     handler.put(id="mb-hard", args=_board((15.0, 10.0), _near(hard=True)))
-    (row,) = store.pcb_measures_list(_ref_id(store, "mb-hard"))
+    (row,) = design("mb-hard").board["measures"]
     assert (row["metric"], row["strength"]) == ("proximity", "hard")
     body = handler.get(id="mb-hard", view="check").body
     assert "\terror\tmeasure\tmeasure C1–U1\t-3.000\t" in body, body
 
 
-def test_put_builder_apart_stores_a_separation(handler: PcbHandler, store: Any) -> None:
+def test_put_builder_apart_stores_a_separation(handler: PcbHandler, design) -> None:
     b, c1, u1 = _builder()
     handler.put(
         id="mb-apart", args=_board((15.0, 10.0), b.apart(c1, u1, at_least_mm=10.0))
     )
-    (row,) = store.pcb_measures_list(_ref_id(store, "mb-apart"))
+    (row,) = design("mb-apart").board["measures"]
     assert (row["metric"], row["goal"], row["strength"]) == ("separation", 10.0, "soft")
     assert row["operands"] == _INSTANCES
     body = handler.get(id="mb-apart", view="measures").body
     assert "separation\tsoft\t10\t5\tVIOLATED" in body, body
 
 
-def test_put_keeps_a_stored_shape_row(handler: PcbHandler, store: Any) -> None:
+def test_put_keeps_a_stored_shape_row(handler: PcbHandler, design) -> None:
     authored = {
         "metric": "proximity",
         "operands": _INSTANCES,
@@ -317,12 +315,12 @@ def test_put_keeps_a_stored_shape_row(handler: PcbHandler, store: Any) -> None:
         "meta": {"note": "authored"},
     }
     handler.put(id="mb-stored", args=_board((10.0, 11.8), dict(authored)))
-    (row,) = store.pcb_measures_list(_ref_id(store, "mb-stored"))
+    (row,) = design("mb-stored").board["measures"]
     assert {k: row[k] for k in authored} == authored
 
 
 def test_put_refuses_an_unknown_builder_metric_and_stores_nothing(
-    handler: PcbHandler, store: Any
+    handler: PcbHandler, host
 ) -> None:
     b, c1, u1 = _builder()
     with pytest.raises(BadInput) as exc:
@@ -333,27 +331,29 @@ def test_put_refuses_an_unknown_builder_metric_and_stores_nothing(
     assert "'nearby'" in exc.value.cause
     assert "proximity" in (exc.value.options or [])
     # The refusal rolled the whole put back: no design was created.
-    assert store.get_ref(kind="pcb", id="mb-unknown") is None
+    assert host.documents().thing("mb-unknown") is None
 
 
 def test_adding_a_measure_changes_the_revision_and_stales_the_recorded_run(
-    handler: PcbHandler, store: Any
+    handler: PcbHandler, design
 ) -> None:
     handler.put(id="mb-rev", args=_board((15.0, 10.0)))
     handler.put(id="mb-rev", args={"op": "check"})
-    ref_id = _ref_id(store, "mb-rev")
-    rev = store.pcb_design_revision(ref_id)
+    rev = design("mb-rev").revision()
     assert "reused run" in handler.get(id="mb-rev", view="drc").body
 
     handler.put(id="mb-rev", args={"measures": [_near(hard=True)]})
-    assert store.pcb_design_revision(ref_id) != rev
+    assert design("mb-rev").revision() != rev
     body = handler.get(id="mb-rev", view="drc").body
     assert "reused run" not in body
     assert "\terror\tmeasure\tmeasure C1–U1\t-3.000\t" in body, body
 
 
+@pytest.mark.db_only(
+    reason="document revisions include the worker's snapped measure metadata"
+)
 def test_the_snapped_stamp_leaves_the_revision_alone(
-    handler: PcbHandler, store: Any
+    db_handler: PcbHandler, store: Any
 ) -> None:
     """``meta.snapped`` is the place job's mark on an ``ok`` align — no
     check verdict reads it, so it must not stale a recorded run."""
@@ -364,7 +364,7 @@ def test_the_snapped_stamp_leaves_the_revision_alone(
         "goal": 0.05,
         "strength": "hard",
     }
-    handler.put(id="mb-snap", args=_board((10.0, 11.8), align))
+    db_handler.put(id="mb-snap", args=_board((10.0, 11.8), align))
     ref_id = _ref_id(store, "mb-snap")
     rev = store.pcb_design_revision(ref_id)
     (row,) = store.pcb_measures_list(ref_id)

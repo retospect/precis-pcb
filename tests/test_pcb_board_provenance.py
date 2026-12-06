@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from precis.provenance.refs import Annotation, find_annotations
 from precis_pcb.board_script import board_batch, emit
 from tests.test_pcb_board_script import _exec, _tiny_batch
@@ -115,6 +117,7 @@ def test_annotation_and_source_newlines_cannot_inject_code() -> None:
     assert "choice" in part.gloss
 
 
+@pytest.mark.db_only(reason="built on documents in a later step")
 def test_readback_annotations_use_existing_store_identities(store) -> None:
     batch = _tiny_batch()
     slug = "board-provenance"

@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb.handler import PcbHandler
 
@@ -14,9 +13,7 @@ _SLUG = "ewod-hv-layers"
 _HV = {"working_voltage_v": 250}
 
 
-@pytest.fixture
-def pcb(store):
-    handler = PcbHandler(hub=Hub(store=store))
+def _seed(handler):
     handler.put(
         id=_SLUG,
         args={
@@ -29,7 +26,6 @@ def pcb(store):
             ]
         },
     )
-    return handler
 
 
 _LAYERS = {
@@ -40,33 +36,30 @@ _LAYERS = {
 }
 
 
-def _design(pcb: PcbHandler) -> dict:
-    ref = pcb.store.get_ref(kind="pcb", id=_SLUG)
-    assert ref is not None
-    return pcb.store.pcb_load(ref.id)
-
-
-def _class_rules(pcb: PcbHandler, extra: dict) -> str:
+def _class_rules(handler: PcbHandler, design, extra: dict) -> str:
     """Set the escape class to the generator's own rules plus ``extra``."""
-    rules = {**_design(pcb)["net_classes"]["ewod_ARR1_escape"], **extra}
+    rules = {**design(_SLUG).board["net_classes"]["ewod_ARR1_escape"], **extra}
     args = {"op": "class_rules", "name": "ewod_ARR1_escape", "rules": rules}
-    return pcb.put(id=_SLUG, args=args).body
+    return handler.put(id=_SLUG, args=args).body
 
 
-def test_class_floor_on_every_layer_refuses_the_array_stubs(pcb) -> None:
+def test_class_floor_on_every_layer_refuses_the_array_stubs(handler, design) -> None:
     """The refusal lists its first findings only; which F.Cu pairs remain
     under the per-layer rule is pinned in full by
     ``tests/test_pcb_drc.py::test_ewod_hv_per_layer_floor_*``."""
+    _seed(handler)
     with pytest.raises(
         BadInput,
         match=r"clearance: track\[ARR1_\w+\] <-> pad\[ARR1/\w+ net \w+\] on F\.Cu",
     ):
-        _class_rules(pcb, _HV)
+        _class_rules(handler, design, _HV)
 
 
-def test_per_layer_floor_with_a_pair_rule_puts(pcb) -> None:
+def test_per_layer_floor_with_a_pair_rule_puts(handler, design) -> None:
+    _seed(handler)
     body = _class_rules(
-        pcb,
+        handler,
+        design,
         {
             **_HV,
             **_LAYERS,
@@ -76,20 +69,28 @@ def test_per_layer_floor_with_a_pair_rule_puts(pcb) -> None:
         },
     )
     assert "rules set" in body
-    rules = _design(pcb)["net_classes"]["ewod_ARR1_escape"]
+    rules = design(_SLUG).board["net_classes"]["ewod_ARR1_escape"]
     assert rules["clearance_by_layer"]["B.Cu"] == {"min_clearance_mm": 0.4}
 
 
-def test_unknown_layer_and_class_are_refused(pcb) -> None:
+def test_unknown_layer_and_class_are_refused(handler, design) -> None:
+    _seed(handler)
     with pytest.raises(BadInput, match="no such copper layer") as exc:
-        _class_rules(pcb, {"clearance_by_layer": {"In9.Cu": {"min_clearance_mm": 0.4}}})
+        _class_rules(
+            handler,
+            design,
+            {"clearance_by_layer": {"In9.Cu": {"min_clearance_mm": 0.4}}},
+        )
     assert exc.value.options
     with pytest.raises(BadInput, match="no such net class 'pixels'"):
-        _class_rules(pcb, {"pair_rules": [{"with": "pixels", "min_clearance_mm": 0.2}]})
+        _class_rules(
+            handler,
+            design,
+            {"pair_rules": [{"with": "pixels", "min_clearance_mm": 0.2}]},
+        )
 
 
-def test_design_put_refuses_an_unknown_layer_before_writing(store) -> None:
-    handler = PcbHandler(hub=Hub(store=store))
+def test_design_put_refuses_an_unknown_layer_before_writing(handler, host) -> None:
     with pytest.raises(BadInput, match="no such copper layer"):
         handler.put(
             id="hv-design",
@@ -99,4 +100,4 @@ def test_design_put_refuses_an_unknown_layer_before_writing(store) -> None:
                 }
             },
         )
-    assert store.get_ref(kind="pcb", id="hv-design") is None
+    assert host.documents().thing("hv-design") is None

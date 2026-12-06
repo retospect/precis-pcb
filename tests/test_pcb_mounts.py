@@ -13,7 +13,6 @@ from precis_pcb.handler import PcbHandler
 from precis_pcb.session import mounting_holes_from_features, outline_from_features
 
 from .test_pcb_declared_pins import _mini_design
-from .test_pcb_profiles import pcb  # noqa: F401  (fixture)
 
 _RECT = [[0, 0], [40, 0], [40, 30], [0, 30]]
 
@@ -66,17 +65,15 @@ def test_bad_geometry_is_refused(
         mounts.corner_nut_features(path, **kwargs)
 
 
-@pytest.mark.db
 def test_op_corner_nuts_stores_outline_and_four_nuts_and_is_idempotent(
-    pcb: PcbHandler,  # noqa: F811
-    store: Any,
+    handler: PcbHandler,
+    design,
 ) -> None:
-    pcb.put(id="mnt-a", args=_mini_design())
-    out = pcb.put(id="mnt-a", args={"op": "corner_nuts"})
+    handler.put(id="mnt-a", args=_mini_design())
+    out = handler.put(id="mnt-a", args={"op": "corner_nuts"})
     assert "4 corner nuts" in out.body
-    pcb.put(id="mnt-a", args={"op": "corner_nuts", "radius_mm": 6.0})
-    ref_id = store.get_ref(kind="pcb", id="mnt-a").id
-    feats = store.pcb_features_list(ref_id)
+    handler.put(id="mnt-a", args={"op": "corner_nuts", "radius_mm": 6.0})
+    feats = design("mnt-a").board["features"]
     holes = [f for f in feats if f["ftype"] == "mounting_hole"]
     assert len(holes) == 4
     assert {(h["x"], h["y"]) for h in holes} == {(-9, -9), (9, -9), (9, 9), (-9, 9)}
@@ -85,13 +82,12 @@ def test_op_corner_nuts_stores_outline_and_four_nuts_and_is_idempotent(
     ] == [6.0]
 
 
-@pytest.mark.db
 def test_op_corner_nuts_without_outline_names_the_next_step(
-    pcb: PcbHandler,  # noqa: F811
+    handler: PcbHandler,
 ) -> None:
     design = _mini_design()
     design["features"] = []
-    pcb.put(id="mnt-b", args=design)
+    handler.put(id="mnt-b", args=design)
     with pytest.raises(BadInput) as exc:
-        pcb.put(id="mnt-b", args={"op": "corner_nuts"})
+        handler.put(id="mnt-b", args={"op": "corner_nuts"})
     assert "outline" in (exc.value.next or "")

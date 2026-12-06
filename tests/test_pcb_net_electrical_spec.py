@@ -23,12 +23,10 @@ from typing import Any
 import numpy as np
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import cost as pcb_cost
 from precis_pcb import drc as pcb_drc
 from precis_pcb import objectives as obj
 from precis_pcb.capabilities import capability_for, conductor_spacing_mm
-from precis_pcb.handler import PcbHandler
 
 # Two parallel tracks on F.Cu, 0.4 mm apart edge-to-edge: comfortably clear
 # of JLC's 4-layer spacing floor, and comfortably INSIDE IPC-2221B's
@@ -258,81 +256,76 @@ _DESIGN = {
 }
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
+def _nets_by_name(design, slug):
+    return {n["name"]: n for n in design(slug).board["nets"]}
 
 
-def _nets_by_name(pcb, slug):
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    return {n["name"]: n for n in pcb.store.pcb_graph(ref.id)["nets"]}
-
-
-def test_spec_fields_round_trip_through_put(pcb):
-    pcb.put(id="spec-1", args=_DESIGN)
-    nets = _nets_by_name(pcb, "spec-1")
+def test_spec_fields_round_trip_through_put(handler, design):
+    handler.put(id="spec-1", args=_DESIGN)
+    nets = _nets_by_name(design, "spec-1")
     assert nets["HV"]["working_voltage_v"] == 48.0
-    assert nets["HV"]["function_hint"] == "switcher_sw"
+    assert nets["HV"]["function"] == "switcher_sw"
     # 0 V is stored as 0, not collapsed to NULL by an `or` chain.
     assert nets["GND"]["working_voltage_v"] == 0.0
 
 
-def test_reput_patches_spec_onto_an_existing_net(pcb):
+def test_reput_patches_spec_onto_an_existing_net(handler, design):
     """The workflow this exists for: the board is authored (or imported)
     first, and only then does someone read the datasheet."""
-    pcb.put(id="spec-2", args=_DESIGN)
-    pcb.put(id="spec-2", args={"nets": [{"name": "HV", "impedance": 50.0}]})
-    hv = _nets_by_name(pcb, "spec-2")["HV"]
-    assert hv["impedance_ohm"] == 50.0
+    handler.put(id="spec-2", args=_DESIGN)
+    handler.put(id="spec-2", args={"nets": [{"name": "HV", "impedance": 50.0}]})
+    hv = _nets_by_name(design, "spec-2")["HV"]
+    assert hv["impedance"] == 50.0
     # Presence-based: the patch named only the impedance, so the voltage and
     # the hint set at authoring time survive untouched.
     assert hv["working_voltage_v"] == 48.0
-    assert hv["function_hint"] == "switcher_sw"
+    assert hv["function"] == "switcher_sw"
 
 
-def test_reput_naming_only_the_net_changes_nothing(pcb):
+def test_reput_naming_only_the_net_changes_nothing(handler, design):
     """A bare `{"name": …}` — what every pre-0171 caller and every
     generator re-apply passes — must stay a no-op."""
-    pcb.put(id="spec-3", args=_DESIGN)
-    before = _nets_by_name(pcb, "spec-3")["HV"]
-    pcb.put(id="spec-3", args={"nets": [{"name": "HV"}]})
-    assert _nets_by_name(pcb, "spec-3")["HV"] == before
+    handler.put(id="spec-3", args=_DESIGN)
+    before = _nets_by_name(design, "spec-3")["HV"]
+    handler.put(id="spec-3", args={"nets": [{"name": "HV"}]})
+    assert _nets_by_name(design, "spec-3")["HV"] == before
 
 
-def test_reput_patches_the_pre_0171_columns_too(pcb):
+def test_reput_patches_the_pre_0171_columns_too(handler, design):
     """gr457053: correcting a net's current was silently discarded while
     correcting its voltage worked. Both now land."""
-    pcb.put(
+    handler.put(
         id="spec-4",
         args={
             **_DESIGN,
             "nets": [{"name": "HV", "voltage": 48.0, "current": 0.5, "class": "power"}],
         },
     )
-    pcb.put(
+    handler.put(
         id="spec-4",
         args={
             "nets": [{"name": "HV", "current": 2.0, "width": 0.8, "note": "measured"}]
         },
     )
-    # Read through pcb_load, which is what the engine sees — pcb_graph
-    # carries neither width_mm nor note.
-    ref = pcb.store.get_ref(kind="pcb", id="spec-4")
-    hv = {n["name"]: n for n in pcb.store.pcb_load(ref.id)["nets"]}["HV"]
-    assert hv["est_current_a"] == 2.0
+    hv = _nets_by_name(design, "spec-4")["HV"]
+    assert hv["current"] == 2.0
     assert hv["width_mm"] == 0.8
     assert hv["note"] == "measured"
     # Presence-based across the whole set, not just the 0171 four: the
     # class and the voltage this patch never named survive.
-    assert hv["net_class"] == "power"
-    assert _nets_by_name(pcb, "spec-4")["HV"]["working_voltage_v"] == 48.0
+    assert hv["class"] == "power"
+    assert _nets_by_name(design, "spec-4")["HV"]["working_voltage_v"] == 48.0
 
 
-def test_patching_an_existing_net_is_reported_not_silent(pcb):
+def test_patching_an_existing_net_is_reported_not_silent(handler):
     """`+0 net(s)` is the normal result of an annotation pass, so it
     cannot be the only signal that the edit landed."""
-    pcb.put(id="spec-5", args=_DESIGN)
-    body = pcb.put(id="spec-5", args={"nets": [{"name": "HV", "current": 2.0}]}).body
+    handler.put(id="spec-5", args=_DESIGN)
+    body = handler.put(
+        id="spec-5", args={"nets": [{"name": "HV", "current": 2.0}]}
+    ).body
     assert "1 net(s) patched" in body
     # A re-put that patches nothing does not claim it patched something.
-    assert "patched" not in pcb.put(id="spec-5", args={"nets": [{"name": "HV"}]}).body
+    assert (
+        "patched" not in handler.put(id="spec-5", args={"nets": [{"name": "HV"}]}).body
+    )

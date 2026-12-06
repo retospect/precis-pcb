@@ -29,27 +29,15 @@ import re
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import DEFAULT_STACKUP, drc
 from precis_pcb.capabilities import capability_for
-from precis_pcb.handler import PcbHandler
+from tests import test_pcb_ewod_dogfood as dogfood
 from tests.test_pcb_drc import _pad, _square
-from tests.test_pcb_ewod_dogfood import _seed
 
 _CAP4 = capability_for("4layer")
 _LAYERS = [
     layer["name"] for layer in DEFAULT_STACKUP
 ]  # ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
-
-
-@pytest.fixture
-def pcb(store):
-    # Same one-line fixture every other `tests/test_pcb_*.py` module
-    # defines locally (never cross-imported — that pattern is how a
-    # `pcb` fixture parameter and a same-named import collide under
-    # ruff's F811). `_seed` (below) IS imported, since it is real
-    # fixture-building logic worth not duplicating.
-    return PcbHandler(hub=Hub(store=store))
 
 
 # ── (a) same (x, y), opposite sides -- clearance is a same-layer-only rule ─
@@ -170,16 +158,30 @@ def test_courtyard_overlap_a_refdes_absent_from_the_map_defaults_to_top():
 # ── (d) the real ewod-dogfood-1 fixture: the board the gap was measured on ─
 
 
+def _seed(handler):
+    slug = "ewod-dogfood-1"
+    handler.put(id=slug, args=dogfood._design())
+    catalog = handler.host.catalog
+    catalog.put_footprint(
+        dogfood._HV507_LCSC, dogfood._qfp_ring_footprint(dogfood._HV507_PINS)
+    )
+    catalog.put_footprint(
+        dogfood._TEMP_SENSOR_LCSC,
+        dogfood._grid_footprint(dogfood._TEMP_SENSOR_PINS, cols=3),
+    )
+    return slug
+
+
 @pytest.mark.slow
-def test_dogfood_sink_pads_land_on_bottom_copper_in_the_fab_svg(pcb):
+def test_dogfood_sink_pads_land_on_bottom_copper_in_the_fab_svg(handler):
     """``ARR1_SINK_0`` is authored ``layer='bottom'`` and sits directly
     under the ``ARR1`` array (round-7 ``sink_grid`` — see ``tests.
     test_pcb_ewod_dogfood``'s module docstring). Its pads must now flash
     on ``B_Cu`` in the fab SVG (:mod:`precis_pcb.gerber_view`'s own hover
     title, ``"<layer> · (x, y) mm · pad <pin> of <refdes>"``), never
     ``F_Cu`` — before gr341516 every pad, sink included, landed on F_Cu."""
-    slug = _seed(pcb)
-    resp = pcb.get(id=slug, view="svg", args={"level": "fab"})
+    slug = _seed(handler)
+    resp = handler.get(id=slug, view="svg", args={"level": "fab"})
     titles = re.findall(r"<title>([^<]*)</title>", resp.body)
     sink_titles = [t for t in titles if "of ARR1_SINK_0" in t]
     assert sink_titles, "expected at least one pad title naming ARR1_SINK_0"
@@ -188,7 +190,7 @@ def test_dogfood_sink_pads_land_on_bottom_copper_in_the_fab_svg(pcb):
 
 
 @pytest.mark.slow
-def test_dogfood_drc_no_longer_reports_array_vs_sink_cross_layer_clearance(pcb):
+def test_dogfood_drc_no_longer_reports_array_vs_sink_cross_layer_clearance(handler):
     """The DRC-facing half of the same fact: ``ARR1`` (top) and
     ``ARR1_SINK_0`` (bottom) share several nets (the sink's channel
     pins ARE the electrodes' own escape nets) but even a FOREIGN-net pair
@@ -197,10 +199,9 @@ def test_dogfood_drc_no_longer_reports_array_vs_sink_cross_layer_clearance(pcb):
     findings_are_all_the_documented_side_gap`` (``tests.test_pcb_ewod_
     dogfood``) is the strong, whole-fixture form of this same assertion;
     this is the narrow, two-refdes-only reproduction."""
-    slug = _seed(pcb)
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    pads = pcb._drc_pads(ref.id, _LAYERS)
+    slug = _seed(handler)
+    target, ref = handler._read_target(slug)
+    pads = target._drc_pads(ref.id, _LAYERS)
     two_refdes_pads = [
         p for p in pads if str(p.get("refdes")) in ("ARR1", "ARR1_SINK_0")
     ]

@@ -8,10 +8,8 @@ from typing import Any
 import pytest
 from shapely.geometry import box
 
-from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis.mcpd.calls import extract
-from precis.store import Store
 from precis_pcb import drc, inspection
 from precis_pcb.handler import PcbHandler
 
@@ -322,9 +320,9 @@ def test_inspection_misuse_has_a_next_step(view: str, args: dict[str, Any]) -> N
 
 
 def test_handler_exposes_all_inspection_views_without_recording_drc(
-    store: Store,
+    handler: PcbHandler,
+    design,
 ) -> None:
-    handler = PcbHandler(hub=Hub(store=store))
     handler.put(
         id="inspect",
         args={
@@ -356,6 +354,4 @@ def test_handler_exposes_all_inspection_views_without_recording_drc(
         },
     )
     assert "spot=top-right" in handler.get(id="inspect#U1", view="part").body
-    with store.pool.connection() as conn:
-        row = conn.execute("SELECT count(*) FROM pcb_drc_runs").fetchone()
-        assert row is not None and row[0] == 0
+    assert design("inspect").checks == []

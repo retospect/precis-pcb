@@ -6,18 +6,17 @@ covers the kinds the core ships.
 
 from __future__ import annotations
 
-from precis.dispatch import Hub
-from precis.store import Store, Tag
+from precis.store import Tag
 from precis_pcb.handler import PcbHandler
 
 
-def test_raw_renders_stored_record(hub: Hub, store: Store) -> None:
-    handler = PcbHandler(hub=hub)
+def test_raw_renders_stored_record(handler: PcbHandler, records) -> None:
     kind = handler.spec.kind
     slug = "raw-view-fixture"
     title = "Raw view fixture"
-    ref = store.insert_ref(kind=kind, slug=slug, title=title, meta={"probe": "x"})
-    store.add_tag(ref.id, Tag.open("raw-fixture-tag"))
+    handler.put(id=slug, title=title, args={"meta": {"probe": "x"}})
+    ref = records.get_ref(kind=kind, id=slug)
+    records.add_tag(ref.id, Tag.open("raw-fixture-tag"))
 
     resp = handler.get(id=slug, view="raw")
 

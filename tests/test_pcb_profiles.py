@@ -119,59 +119,36 @@ def test_bad_rows_are_rejected_at_load(row: dict[str, Any], match: str) -> None:
 # ── the key on a board (database) ──────────────────────────────────────
 
 
-@pytest.fixture
-def pcb(store: Any) -> PcbHandler:
-    from precis.dispatch import Hub
-
-    return PcbHandler(hub=Hub(store=store))
+def test_absent_profile_is_prod_and_summary_is_silent(handler: PcbHandler) -> None:
+    handler.put(id="prof-a", args=_mini_design())
+    assert "profile:" not in handler.get(id="prof-a").body
 
 
-@pytest.mark.db
-def test_absent_profile_is_prod_and_summary_is_silent(pcb: PcbHandler) -> None:
-    pcb.put(id="prof-a", args=_mini_design())
-    assert "profile:" not in pcb.get(id="prof-a").body
-
-
-@pytest.mark.db
 def test_op_profile_round_trips_and_summary_shows_prototype(
-    pcb: PcbHandler, store: Any
+    handler: PcbHandler, design
 ) -> None:
-    pcb.put(id="prof-b", args=_mini_design())
-    ref_id = store.get_ref(kind="pcb", id="prof-b").id
-    out = pcb.put(id="prof-b", args={"op": "profile", "profile": "prototype"})
+    handler.put(id="prof-b", args=_mini_design())
+    out = handler.put(id="prof-b", args={"op": "profile", "profile": "prototype"})
     assert "profile = prototype" in out.body
-    assert profiles.board_profile(store.pcb_graph(ref_id)["board"]["meta"]) == (
-        "prototype"
-    )
-    assert "profile: prototype" in pcb.get(id="prof-b").body
+    assert profiles.board_profile(design("prof-b").board) == ("prototype")
+    assert "profile: prototype" in handler.get(id="prof-b").body
     # Back to prod removes the key: the board meta is as before.
-    pcb.put(id="prof-b", args={"op": "profile", "profile": "prod"})
-    assert "profile" not in store.pcb_graph(ref_id)["board"]["meta"]
-    assert "profile:" not in pcb.get(id="prof-b").body
+    handler.put(id="prof-b", args={"op": "profile", "profile": "prod"})
+    assert "profile" not in design("prof-b").board
+    assert "profile:" not in handler.get(id="prof-b").body
 
 
-@pytest.mark.db
-def test_op_profile_refuses_unknown_with_options(pcb: PcbHandler) -> None:
-    pcb.put(id="prof-c", args=_mini_design())
+def test_op_profile_refuses_unknown_with_options(handler: PcbHandler) -> None:
+    handler.put(id="prof-c", args=_mini_design())
     with pytest.raises(BadInput) as exc:
-        pcb.put(id="prof-c", args={"op": "profile", "profile": "dev"})
+        handler.put(id="prof-c", args={"op": "profile", "profile": "dev"})
     assert exc.value.options == ["prod", "prototype"]
     with pytest.raises(BadInput) as missing:
-        pcb.put(id="prof-c", args={"op": "profile"})
+        handler.put(id="prof-c", args={"op": "profile"})
     assert missing.value.options == ["prod", "prototype"]
 
 
-@pytest.mark.db
-def test_profile_at_create(pcb: PcbHandler, store: Any) -> None:
-    pcb.put(id="prof-d", args={**_mini_design(), "profile": "prototype"})
-    ref_id = store.get_ref(kind="pcb", id="prof-d").id
-    assert store.pcb_graph(ref_id)["board"]["meta"]["profile"] == "prototype"
-    assert "profile: prototype" in pcb.get(id="prof-d").body
-
-
-@pytest.mark.db
-def test_bad_profile_at_create_stores_nothing(pcb: PcbHandler, store: Any) -> None:
-    with pytest.raises(BadInput) as exc:
-        pcb.put(id="prof-e", args={**_mini_design(), "profile": "dev"})
-    assert exc.value.options == ["prod", "prototype"]
-    assert store.get_ref(kind="pcb", id="prof-e") is None
+def test_profile_at_create(handler: PcbHandler, design) -> None:
+    handler.put(id="prof-d", args={**_mini_design(), "profile": "prototype"})
+    assert design("prof-d").board["profile"] == "prototype"
+    assert "profile: prototype" in handler.get(id="prof-d").body

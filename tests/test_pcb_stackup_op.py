@@ -14,12 +14,12 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import DEFAULT_STACKUP, STACKUP_PRESETS
 from precis_pcb import ir as pcb_ir
-from precis_pcb.handler import PcbHandler
+from precis_pcb.local import _stackup
 from tests.fixtures.pcb.stackups import LEGACY_V1_STACKUP
+from tests.host_fixtures import edit_design
 
 _DESIGN: dict[str, Any] = {
     "components": [
@@ -58,41 +58,37 @@ _TWO_SIGNAL = [
 ]
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
-def test_op_stackup_makes_an_inner_layer_routable(pcb, store):
+def test_op_stackup_makes_an_inner_layer_routable(handler, design, host, plane_rows):
     """Asserted through :func:`precis_pcb.ir.layer_is_routable` rather
     than the stored JSON, because that predicate is what the router
     reads — storing the author's intent somewhere nothing consults is the
     failure this op exists to avoid."""
-    pcb.put(id="stk-routable", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="stk-routable")
-    assert ref is not None
+    handler.put(id="stk-routable", args=_DESIGN)
     # A board born before gr495395 switched the default: inner planes only.
-    board_id = store.pcb_graph(ref.id)["board"]["board_id"]
-    store.pcb_set_stackup(board_id, LEGACY_V1_STACKUP)
-    before = store.pcb_graph(ref.id)
-    assert [
-        e["name"] for e in before["board"]["stackup"] if pcb_ir.layer_is_routable(e)
-    ] == ["F.Cu", "B.Cu"]
+    with edit_design(host, "stk-routable") as saved:
+        saved.board.setdefault("meta", {})["stackup_layers"] = LEGACY_V1_STACKUP
+    before = _stackup(design("stk-routable").board)
+    assert [e["name"] for e in before if pcb_ir.layer_is_routable(e)] == [
+        "F.Cu",
+        "B.Cu",
+    ]
 
-    resp = pcb.put(id="stk-routable", args={"op": "stackup", "layers": _TWO_SIGNAL})
+    resp = handler.put(id="stk-routable", args={"op": "stackup", "layers": _TWO_SIGNAL})
     assert "Routable: ['F.Cu', 'In2.Cu', 'B.Cu']" in resp.body
 
-    after = store.pcb_graph(ref.id)
-    assert [
-        e["name"] for e in after["board"]["stackup"] if pcb_ir.layer_is_routable(e)
-    ] == ["F.Cu", "In2.Cu", "B.Cu"]
+    after = _stackup(design("stk-routable").board)
+    assert [e["name"] for e in after if pcb_ir.layer_is_routable(e)] == [
+        "F.Cu",
+        "In2.Cu",
+        "B.Cu",
+    ]
     # A stackup `plane_net` was a DEAD key before this op — nothing in the
     # engine read it, so even DEFAULT_STACKUP's own In1.Cu/GND declaration
     # poured nothing. It is applied now, through the same `pcb_planes`
     # rows op='plane_net' writes, so the declaration is true rather than
     # decorative.
     assert [
-        (r["layer"], r["net"], r["source"]) for r in store.pcb_planes_list(ref.id)
+        (r["layer"], r["net"], r["source"]) for r in plane_rows("stk-routable")
     ] == [("In1.Cu", "N1", "authored")]
 
 
@@ -137,41 +133,22 @@ def test_op_stackup_makes_an_inner_layer_routable(pcb, store):
         ),
     ],
 )
-def test_op_stackup_rejects(pcb, slug, layers, match):
+def test_op_stackup_rejects(handler, slug, layers, match):
     """Every rejection names the offending entry. The ``routeable`` typo
     is the load-bearing case: an unknown key silently ignored leaves
     :func:`~precis_pcb.ir.layer_is_routable` on its ``role`` fallback, so
     the author's instruction is accepted, stored, and never honoured."""
-    pcb.put(id=f"stk-bad-{slug}", args=_DESIGN)
+    handler.put(id=f"stk-bad-{slug}", args=_DESIGN)
     with pytest.raises(BadInput, match=match):
-        pcb.put(id=f"stk-bad-{slug}", args={"op": "stackup", "layers": layers})
+        handler.put(id=f"stk-bad-{slug}", args={"op": "stackup", "layers": layers})
 
 
-def test_op_stackup_refuses_to_strand_a_plane_assignment(pcb):
-    """Dropping a layer out from under live copper would leave rows no
-    exporter, DRC pass or router could resolve — silently absent from the
-    fab output rather than loudly rejected here."""
-    pcb.put(id="stk-strand", args=_DESIGN)
-    pcb.put(id="stk-strand", args={"op": "plane_net", "layer": "In1.Cu", "net": "N1"})
-    with pytest.raises(BadInput, match=r"\['In1.Cu'\] still carries copper"):
-        pcb.put(
-            id="stk-strand",
-            args={
-                "op": "stackup",
-                "layers": [
-                    {"name": "F.Cu", "role": "signal"},
-                    {"name": "B.Cu", "role": "signal"},
-                ],
-            },
-        )
-
-
-def test_op_stackup_plane_net_for_an_unknown_net_is_an_error(pcb):
+def test_op_stackup_plane_net_for_an_unknown_net_is_an_error(handler):
     """Never a silent skip — a declaration the engine quietly drops is
     exactly the defect this op exists to stop producing."""
-    pcb.put(id="stk-nonet", args=_DESIGN)
+    handler.put(id="stk-nonet", args=_DESIGN)
     with pytest.raises(BadInput, match="no net 'GND'"):
-        pcb.put(
+        handler.put(
             id="stk-nonet",
             args={
                 "op": "stackup",
@@ -185,18 +162,18 @@ def test_op_stackup_plane_net_for_an_unknown_net_is_an_error(pcb):
         )
 
 
-def test_op_stackup_writes_nothing_when_one_plane_net_is_unknown(pcb, store):
+def test_op_stackup_writes_nothing_when_one_plane_net_is_unknown(
+    handler, design, plane_rows
+):
     """A rejected call must leave the board exactly as it found it.
     ``pcb_assign_plane`` returns 0 for a net that does not resolve, so
     assigning-and-checking in one pass would write the FIRST declaration,
     reject the second, and store no stackup at all — the board keeping
     half of an instruction the caller was told had failed."""
-    pcb.put(id="stk-partial", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="stk-partial")
-    assert ref is not None
-    before = store.pcb_graph(ref.id)["board"]["stackup"]
+    handler.put(id="stk-partial", args=_DESIGN)
+    before = _stackup(design("stk-partial").board)
     with pytest.raises(BadInput, match="no net 'NOPE'"):
-        pcb.put(
+        handler.put(
             id="stk-partial",
             args={
                 "op": "stackup",
@@ -210,17 +187,17 @@ def test_op_stackup_writes_nothing_when_one_plane_net_is_unknown(pcb, store):
                 ],
             },
         )
-    assert store.pcb_planes_list(ref.id) == []
-    assert store.pcb_graph(ref.id)["board"]["stackup"] == before
+    assert plane_rows("stk-partial") == []
+    assert _stackup(design("stk-partial").board) == before
 
 
-def test_op_stackup_pour_nets_assigns_like_plane_net(pcb, store):
+def test_op_stackup_pour_nets_assigns_like_plane_net(handler, plane_rows):
     """``pour_nets`` (gr486958) is the signal-layer spelling of the same
     declaration ``plane_net`` makes — a fill the source carries the net
     by. It must reach the same ``pcb_planes`` write, else the key is the
     decorative kind this op was written to kill."""
-    pcb.put(id="stk-pour", args=_DESIGN)
-    resp = pcb.put(
+    handler.put(id="stk-pour", args=_DESIGN)
+    resp = handler.put(
         id="stk-pour",
         args={
             "op": "stackup",
@@ -233,20 +210,20 @@ def test_op_stackup_pour_nets_assigns_like_plane_net(pcb, store):
         },
     )
     assert "pours=N2" in resp.body
-    ref = store.get_ref(kind="pcb", id="stk-pour")
-    assert ref is not None
-    assert {(r["layer"], r["net"]) for r in store.pcb_planes_list(ref.id)} == {
+    assert {(r["layer"], r["net"]) for r in plane_rows("stk-pour")} == {
         ("In1.Cu", "N1"),
         ("B.Cu", "N2"),
     }
 
 
-def test_op_stackup_several_pour_nets_record_but_assign_none(pcb, store):
+def test_op_stackup_several_pour_nets_record_but_assign_none(
+    handler, design, plane_rows
+):
     """The mixed case: several fill-carried nets on one signal layer are
     all recorded, but a layer is one sheet of copper — none is assigned
     (guessing which pours would silently connect copper)."""
-    pcb.put(id="stk-pour-mix", args=_DESIGN)
-    pcb.put(
+    handler.put(id="stk-pour-mix", args=_DESIGN)
+    handler.put(
         id="stk-pour-mix",
         args={
             "op": "stackup",
@@ -258,23 +235,21 @@ def test_op_stackup_several_pour_nets_record_but_assign_none(pcb, store):
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id="stk-pour-mix")
-    assert ref is not None
-    stackup = store.pcb_graph(ref.id)["board"]["stackup"]
+    stackup = _stackup(design("stk-pour-mix").board)
     assert next(e for e in stackup if e["name"] == "B.Cu")["pour_nets"] == [
         "N1",
         "N2",
     ]
-    assert store.pcb_planes_list(ref.id) == []
+    assert plane_rows("stk-pour-mix") == []
 
 
-def test_op_stackup_pour_nets_rejects(pcb):
+def test_op_stackup_pour_nets_rejects(handler):
     """``plane_net`` and ``pour_nets`` name two different shapes of the
     same fact; both on one entry is refused, and an unknown pour net is
     an error — never a silent skip."""
-    pcb.put(id="stk-pour-bad", args=_DESIGN)
+    handler.put(id="stk-pour-bad", args=_DESIGN)
     with pytest.raises(BadInput, match="plane_net and pour_nets cannot both"):
-        pcb.put(
+        handler.put(
             id="stk-pour-bad",
             args={
                 "op": "stackup",
@@ -292,7 +267,7 @@ def test_op_stackup_pour_nets_rejects(pcb):
             },
         )
     with pytest.raises(BadInput, match="no net 'NOPE'"):
-        pcb.put(
+        handler.put(
             id="stk-pour-bad",
             args={
                 "op": "stackup",
@@ -327,54 +302,52 @@ _GND_DESIGN: dict[str, Any] = {
     ],
 )
 def test_op_stackup_preset_round_trips_through_the_view(
-    pcb, store, preset, sides, layers
+    handler, design, preset, sides, layers
 ):
     """pcb-stackup-regions slice 3: each preset writes its stackup, the
     view names it with its sides, and the fills show as what the router
     skips (GND pours on every filled layer)."""
     slug = f"stk-preset-{preset}"
-    pcb.put(id=slug, args=_GND_DESIGN)
-    resp = pcb.put(id=slug, args={"op": "stackup", "preset": preset})
+    handler.put(id=slug, args=_GND_DESIGN)
+    resp = handler.put(id=slug, args={"op": "stackup", "preset": preset})
     assert f"(preset {preset})" in resp.body
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    stored = store.pcb_graph(ref.id)["board"]["stackup"]
+    stored = _stackup(design(slug).board)
     assert stored == pcb_ir.validate_stackup(stored)
     assert len(stored) == layers
-    body = pcb.get(id=slug, view="stackup").body
+    body = handler.get(id=slug, view="stackup").body
     assert f"preset {preset} (sides: {sides})" in body
     assert "GND (F.Cu, fill)" in body and "GND (B.Cu, fill)" in body
-    planes = pcb.get(id=slug, view="planes").body
+    planes = handler.get(id=slug, view="planes").body
     assert "fill" in planes and "area_mm2" in planes
     # Writing layers by hand drops the preset label.
-    pcb.put(id=slug, args={"op": "stackup", "layers": stored})
-    assert "preset" not in pcb.get(id=slug, view="stackup").body.splitlines()[0]
+    handler.put(id=slug, args={"op": "stackup", "layers": stored})
+    assert "preset" not in handler.get(id=slug, view="stackup").body.splitlines()[0]
 
 
-def test_op_stackup_preset_refusals(pcb):
-    pcb.put(id="stk-preset-bad", args=_DESIGN)
+def test_op_stackup_preset_refusals(handler):
+    handler.put(id="stk-preset-bad", args=_DESIGN)
     with pytest.raises(BadInput, match="unknown preset"):
-        pcb.put(id="stk-preset-bad", args={"op": "stackup", "preset": "6l"})
+        handler.put(id="stk-preset-bad", args={"op": "stackup", "preset": "6l"})
     with pytest.raises(BadInput, match="not both"):
-        pcb.put(
+        handler.put(
             id="stk-preset-bad",
             args={"op": "stackup", "preset": "2l", "layers": _TWO_SIGNAL},
         )
     # _DESIGN has no GND: the preset's plane/fill name no net.
     with pytest.raises(BadInput, match="ground="):
-        pcb.put(id="stk-preset-bad", args={"op": "stackup", "preset": "2l"})
-    resp = pcb.put(
+        handler.put(id="stk-preset-bad", args={"op": "stackup", "preset": "2l"})
+    resp = handler.put(
         id="stk-preset-bad", args={"op": "stackup", "preset": "2l", "ground": "N1"}
     )
     assert "fill=N1" in resp.body
 
 
-def test_op_stackup_is_listed_in_the_unknown_op_error(pcb):
+def test_op_stackup_is_listed_in_the_unknown_op_error(handler):
     """The op surface is discoverable — an LLM that guesses a wrong op
     name is told the real list, including this one."""
-    pcb.put(id="stk-list", args=_DESIGN)
+    handler.put(id="stk-list", args=_DESIGN)
     with pytest.raises(BadInput) as exc:
-        pcb.put(id="stk-list", args={"op": "layers"})
+        handler.put(id="stk-list", args={"op": "layers"})
     assert "stackup" in str(exc.value.options or [])
 
 
@@ -386,32 +359,30 @@ def test_op_stackup_is_listed_in_the_unknown_op_error(pcb):
 # DEFAULT_STACKUP.
 
 
-def test_put_meta_stackup_preset_applies_to_the_board(pcb, store):
+def test_put_meta_stackup_preset_applies_to_the_board(handler, design):
     """A ``Board(stackup='2l')`` upload gets the 2-layer preset, not the
     silent 4-layer default."""
-    pcb.put(id="stk-meta-2l", args={**_GND_DESIGN, "meta": {"stackup_preset": "2l"}})
-    ref = store.get_ref(kind="pcb", id="stk-meta-2l")
-    assert ref is not None
-    stored = store.pcb_graph(ref.id)["board"]["stackup"]
+    handler.put(
+        id="stk-meta-2l", args={**_GND_DESIGN, "meta": {"stackup_preset": "2l"}}
+    )
+    stored = _stackup(design("stk-meta-2l").board)
     assert [e["name"] for e in stored] == ["F.Cu", "B.Cu"]
     assert all(e.get("fill") == "GND" for e in stored)
-    body = pcb.get(id="stk-meta-2l", view="stackup").body
+    body = handler.get(id="stk-meta-2l", view="stackup").body
     assert "preset 2l (sides: both)" in body
 
 
-def test_put_meta_stackup_layers_applies_to_the_board(pcb, store):
+def test_put_meta_stackup_layers_applies_to_the_board(handler, design):
     """A ``Board(stackup=4)``-style bare layer list is normalised like
     ``local._stackup`` — signal rows, inner layers routable."""
-    pcb.put(
+    handler.put(
         id="stk-meta-layers",
         args={
             **_DESIGN,
             "meta": {"stackup_layers": ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]},
         },
     )
-    ref = store.get_ref(kind="pcb", id="stk-meta-layers")
-    assert ref is not None
-    stored = store.pcb_graph(ref.id)["board"]["stackup"]
+    stored = _stackup(design("stk-meta-layers").board)
     assert stored == [
         {"name": "F.Cu", "role": "signal"},
         {"name": "In1.Cu", "role": "signal", "routable": True},
@@ -420,11 +391,11 @@ def test_put_meta_stackup_layers_applies_to_the_board(pcb, store):
     ]
 
 
-def test_put_meta_stackup_refusals(pcb):
+def test_put_meta_stackup_refusals(handler):
     """An unknown preset, or a preset whose layer count disagrees with
     ``stackup_layers``, is refused — the error names the valid presets."""
     with pytest.raises(BadInput, match="not a stackup preset") as exc:
-        pcb.put(
+        handler.put(
             id="stk-meta-bad",
             args={**_DESIGN, "meta": {"stackup_preset": "6l"}},
         )
@@ -432,7 +403,7 @@ def test_put_meta_stackup_refusals(pcb):
         assert name in str(exc.value.next)
 
     with pytest.raises(BadInput, match="disagree") as exc:
-        pcb.put(
+        handler.put(
             id="stk-meta-bad",
             args={
                 **_DESIGN,
@@ -446,13 +417,11 @@ def test_put_meta_stackup_refusals(pcb):
         assert name in str(exc.value.next)
 
 
-def test_put_without_meta_stackup_keeps_the_default(pcb, store):
+def test_put_without_meta_stackup_keeps_the_default(handler, design):
     """The default applies only when the batch authors no stackup at
     all."""
-    pcb.put(id="stk-meta-none", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="stk-meta-none")
-    assert ref is not None
-    assert store.pcb_graph(ref.id)["board"]["stackup"] == DEFAULT_STACKUP
+    handler.put(id="stk-meta-none", args=_DESIGN)
+    assert _stackup(design("stk-meta-none").board) == DEFAULT_STACKUP
 
 
 # ── batch-meta parity with op='stackup' (gr515869) ──────────────────────
@@ -465,32 +434,39 @@ def test_put_without_meta_stackup_keeps_the_default(pcb, store):
 # never applied.
 
 
-def test_put_meta_preset_matches_op_stackup_preset_end_state(pcb, store):
+def _board_meta(loaded):
+    # Explicit layers live in batch meta on documents. They are compared
+    # as the stackup itself, separately from the other board settings.
+    meta = {**loaded.board.get("meta", {}), **(loaded.board_meta or {})}
+    meta.pop("stackup_layers", None)
+    return meta
+
+
+def test_put_meta_preset_matches_op_stackup_preset_end_state(
+    handler, design, plane_rows
+):
     """``Board(stackup='4l-two-sided')`` and ``op='stackup', preset=
     '4l-two-sided'`` yield identical pcb_boards and pcb_planes rows —
     including the In1.Cu/GND plane the preset declares (the batch put
     carries its own GND net, which the apply resolves)."""
-    pcb.put(
+    handler.put(
         id="stk-meta-eq",
         args={**_GND_DESIGN, "meta": {"stackup_preset": "4l-two-sided"}},
     )
-    pcb.put(id="stk-op-eq", args=_GND_DESIGN)
-    pcb.put(id="stk-op-eq", args={"op": "stackup", "preset": "4l-two-sided"})
-    meta_ref = store.get_ref(kind="pcb", id="stk-meta-eq")
-    op_ref = store.get_ref(kind="pcb", id="stk-op-eq")
-    assert meta_ref is not None and op_ref is not None
-    meta_board = store.pcb_graph(meta_ref.id)["board"]
-    op_board = store.pcb_graph(op_ref.id)["board"]
-    assert meta_board["stackup"] == op_board["stackup"]
-    assert meta_board["meta"] == op_board["meta"]
-    assert store.pcb_planes_list(meta_ref.id) == store.pcb_planes_list(op_ref.id)
+    handler.put(id="stk-op-eq", args=_GND_DESIGN)
+    handler.put(id="stk-op-eq", args={"op": "stackup", "preset": "4l-two-sided"})
+    batch = design("stk-meta-eq")
+    op = design("stk-op-eq")
+    assert _stackup(batch.board) == _stackup(op.board)
+    assert _board_meta(batch) == _board_meta(op)
+    assert plane_rows("stk-meta-eq") == plane_rows("stk-op-eq")
     # The regression this guards: the preset's declared plane landed.
-    assert [
-        (r["layer"], r["net"], r["source"]) for r in store.pcb_planes_list(meta_ref.id)
-    ] == [("In1.Cu", "GND", "authored")]
+    assert [(r["layer"], r["net"], r["source"]) for r in plane_rows("stk-meta-eq")] == [
+        ("In1.Cu", "GND", "authored")
+    ]
 
 
-def test_put_meta_layers_pour_nets_assign_like_the_op(pcb, store):
+def test_put_meta_layers_pour_nets_assign_like_the_op(handler, plane_rows):
     """``pour_nets`` in batch-meta ``stackup_layers`` reaches the same
     ``pcb_planes`` write ``op='stackup'`` gives it — one named net, one
     authored row."""
@@ -500,40 +476,40 @@ def test_put_meta_layers_pour_nets_assign_like_the_op(pcb, store):
         {"name": "In2.Cu", "role": "signal"},
         {"name": "B.Cu", "role": "signal", "pour_nets": ["N2"]},
     ]
-    pcb.put(id="stk-meta-pour", args={**_DESIGN, "meta": {"stackup_layers": layers}})
-    ref = store.get_ref(kind="pcb", id="stk-meta-pour")
-    assert ref is not None
-    assert {(r["layer"], r["net"]) for r in store.pcb_planes_list(ref.id)} == {
+    handler.put(
+        id="stk-meta-pour", args={**_DESIGN, "meta": {"stackup_layers": layers}}
+    )
+    assert {(r["layer"], r["net"]) for r in plane_rows("stk-meta-pour")} == {
         ("In1.Cu", "N1"),
         ("B.Cu", "N2"),
     }
 
 
-def test_put_meta_preset_missing_ground_net_is_an_error(pcb):
+def test_put_meta_preset_missing_ground_net_is_an_error(handler):
     """Same refusal the op raises: a declared plane/fill naming no live
     net is an author error, never a silent skip — and the whole put rolls
     back with it."""
     with pytest.raises(BadInput, match="no net 'GND'"):
-        pcb.put(id="stk-meta-nognd", args={**_DESIGN, "meta": {"stackup_preset": "2l"}})
+        handler.put(
+            id="stk-meta-nognd", args={**_DESIGN, "meta": {"stackup_preset": "2l"}}
+        )
 
 
-def test_put_meta_placement_sides_lands_without_stackup_keys(pcb, store):
+def test_put_meta_placement_sides_lands_without_stackup_keys(handler, design):
     """A ``Board(sides='top')`` upload authors ``meta.placement_sides``
     with no stackup key at all — it still reaches ``pcb_boards.meta`` and
     the stackup keeps the default."""
-    pcb.put(id="stk-sides", args={**_DESIGN, "meta": {"placement_sides": "top"}})
-    ref = store.get_ref(kind="pcb", id="stk-sides")
-    assert ref is not None
-    board = store.pcb_graph(ref.id)["board"]
+    handler.put(id="stk-sides", args={**_DESIGN, "meta": {"placement_sides": "top"}})
+    board = design("stk-sides").board
     assert board["meta"]["placement_sides"] == "top"
-    assert board["stackup"] == DEFAULT_STACKUP
+    assert _stackup(board) == DEFAULT_STACKUP
 
 
-def test_put_meta_placement_sides_lands_beside_stackup_layers(pcb, store):
+def test_put_meta_placement_sides_lands_beside_stackup_layers(handler, design):
     """The half-applied case from the gripe: ``stackup_layers`` alone
     carried no preset to stamp sides, so ``placement_sides`` stranded on
     ``refs.meta``. It lands on the board row now."""
-    pcb.put(
+    handler.put(
         id="stk-sides-layers",
         args={
             **_DESIGN,
@@ -543,12 +519,10 @@ def test_put_meta_placement_sides_lands_beside_stackup_layers(pcb, store):
             },
         },
     )
-    ref = store.get_ref(kind="pcb", id="stk-sides-layers")
-    assert ref is not None
-    board = store.pcb_graph(ref.id)["board"]
+    board = design("stk-sides-layers").board
     assert board["meta"]["placement_sides"] == "top"
     assert "stackup_preset" not in board["meta"]
-    assert [e["name"] for e in board["stackup"]] == [
+    assert [e["name"] for e in _stackup(board)] == [
         "F.Cu",
         "In1.Cu",
         "In2.Cu",

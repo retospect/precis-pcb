@@ -1387,6 +1387,17 @@ def document(host):
 
 
 @pytest.fixture
+def plane_rows(handler):
+    """Read authored and derived assignments through the design's document reader."""
+
+    def read(slug):
+        target, ref = handler._read_target(slug)
+        return target.store.pcb_planes_list(ref.id)
+
+    return read
+
+
+@pytest.fixture
 def make_design(host, handler, design):
     def make(slug, batch=None, *, via_put=True):
         if batch is None:

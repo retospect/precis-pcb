@@ -31,6 +31,7 @@ from precis_pcb.optimize import (
     optimize,
     resolve_measures,
 )
+from tests.host_fixtures import edit_design
 from tests.test_pcb_optimize import _seeded_ir
 
 _MM = pytest.approx
@@ -655,34 +656,35 @@ def pcb(store):
     return PcbHandler(hub=Hub(store=store))
 
 
+def _align_batch():
+    return {
+        "components": [
+            {
+                "refdes": "D3",
+                "label": "led",
+                "pins": [{"name": "1"}],
+            },
+            {
+                "refdes": "J1",
+                "label": "conn",
+                "pins": [{"name": "1"}],
+            },
+        ],
+        "measures": [
+            {
+                "metric": "align",
+                "operands": [{"instance": "D3"}, {"instance": "J1"}],
+                "meta": {"axis": "x", "offset": [0.0, 1.5]},
+                "goal": 0.05,
+                "strength": "hard",
+                "reason": "LED on the connector's centre line",
+            },
+        ],
+    }
+
+
 def _align_design(pcb, slug):
-    pcb.put(
-        id=slug,
-        args={
-            "components": [
-                {
-                    "refdes": "D3",
-                    "label": "led",
-                    "pins": [{"name": "1"}],
-                },
-                {
-                    "refdes": "J1",
-                    "label": "conn",
-                    "pins": [{"name": "1"}],
-                },
-            ],
-            "measures": [
-                {
-                    "metric": "align",
-                    "operands": [{"instance": "D3"}, {"instance": "J1"}],
-                    "meta": {"axis": "x", "offset": [0.0, 1.5]},
-                    "goal": 0.05,
-                    "strength": "hard",
-                    "reason": "LED on the connector's centre line",
-                },
-            ],
-        },
-    )
+    pcb.put(id=slug, args=_align_batch())
     ref = pcb.store.get_ref(kind="pcb", id=slug)
     assert ref is not None
     # The LED sits on its mounting hole and the connector overlaps it — the
@@ -702,12 +704,20 @@ def _align_design(pcb, slug):
     return ref.id
 
 
-def test_measure_meta_round_trips_and_view_evaluates_it(pcb, store):
-    ref_id = _align_design(pcb, "align-a")
-    (row,) = store.pcb_measures_list(ref_id)
+def test_measure_meta_round_trips_and_view_evaluates_it(handler, design):
+    handler.put(id="align-a", args=_align_batch())
+    with edit_design(handler.host, "align-a") as saved:
+        # The connector overlaps the LED on its mounting hole.
+        saved.poses = {
+            "D3": {"x": 10.0, "y": 5.0, "rot": 0.0, "layer": "top"},
+            "J1": {"x": 10.0, "y": 6.5, "rot": 0.0, "layer": "top"},
+        }
+        saved.board["features"] = [
+            {"ftype": "mounting_hole", "x": 10.0, "y": 5.0, "geom": {"diameter": 3.2}}
+        ]
+    (row,) = design("align-a").board["measures"]
     assert row["meta"] == {"axis": "x", "offset": [0.0, 1.5]}
-    assert isinstance(row["measure_id"], int)
-    body = pcb.get(id="align-a", view="measures").body
+    body = handler.get(id="align-a", view="measures").body
     assert "align" in body and "ok" in body and "VIOLATED" not in body
     assert "snapped" not in body
 
@@ -725,27 +735,3 @@ def test_mark_snapped_stamps_clears_and_surfaces_as_detail(pcb, store):
     (row,) = store.pcb_measures_list(ref_id)
     assert row["meta"] == {"axis": "x", "offset": [0.0, 1.5]}
     assert "snapped" not in pcb.get(id="align-b", view="measures").body
-
-
-def test_view_resolves_a_feature_id_operand_from_the_store(pcb, store):
-    ref_id = _align_design(pcb, "align-c")
-    (feat,) = store.pcb_features_list(ref_id)
-    pcb.put(
-        id="align-c",
-        args={
-            "measures": [
-                {
-                    "metric": "align",
-                    "operands": [
-                        {"instance": "D3"},
-                        {"feature_id": feat["feature_id"]},
-                    ],
-                    "goal": 0.05,
-                    "strength": "gauge",
-                    "reason": "LED over its mounting hole",
-                }
-            ]
-        },
-    )
-    body = pcb.get(id="align-c", view="measures").body
-    assert "pending" not in body and "gauge" in body

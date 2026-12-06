@@ -14,11 +14,8 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
-from precis.dispatch import Hub
-from precis_pcb.handler import PcbHandler
 from precis_pcb.route_digest import _REASON_HINTS, build_digest, digest_lines
+from tests.host_fixtures import edit_design
 
 #: A digest in the shape the pcb_route job stamped onto
 #: ``refs.meta.last_route.digest`` — kept literal so the renderer test
@@ -182,33 +179,23 @@ _DESIGN: dict[str, Any] = {
 }
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
-def test_route_status_renders_last_run_digest(pcb, store) -> None:
-    pcb.put(id="digest-board", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="digest-board")
-    assert ref is not None
-    store.pcb_set_pose(
-        ref.id,
-        {},
-        meta={
-            "last_route": {
-                "digest": _DIGEST,
-                "realized": 1,
-                "failed": 2,
-            }
-        },
-    )
-    body = pcb.get(id="digest-board", view="route-status").body
+def test_route_status_renders_last_run_digest(handler, host) -> None:
+    handler.put(id="digest-board", args=_DESIGN)
+    with edit_design(host, "digest-board") as saved:
+        saved.routes = {
+            "for": saved.revision(),
+            "routes": {},
+            "planes": [],
+            "copper": [],
+            "last_route": {"digest": _DIGEST, "realized": 1, "failed": 2},
+        }
+    body = handler.get(id="digest-board", view="route-status").body
     assert "# route conflicts (last run)" in body
     assert "2 failed net(s): GND, OUT3" in body
     assert "CC1 on F.Cu" in body
 
 
-def test_route_status_without_digest_unchanged(pcb) -> None:
-    pcb.put(id="plain-board", args=_DESIGN)
-    body = pcb.get(id="plain-board", view="route-status").body
+def test_route_status_without_digest_unchanged(handler) -> None:
+    handler.put(id="plain-board", args=_DESIGN)
+    body = handler.get(id="plain-board", view="route-status").body
     assert "route conflicts" not in body

@@ -103,6 +103,7 @@ def pcb(store):
     return PcbHandler(hub=Hub(store=store))
 
 
+@pytest.mark.db_only(reason="built on documents in a later step")
 def test_widen_grows_power_copper_and_rewrites(store, pcb) -> None:
     ref, board_id, _nids = _seed(store, pcb)
     out = pcb_loop._widen_power_copper(store, pcb, ref)
@@ -124,6 +125,7 @@ def test_widen_grows_power_copper_and_rewrites(store, pcb) -> None:
     assert via["drill_mm"] == pytest.approx(0.3)
 
 
+@pytest.mark.db_only(reason="built on documents in a later step")
 def test_widen_is_a_noop_when_copper_already_wide(store, pcb) -> None:
     ref, board_id, _nids = _seed(store, pcb)
     first = pcb_loop._widen_power_copper(store, pcb, ref)

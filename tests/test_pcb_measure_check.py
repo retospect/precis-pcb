@@ -15,7 +15,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import check_run
 from precis_pcb.drc import DrcFinding, finding_key
 from precis_pcb.handler import PcbHandler
@@ -174,11 +173,6 @@ _P2 = {
 }
 
 
-@pytest.fixture
-def pcb(store: Any) -> PcbHandler:
-    return PcbHandler(hub=Hub(store=store))
-
-
 def _part(refdes: str, xy: tuple[float, float]) -> dict[str, Any]:
     return {
         "refdes": refdes,
@@ -207,11 +201,12 @@ def _board(c1_xy: tuple[float, float], strength: str = "hard") -> dict[str, Any]
     }
 
 
-def _measure_rows(store: Any, slug: str) -> dict[str, list[DrcFinding]]:
+def _measure_rows(handler, slug: str) -> dict[str, list[DrcFinding]]:
     """The ``measure`` findings of the run each view computes: ``drc`` is
     :func:`check_run.run`'s preset, ``check`` adds ERC at the derived
     phase — what the two get views run on an unrecorded board."""
-    ref = store.get_ref(kind="pcb", id=slug)
+    target, ref = handler._read_target(slug)
+    store = target.store
     design = store.pcb_load(ref.id)
     runs = {
         "drc": check_run.run(store, ref.id, design),
@@ -231,11 +226,9 @@ def _measure_rows(store: Any, slug: str) -> dict[str, list[DrcFinding]]:
     return out
 
 
-def test_board_hard_measure_5mm_out_fails_check_and_drc(
-    pcb: PcbHandler, store: Any
-) -> None:
-    pcb.put(id="mc-hard", args=_board((15.0, 10.0)))
-    for view, rows in _measure_rows(store, "mc-hard").items():
+def test_board_hard_measure_5mm_out_fails_check_and_drc(handler: PcbHandler) -> None:
+    handler.put(id="mc-hard", args=_board((15.0, 10.0)))
+    for view, rows in _measure_rows(handler, "mc-hard").items():
         assert len(rows) == 1, (view, rows)
         f = rows[0]
         assert (f.severity, f.where) == ("error", "measure C1–U1"), view
@@ -243,51 +236,47 @@ def test_board_hard_measure_5mm_out_fails_check_and_drc(
         assert "(measure #" in f.detail
         assert "centre gap 5 mm, limit ≤ 2 mm, residual 3 mm" in f.detail
     for view in ("check", "drc"):
-        body = pcb.get(id="mc-hard", view=view).body
+        body = handler.get(id="mc-hard", view=view).body
         assert "\terror\tmeasure\tmeasure C1–U1\t-3.000\t" in body, body
 
 
-def test_board_within_the_limit_has_no_measure_finding(
-    pcb: PcbHandler, store: Any
-) -> None:
-    pcb.put(id="mc-near", args=_board((10.0, 11.8)))
-    assert _measure_rows(store, "mc-near") == {"drc": [], "check": []}
+def test_board_within_the_limit_has_no_measure_finding(handler: PcbHandler) -> None:
+    handler.put(id="mc-near", args=_board((10.0, 11.8)))
+    assert _measure_rows(handler, "mc-near") == {"drc": [], "check": []}
     for view in ("check", "drc"):
-        assert "\tmeasure\t" not in pcb.get(id="mc-near", view=view).body
+        assert "\tmeasure\t" not in handler.get(id="mc-near", view=view).body
 
 
-def test_board_soft_measure_out_of_limit_is_one_warn(
-    pcb: PcbHandler, store: Any
-) -> None:
-    pcb.put(id="mc-soft", args=_board((15.0, 10.0), strength="soft"))
+def test_board_soft_measure_out_of_limit_is_one_warn(handler: PcbHandler) -> None:
+    handler.put(id="mc-soft", args=_board((15.0, 10.0), strength="soft"))
     want = [("warn", "measure C1–U1")]
-    for view, rows in _measure_rows(store, "mc-soft").items():
+    for view, rows in _measure_rows(handler, "mc-soft").items():
         assert [(f.severity, f.where) for f in rows] == want, view
-    body = pcb.get(id="mc-soft", view="check").body
+    body = handler.get(id="mc-soft", view="check").body
     assert "\twarn\tmeasure\tmeasure C1–U1\t" in body, body
 
 
-def test_board_gauge_measure_adds_nothing(pcb: PcbHandler, store: Any) -> None:
-    pcb.put(id="mc-gauge", args=_board((15.0, 10.0), strength="gauge"))
-    assert _measure_rows(store, "mc-gauge") == {"drc": [], "check": []}
+def test_board_gauge_measure_adds_nothing(handler: PcbHandler) -> None:
+    handler.put(id="mc-gauge", args=_board((15.0, 10.0), strength="gauge"))
+    assert _measure_rows(handler, "mc-gauge") == {"drc": [], "check": []}
     # The measures view still reports the violated ruler.
-    assert "VIOLATED" in pcb.get(id="mc-gauge", view="measures").body
+    assert "VIOLATED" in handler.get(id="mc-gauge", view="measures").body
 
 
-def test_claimed_netlist_phase_skips_the_measure_rule(pcb: PcbHandler) -> None:
+def test_claimed_netlist_phase_skips_the_measure_rule(handler: PcbHandler) -> None:
     """Measures judge placement; a claimed ``netlist`` eval runs only the
     geometry-free rules."""
-    pcb.put(id="mc-netlist", args=_board((15.0, 10.0)))
-    body = pcb.get(id="mc-netlist", view="check", args={"phase": "netlist"}).body
+    handler.put(id="mc-netlist", args=_board((15.0, 10.0)))
+    body = handler.get(id="mc-netlist", view="check", args={"phase": "netlist"}).body
     assert "\tmeasure\t" not in body
 
 
-def test_recorded_run_keeps_the_finding_for_reuse(pcb: PcbHandler) -> None:
+def test_recorded_run_keeps_the_finding_for_reuse(handler: PcbHandler) -> None:
     """``op='check'`` persists the finding; the unchanged board's
     ``view='drc'`` serves that run back with it (``measure`` is not an
     ERC rule, so the ERC-less preset keeps it)."""
-    pcb.put(id="mc-rec", args=_board((15.0, 10.0)))
-    pcb.put(id="mc-rec", args={"op": "check"})
-    body = pcb.get(id="mc-rec", view="drc").body
+    handler.put(id="mc-rec", args=_board((15.0, 10.0)))
+    handler.put(id="mc-rec", args={"op": "check"})
+    body = handler.get(id="mc-rec", view="drc").body
     assert "reused run" in body
     assert "\terror\tmeasure\tmeasure C1–U1\t-3.000\t" in body, body

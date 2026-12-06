@@ -19,17 +19,9 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import drc
 from precis_pcb.handler import PcbHandler
 from precis_pcb.ir import from_graph
-
-pytestmark = pytest.mark.db
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
 
 
 def _net(name: str, *members: dict[str, Any], **kw: Any) -> dict[str, Any]:
@@ -525,7 +517,7 @@ _ERC_DESIGN: dict[str, Any] = {
 }
 
 
-def test_etype_vocabulary_validated_at_apply(pcb: PcbHandler) -> None:
+def test_etype_vocabulary_validated_at_apply(handler: PcbHandler) -> None:
     bad = {
         "components": [
             {
@@ -539,10 +531,10 @@ def test_etype_vocabulary_validated_at_apply(pcb: PcbHandler) -> None:
         "nets": [],
     }
     with pytest.raises(Exception, match="etype"):
-        pcb.put(id="erc-bad-etype", args=bad)
+        handler.put(id="erc-bad-etype", args=bad)
 
 
-def test_etype_decl_conflicts_with_existing_etype_tag(pcb: PcbHandler) -> None:
+def test_etype_decl_conflicts_with_existing_etype_tag(handler: PcbHandler) -> None:
     """``etype='output'`` beside an ``input`` tag is a contradiction —
     refused at apply, not silently resolved."""
     bad = {
@@ -558,10 +550,10 @@ def test_etype_decl_conflicts_with_existing_etype_tag(pcb: PcbHandler) -> None:
         "nets": [],
     }
     with pytest.raises(Exception, match="etype"):
-        pcb.put(id="erc-clash", args=bad)
+        handler.put(id="erc-clash", args=bad)
 
 
-def test_level_shifter_role_flows_through_put(pcb: PcbHandler) -> None:
+def test_level_shifter_role_flows_through_put(handler: PcbHandler) -> None:
     """End to end through ``design['instances'][i]['roles']``: a
     component declaring ``roles: ['level_shifter']`` on a crossing net is
     the declared translator — ``rail_crossing`` does not fire."""
@@ -597,48 +589,48 @@ def test_level_shifter_role_flows_through_put(pcb: PcbHandler) -> None:
             {"net": "SIG", "refdes": "U2", "pin": "IN"},
         ],
     }
-    pcb.put(id="erc-shifter", args=design)
-    body = pcb.get(id="erc-shifter", view="check").body
+    handler.put(id="erc-shifter", args=design)
+    body = handler.get(id="erc-shifter", view="check").body
     assert "rail_crossing" not in body
     # Without the role the same topology crosses rails.
     design["components"][1]["roles"] = []
-    pcb.put(id="erc-shifter-bare", args=design)
-    body = pcb.get(id="erc-shifter-bare", view="check").body
+    handler.put(id="erc-shifter-bare", args=design)
+    body = handler.get(id="erc-shifter-bare", view="check").body
     assert "rail_crossing" in body
 
 
-def test_check_surface_runs_erc_rules(pcb: PcbHandler) -> None:
+def test_check_surface_runs_erc_rules(handler: PcbHandler) -> None:
     """End to end: the 20 V net on a 12 V pin errors ``over_voltage``,
     the rail mismatch errors ``rail_crossing``, and the distant
     capacitor warns ``no_decoupling`` — on ``view='check'``, and NOT on
     ``view='drc'`` (the geometric preset)."""
-    pcb.put(id="erc-board", args=_ERC_DESIGN)
-    body = pcb.get(id="erc-board", view="check").body
+    handler.put(id="erc-board", args=_ERC_DESIGN)
+    body = handler.get(id="erc-board", view="check").body
     assert "over_voltage" in body
     assert "rail_crossing" in body
     assert "no_decoupling" in body
-    drc_body = pcb.get(id="erc-board", view="drc").body
+    drc_body = handler.get(id="erc-board", view="drc").body
     assert "over_voltage" not in drc_body
     assert "rail_crossing" not in drc_body
 
 
-def test_untyped_fixture_reports_not_checked(pcb: PcbHandler) -> None:
+def test_untyped_fixture_reports_not_checked(handler: PcbHandler) -> None:
     """The store-level fixture with no etype declarations: every ERC
     rule reports a not-checked row — the check is never a clean pass
     when it saw nothing."""
     from .test_pcb_declared_pins import _mini_design
 
-    pcb.put(id="erc-untyped", args=_mini_design())
-    body = pcb.get(id="erc-untyped", view="check").body
+    handler.put(id="erc-untyped", args=_mini_design())
+    body = handler.get(id="erc-untyped", view="check").body
     assert "CANNOT be checked" in body
 
 
-def test_ir_carries_pin_semantics(pcb: PcbHandler, store: Any) -> None:
+def test_ir_carries_pin_semantics(handler: PcbHandler) -> None:
     """``from_graph`` carries pin_etype/pin_max_voltage_v/pin_rail —
     the netlist consumer never re-joins pcb_pins."""
-    pcb.put(id="erc-ir", args=_ERC_DESIGN)
-    ref = store.get_ref(kind="pcb", id="erc-ir")
-    ir = from_graph(store.pcb_graph(ref.id))
+    handler.put(id="erc-ir", args=_ERC_DESIGN)
+    target, ref = handler._read_target("erc-ir")
+    ir = from_graph(target.store.pcb_graph(ref.id))
     labels = {str(l): i for i, l in enumerate(ir.pin_label)}
     inst = [str(r) for r in ir.instance_refdes]
     # find U2/HVIN
@@ -654,10 +646,9 @@ def test_ir_carries_pin_semantics(pcb: PcbHandler, store: Any) -> None:
     assert str(ir.pin_rail[pid]) == "hv20"
 
 
-def test_net_rail_lands_in_meta(pcb: PcbHandler, store: Any) -> None:
-    pcb.put(id="erc-rail", args=_ERC_DESIGN)
-    ref = store.get_ref(kind="pcb", id="erc-rail")
-    nets = {n["name"]: n for n in store.pcb_graph(ref.id)["nets"]}
+def test_net_rail_lands_in_meta(handler: PcbHandler, design) -> None:
+    handler.put(id="erc-rail", args=_ERC_DESIGN)
+    nets = {n["name"]: n for n in design("erc-rail").board["nets"]}
     assert nets["VCC"]["meta"]["rail"] == "vcc"
 
 

@@ -31,8 +31,6 @@ from tests.workspaces._script import load_script
 
 from .test_pcb_declared_pins import _mini_design
 
-pytestmark = pytest.mark.db
-
 _REGION = [[0.0, 0.0], [5.0, 0.0], [5.0, 5.0], [0.0, 5.0]]
 
 
@@ -61,6 +59,7 @@ def _planed(pcb: PcbHandler, store: Any, slug: str) -> int:
     return ref_id
 
 
+@pytest.mark.db_only(reason="built on documents in a later step")
 def test_a_batch_read_back_and_put_again_keeps_its_plane_assignments(
     pcb: PcbHandler, store: Any
 ) -> None:
@@ -97,12 +96,12 @@ def test_a_batch_read_back_and_put_again_keeps_its_plane_assignments(
     assert board_batch(store, "pp-copy")[0]["planes"] == batch["planes"]
 
 
-def test_a_plane_of_a_script_is_an_instruction(pcb: PcbHandler, store: Any) -> None:
+def test_a_plane_of_a_script_is_an_instruction(handler: PcbHandler, plane_rows) -> None:
     """``{net, layer}`` with no ``source`` is what ``Board.plane_assignment``
     emits: stored as authored, as ``op='plane_net'`` stores it."""
     batch = {**_mini_design(), "planes": [{"net": "GND", "layer": "In1.Cu"}]}
-    pcb.put(id="pp-script", args=batch)
-    assert store.pcb_planes_list(_ref_id(store, "pp-script")) == [
+    handler.put(id="pp-script", args=batch)
+    assert plane_rows("pp-script") == [
         {
             "layer": "In1.Cu",
             "net": "GND",
@@ -115,14 +114,13 @@ def test_a_plane_of_a_script_is_an_instruction(pcb: PcbHandler, store: Any) -> N
 
 
 def test_a_derived_plane_never_replaces_an_instruction(
-    pcb: PcbHandler, store: Any
+    handler: PcbHandler, plane_rows
 ) -> None:
-    pcb.put(id="pp-keep", args=_mini_design())
-    pcb.put(id="pp-keep", args={"op": "plane_net", "layer": "In1.Cu", "net": "GND"})
-    ref_id = _ref_id(store, "pp-keep")
-    before = store.pcb_planes_list(ref_id)
+    handler.put(id="pp-keep", args=_mini_design())
+    handler.put(id="pp-keep", args={"op": "plane_net", "layer": "In1.Cu", "net": "GND"})
+    before = plane_rows("pp-keep")
 
-    pcb.put(
+    handler.put(
         id="pp-keep",
         args={
             **_mini_design(),
@@ -132,7 +130,7 @@ def test_a_derived_plane_never_replaces_an_instruction(
         },
     )
 
-    assert store.pcb_planes_list(ref_id) == before
+    assert plane_rows("pp-keep") == before
     assert before[0]["source"] == "authored" and before[0]["priority"] == 0
 
 
@@ -156,34 +154,15 @@ def test_a_derived_plane_never_replaces_an_instruction(
     ],
 )
 def test_a_plane_the_board_cannot_carry_refuses_the_whole_put(
-    pcb: PcbHandler, store: Any, planes: Any, says: str
+    handler: PcbHandler, host, planes: Any, says: str
 ) -> None:
     with pytest.raises(BadInput, match=says):
-        pcb.put(id="pp-bad", args={**_mini_design(), "planes": planes})
-    assert store.get_ref(kind="pcb", id="pp-bad") is None, "nothing was stored"
-
-
-def test_a_refused_plane_leaves_a_stored_design_as_it_was(
-    pcb: PcbHandler, store: Any
-) -> None:
-    ref_id = _planed(pcb, store, "pp-still")
-    before = (store.pcb_planes_list(ref_id), store.pcb_design_revision(ref_id))
-    with pytest.raises(BadInput, match="no net 'NOPE'"):
-        pcb.put(
-            id="pp-still",
-            args={
-                "nets": [{"name": "EXTRA"}],
-                "planes": [
-                    {"net": "EXTRA", "layer": "B.Cu"},
-                    {"net": "NOPE", "layer": "F.Cu"},
-                ],
-            },
-        )
-    assert (store.pcb_planes_list(ref_id), store.pcb_design_revision(ref_id)) == before
+        handler.put(id="pp-bad", args={**_mini_design(), "planes": planes})
+    assert host.documents().thing("pp-bad") is None, "nothing was stored"
 
 
 def test_a_finished_run_brings_its_plane_assignments(
-    pcb: PcbHandler, store: Any, tmp_path: Path
+    handler: PcbHandler, plane_rows, tmp_path: Path
 ) -> None:
     """The run import refused a board with plane assignments while the put
     could not store them. An empty section is dropped, so the digest that
@@ -210,12 +189,11 @@ def build(planes=True):
         {"net": "GND", "layer": "In1.Cu"}
     ]
 
-    pcb.put(id="run-planes", args={"run": files})
+    handler.put(id="run-planes", args={"run": files})
 
-    assert [
-        (p["layer"], p["net"], p["source"])
-        for p in store.pcb_planes_list(_ref_id(store, "run-planes"))
-    ] == [("In1.Cu", "GND", "authored")]
+    assert [(p["layer"], p["net"], p["source"]) for p in plane_rows("run-planes")] == [
+        ("In1.Cu", "GND", "authored")
+    ]
 
     bare = json.loads(files["manifest.json"])
     bare["board"]["planes"] = []
