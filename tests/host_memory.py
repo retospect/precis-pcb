@@ -189,6 +189,7 @@ class _Queued:
 class _Jobs:
     def __init__(self) -> None:
         self.queued: list[dict[str, Any]] = []
+        self.assigned_numbers: list[int] = []
         self._answers: dict[str, _Queued] = {}
         self._lock = Lock()
 
@@ -213,7 +214,11 @@ class _Jobs:
                     idem_key=idem_key,
                 )
             )
-            number = len(self.queued)
+            number = (
+                self.assigned_numbers.pop(0)
+                if self.assigned_numbers
+                else len(self.queued)
+            )
             answer = _Queued(
                 f"created job id={number} (STATUS:queued, job_type={job_type!r}, executor={executor!r}, origin='background'). "
                 f'poll: get {{"path": "job/get", "id": {number}}}.',

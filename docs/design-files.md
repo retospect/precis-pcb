@@ -632,7 +632,38 @@ the host's store. `pcb_argue` writes each answer to `notes.jsonl`. Both
 ask the host's model. `pcb_place` writes the poses and any slot assignment
 together, then the routing result in its own unit. Each write names the
 design the job loaded or last wrote. The job reports through its context.
-Jobs without a host and the web pages still work on the database.
+Jobs without a host still work on the database.
+
+A web app passes the same host to `precis_pcb.web.register(app, host=host)`
+and to the `PcbHandler(hub=hub, host=host)` in its dispatch runtime.
+Registration includes a fresh `make_router(host=host)`. The quest page
+calls `quest_board_panel(store, live_servers, host=host)` and
+`quest_board_declares_objectives(quest_meta)`. Callers that omit the host
+use the database.
+
+A page loads the board by slug. The host gives it the design's number.
+The workbench, schematic, board picture, hover, downloads and board panel
+read that design. The hover takes its source locations from `trace.json`.
+A saved question and its model answer each write one `note`, on opposite
+sides of the model call. A placement lock writes one `pin`. An import
+writes the board in one `put` and any calculated pours in a second
+`put`. Chat validates its move in memory. Apply writes one `move`.
+Create, linked views and panel operations dispatch through the web runtime.
+
+- Each design holds its own rows. The cross-owner table checks have no document counterpart.
+- The selection token binds the document head and its view. Instance, pin and net numbers belong to that view.
+- The document head keeps each write and its parent. The edit log retains the stamps of checks made stale by a move or pin.
+- Copper paints in export order. Selectable nets are numbered by name.
+- Locally calculated pour polygons and holes differ from the recorded coordinates by at most 2e-14 mm in the import case.
+- The inner Gerber ZIP includes its creation time and the order of the film geometry.
+- Note, import and turn times and job numbers come from their writers.
+- Conversation ownership uses the host's links. The records API supplies no lock on those links or the latest proposal during Apply.
+- A document head records the move but not the chat turn it applied. With a
+  host the chat therefore still offers an applied proposal, and Apply does
+  not refuse it as already applied; a second Apply on a page shown before
+  the first is refused as stale.
+- Caching a thumbnail through `update_ref` also stamps the part's update time.
+- The quest template prints a process-local dictionary address in the review count on both paths.
 
 ## Not in form 1
 

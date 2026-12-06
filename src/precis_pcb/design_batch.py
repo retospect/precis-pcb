@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import math
 from collections import Counter, defaultdict
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -762,8 +762,11 @@ class BatchEdit(EditReader):
             self._records("links_for")
         records_tx = self.records.tx() if tags or untags or reconcile else nullcontext()
         counts = None
-        with records_tx as tx:
+        with records_tx as tx, ExitStack() as bindings:
             if tx is not None:
+                # The importer reads the board and may publish pours after
+                # this transaction closes. Keep the unbound document handle.
+                bindings.callback(setattr, self, "documents", self.documents)
                 self.documents = self.host.documents(tx=tx)
             self.carry_routes()
             self._carry_title_checks()
@@ -1323,35 +1326,41 @@ class BatchEdit(EditReader):
                 "features": [_feature(f) for f in exp.features],
                 "measures": [_measure(m) for m in exp.measures],
             }
-            for row in exp.copper:
-                ctype = str(row.get("ctype") or "").strip()
-                if ctype not in ("track", "via"):
-                    raise ValueError(
-                        f"pcb fixed copper row needs ctype 'track' or 'via', got {ctype!r}"
-                    )
-                layer = str(row.get("layer") or "").strip()
-                if not layer:
-                    raise ValueError("pcb fixed copper row needs a layer")
-                if not row.get("geom"):
-                    raise ValueError("pcb fixed copper row needs geom")
-                design.fixed_copper.append(
-                    {
-                        "net": row.get("net"),
-                        "layer": layer,
-                        "ctype": ctype,
-                        **row["geom"],
-                        "fixed": True,
-                        "generator_name": name,
-                        "generator": kind,
-                        "generator_version": str(exp.version),
-                        "meta": row.get("meta") or {},
-                        "envelope": row.get("envelope") or {},
-                        "fixed_id": next_fixed,
-                    }
-                )
-                next_fixed += 1
-            design.fixed_copper.sort(key=canonical_json)
+            next_fixed = self._append_fixed_copper(
+                name, kind, exp.version, exp.copper, next_fixed
+            )
             yield name, exp
+
+    def _append_fixed_copper(self, name, kind, version, copper, next_fixed):
+        for row in copper:
+            ctype = str(row.get("ctype") or "").strip()
+            if ctype not in ("track", "via"):
+                raise ValueError(
+                    f"pcb fixed copper row needs ctype 'track' or 'via', got {ctype!r}"
+                )
+            layer = str(row.get("layer") or "").strip()
+            if not layer:
+                raise ValueError("pcb fixed copper row needs a layer")
+            if not row.get("geom"):
+                raise ValueError("pcb fixed copper row needs geom")
+            self.design.fixed_copper.append(
+                {
+                    "net": row.get("net"),
+                    "layer": layer,
+                    "ctype": ctype,
+                    **row["geom"],
+                    "fixed": True,
+                    "generator_name": name,
+                    "generator": kind,
+                    "generator_version": str(version),
+                    "meta": row.get("meta") or {},
+                    "envelope": row.get("envelope") or {},
+                    "fixed_id": next_fixed,
+                }
+            )
+            next_fixed += 1
+        self.design.fixed_copper.sort(key=canonical_json)
+        return next_fixed
 
     def carry_routes(self):
         if self.keep_routes and self.design.routes is not None:

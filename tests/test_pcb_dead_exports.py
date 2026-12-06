@@ -139,11 +139,11 @@ _KNOWN_UNWIRED: dict[str, str] = {
     "src/precis_pcb/design_jobs.py::JobEdit.checklist_verdict_insert": (
         "review.record inserts the verdict through the job's store argument"
     ),
-    "src/precis_pcb/design_jobs.py::JobEdit.pcb_net_members": (
-        "argue.resolve reads a net handle through the job's store argument"
+    "src/precis_pcb/design_jobs.py::ArgumentEdit.pcb_net_members": (
+        "argue.resolve reads a net handle through the caller's store argument"
     ),
-    "src/precis_pcb/design_jobs.py::JobEdit.pcb_features_of_type": (
-        "argue.resolve reads a feature handle through the job's store argument"
+    "src/precis_pcb/design_jobs.py::ArgumentEdit.pcb_features_of_type": (
+        "argue.resolve reads a feature handle through the caller's store argument"
     ),
     "src/precis_pcb/design_batch.py::BatchEdit.pcb_set_pose": (
         "run_record.apply_record writes replayed poses through its store argument"

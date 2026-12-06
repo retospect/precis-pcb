@@ -66,6 +66,8 @@ from precis.errors import BadInput, NotFound
 from precis.handlers.conversation import ConversationHandler
 from precis.utils.llm.json_reply import extract_json_object
 from precis.utils.llm.router import LlmRequest, Tier, route
+from precis_pcb.design_web import PageEdit
+from precis_pcb.host import ask_model
 
 log = logging.getLogger(__name__)
 
@@ -123,18 +125,25 @@ def _owned_conv(
     Append may initialize a metadata-owned empty conversation while holding
     its ordered parent locks.
     """
-    with nullcontext(conn) if conn is not None else store.pool.connection() as c:
+    page = store if isinstance(store, PageEdit) else None
+    with (
+        nullcontext(conn) if page or conn is not None else store.pool.connection() as c
+    ):
         conv = store.get_ref(
             kind="conv", id=conv_slug(slug, kind=kind), include_deleted=True, conn=c
         )
         if conv is None:
             return None
         parent = store.get_ref(kind=kind, id=slug, conn=c)
-        links = c.execute(
-            "SELECT dst_ref_id FROM links WHERE src_ref_id=%s AND relation='related-to' "
-            "ORDER BY dst_ref_id" + (" FOR UPDATE" if allow_empty else ""),
-            (conv.id,),
-        ).fetchall()
+        links = (
+            page.related_targets(conv.id)
+            if page
+            else c.execute(
+                "SELECT dst_ref_id FROM links WHERE src_ref_id=%s AND relation='related-to' "
+                "ORDER BY dst_ref_id" + (" FOR UPDATE" if allow_empty else ""),
+                (conv.id,),
+            ).fetchall()
+        )
         meta = conv.meta or {}
         exact_meta = meta.get("design_kind") == kind and meta.get("design") == slug
         parent_ok = parent is not None and (
@@ -330,7 +339,8 @@ def _write_transcript(
         meta["repair"] = repair
     # Shared append locks ordered design/conv refs; ownership, insertion and
     # the numeric parent link observe one connection. No model runs here.
-    with store.tx() as conn:
+    records = store.records if isinstance(store, PageEdit) else store
+    with records.atomic() if isinstance(store, PageEdit) else records.tx() as conn:
 
         def validate(c: Any) -> None:
             _owned_conv(
@@ -342,9 +352,14 @@ def _write_transcript(
                 allow_empty=True,
                 expected_ref_id=design_ref.id,
             )
+            if isinstance(page := store, PageEdit):
+                page.require_current()
             resolve_selection(capture_view(store, design_ref, conn=c), context, store)
 
-        appended = ConversationHandler(hub=hub).append_turn(
+        conversation = ConversationHandler(
+            hub=Hub(store=records) if isinstance(store, PageEdit) else hub
+        )
+        appended = conversation.append_turn(
             slug=cslug,
             body=body,
             author="design-chat",
@@ -547,6 +562,8 @@ def pending_proposal(
     )
     if ref is None:
         return None
+    if isinstance(store, PageEdit):
+        return last
     applied = {
         r.turn
         for r in design_history.list_revisions(store, ref.id, conn=conn)
@@ -558,22 +575,25 @@ def pending_proposal(
 # ── the turn ───────────────────────────────────────────────────────────
 
 
-def _router_call(ref_id: int) -> ModelCall:
+def _router_call(ref_id: int, models=None) -> ModelCall:
     """The default ``model_call``: one tool-less ``Tier.BIG`` route, spend
     attributed to the design. Raises on a transport error."""
 
     def call(prompt: str) -> str:
-        res = route(
-            LlmRequest(
-                tier=Tier.BIG,
-                source="design-chat",
-                ref_id=ref_id,
-                prompt=prompt,
-                tools_needed=False,
-                mcp_config=None,
-                disallowed_tools=("WebFetch", "WebSearch"),
-                timeout_s=120.0,
-            )
+        fields = dict(
+            tier=Tier.BIG,
+            source="design-chat",
+            ref_id=ref_id,
+            prompt=prompt,
+            tools_needed=False,
+            mcp_config=None,
+            disallowed_tools=("WebFetch", "WebSearch"),
+            timeout_s=120.0,
+        )
+        res = (
+            route(LlmRequest(**fields))
+            if models is None
+            else ask_model(models, **fields)
         )
         if res.error:
             raise RuntimeError(res.error)
@@ -641,6 +661,8 @@ def run_turn(
         handles=clicked,
     )
     prompt += "\n# Exact shown selection\n" + json.dumps(context, sort_keys=True)
+    if model_call is None and isinstance(store, PageEdit):
+        model_call = _router_call(ref.id, store.host.models)
     call = model_call or _router_call(ref.id)
     try:
         reply = call(prompt)

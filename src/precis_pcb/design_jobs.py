@@ -13,56 +13,7 @@ def _publish_unit(edit, op):
     edit.before = edit.design.revision()
 
 
-class JobEdit(OperationEdit):
-    @classmethod
-    def for_number(cls, host, records, number):
-        docs = host.documents()
-        slug = docs.slug_of(number)
-        if slug is None or docs.revision(f"{slug}/board.json") is None:
-            return None
-        try:
-            design = load_design(docs, slug)
-        except DesignError:
-            if (
-                docs.revision(f"{slug}/board.json") is None
-                or docs.thing(slug) != number
-            ):
-                return None
-            raise
-        if docs.thing(slug) != number:
-            return None
-        return cls.bind(host, records, docs, design, number, True)
-
-    def pcb_write_drc_findings(self, *args, **kwargs):
-        super().pcb_write_drc_findings(*args, **kwargs)
-        _publish_unit(self, "review")
-
-    def checklist_verdict_insert(self, **fields):
-        return self._records("checklist_verdict_insert")(**fields)
-
-    def pcb_graph(self, ref_id):
-        graph = super().pcb_graph(ref_id)
-        # The placement manifest hashes pcb_graph. The slug and the last
-        # place/route summaries belong to the design ref, not the board row.
-        meta = graph["board"]["meta"]
-        for key in ("slug", "last_place", "last_route"):
-            meta.pop(key, None)
-            for authored in (self.design.board.get("meta"), self.design.board_meta):
-                if authored and key in authored:
-                    meta[key] = authored[key]
-        for instance in graph["instances"]:
-            instance.pop("label_spot", None)
-            instance.pop("supply", None)
-        return graph
-
-    def pcb_load(self, ref_id):
-        design = super().pcb_load(ref_id)
-        parts = {c["refdes"]: c for c in self.design.board["components"]}
-        for instance in design["instances"]:
-            part = parts.get(instance["refdes"], {})
-            instance.update({k: part[k] for k in ("label_spot", "supply") if k in part})
-        return design
-
+class ArgumentEdit(OperationEdit):
     def pcb_instance_neighbors(self, ref_id, refdes):
         row = super().pcb_instance_neighbors(ref_id, refdes)
         if row is None:
@@ -120,6 +71,84 @@ class JobEdit(OperationEdit):
             if f["ftype"] == ftype
         ]
 
+    def pcb_net_ids(self, ref_id):
+        return {r["name"]: r["net_id"] for r in self.pcb_load(ref_id)["nets"]}
+
+    def _route_result(self):
+        if self.design.routes is None:
+            self.design.routes = {"copper": [], "planes": [], "routes": {}}
+        self.design.routes["for"] = self.design.revision()
+        return self.design.routes
+
+    def pcb_copper_replace(self, board_id, rows, *, conn):
+        from precis_pcb.docstore import canonical_json
+
+        names = {i: name for name, i in self.pcb_net_ids(board_id).items()}
+        self._route_result()["copper"] = sorted(
+            (
+                dict(
+                    ctype=r["ctype"],
+                    layer=r["layer"],
+                    net=names[r["net_id"]],
+                    **r["geom"],
+                )
+                for r in rows
+            ),
+            key=canonical_json,
+        )
+        return len(rows)
+
+
+class JobEdit(ArgumentEdit):
+    @classmethod
+    def for_number(cls, host, records, number):
+        docs = host.documents()
+        slug = docs.slug_of(number)
+        if slug is None or docs.revision(f"{slug}/board.json") is None:
+            return None
+        try:
+            design = load_design(docs, slug)
+        except DesignError:
+            if (
+                docs.revision(f"{slug}/board.json") is None
+                or docs.thing(slug) != number
+            ):
+                return None
+            raise
+        if docs.thing(slug) != number:
+            return None
+        return cls.bind(host, records, docs, design, number, True)
+
+    def pcb_write_drc_findings(self, *args, **kwargs):
+        super().pcb_write_drc_findings(*args, **kwargs)
+        _publish_unit(self, "review")
+
+    def checklist_verdict_insert(self, **fields):
+        return self._records("checklist_verdict_insert")(**fields)
+
+    def pcb_graph(self, ref_id):
+        graph = super().pcb_graph(ref_id)
+        # The placement manifest hashes pcb_graph. The slug and the last
+        # place/route summaries belong to the design ref, not the board row.
+        meta = graph["board"]["meta"]
+        for key in ("slug", "last_place", "last_route"):
+            meta.pop(key, None)
+            for authored in (self.design.board.get("meta"), self.design.board_meta):
+                if authored and key in authored:
+                    meta[key] = authored[key]
+        for instance in graph["instances"]:
+            instance.pop("label_spot", None)
+            instance.pop("supply", None)
+        return graph
+
+    def pcb_load(self, ref_id):
+        design = super().pcb_load(ref_id)
+        parts = {c["refdes"]: c for c in self.design.board["components"]}
+        for instance in design["instances"]:
+            part = parts.get(instance["refdes"], {})
+            instance.update({k: part[k] for k in ("label_spot", "supply") if k in part})
+        return design
+
     def pcb_note_insert(self, ref_id, **note):
         self._one(ref_id)
         self.design.notes.append(dict(note, at=datetime.now(UTC).isoformat()))
@@ -166,33 +195,6 @@ class JobEdit(OperationEdit):
                 if not meta:
                     measure.pop("meta")
         _publish_unit(self, "place")
-
-    def pcb_net_ids(self, ref_id):
-        return {r["name"]: r["net_id"] for r in self.pcb_load(ref_id)["nets"]}
-
-    def _route_result(self):
-        if self.design.routes is None:
-            self.design.routes = {"copper": [], "planes": [], "routes": {}}
-        self.design.routes["for"] = self.design.revision()
-        return self.design.routes
-
-    def pcb_copper_replace(self, board_id, rows, *, conn):
-        from precis_pcb.docstore import canonical_json
-
-        names = {i: name for name, i in self.pcb_net_ids(board_id).items()}
-        self._route_result()["copper"] = sorted(
-            (
-                dict(
-                    ctype=r["ctype"],
-                    layer=r["layer"],
-                    net=names[r["net_id"]],
-                    **r["geom"],
-                )
-                for r in rows
-            ),
-            key=canonical_json,
-        )
-        return len(rows)
 
     def pcb_routes_write(self, ref_id, board_id, rows, *, conn):
         net_ids = self.pcb_net_ids(ref_id)

@@ -306,7 +306,8 @@
    "web/design_chat.py",
    "web/design_turn.py",
    "web/pcb_design.py",
-   "web/pcb_parts.py"
+   "web/pcb_parts.py",
+   "web/routes.py"
   ],
   "list_refs": [
    "export_files.py",
@@ -337,6 +338,7 @@
    "ingest/pcb_epro.py"
   ],
   "pcb_apply": [
+   "design_web.py",
    "handler.py",
    "ingest/pcb_epro.py"
   ],
@@ -351,6 +353,7 @@
    "export_files.py"
   ],
   "pcb_assign_plane": [
+   "design_web.py",
    "handler.py",
    "ingest/pcb_epro.py"
   ],
@@ -383,6 +386,7 @@
    "job_types/pcb_place.py"
   ],
   "pcb_copper_replace": [
+   "design_web.py",
    "ingest/pcb_epro.py",
    "job_types/pcb_place.py"
   ],
@@ -528,6 +532,7 @@
    "board_script.py",
    "design_batch.py",
    "design_jobs.py",
+   "design_web.py",
    "export_files.py",
    "handler.py",
    "job_types/pcb_argue.py",
@@ -567,6 +572,7 @@
    "design_batch.py",
    "design_edits.py",
    "design_jobs.py",
+   "design_web.py",
    "handler.py",
    "ingest/pcb_epro.py",
    "job_types/pcb_place.py",
@@ -574,6 +580,7 @@
   ],
   "pcb_net_ids": [
    "design_jobs.py",
+   "design_web.py",
    "ingest/pcb_epro.py",
    "job_types/pcb_place.py"
   ],
@@ -658,6 +665,7 @@
    "run_record.py"
   ],
   "pcb_set_stackup": [
+   "design_web.py",
    "handler.py",
    "ingest/pcb_epro.py"
   ],
@@ -693,7 +701,6 @@
    "handler.py",
    "ingest/pcb_epro.py",
    "run_record.py",
-   "web/design_turn.py",
    "web/pcb_parts.py"
   ]
  },

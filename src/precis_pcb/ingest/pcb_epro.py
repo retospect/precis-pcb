@@ -63,6 +63,7 @@ from shapely.ops import unary_union
 from precis.vendor import datasheets
 from precis_pcb import check_run, copper_report, drc, epro, ir, padplace, rows
 from precis_pcb.capabilities import CapabilityRow, capability_for
+from precis_pcb.design_web import ImportEdit
 from precis_pcb.rules import NetRules, resolve_net_rules
 from precis_pcb.store_ops import (
     _LOCAL_FP_MATCH_TOL_MM,
@@ -1286,6 +1287,8 @@ def import_epro(
                 source_rows,
                 conn=conn,
             )
+    if isinstance(store, ImportEdit):
+        result.ref_id = board_id = store.ref_id
     if copper_mode == "fixed" and assignments:
         # The pcb_planes row above is only the router's skip-net
         # instruction — on a frozen import nothing ever re-pours it, so
@@ -1344,7 +1347,11 @@ def import_epro(
     # CLI runs datasheets.enqueue_pulls after this returns. Best-effort:
     # the import committed above, a link hiccup must not re-raise it.
     try:
-        linked = datasheets.link_known(store, result.ref_id)
+        linked = (
+            page.link_known()
+            if isinstance(page := store, ImportEdit)
+            else datasheets.link_known(store, result.ref_id)
+        )
     except Exception:
         log.warning("epro import: datasheet linking failed", exc_info=True)
     else:

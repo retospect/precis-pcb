@@ -381,8 +381,7 @@ def _external(store, slug, ref_id, parts):
     return rows
 
 
-def _record(store, client, case, root):
-    slug = "web-" + case.name
+def prepare_web(store, case, slug):
     handler = PcbHandler(hub=Hub(store=store))
     if case.design is not None:
         DESIGNS[case.design](handler, slug=slug)
@@ -397,6 +396,11 @@ def _record(store, client, case, root):
             _quest_id(store, slug),
             meta_patch={"rubric_objectives": ["cost:min", "area:min"]},
         )
+
+
+def _record(store, client, case, root):
+    slug = "web-" + case.name
+    prepare_web(store, case, slug)
     ids = {}
     _snapshot(store, root / "before", [slug], ids)
     ref_id = next(iter(ids), None)
@@ -479,3 +483,36 @@ def dump_web(store, client, out: Path) -> None:
     assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
     for case in WEB:
         _record(store, client, case, out / case.name)
+
+
+WEB_LIVE_ONLY = {
+    "032-view-tapeout": "The dispatched checklist page reads host checklist definitions, assignments and verdicts.",
+    "037-quest-board": "The host renders the linked quest, jobs, checklist verdicts and board panel together.",
+    "038-quest-objectives": "The host renders the quest's rubric and frontier alongside the board panel.",
+}
+
+WEB_OPEN = {
+    "005-import-open": "authored_plane_fills regenerates the pour polygons and holes. Locally their coordinates in routes.json differ from the recording by at most 2e-14 mm.",
+    "011-board-hover": "The SVG paints B.Cu tracks in database copper_id order. Export orders copper by content and numbers nets by name. SVG metadata follows those net numbers.",
+    "012-board-svg-routed": "The B.Cu tracks at y=9 and y=8 exchange paint order. The export does not retain copper_id.",
+    "016-fab-download": "The nested Gerber ZIP hashes its wall-clock member timestamps and the B.Cu film in copper_id order. The recording retains only the member hash.",
+    "018-thumb-cache": "update_ref stamps the part record updated_at when filling meta.thumb. The database UPDATE sets only meta.",
+    "024-chat-proposal": "links_for reads the conversation ownership edges without the database query's FOR UPDATE lock.",
+    "026-apply-move-picture": "The document head has no applied-turn handle or relational checkpoint. links_for and chunk reads cannot lock the latest proposal against concurrent append.",
+}
+
+WEB_DIFFERS = {
+    "003-create-open": ("shown_token",),
+    "005-import-open": ("import_time", "shown_token", "instance_number"),
+    "007-detail-notes-check": ("note_age", "shown_token", "instance_number"),
+    "009-note-open": ("note_time", "note_age", "shown_token", "instance_number"),
+    "011-board-hover": ("shown_token", "instance_number", "pin_number", "net_number"),
+    "016-fab-download": ("zip_time",),
+    "024-chat-proposal": ("shown_token", "instance_number", "note_age", "turn_age"),
+    "026-apply-move-picture": ("shown_token", "instance_number"),
+    "031-view-drc": ("check_age",),
+    "034-op-place-picture": ("job_number",),
+    "035-op-review": ("job_number",),
+    "037-quest-board": ("review_dict_address", "record_age"),
+    "038-quest-objectives": ("review_dict_address", "record_age"),
+}

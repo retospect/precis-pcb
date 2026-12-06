@@ -21,6 +21,7 @@ import re
 from typing import Any
 
 from precis.vendor import catalog
+from precis_pcb.design_web import PageEdit
 from precis_pcb.route_state import route_state
 
 _SI = ((1e-6, "u"), (1e-9, "n"), (1e-12, "p"))
@@ -164,22 +165,26 @@ def placed_scripts(store: Any, view: Any) -> dict[str, dict[str, Any] | None]:
     walks — the ref's ``meta.generated.trace`` binding, the stored
     ``ws_trace`` doc and the rows' ``meta.frame`` stamps (the instance's
     own, else its component's — :func:`precis_pcb.frames.bound_frames`'
-    rule) — never recomputed. A placement is linked only when its maker
+    rule). A document view takes the trace directly from the loaded design.
+    A placement is linked only when its maker
     chain holds a user frame carrying ``file``/``line``; ``{}`` when no
     trace is bound."""
     from precis_pcb import frames as pcb_frames
 
-    trace_ref = ((getattr(view.ref, "meta", None) or {}).get("generated") or {}).get(
-        "trace"
-    )
-    if not isinstance(trace_ref, dict):
-        return {}
-    home = trace_ref.get("run_job")
-    doc = pcb_frames.read_ws_trace(
-        store,
-        view.ref.id if home is None else int(home),
-        trace_ref.get("root"),
-    )
+    if isinstance(store, PageEdit):
+        doc = store.design.trace
+    else:
+        trace_ref = (
+            (getattr(view.ref, "meta", None) or {}).get("generated") or {}
+        ).get("trace")
+        if not isinstance(trace_ref, dict):
+            return {}
+        home = trace_ref.get("run_job")
+        doc = pcb_frames.read_ws_trace(
+            store,
+            view.ref.id if home is None else int(home),
+            trace_ref.get("root"),
+        )
     if doc is None:
         return {}
     tr = pcb_frames.Trace(doc)

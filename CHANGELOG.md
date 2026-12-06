@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- PCB pages registered with `register(app, host=host)` read the design
+  documents and use the host model for notes and chat. Notes, placement
+  locks, imports and applied moves write against the loaded design.
+  The quest board panel accepts the same host.
+
 - A dispatch context with a host runs `pcb_review`, `pcb_argue` and
   `pcb_place` on design documents. Checks, answer notes, placements,
   slot assignments and routes are written against the head the job read.

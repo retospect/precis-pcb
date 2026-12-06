@@ -326,10 +326,11 @@ def ask(
     resolved: list[Resolved],
     vitals: dict[str, Any],
     ref_id: int | None = None,
+    models=None,
 ) -> str:
     """The inline answer (POST /pcb/{slug}/note): one MEDIUM-tier call."""
     return _route_call(
-        prompt(title=title, text=text, resolved=resolved, vitals=vitals), ref_id
+        prompt(title=title, text=text, resolved=resolved, vitals=vitals), ref_id, models
     )
 
 

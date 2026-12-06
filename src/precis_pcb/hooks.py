@@ -66,11 +66,13 @@ class PcbKindHooks:
         return True, f"DRC clean on {board} (run {run}, {warns} warning(s))"
 
     @staticmethod
-    def quest_board_panel(store: Any, live_servers: list[Any]) -> dict[str, Any] | None:
+    def quest_board_panel(
+        store: Any, live_servers: list[Any], *, host=None
+    ) -> dict[str, Any] | None:
         """The board panel of a quest page (``precis_web.routes.refs``)."""
         from precis_pcb.web.quest_board import board_panel
 
-        return board_panel(store, live_servers)
+        return board_panel(store, live_servers, host=host)
 
     @staticmethod
     def quest_board_declares_objectives(quest_meta: dict[str, Any] | None) -> bool:

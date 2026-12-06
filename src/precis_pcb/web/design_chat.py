@@ -35,6 +35,7 @@ from fastapi.responses import RedirectResponse
 
 from precis.design import history as design_history
 from precis.dispatch import Hub
+from precis_pcb.design_web import PageEdit
 from precis_pcb.web import design_turn
 from precis_pcb.web.design_turn import DesignKind, TranscriptTurn, TurnResult
 from precis_web.deps import get_runtime, get_store, templates
@@ -47,10 +48,12 @@ _FLASH_MAX = 600
 _HANDLE_SPLIT = re.compile(r"[,\s]+")
 
 
-def hub_for(request: Request) -> Hub:
+def hub_for(request: Request, *, host=None, slug=None) -> Hub:
     """The app's :class:`Hub` — the runtime's when it has one (the served
     app, ``runtime_with_store`` in tests), else a bare store-backed hub
     (the web fakes' runtime has none)."""
+    if host is not None:
+        return Hub(store=PageEdit.open(host, get_store(request), slug))
     runtime = get_runtime(request)
     hub = getattr(runtime, "hub", None)
     if isinstance(hub, Hub):
@@ -194,6 +197,7 @@ def panel_context(
     kind: DesignKind,
     slug: str,
     read_only: bool,
+    store: Any = None,
     rev_qs: str = "",
     conn: Any = None,
     context: dict[str, Any] | None = None,
@@ -201,7 +205,8 @@ def panel_context(
     """Everything ``_design_chat.html.j2`` renders. On a past revision
     (``read_only``) the transcript is not read at all — the panel is one
     line pointing at the current revision."""
-    store = get_store(request)
+    if store is None:
+        store = get_store(request)
     q = request.query_params
     base = page_url(kind, slug)
     ctx: dict[str, Any] = {
@@ -240,6 +245,8 @@ def _applied_turns(
     store: Any, kind: DesignKind, slug: str, *, conn: Any = None
 ) -> dict[str, int]:
     """``{turn handle: rev}`` over the design's revision rows."""
+    if isinstance(store, PageEdit):
+        return {}
     ref = (
         store.get_ref(kind=kind, id=slug, conn=conn)
         if conn is not None
