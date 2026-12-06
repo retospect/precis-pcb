@@ -3,9 +3,9 @@
 The design is the board script ``examples/boards/blinky_led/main.py`` as
 design files (``docs/design-files.md``), routed and checked offline:
 
-1. the script gives ``board.json``, ``placement.json`` and ``main.py``;
+1. the script gives the board, placement and script members of ``design.json``;
 2. the design is read back from its files, and what they say is routed as
-   placed (``precis_pcb.local.route``): ``routes.json``;
+   placed (``precis_pcb.local.route``), adding the routes member;
 3. the routed board is checked (``precis_pcb.local.drc``):
    ``checks/0001.json``;
 4. a question and its answer go to ``notes.jsonl``, one line per step to
@@ -25,7 +25,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from mcp_dispatch_store import ANY, DirectoryStore
+from mcp_dispatch_store import ANY, DirectoryStore, MemoryStore, copy_documents
 
 from precis_pcb import local
 from precis_pcb.design_files import (
@@ -44,20 +44,17 @@ AT = "2026-12-05T12:00:00+00:00"
 
 def make(root: Path) -> str:
     """Write the design ``blinky`` under ``root``; returns its revision."""
-    store = DirectoryStore(root, create=True)
+    store = MemoryStore()
 
     # 1. The authored documents, from the board script.
     design = design_from_script(
         SCRIPT, slug=SLUG, title="Blinky: a resistor and an LED"
     )
     revision = design.revision()
-    design.log.append(
-        {"op": "from-script", "at": AT, "before": None, "after": revision}
-    )
-    write_design(store, design, expect=ANY)
+    write_design(store, design, expect=ANY, op="from-script", at=AT)
 
-    # 2. Route what the files say, with every part where placement.json
-    #    puts it. Routing does not change the revision: routes.json names it.
+    # 2. Route what the files say, with every part where placement
+    #    puts it. Routing does not change the revision: the routes name it.
     design = load_design(store, SLUG)
     with tempfile.TemporaryDirectory() as scratch:
         routed = local.route(design.batch(), place=False, out=scratch)
@@ -69,7 +66,7 @@ def make(root: Path) -> str:
         "planes": [],
         "last_route": {"digest": copper["digest"]},
     }
-    design.log.append({"op": "route", "at": AT, "before": revision, "after": revision})
+    write_design(store, design, expect=revision, op="route", at=AT)
 
     # 3. Check the routed board. The check names the revision and the routes
     #    it judged; when either is no longer current, the check is stale.
@@ -84,7 +81,7 @@ def make(root: Path) -> str:
             "findings": [dataclasses.asdict(f) for f in local.drc(routed)],
         }
     )
-    design.log.append({"op": "check", "at": AT, "before": revision, "after": revision})
+    write_design(store, design, expect=revision, op="check", at=AT)
 
     # 4. A question and its answer, as the design chat leaves them.
     design.notes += [
@@ -109,10 +106,11 @@ def make(root: Path) -> str:
     ]
 
     # Written only if the design is still the one that was routed and checked.
-    write_design(store, design, expect=revision)
+    write_design(store, design, expect=revision, op="note", at=AT)
     stale = load_design(store, SLUG).stale()
     if stale:
         raise SystemExit(f"stale right after it was made: {stale}")
+    copy_documents(store, DirectoryStore(root, create=True), expect=ANY)
     return revision
 
 

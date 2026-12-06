@@ -121,7 +121,9 @@ def test_part_and_net_maker_bindings_round_trip(store: DocumentStore) -> None:
     write_design(store, design, expect=None)
     loaded = load_design(store, design.slug)
     assert loaded.batch() == design.batch()
-    components = store.read_json(f"{design.slug}/board.json")["batch"]["components"]
+    components = store.read_json(f"{design.slug}/design.json")["board"]["batch"][
+        "components"
+    ]
     assert loaded.board["nets"][0]["meta"]["frame"] == 5
     assert components[0]["frame"] == 0
     assert "frame" not in components[1]
@@ -132,7 +134,7 @@ def test_part_and_net_maker_bindings_round_trip(store: DocumentStore) -> None:
 
 def test_a_pose_without_its_component_is_refused() -> None:
     board, poses = split_batch(_batch(BLINKY))
-    with pytest.raises(DesignError, match=r"placement\.json has a pose for \['U9'\]"):
+    with pytest.raises(DesignError, match=r"placement has a pose for \['U9'\]"):
         join_batch(board, {**poses, "U9": {"x": 1.0, "y": 1.0}})
 
 
@@ -147,11 +149,8 @@ def test_the_nano_board_round_trips(store: DocumentStore) -> None:
     assert design.slug == "nano-usb-pd-test"
     revision = write_design(store, design, expect=None)
     assert store.names() == [
-        "nano-usb-pd-test/board.json",
-        "nano-usb-pd-test/footprints.json",
-        "nano-usb-pd-test/head.json",
-        "nano-usb-pd-test/main.py",
-        "nano-usb-pd-test/placement.json",
+        "nano-usb-pd-test/design.json",
+        "nano-usb-pd-test/log.jsonl",
     ]
     loaded = load_design(store, design.slug)
     assert loaded == design
@@ -168,21 +167,21 @@ def test_optional_trace_round_trips_and_changes_the_revision(
     store: DocumentStore,
 ) -> None:
     design = _blinky()
-    path = "blinky/trace.json"
+    path = "blinky/design.json"
     before = write_design(store, design, expect=None)
-    assert path not in store.names()
+    assert "trace" not in store.read_json(path)
     assert load_design(store, design.slug).trace is None
 
     design.trace = {"schema": 3, "run": {"workspace": "blinky"}, "frames": []}
     traced = write_design(store, design, expect=before)
     assert traced == design.revision() != before
-    assert store.read_json("blinky/head.json")["state"] == 2
-    assert store.read_json(path) == design.trace
+    assert design.log[-1]["version"] == store.revision(path)
+    assert store.read_json(path)["trace"] == design.trace
     assert round_trip(design) == load_design(store, design.slug) == design
 
     design.trace = None
     assert write_design(store, design, expect=traced) == before
-    assert path not in store.names()
+    assert "trace" not in store.read_json(path)
 
 
 @pytest.mark.parametrize(
@@ -209,30 +208,31 @@ def test_every_document_round_trips(store: DocumentStore) -> None:
     design.log = [{"op": "put", "at": None, "before": None, "after": design.revision()}]
     write_design(store, design, expect=ANY)
     assert store.names("blinky/") == [
-        "blinky/board.json",
         "blinky/checks/0001.json",
-        "blinky/head.json",
+        "blinky/design.json",
         "blinky/log.jsonl",
-        "blinky/main.py",
         "blinky/notes.jsonl",
         "blinky/order.json",
-        "blinky/placement.json",
-        "blinky/routes.json",
         "blinky/snapshots/0001.json",
     ]
     loaded = load_design(store, "blinky")
     assert loaded == design
     assert loaded.stale() == []
-    assert store.read_json("blinky/board.json")["fold_lines"] == design.fold_lines
+    assert (
+        store.read_json("blinky/design.json")["board"]["fold_lines"]
+        == design.fold_lines
+    )
     assert store.read_json("blinky/order.json") == {
         "form": FORM,
         "jlc_order": {"batch": "B1", "qty": 5},
     }
     # One note per line, however many lines its body has.
     assert store.read_bytes("blinky/notes.jsonl").count(b"\n") == 1
-    assert store.read_json("blinky/board.json")["form"] == FORM
-    assert store.read_json("blinky/board.json")["phase"] == "routed"
-    assert store.read_json("blinky/placement.json")["last_place"] == {"score": 1.5}
+    assert store.read_json("blinky/design.json")["board"]["form"] == FORM
+    assert store.read_json("blinky/design.json")["board"]["phase"] == "routed"
+    assert store.read_json("blinky/design.json")["placement"]["last_place"] == {
+        "score": 1.5
+    }
 
 
 def test_fold_lines_are_of_the_revision_and_the_order_is_not(
@@ -240,7 +240,7 @@ def test_fold_lines_are_of_the_revision_and_the_order_is_not(
 ) -> None:
     design = _blinky()
     plain = write_design(store, design, expect=ANY)
-    assert "fold_lines" not in store.read_json("blinky/board.json")
+    assert "fold_lines" not in store.read_json("blinky/design.json")["board"]
 
     design.order = {"jlc_order": {"batch": "B1"}}
     assert write_design(store, design, expect=plain) == plain
@@ -315,9 +315,8 @@ def test_the_archive_is_kept_and_not_read(store: DocumentStore) -> None:
     assert store.names("blinky/archive/") == ["blinky/archive/ref.json"]
     assert write_archive(store, "blinky", {}, expect=ANY) == []
     assert store.names("blinky/") == [
-        "blinky/board.json",
-        "blinky/head.json",
-        "blinky/placement.json",
+        "blinky/design.json",
+        "blinky/log.jsonl",
     ]
 
 
@@ -347,9 +346,9 @@ def test_round_trip_proves_a_design_in_memory() -> None:
 def test_the_two_stores_hold_the_same_documents(tmp_path: Path) -> None:
     design = _routed(_blinky())
     memory, directory = MemoryStore(), DirectoryStore(tmp_path)
-    assert write_design(memory, design, expect=ANY) == write_design(
-        directory, design, expect=ANY
-    )
+    assert write_design(
+        memory, copy.deepcopy(design), expect=ANY, at="2026-01-01T00:00:00Z"
+    ) == write_design(directory, design, expect=ANY, at="2026-01-01T00:00:00Z")
     assert memory.names() == directory.names()
     for name in memory.names():
         if name.endswith(".json"):
@@ -374,12 +373,11 @@ def test_write_removes_its_own_documents_and_no_others(store: DocumentStore) -> 
     for expect in (ANY, design.revision()):
         write_design(store, design, expect=expect)
         assert store.names() == [
-            "blinky/board.json",
             "blinky/checks/0001.json",
             "blinky/checks/scratch.json",
-            "blinky/head.json",
+            "blinky/design.json",
+            "blinky/log.jsonl",
             "blinky/out/gerbers.zip",
-            "blinky/placement.json",
             "blinky/readme.txt",
             "other/board.json",
         ]
@@ -400,7 +398,7 @@ def test_a_design_is_removed_and_its_archive_stays(store: DocumentStore) -> None
     before = store.names()
 
     # Not at the revision that is expected: nothing is removed.
-    with pytest.raises(RevisionConflict, match=r"blinky/board\.json"):
+    with pytest.raises(RevisionConflict, match=r"blinky/design\.json"):
         remove_design(store, "blinky", expect="0" * 64)
     with pytest.raises(TypeError, match="a design revision or ANY"):
         remove_design(store, "blinky", expect=None)
@@ -408,16 +406,12 @@ def test_a_design_is_removed_and_its_archive_stays(store: DocumentStore) -> None
 
     removed = remove_design(store, "blinky", expect=revision)
     # board.json first: from then on there is no such design.
-    assert removed[:2] == ["blinky/board.json", "blinky/placement.json"]
+    assert removed[0] == "blinky/design.json"
     assert sorted(removed) == [
-        "blinky/board.json",
         "blinky/checks/0001.json",
-        "blinky/head.json",
+        "blinky/design.json",
         "blinky/log.jsonl",
         "blinky/notes.jsonl",
-        "blinky/placement.json",
-        "blinky/routes.json",
-        "blinky/trace.json",
     ]
     assert list_designs(store) == ["other"]
     assert store.names("blinky/") == [
@@ -427,8 +421,8 @@ def test_a_design_is_removed_and_its_archive_stays(store: DocumentStore) -> None
     ]
     assert remove_design(store, "blinky", expect=ANY) == []
     # What a removal left that died on the way goes with the next.
-    store.write_json("blinky/routes.json", {"form": FORM}, expect=None)
-    assert remove_design(store, "blinky", expect=ANY) == ["blinky/routes.json"]
+    store.write_json("blinky/order.json", {"form": FORM}, expect=None)
+    assert remove_design(store, "blinky", expect=ANY) == ["blinky/order.json"]
     with pytest.raises(RevisionConflict):
         remove_design(store, "blinky", expect=revision)
 
@@ -436,7 +430,7 @@ def test_a_design_is_removed_and_its_archive_stays(store: DocumentStore) -> None
 def test_no_such_design(store: DocumentStore) -> None:
     assert list_designs(store) == []
     with pytest.raises(
-        DesignError, match=r"no design 'nope': there is no nope/board\.json"
+        DesignError, match=r"no design 'nope': there is no nope/design\.json"
     ):
         load_design(store, "nope")
     for bad in ("a/b", "..", "", ".x"):
@@ -451,7 +445,8 @@ def test_the_revision_is_of_board_and_placement(store: DocumentStore) -> None:
     design = _blinky()
     revision = write_design(store, design, expect=ANY)
     assert revision == design_revision(
-        store.read_json("blinky/board.json"), store.read_json("blinky/placement.json")
+        store.read_json("blinky/design.json")["board"],
+        store.read_json("blinky/design.json")["placement"],
     )
 
     # Derived documents, notes and the log do not change it.
@@ -544,15 +539,11 @@ def test_a_design_is_written_as_one_unit_in_an_order_that_can_be_read() -> None:
     revision = write_design(store, design, expect=None)
     assert len(store.units) == 1
     assert [(type(c), c.name, c.expect) for c in store.units[0]] == [
-        (Write, "blinky/board.json", None),
-        (Write, "blinky/placement.json", None),
-        (Write, "blinky/main.py", None),
-        (Write, "blinky/routes.json", None),
+        (Write, "blinky/design.json", None),
         (Write, "blinky/checks/0001.json", None),
         (Write, "blinky/notes.jsonl", None),
         (Write, "blinky/order.json", None),
         (Write, "blinky/log.jsonl", None),
-        (Write, "blinky/head.json", None),
     ]
 
     # What the design no longer has is removed in the same unit, after
@@ -564,26 +555,18 @@ def test_a_design_is_written_as_one_unit_in_an_order_that_can_be_read() -> None:
     write_design(store, design, expect=revision)
     assert len(store.units) == 2
     assert [(type(c), c.name, c.expect) for c in store.units[1]] == [
-        (Write, "blinky/board.json", was["board.json"]),
-        (Write, "blinky/placement.json", was["placement.json"]),
-        (Write, "blinky/main.py", was["main.py"]),
+        (Write, "blinky/design.json", was["design.json"]),
         (Write, "blinky/notes.jsonl", was["notes.jsonl"]),
         (Delete, "blinky/checks/0001.json", was["checks/0001.json"]),
         (Delete, "blinky/order.json", was["order.json"]),
-        (Delete, "blinky/routes.json", was["routes.json"]),
         (Write, "blinky/log.jsonl", was["log.jsonl"]),
-        (Write, "blinky/head.json", was["head.json"]),
     ]
-    # ANY overwrites content and still extends the head it found.
-    previous = store.revision("blinky/head.json")
+    # An unconditional replacement still appends to the log it found.
+    previous = store.read("blinky/log.jsonl")
     design.log = []
     write_design(store, design, expect=ANY)
-    assert {c.expect for c in store.units[2][:-1]} == {ANY}
-    assert store.units[2][-1] == Write("blinky/head.json", design.head, expect=previous)
-    assert (Delete, "blinky/log.jsonl") == (
-        type(store.units[2][-2]),
-        store.units[2][-2].name,
-    )
+    assert store.units[2][-1].expect == previous.revision
+    assert store.read_bytes(previous.name).startswith(previous.data)
 
 
 def test_a_design_remembers_what_it_is_stored_as(store: DocumentStore) -> None:
@@ -592,11 +575,9 @@ def test_a_design_remembers_what_it_is_stored_as(store: DocumentStore) -> None:
     write_design(store, design, expect=None)
     names = store.names("blinky/")
     assert names == [
-        "blinky/board.json",
         "blinky/checks/0001.json",
-        "blinky/head.json",
-        "blinky/placement.json",
-        "blinky/routes.json",
+        "blinky/design.json",
+        "blinky/log.jsonl",
     ]
     stored = {name[len("blinky/") :]: store.revision(name) for name in names}
     assert design.stored == stored
@@ -619,28 +600,28 @@ def test_expect_holds_when_another_writer_gets_in_between() -> None:
         def apply(self, changes: Any) -> dict[str, str | None]:
             if self.racing:
                 self.racing = False
-                other = self.read_json("blinky/board.json")
-                other["title"] = "the other writer's"
-                self.write_json("blinky/board.json", other, expect=ANY)
+                other = self.read_json("blinky/design.json")
+                other["board"]["title"] = "the other writer's"
+                self.write_json("blinky/design.json", other, expect=ANY)
             return super().apply(changes)
 
     store = Raced()
     revision = write_design(store, _blinky(), expect=ANY)
     for loaded in (True, False):
+        original = store.read_json("blinky/design.json")
+        original["board"]["title"] = "Blinky"
+        store.write_json("blinky/design.json", original, expect=ANY)
         mine = load_design(store, "blinky") if loaded else _blinky()
-        mine.title = "Blinky"
         mine.poses["R1"]["x"] = 7.0
-        store.write_json(
-            "blinky/board.json",
-            {**store.read_json("blinky/board.json"), "title": "Blinky"},
-            expect=ANY,
-        )
-        placement = store.revision("blinky/placement.json")
+        placement = original["placement"]
         store.racing = True
-        with pytest.raises(RevisionConflict, match=r"blinky/board\.json"):
+        with pytest.raises(RevisionConflict, match=r"blinky/design\.json"):
             write_design(store, mine, expect=revision)
-        assert store.read_json("blinky/board.json")["title"] == "the other writer's"
-        assert store.revision("blinky/placement.json") == placement
+        assert (
+            store.read_json("blinky/design.json")["board"]["title"]
+            == "the other writer's"
+        )
+        assert store.read_json("blinky/design.json")["placement"] == placement
 
 
 def test_a_loaded_design_is_written_back_only_if_no_document_changed(
@@ -668,7 +649,7 @@ def test_a_loaded_design_is_written_back_only_if_no_document_changed(
     third.notes = [{"name": "n", "kind": "question", "body": "?"}]
     with pytest.raises(RevisionConflict) as changed:
         write_design(store, third, expect=revision)
-    assert changed.value.name == "blinky/routes.json"
+    assert changed.value.name == "blinky/design.json"
     fourth = load_design(store, "blinky")
     first.checks = []
     write_design(store, first, expect=revision)
@@ -720,7 +701,7 @@ def test_a_design_from_another_store_expects_what_is_found() -> None:
     assert design.stored == load_design(other, "blinky").stored
     design.checks = []
     assert write_design(other, design, expect=revision) == revision
-    with pytest.raises(RevisionConflict, match=r"blinky/board\.json"):
+    with pytest.raises(RevisionConflict, match=r"blinky/design\.json"):
         write_design(plain, design, expect="0" * 64)
 
 
@@ -800,13 +781,9 @@ def test_validate_passes_the_real_thing_and_names_at_most_five() -> None:
 
 def test_the_loader_names_the_document(store: DocumentStore) -> None:
     write_design(store, _routed(_blinky()), expect=ANY)
-    good = {
-        name: store.revision(name)
-        for name in store.names()
-        if name != "blinky/head.json"
-    }
 
     def broken(name: str, change: Any, says: str) -> None:
+        good = store.read(name) if store.revision(name) is not None else None
         if name.endswith(".json"):
             document = store.read_json(name)
             change(document)
@@ -815,25 +792,33 @@ def test_the_loader_names_the_document(store: DocumentStore) -> None:
             store.write_bytes(name, change, expect=ANY)
         with pytest.raises(DesignError, match=says):
             load_design(store, "blinky")
-        write_design(store, _routed(_blinky()), expect=ANY)
-        assert {
-            n: store.revision(n) for n in store.names() if n != "blinky/head.json"
-        } == good
+        if good is None:
+            store.delete(name, expect=ANY)
+        else:
+            store.apply(
+                [
+                    Write(
+                        name,
+                        good.json if name.endswith(".json") else good.data,
+                        expect=ANY,
+                    )
+                ]
+            )
 
     broken(
-        "blinky/board.json",
-        lambda d: d["batch"]["components"][0].update(rot=90.0),
-        r"blinky/board\.json\.batch\.components\[0\]: the key 'rot' is not allowed here",
+        "blinky/design.json",
+        lambda d: d["board"]["batch"]["components"][0].update(rot=90.0),
+        r"design\.json\.board\.batch\.components\[0\]: the key 'rot' is not allowed here",
     )
     broken(
-        "blinky/placement.json",
-        lambda d: d["poses"].update(U9={"x": 1.0}),
-        r"placement\.json has a pose for \['U9'\], which board\.json does not have",
+        "blinky/design.json",
+        lambda d: d["placement"]["poses"].update(U9={"x": 1.0}),
+        r"placement.* has a pose for .*U9",
     )
     broken(
-        "blinky/routes.json",
-        lambda d: d.pop("copper"),
-        r"blinky/routes\.json: 'copper' is missing",
+        "blinky/design.json",
+        lambda d: d["routes"].pop("copper"),
+        r"design\.json\.routes: 'copper' is missing",
     )
     broken(
         "blinky/checks/0001.json",
@@ -861,7 +846,7 @@ def test_the_schema_uses_only_what_the_validator_knows() -> None:
     be a rule that is written down and not enforced."""
     schema = design_files._schema()
     assert sorted(schema["$defs"]) == [
-        "archive", "batch", "board", "change", "check", "component", "footprints", "head",
+        "archive", "batch", "board", "change", "check", "component", "design", "footprints", "legacy_head",
         "note", "order", "parts", "placement", "pose", "revision", "routes", "snapshot", "time", "trace",
     ]  # fmt: skip
 
@@ -932,9 +917,12 @@ def test_from_script_and_show(
     assert "blinky: blinky\n" in made
     assert "components  2 (2 with a pose)" in made
     assert sorted(p.name for p in (root / "blinky").iterdir()) == [
-        "board.json", "head.json", "main.py", "placement.json",
+        "design.json", "log.jsonl",
     ]  # fmt: skip
-    assert (root / "blinky/main.py").read_bytes() == BLINKY.read_bytes()
+    assert (
+        DirectoryStore(root).read_json("blinky/design.json")["script"].encode()
+        == BLINKY.read_bytes()
+    )
 
     assert design_files.main(["show", "--root", str(root)]) == 0
     assert capsys.readouterr().out == "blinky\n"
@@ -943,11 +931,11 @@ def test_from_script_and_show(
 
     assert design_files.main(["show", "nope", "--root", str(root)]) == 1
     assert "error: no design 'nope'" in capsys.readouterr().err
-    (root / "blinky/placement.json").write_text(
+    (root / "blinky/design.json").write_text(
         '{"form": 1, "poses": 3}', encoding="utf-8"
     )
     assert design_files.main(["show", "blinky", "--root", str(root)]) == 1
-    assert "blinky/placement.json: 'fixed_copper' is missing" in capsys.readouterr().err
+    assert "blinky/design.json: 'board' is missing" in capsys.readouterr().err
     assert design_files.main(["show", "--root", str(tmp_path / "absent")]) == 1
     assert "error: no directory" in capsys.readouterr().err
 
@@ -973,15 +961,19 @@ def test_the_worked_design_is_in_the_form() -> None:
     assert len(design.routes["copper"]) == 1
     assert [c["run"] for c in design.checks] == ["0001"]
     assert [n["kind"] for n in design.notes] == ["question", "answer"]
-    assert [line["op"] for line in design.log] == ["from-script", "route", "check"]
+    assert [line["op"] for line in design.log] == [
+        "from-script",
+        "route",
+        "check",
+        "note",
+    ]
     assert {line["after"] for line in design.log} == {design.revision()}
     # Every JSON document is spelled the way the directory store spells it:
     # loading and writing the design changes no byte.
     copy_root = DESIGNS.parent / "designs"
     before = _files(copy_root / "blinky")
     assert sorted(before) == [
-        "board.json", "checks/0001.json", "head.json", "log.jsonl", "main.py", "notes.jsonl",
-        "placement.json", "routes.json",
+        "checks/0001.json", "design.json", "log.jsonl", "notes.jsonl",
     ]  # fmt: skip
     for name, data in before.items():
         if name.endswith(".json"):
@@ -1017,7 +1009,7 @@ def test_catalogue_facts_are_optional_and_not_of_the_revision() -> None:
     assert back.revision() == revision
     back.parts = None
     write_design(documents, back, expect=revision)
-    assert documents.revision("blinky/parts.json") is None
+    assert "parts" not in documents.read_json("blinky/design.json")
 
 
 def test_stored_generator_output_is_of_the_revision_but_not_the_batch() -> None:

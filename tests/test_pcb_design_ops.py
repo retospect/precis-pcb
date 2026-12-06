@@ -103,7 +103,7 @@ def test_a_move_is_a_new_revision_and_the_routes_are_then_stale(
     assert design.poses["R3"]["x"] == 21.0 and design.poses["R3"]["rot"] == 90.0
     assert design.poses["R3"]["y"] == 12.0
     assert design.stale() == ["routes.json"]
-    assert design.log == []
+    assert [row["op"] for row in design.log] == ["put", "route", "move"]
 
 
 def test_a_move_onto_another_part_is_refused_and_nothing_is_written(
@@ -158,12 +158,12 @@ def test_two_checks_of_one_revision_do_not_overwrite_each_other(
         _run(store, op="check")
     design = load_design(store, SLUG)
     assert len(design.checks) == 1
-    assert design.log == []
+    assert [row["op"] for row in design.log] == ["put", "check"]
 
     _run(store, op="check")
     design = load_design(store, SLUG)
     assert len(design.checks) == 2
-    assert design.log == []
+    assert [row["op"] for row in design.log] == ["put", "check", "check"]
 
 
 def test_a_lock_and_a_side_are_of_the_pose(store: DocumentStore) -> None:
@@ -193,7 +193,7 @@ def test_a_design_changed_meanwhile_is_not_overwritten(
 
     design = load_design(store, SLUG)
     assert design.poses["R1"]["y"] == 8.5 and design.poses["R3"]["x"] == 22.0
-    assert design.log == []
+    assert [row["op"] for row in design.log] == ["put", "move"]
 
 
 # --- planes, routing, checking ----------------------------------------------------
@@ -458,7 +458,7 @@ def test_the_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert status == 0 and out.err == ""
     assert design.poses["R3"]["x"] == 21.0 and design.poses["R3"]["rot"] == 90.0
     assert f"revision {before} -> {design.revision()}" in out.out
-    assert [line["op"] for line in design.log] == ["move"]
+    assert [line["op"] for line in design.log] == ["put", "move"]
 
     assert (
         design_ops.main(["--root", str(tmp_path), SLUG, "phase", "phase=routed"]) == 0

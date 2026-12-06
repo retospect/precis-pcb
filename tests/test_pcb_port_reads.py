@@ -153,12 +153,10 @@ def test_raw_uses_board_and_head_version_times():
     host = MemoryHost()
     documents = host.documents()
     design = _one_part()
-    board = "one/board.json"
-    documents.write_json(board, design.board_document(), expect=None)
+    board = "one/design.json"
+    documents.write_json(board, design.document(), expect=None)
     design.title = "Renamed"
-    documents.write_json(
-        board, design.board_document(), expect=documents.revision(board)
-    )
+    documents.write_json(board, design.document(), expect=documents.revision(board))
     records = SimpleNamespace(
         tags_for=lambda number: [], links_for=lambda number, **kwargs: []
     )
@@ -173,7 +171,7 @@ def test_raw_uses_board_and_head_version_times():
     check(documents.versions(board)[0].at)
     design_ops.run(documents, "one", {"op": "phase", "phase": "netlist"})
     design_ops.run(documents, "one", {"op": "phase", "phase": "netlist"})
-    updated = documents.versions("one/head.json")[0].at
+    updated = documents.versions("one/log.jsonl")[0].at
     assert updated != documents.versions(board)[0].at
     check(updated)
 

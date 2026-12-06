@@ -378,7 +378,7 @@ def make_router(host=None):
                 "Create refused",
                 "'new' is the board-creation page's own address — pick another slug.",
             )
-        taken = host.documents().revision(f"{want}/board.json") is not None
+        taken = host.documents().revision(f"{want}/design.json") is not None
         if taken:
             return _pcb_error(
                 request,

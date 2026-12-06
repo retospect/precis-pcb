@@ -11,7 +11,8 @@ The kind keeps no record of a design beside the documents. The host keeps
 one, the thing, and learns of a design from the documents alone: the kind
 hands it :data:`NAMESPACE`, and after every unit of changes the host asks
 which design each changed document belongs to (``design_of``) and how that
-design is to be described (``describe``). The kind never writes the thing.
+design is to be described (``describe``). A PCB is live while its
+``<slug>/design.json`` exists. The kind never writes the thing.
 
 The Protocols cover the design and what it is built from. Checklists, tags
 of todos and jobs, links between todos, job records, the chat transcript
@@ -138,7 +139,7 @@ class Designs(DocumentStore, Things, Protocol):
 @runtime_checkable
 class Catalog(Protocol):
     """The parts catalogue. ``number`` is the part number by which
-    ``parts.json`` and ``footprints.json`` name a catalogue part."""
+    the ``parts`` and ``footprints`` members name a catalogue part."""
 
     def part(self, number: str) -> Mapping[str, Any] | None:
         """What the catalogue holds of one part, None when it has no part
@@ -250,7 +251,7 @@ class Host(Protocol):
 class _PcbNamespace:
     """The namespace of this kind. Every document ``<slug>/...`` is of the
     design ``<slug>``; a name of one segment is of no design. A design is
-    there while it has its ``board.json``. Its identity is None, so a
+    there while it has its ``design.json``. Its identity is None, so a
     design put under the slug of a removed design is a new thing."""
 
     name = "pcb"
@@ -266,12 +267,13 @@ class _PcbNamespace:
     def describe(
         self, slug: str, read: Callable[[str], Document | None]
     ) -> Described | None:
-        doc = read(f"{slug}/{files.BOARD}")
+        doc = read(f"{slug}/{files.DESIGN}")
         if doc is None:
             return None
         # A document store accepts any JSON value. Even an incomplete board
-        # describes a design while its board.json exists.
-        board = doc.json if isinstance(doc.json, dict) else {}
+        # describes a design while its design.json exists.
+        board = doc.json.get("board") if isinstance(doc.json, dict) else None
+        board = board if isinstance(board, dict) else {}
         title = str(board.get("title") or slug)
         batch = board.get("batch")
         batch = batch if isinstance(batch, dict) else {}

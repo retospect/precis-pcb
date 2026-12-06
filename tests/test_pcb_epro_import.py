@@ -1222,10 +1222,10 @@ def test_update_drops_only_a_shared_footprint_with_matching_live_users(
     # must resolve to matching catalogue pads before the local copy can go.
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         source = archive.read("board.epru").replace(b'"value":"U1"', b'"value":"U2"')
-    before = design(slug).head["n"]
+    before = len(design(slug).log)
     result = import_epro(_zip(source), slug=slug, update=True)
     loaded = design(slug)
-    assert loaded.head["op"] == "put" and loaded.head["n"] == before + 1
+    assert loaded.log[-1]["op"] == "put" and len(loaded.log) == before + 1
     assert result.update.added == ["U2"]
     assert (name not in _footprints(loaded)) == old_user_matches
     assert (

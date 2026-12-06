@@ -1,9 +1,8 @@
 """Handler operations on a privately loaded design."""
 
 from collections import Counter
+from itertools import pairwise
 from typing import Any
-
-from mcp_dispatch_store import DocumentMissing
 
 from precis.errors import NotFound
 from precis_pcb import CAP_DIELECTRIC_RANK, PIN_CURRENT_ROLES, PIN_ETYPES, design_ops
@@ -425,32 +424,27 @@ class OperationEdit(BatchEdit):
 
     def _was_removed(self, refdes, pin):
         # A pin retired on this lineage is absent from the current batch.
-        if self.design.head is None or not self.documents.history:
+        if not self.documents.history:
             return False
-        head = self.documents.read(
-            self.design.slug + "/head.json", self.design.stored["head.json"]
-        )
+        name = f"{self.design.slug}/design.json"
 
-        def has_pin(state):
-            board = self.documents.read(
-                self.design.slug + "/board.json", state["documents"]["board.json"]
-            ).json
+        def has_pin(version):
+            board = self.documents.read(name, version.revision).json["board"]
             return any(
                 c["refdes"] == refdes
                 and any(p["name"] == pin for p in c.get("pins", []))
                 for c in board["batch"]["components"]
             )
 
-        try:
-            for change in design_ops._heads(self.documents, head):
-                h = change.json
-                if h["op"] == "pin_remove" and h["previous"] is not None:
-                    prior = self.documents.read(head.name, h["previous"]).json
-                    if has_pin(prior) and not has_pin(h):
-                        return True
-        except DocumentMissing:
-            # An imported head can predate the versions retained by this host.
-            pass
+        for (version, fact), (prior, _) in pairwise(
+            design_ops._versions(self.documents, self.design)
+        ):
+            if (
+                fact.get("op") == "pin_remove"
+                and has_pin(prior)
+                and not has_pin(version)
+            ):
+                return True
         return False
 
     def pcb_pin_topology(self, ref_id, net, a, b, side):
@@ -604,7 +598,7 @@ class OperationEdit(BatchEdit):
             "ref_id": self.ref_id,
             "at": datetime.now(UTC).isoformat(timespec="seconds"),
         }
-        design.stored = design.head = None
+        design.stored = None
         design.log = []
         if design.footprints is not None:
             design.footprints["board"] = slug

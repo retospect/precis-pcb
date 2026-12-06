@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -238,19 +237,21 @@ def documents_host(directory: Path, *, records=None, folder="documents") -> Memo
     meta = json.loads((directory / "meta.json").read_text(encoding="utf-8"))
     host = MemoryHost(first_number=meta["ref_id"])
     root = directory / folder
-    design = root / meta["slug"]
-    changes = []
-    for folder, dirs, filenames in os.walk(design):
-        if "archive" in dirs:
-            dirs.remove("archive")
-        for filename in filenames:
-            path = Path(folder) / filename
-            raw = path.read_bytes()
-            content = json.loads(raw) if path.suffix == ".json" else raw
-            changes.append(
-                Write(path.relative_to(root).as_posix(), content, expect=None)
+    from tests.port_data import converted
+
+    seed = converted(root, meta["slug"])
+    host.documents().apply(
+        [
+            Write(
+                name,
+                seed.read_json(name)
+                if name.endswith(".json")
+                else seed.read_bytes(name),
+                expect=None,
             )
-    host.documents().apply(changes)
+            for name in seed.names()
+        ]
+    )
     for row in meta["catalog"]["availability"]:
         number = row["part_lcsc"]
         if number:

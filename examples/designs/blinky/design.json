@@ -1,0 +1,83 @@
+{
+ "board": {
+  "batch": {
+   "components": [
+    {
+     "footprint": "CHIP-0603",
+     "pins": [
+      {"etype": "passive", "meta": {"assume": "resistor", "fmax_hz": 0.0}, "name": "1"},
+      {"etype": "passive", "meta": {"assume": "resistor", "fmax_hz": 0.0}, "name": "2"}
+     ],
+     "refdes": "R1",
+     "value": "330"
+    },
+    {
+     "footprint": "CHIP-0603",
+     "label": "LED",
+     "pins": [
+      {"etype": "input", "meta": {"assume": "led anode", "fmax_hz": 0.0}, "name": "1"},
+      {"name": "2", "nc": true}
+     ],
+     "refdes": "D1"
+    }
+   ],
+   "connections": [
+    {"net": "VIN", "pin": "1", "refdes": "R1"},
+    {"net": "LED_A", "pin": "2", "refdes": "R1"},
+    {"net": "LED_A", "pin": "1", "refdes": "D1"}
+   ],
+   "features": [
+    {
+     "ftype": "outline",
+     "geom": {"corner_radius_mm": 1.0, "path": [[0, 0], [20.0, 0], [20.0, 15.0], [0, 15.0], [0, 0]]}
+    }
+   ],
+   "footprints": [
+    {
+     "name": "CHIP-0603",
+     "pads": [
+      {"h": 1.0, "pin": "1", "shape": "rect", "w": 0.9, "x": -0.8, "y": 0.0},
+      {"h": 1.0, "pin": "2", "shape": "rect", "w": 0.9, "x": 0.8, "y": 0.0}
+     ]
+    }
+   ],
+   "meta": {"stackup_preset": "2l"},
+   "nets": [
+    {"class": "power", "current": 0.01, "name": "VIN", "working_voltage_v": 5.0},
+    {"current": 0.01, "name": "LED_A"}
+   ]
+  },
+  "form": 1,
+  "title": "Blinky: a resistor and an LED"
+ },
+ "form": 1,
+ "placement": {
+  "fixed_copper": [],
+  "form": 1,
+  "poses": {
+   "D1": {"fixed": "both", "layer": "top", "rot": 0.0, "x": 14.0, "y": 7.5},
+   "R1": {"fixed": "both", "layer": "top", "rot": 0.0, "x": 6.0, "y": 7.5}
+  }
+ },
+ "routes": {
+  "copper": [
+   {
+    "ctype": "track",
+    "layer": "F.Cu",
+    "length_mm": 6.4,
+    "net": "LED_A",
+    "segments": [{"end": [6.8, 7.5], "shape": "line", "start": [13.2, 7.5]}],
+    "width_mm": 0.15
+   }
+  ],
+  "for": "6e93726dc16817a4cd8f05451b0ab144d0fec692c8356c4c9e2d77492dc64b7f",
+  "form": 1,
+  "last_route": {"digest": {"constraints": [], "failed": []}},
+  "planes": [],
+  "routes": {
+   "LED_A": {"note": null, "status": "realized"},
+   "VIN": {"note": "dangling net (<2 members) — nothing to route", "status": "realized"}
+  }
+ },
+ "script": "\"\"\"blinky_led — the smallest board that shows the whole construction\nAPI: one authored footprint, one resistor, one LED, two nets on a\n20×15 mm outline.\n\nAuthored, not generated; compare ``examples/boards/nano_usb_pd``\n(~33 KB of ``scripts/pcb-batch-to-board`` pad lists) for what the\nconverter emits instead — every line here is the design.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport precis_geom.pcb as pcb\n\n\ndef chip_0603() -> pcb.Footprint:\n    \"\"\"A two-pad 0603 land pattern, pin ``1`` at −x.\"\"\"\n    return pcb.Footprint(\n        \"CHIP-0603\",\n        [\n            pcb.pad(\"1\", \"rect\", -0.8, 0.0, w=0.9, h=1.0),\n            pcb.pad(\"2\", \"rect\", 0.8, 0.0, w=0.9, h=1.0),\n        ],\n    )\n\n\ndef build() -> pcb.Board:\n    b = pcb.Board(\n        \"blinky_led\", stackup=\"2l\", outline=pcb.rect(20.0, 15.0, corner_mm=1.0)\n    )\n    fp = b.footprint(chip_0603())\n    vin = b.net(\"VIN\", current=0.01, cls=\"power\", voltage=5.0)\n    r1 = b.part(\"R1\", value=\"330\", footprint=fp, pins=[\"1\", \"2\"]).at(6.0, 7.5)\n    d1 = b.part(\"D1\", label=\"LED\", footprint=fp, pins=[\"1\", \"2\"]).at(14.0, 7.5)\n    r1[\"1\"].etype(\"passive\", fmax_hz=0.0, assume=\"resistor\")\n    r1[\"2\"].etype(\"passive\", fmax_hz=0.0, assume=\"resistor\")\n    d1[\"1\"].etype(\"input\", fmax_hz=0.0, assume=\"led anode\")\n    vin.tie(r1[\"1\"])\n    b.wire(r1[\"2\"], d1[\"1\"], name=\"LED_A\").current = 0.01\n    d1[\"2\"].nc()  # cathode open — a connector would land here\n    return b\n\n\nif __name__ == \"__main__\":\n    pcb.write_manifest(build(), \"out\")\n"
+}

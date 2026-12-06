@@ -15,6 +15,7 @@ import argparse
 import datetime
 import decimal
 import hashlib
+import json
 import os
 from pathlib import Path
 
@@ -36,6 +37,31 @@ _OWN = {"MANIFEST", "README.md"}
 def recording(name: str) -> str:
     """The directory of the recording ``name``."""
     return os.environ.get(RECORDINGS[name]) or str(ROOT / name)
+
+
+def converted(root: Path, slug: str | None = None):
+    """Read an immutable recording through the production converter."""
+    from mcp_dispatch_store import DirectoryStore, MemoryStore
+
+    from precis_pcb.convert_designs import convert_designs
+
+    store = MemoryStore()
+    # A design that is gone has no board.json in its recording (a deleted
+    # design keeps only its archive, which the recordings leave out).
+    if root.is_dir() and (slug is None or (root / slug / "board.json").is_file()):
+        assert (
+            convert_designs(DirectoryStore(root), store, [slug] if slug else None) == 0
+        )
+    return store
+
+
+def log_rows(store, slug):
+    name = f"{slug}/log.jsonl"
+    if store.revision(name) is None:
+        return []
+    return [
+        json.loads(row) for row in store.read_bytes(name).splitlines() if row.strip()
+    ]
 
 
 def files() -> list[Path]:

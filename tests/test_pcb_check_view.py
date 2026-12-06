@@ -185,7 +185,7 @@ def test_op_phase_sets_authored_phase_and_clears(handler: PcbHandler, document) 
     # …and the design reports fab only once the author claims it.
     r = handler.put(id="chk-auth", args={"op": "phase", "phase": "fab"})
     assert "phase = fab" in r.body
-    assert document("chk-auth", "board.json")["phase"] == "fab"
+    assert document("chk-auth", "design.json")["board"]["phase"] == "fab"
     body = handler.get(id="chk-auth", view="check").body
     assert "phase fab (authored)" in body
     # args.phase still overrides the claim for a one-off look.
@@ -193,7 +193,7 @@ def test_op_phase_sets_authored_phase_and_clears(handler: PcbHandler, document) 
     assert "phase placed (args)" in placed
     # Clearing returns to the derived default.
     handler.put(id="chk-auth", args={"op": "phase", "phase": None})
-    assert "phase" not in document("chk-auth", "board.json")
+    assert "phase" not in document("chk-auth", "design.json")["board"]
 
 
 def test_op_phase_validates_vocabulary(handler: PcbHandler) -> None:

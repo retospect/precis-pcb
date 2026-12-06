@@ -7,34 +7,20 @@ and `precis_pcb.design_files` reads and writes the form and checks every
 document against that schema. `examples/designs/blinky` is a worked design;
 `examples/designs/make.py` is how it was made.
 
-This is form 1, first released in 0.2.0; `head.json`, `trace.json` and
-the field `frame` of a part are optional additions of 0.3.0. It is read
-and written by
-`precis_pcb.design_files` and
-the package `mcp-dispatch-store`, which import nothing of precis. The plugin stores designs in this form. `precis pcb export-files` copies
-current documents to a directory. `precis_pcb.design_ops` works directly on them.
-
-Form 1 changes in place: nothing was published with it. The form now
-carries catalogue facts in optional `parts.json` and stored generator output
-in optional `board.json.generated`. Every check, at every scope, names the
-routes present when it ran, including null when there were none.
+In 0.4.0 a live design has one readable JSON document, `<slug>/design.json`.
+Its store versions are the undo list. The loader reads this layout. A named
+design in the earlier layout needs conversion before it can be loaded.
 
 ## The documents
 
 | Document | What it is | Who writes it |
 |---|---|---|
-| `<slug>/board.json` | The authored design: a title, the batch that `put(kind='pcb')` takes and `Board.to_batch()` gives, without the poses, the phase when the author claims one, and the fold lines when the board has them. The source of truth. | the author |
-| `<slug>/placement.json` | The pose of each placed part, by refdes, the fixed copper, and the summary of the last placer run. | the author, the placer |
-| `<slug>/main.py` | Optional. The board script, when the design is authored as one; `board.json` is then what `build().to_batch()` gave. | the author |
-| `<slug>/trace.json` | Optional. The construction trace of the script run that made this board. | the export |
-| `<slug>/footprints.json` | Optional. The catalogue footprints the design uses, so that it builds without a catalogue. | the export, the author |
-| `<slug>/parts.json` | Optional. The catalogue description, parameters and Basic flag of each catalogue part the design uses, when written. | the export, the author |
-| `<slug>/routes.json` | Optional, derived. The router's output and the revision it was computed for. | the router |
+| `<slug>/design.json` | Form 1 object with required `form`, `board` and `placement`. Optional members are `script`, `trace`, `routes`, `footprints` and `parts`. Absent members are omitted. | the author and design operations |
 | `<slug>/checks/<n>.json` | One check run each: its findings, the revision they judge and which routes were present when they ran. | the checker |
 | `<slug>/snapshots/<n>.json` | Resolved netlists. | the netlist resolver |
 | `<slug>/notes.jsonl` | Design notes, one JSON object per line. | people and agents |
-| `<slug>/log.jsonl` | Exported events and, on a store without history, one line per accepted operation. | the export, design operations |
-| `<slug>/head.json` | Optional. The numbered change, the state it left and a link to the previous head. | the design writer, undo |
+| `<slug>/log.jsonl` | Exported events and one JSON line per accepted write, including undo. | the converter and design operations |
+| `<slug>/runs/...` | Job run records and their artifacts. | the job |
 | `<slug>/order.json` | Optional. The record of an order placed with a fabricator. | the order operation |
 | `<slug>/archive/...` | Optional. What the design had where it lived before and the form gives no meaning. Kept, not read. | the export |
 
@@ -43,21 +29,18 @@ Anything else under `<slug>/` is not part of the form and is left alone:
 `<n>` is a number written with four digits (`0001.json`); the order of the
 numbers is the order of the runs.
 
-`board.json` and `placement.json` are apart because they change at
-different times and by different hands: a placer run rewrites every pose and
-leaves the design as authored. The keys of a `components[]` row that are its
-pose (`x`, `y`, `rot`, `layer`, `fixed`) are in `placement.json` and may not
-be in `board.json`; `split_batch` and `join_batch` go between the two and
-are each other's inverse. `max_travel_mm`, `edge_mate`, `group` and the
-other placement constraints are part of the design and stay in `board.json`.
+Within `design.json`, `board` contains the authored batch. The keys of a
+`components[]` row that are its pose (`x`, `y`, `rot`, `layer`, `fixed`)
+belong to `placement`. `split_batch` and `join_batch` go between the two
+and are each other's inverse. `max_travel_mm`, `edge_mate`, `group` and
+the other placement constraints stay in the board's component rows.
 
-`footprints.json` is one document and not a directory of them. It is the
-document that `get(kind='pcb', view='footprints', format='json')` gives, and
-a board script (`precis_geom.pcb.catalog_part`) and the offline kernel
-(`precis_pcb.local`) already read a file of that name beside `main.py`, so a
-design directory with a `main.py` builds as it is.
+The optional `script` is the text of `main.py`. Each JSON member holds
+the complete value of its corresponding 0.3 document, including its own
+`form` where that document had one. The `footprints` member holds the
+catalogue footprint cache returned by `view='footprints', format='json'`.
 
-## `trace.json`
+## The trace member
 
 The trace is the document that `precis_geom.trace_schema` writes, including
 its own schema version, run information and list of frame objects.
@@ -65,13 +48,13 @@ its own schema version, run information and list of frame objects.
 takes the newest readable trace matching `batch.meta.generated.trace.root`
 from the job named by `run_job`, or from the design's own record when
 `run_job` is absent or null. A null root selects the newest readable trace.
-If the board names no trace or no stored trace matches, the file is absent.
+If the board names no trace or no stored trace matches, the member is absent.
 
 ## Revision
 
 The revision of a design is the SHA-256 of the canonical JSON of
-`board.json`, a newline, and the canonical JSON of `placement.json`.
-When `trace.json` is present, another newline and its canonical JSON follow.
+`board`, a newline, and the canonical JSON of `placement`.
+When `trace` is present, another newline and its canonical JSON follow.
 Canonical JSON is sorted keys, no spaces, non-ASCII characters as
 themselves: the form `precis_geom.pcb.canonical_json` writes. The revision
 is taken of the content, so it does not depend on how a document is spelled
@@ -79,26 +62,20 @@ at rest or on which store holds it.
 
 Derived documents name what they belong to:
 
-- `routes.json` has `for`: the revision it was computed for.
+- `routes` has `for`: the revision it was computed for.
 - A check has `for`, and `routes`: the SHA-256 of the canonical JSON of the
-  `routes.json` present when it ran, or null when there were none, whatever
+  `routes` present when it ran, or null when there were none, whatever
   the scope of the check.
 
 A derived document is stale when what it names is not what is there now. A
 `for` of null is stale: unknown is not current. `Design.stale()` lists the
-stale documents (`routes.json`, and `checks/<run>` by the name of the
-run). This is the whole of the rule that holds the documents
-together, so each state on the way of a design that is written document by
-document can be read. A writer changes the design in memory and gives all
-its documents to the store as one unit: `board.json` and `placement.json`
-first, then the other content, followed by `log.jsonl` and finally `head.json`. On a directory, where
-a unit is not atomic, a process that dies in between leaves the design at
-its new revision with derived documents that read as stale, and a log that
-tells of no change that is not there. Between the first two it can leave a
-pose for a part the board no longer has; the loader refuses that design and
-names both documents.
+stale entries (`routes.json` for the routes member, and `checks/<run>` by the name of the
+run). The writer submits `design.json`, its side documents and the
+log in one store unit. A directory replaces whole files in order, with
+the log last. A process interrupted between files can leave a derived
+document stale.
 
-The fold lines are in `board.json` and so of the revision: they say what
+The fold lines are in `board` and so of the revision: they say what
 the board is. `order.json` is not of the revision: an order is placed for a
 board and does not change it. Nothing under `archive/` is of the revision.
 
@@ -121,7 +98,7 @@ revision is checked.
 The schema file has one entry per document and says which keys are required
 and which are allowed. In short:
 
-- **`board.json`**: `form`, `title`, `batch`, and optionally `phase` (the
+- **`board`**: `form`, `title`, `batch`, and optionally `phase` (the
   phase the author claims: `netlist`, `placed`, `routed` or `fab`; absent
   when the phase is derived), `fold_lines` (a list: the lines a flexible
   board folds along; absent when it has none) and `board_meta` (an object:
@@ -138,23 +115,23 @@ and which are allowed. In short:
   net or a feature is the contract of `put(kind='pcb')` and is not repeated
   in the schema. `put` takes every one of these sections; `planes` since
   the release after 0.1.0, which read the batch without it.
-- **`parts.json`**: `form`, `parts` (a map by part number to
+- **`parts`**: `form`, `parts` (a map by part number to
   `{description, params, basic}`), `missing` (the catalogue part numbers
-  the design uses that the catalogue did not have). Like `footprints.json`
+  the design uses that the catalogue did not have). Like `footprints`
   it is not of the revision and has no `for`. The reader uses it for
   `part_description`, `part_params` when present, and `extended_part` (not
   `basic`). A design authored without this document gets null description,
   no parameters and false extended status.
-- **`placement.json`**: `form`, `poses` (`{refdes: {x, y, rot, layer,
+- **`placement`**: `form`, `poses` (`{refdes: {x, y, rot, layer,
   fixed}}`, millimetres and degrees; `fixed` is the lock, for example
   `both`), `fixed_copper` (a list of copper rows), and optionally
   `last_place` (the summary of the last placer run). A pose for a refdes
-  that `board.json` does not have is an error. A fixed copper row is
+  that `board` does not have is an error. A fixed copper row is
   `ctype`, `layer`, `net`, the fields of its geometry beside them, and
   `generator_name`, `generator`, `generator_version` (what made the row:
   an import or a generator of the batch), `envelope`, `meta` and
   `fixed_id` (the name a finding of a check uses for the row).
-- **`routes.json`**: `form`, `for`, `routes` (per net: its status and what
+- **`routes`**: `form`, `for`, `routes` (per net: its status and what
   the router recorded; a net that is not listed is unrouted), `copper` (the
   copper rows the router produced), `planes` (the planes it assigned), and
   optionally `last_route` (the summary of the run). In form 1 each net may
@@ -166,52 +143,38 @@ and which are allowed. In short:
   `at`.
 - **`notes.jsonl`**, each line: `name`, `kind`, `body`, and optionally `re`
   (the note it answers), `about` (handles), `origin`, `at`.
-- **`log.jsonl`**, one JSON object per line with `op` and optionally `at`,
-  `before`, `after` and other facts about the operation. Existing lines
-  survive a change. On a store without history, the line for a chat Apply
-  also carries the proposing handle in `turn`, an optional addition to
-  form 1. A store that keeps earlier states records new
-  operations in the versions of `head.json`.
+- **`log.jsonl`** holds exported events and operation records. Every new
+  operation supplies `op`, `at`, `before` and `after`. The latter two are
+  design revisions. Creation has `before: null`. A write that produces
+  a design version also records `version`, the store digest of
+  `design.json`. Chat Apply adds `turn` (the proposing handle,
+  `<conversation slug>~<ord>`). The optional `check_stamps` maps each
+  affected run to its original `[for, routes]` stamps. A catalogue footprint
+  replacement keeps its old check stale across undo. Log lines survive undo.
 - **`order.json`**: `form`, `jlc_order` (an object: what `op='order'`
   recorded when the board was ordered).
 - **`archive/...`**: each a JSON object with `form`; see "The archive".
 
 Times are ISO 8601 with a zone offset.
 
-## `head.json`
+## History and undo
 
-Each write finishes with a form 1 head in the same store unit. Its change
-number (`n`) starts at 1. Its `op` names the operation, defaulting to
-`put` for a direct write. Its `previous` is the store revision of the
-preceding head, or null for change 1. The design revision is in `revision`.
-The optional `turn` field is an additive change to form 1. Chat Apply
-sets it on the `move` head to the proposing handle, `<conversation slug>~<ord>`.
-Readers can ignore the handle when reconstructing the design. Validators
-using the earlier form 1 head schema reject it as an unknown field.
+`history` lists the store versions of `design.json` since the most recent
+deletion, newest first. Version numbers start at 1. Each row gives the
+operation recorded for that occurrence of the digest, its time and its
+author where known, the full version digest, and its before and after design
+revisions, proposing turn and stale check stamps where recorded. The newest
+version is current. Checking, adding a
+note or snapshot, and placing an order append log facts without creating
+a design version. Changing routes can create a version at the same design
+revision.
 
-The `documents` map gives store revisions by filename for the board,
-placement, script, trace, footprints, parts, routes, notes and order, wherever
-present. The `checks` and `snapshots` counts give the number of files in
-each numbered family. Readers can still load a design without a head.
-On its first change, `base` records the revisions of the design documents
-as imported. This is state 0.
-
-The seven documents that undo restores are `board.json`, `placement.json`,
-`main.py`, `trace.json`, `footprints.json`, `parts.json` and `routes.json`. A change to
-any of them sets `state` to the new change number. A check, note or order
-carries the preceding state forward. For example, routing can create a
-new state while the design revision stays the same.
-
-`history` follows the links, newest first. It shows the time and author
-where the store recorded them and marks the change whose state is current.
-`undo` follows the current state back to the preceding different state.
-`undo to=3` restores the design documents as they were after change 3,
-including optional files that have since been removed. Use `to=0` for
-the imported base. Each undo records a new head naming the restored state.
-Checks, snapshots, notes, orders and log entries stay in place.
-
-A directory keeps just the current head. Its operation log is
-`log.jsonl`, and undo requires a store that keeps earlier states.
+`undo` restores the preceding version. `undo to=3` restores version 3.
+Both restore the entire document, including optional members, and append
+an `undo` line in the same unit. The restore becomes the newest version.
+Check runs, snapshots, orders, notes and job artifacts survive. Undo
+reprojects check freshness from the recorded stamps when applicable.
+A directory store has only its current version and refuses undo.
 
 ## The archive
 
@@ -244,13 +207,13 @@ a column that is added later is either exported or named there.
 Not in the archive, because they are not in `pcb_` tables: what precis keeps
 about the ref of a design in its own tables (tags, links to other refs,
 jobs), and the rest of the part catalogue (the facts the graph reads are in
-`parts.json`). The events of the design are in `log.jsonl`. The export leaves out
+`parts`). The events of the design are in `log.jsonl`. The export leaves out
 older construction traces and traces from runs the board does not name.
 
 ### A retired design
 
 A design that was deleted in the database is exported as its archive alone:
-`<name>/archive/` and no document of the form. There is no `board.json`, so
+`<name>/archive/` and no document of the form. There is no `design.json`, so
 `list_designs` does not list it and `load_design` says there is no such
 design. `archive/ref.json` holds the time it was deleted (`retired_at`), and
 `archive/events.json` its events. The delete is among them: `agent/deleted`
@@ -272,7 +235,7 @@ has none: it is written as `retired-<ref id>`.
 
 When the files hold an earlier export of the same design, from when it
 lived, its documents of the form are removed
-(`design_files.remove_design`, `board.json` first) and every other document
+(`design_files.remove_design`, `design.json` first) and every other document
 under the name stays. When they hold a design of that name that is not an
 export of it, the retired design is reported as not written and that design
 is left as it is.
@@ -363,9 +326,8 @@ python -m precis_pcb.design_files show [SLUG] --root DIR
 precis pcb export-files ROOT --from SOURCE [--force] [SLUG ...]
 ```
 
-`from-script` runs a board script and writes its design: `board.json`,
-`placement.json`, `main.py`, and `footprints.json` when the script has one
-beside it. The design goes through a store in memory first (`round_trip`). `show` loads a design, checks every document against the schema
+`from-script` writes the script, board and placement into `design.json`,
+including the footprint cache when the script has one beside it. The design goes through a store in memory first (`round_trip`). `show` loads a design, checks every document against the schema
 and says what the design holds and what is stale; without a slug it lists
 the designs. Neither needs precis.
 
@@ -373,6 +335,23 @@ the designs. Neither needs precis.
 the directory store SOURCE into ROOT, keeping its name. Without slugs it
 copies all designs, including archived designs. Use `--force` to replace
 an existing copy. Unrelated files in its directory stay in place.
+
+### Convert a 0.3 directory store
+
+```
+precis pcb convert-designs --from SOURCE --to DEST [SLUG ...]
+```
+
+With no slugs the converter selects all old designs. It validates each
+design and the documents its current head names before writing anything
+for that slug. It copies checks, snapshots, notes, orders, runs and
+archive documents, preserves the existing log bytes and appends a
+`convert` line. The line has `at: null` and `before: null`, so converting
+the same input gives the same output. Its `after` is the source design
+revision. Conversion creates the first destination version. The source
+and its old heads stay in place. A refusal prints `FAIL <slug>: <reason>`
+and conversion continues. Each success prints `PASS <slug>`. Any failure
+makes the exit status nonzero.
 
 ### Exports made by 0.2 and 0.3
 
@@ -508,8 +487,7 @@ the other.
 the design, changes it, and writes it back naming the revision it read, so
 a design that was changed meanwhile is not overwritten
 (`docstore.RevisionConflict`). It reads and writes no database. Each
-accepted change writes a head. On a directory, operations also append a
-line to `log.jsonl`.
+accepted change appends a line to `log.jsonl`.
 
 ```
 python -m precis_pcb.design_ops --root DIR SLUG OP [KEY=VALUE ...]
@@ -522,21 +500,21 @@ revisions before and after. `history` returns the report as text.
 
 | Operation | Arguments | Changes |
 |---|---|---|
-| `move` | `refdes` and any of `x`, `y`, `rot`, `side`, `fixed`; or `moves`, a list of `{refdes, x, y, rot}` | `placement.json` |
-| `plane_net` | `layer`, `net`, optionally `priority` | `board.json` (`batch.planes`) |
-| `class_rules` | `name`, `rules` | `board.json` (`batch.net_classes`) |
-| `profile` | `profile` | `board.json` (`batch.profile`) |
-| `phase` | `phase`, or null to withdraw the claim | `board.json` (`phase`) |
-| `place` | optionally `seed`, `iters`, `groups` | `placement.json` (the poses, `last_place`) |
-| `route` | optionally `hv_weight` | `routes.json` |
-| `rip` | `net` | `routes.json` |
+| `move` | `refdes` and any of `x`, `y`, `rot`, `side`, `fixed`; or `moves`, a list of `{refdes, x, y, rot}` | `placement` |
+| `plane_net` | `layer`, `net`, optionally `priority` | `board` (`batch.planes`) |
+| `class_rules` | `name`, `rules` | `board` (`batch.net_classes`) |
+| `profile` | `profile` | `board` (`batch.profile`) |
+| `phase` | `phase`, or null to withdraw the claim | `board` (`phase`) |
+| `place` | optionally `seed`, `iters`, `groups` | `placement` (the poses, `last_place`) |
+| `route` | optionally `hv_weight` | `routes` |
+| `rip` | `net` | `routes` |
 | `check` | optionally `phase` | a new document under `checks/` |
 | `history` | optionally `limit` (default 20) | shows the latest changes |
-| `undo` | optionally `to` (a change number) | restores the design documents and records a head |
+| `undo` | optionally `to` (a change number) | restores a version of `design.json` and logs the undo |
 
-The first six change the revision. By the rule of the form `routes.json`
+The first six change the revision. By the rule of the form `routes`
 and the checks of the revision before are then stale; nothing is ripped,
-because nothing has to be: `route` and `check` read `routes.json` only when
+because nothing has to be: `route` and `check` read `routes` only when
 it is of the current revision. `route`, `rip` and `check` leave the
 revision as it is, unless the router had to push a part to make room: then
 the poses it reports are written and the routes are of that revision.
@@ -547,7 +525,7 @@ not. A part that a generator made is not moved alone; its fixed copper
 would have to move with it, and that needs the database.
 
 `place` runs the anneal of the offline kernel and `route` its router, on
-the board as `placement.json` places it, with the plane assignments
+the board as `placement` places it, with the plane assignments
 applied. `check` calls `check_run.run` through `design_reader.DesignReader`,
 with ERC enabled: the same electrical rules, geometry, measures, board
 furniture and delta against the previous phase baseline as the database.
@@ -577,8 +555,8 @@ its reason, in the test that holds the two together
   the witnesses of a split net in the order of the rows. With the copper in
   one order the findings of the two are the same word for word.
 
-The kernel builds the board from the batch of `board.json` with the poses
-and the fixed copper of `placement.json`; the keys of `board_meta` are laid
+The kernel builds the board from the batch of `board` with the poses
+and the fixed copper of `placement`; the keys of `board_meta` are laid
 over the batch's `meta`, where the kernel reads what the database reads off
 the board row. From a part's row it reads the pad overrides, the two locks,
 the label spot, `polarized` and `supply`, as the engines on the database
@@ -588,15 +566,15 @@ expansion list. Other recipes expand as before. `batch()` itself is
 unchanged, so putting it back still expands generators as a put always did.
 `move` does not set `max_travel_mm`,
 `label_spot`, `fixed_side` or `group_fixed`: they are keys of the part's
-row in `board.json` and are changed there.
+row in `board` and are changed there.
 
 ## The PCB handler
 
 `PcbHandler(host=...)` requires a host and reads and writes each design through it
 (`precis_pcb.host`): every view of one design, every operation of `put`,
-and the verbs `delete` and `link`. A write loads the design, validates the change, and writes the documents and the head as one
+and the verbs `delete` and `link`. A write loads the design, validates the change, and writes the documents and log as one
 unit, naming what it loaded. An unchanged batch or operation skips the
-document writes, including the head and change log. An applied proposal's
+document writes, including the change log. An applied proposal's
 `turn`, a recorded check and a note each count as a change even at the
 same design revision. The `place` job key uses the operation, the design
 number and the digest of the placement inputs and parameters. Repeating
@@ -606,7 +584,7 @@ The following differences are relative to 0.3.
 
 - An EasyEDA update compares the source with the loaded import, commits its parts, poses, rules, footprints and provenance in one `put`, and reports matched, merged and new nets and orphaned pads.
 - `board_batch(store, slug, host=host)` reads the batch, pins, footprint geometry, rules, environment and current planes into an annotated script batch.
-- The `pcb_loop` widen stage publishes changed derived power copper in `routes.json` with its two DRC runs in one `route` unit. An already-wide route writes nothing.
+- The `pcb_loop` widen stage publishes changed derived power copper in `routes` with its two DRC runs in one `route` unit. An already-wide route writes nothing.
 
 What it does differently from the database:
 
@@ -618,7 +596,7 @@ What it does differently from the database:
   old one comes back with the name.
 - `delete` removes the documents of the form. Their earlier versions and
   the archive stay in the store. The host retires the thing when
-  `board.json` is gone; a reason goes to the host's store as the event
+  `design.json` is gone; a reason goes to the host's store as the event
   `agent/deleted`.
 - The search card is the host's, made from what `describe` gives. The
   handler neither refreshes nor drops it.
@@ -660,7 +638,7 @@ calls `quest_board_panel(store, live_servers, host=host)` and
 
 A page loads the board by slug. The host gives it the design's number.
 The workbench, schematic, board picture, hover, downloads and board panel
-read that design. The hover takes its source locations from `trace.json`.
+read that design. The hover takes its source locations from `trace`.
 A saved question and its model answer each write one `note`, on opposite
 sides of the model call. A placement lock writes one `pin`. An import
 writes the board in one `put` and any calculated pours in a second
@@ -668,15 +646,15 @@ writes the board in one `put` and any calculated pours in a second
 Create, linked views and panel operations dispatch through the web runtime.
 
 - Each design holds its own rows. The cross-owner table checks have no document counterpart.
-- The selection token binds the document head and its view. Instance, pin and net numbers belong to that view.
-- The document head keeps each write and its parent. The edit log retains the stamps of checks made stale by a move or pin.
+- The selection token binds the loaded log revision and its view. Instance, pin and net numbers belong to that view.
+- The log records each write and retains the stamps of checks made stale by a move or pin.
 - Copper paints in export order. Selectable nets are numbered by name.
 - Locally calculated pour polygons and holes differ from the recorded coordinates by at most 2e-14 mm in the import case.
 - The inner Gerber ZIP includes its creation time and the order of the film geometry.
 - Note, import and turn times and job numbers come from their writers.
 - Conversation ownership uses the host's links. The records API supplies no lock on those links or the latest proposal during Apply.
-- The chat panel and Apply look up the proposing handle in the versions
-  of `head.json`, or in `log.jsonl` on a store without history. The panel
+- The chat panel and Apply look up the proposing handle in the loaded
+  `log.jsonl` on every store. The panel
   stops offering an applied proposal and Apply refuses it as "proposal
   already applied". Undo keeps the original move in history.
 - Caching a thumbnail through `update_ref` also stamps the part's update time.
@@ -701,7 +679,7 @@ Differences for hooks on a migrated design include the following.
   To reproduce it, build `local.batch_to_graph` from the kernel batch
   with poses and generator output as described above. Use the batch's
   local footprints for pins. Take instance description, parameters and
-  Extended status from `parts.json` as described above. Omit
+  Extended status from `parts` as described above. Omit
   `label_spot`, `supply` and `room_id` from instances. The graph has
   no instance, pin or net row numbers. It retains `n_pins` because
   it counts distinct pin names.
@@ -718,12 +696,12 @@ Differences for hooks on a migrated design include the following.
   `local_footprints`. Use the expanded feature rows of
   `DesignReader.pcb_features_list` (`ftype`, `x`, `y`, `layer`,
   `fixed`, `note`, `rot`, `geom`), omitting `feature_id`. Combine
-  `placement.json`'s fixed copper with `routes.json`'s copper when
+  `placement`'s fixed copper with `routes`'s copper when
   `for` matches the design revision. Omit each row's `fixed_id`. Sort
   features and combined copper separately by ascending `docstore.canonical_json`
   of the remaining row (sorted keys, compact separators, literal Unicode).
   Keep duplicates and the order inside each row. Take saved footprints for
-  the used part numbers from `footprints.json`, keyed by LCSC number.
+  the used part numbers from `footprints`, keyed by LCSC number.
   Take normalized local footprints from the expanded batch, keyed by name.
   Both maps carry `pads`, `pin_map`, `courtyard`, `centroid`, `holes`
   and `graphics`. Missing catalogue fields are null except for `holes`
@@ -734,7 +712,7 @@ Differences for hooks on a migrated design include the following.
 - Verdicts that recorded either value on the database read stale once when the design moves to documents.
 - A gate message or tool result quotes the check's stored run ID. Export preserves it. An independently run check has its own ID.
 - A deleted design number gives the same answer as a number that never held a board. A surviving database check can report stale where documents report no run. Whole-board and mechanical hashes then describe an absent board.
-- Sandbox import keeps the trace in `trace.json`. The handler publishes the design and its head together. The host owns the search description and record identity. Import writes no trace chunk or search card.
+- Sandbox import keeps the trace in `trace`. The handler publishes the design and its log together. The host owns the search description and record identity. Import writes no trace chunk or search card.
 - Import at a retired slug receives a new thing number. Replaying a successful import with identical content writes nothing.
 
 ## Not in form 1

@@ -253,7 +253,7 @@ def test_move_with_a_pad_selected_is_refused_but_discussion_is_recorded(
     )
     assert not applied.applied
     assert design(slug) == before
-    assert design(slug).head == before.head
+    assert design(slug).stored == before.stored
     answered = design_turn.run_turn(
         hub,
         kind="pcb",
@@ -264,7 +264,7 @@ def test_move_with_a_pad_selected_is_refused_but_discussion_is_recorded(
     )
     assert not answered.applied and not answered.proposal
     assert answered.rationale == "It is on SIG."
-    assert design(slug).head == before.head
+    assert design(slug).stored == before.stored
 
 
 def test_selecting_the_component_of_a_pad_still_proposes_a_move(handler, page_edit):

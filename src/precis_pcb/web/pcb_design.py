@@ -76,7 +76,7 @@ def capture_view(store: PageEdit, ref: Any, *, conn: Any) -> PcbView:
     }
     tables = raw["tables"]
     clean = _stable(raw)
-    clean["head"] = (store.design.stored or {}).get("head.json")
+    clean["head"] = (store.design.stored or {}).get("log.jsonl")
     clean["revision"] = store.design.revision()
     token = (
         "pcb-view-v1:"

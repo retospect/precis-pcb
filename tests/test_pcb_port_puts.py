@@ -188,8 +188,8 @@ def _compare(directory, case, records=None, *, catalog_seeds=None):
             assert docs.thing(slug) == meta["ref_id"]
         fields = PUT_DIFFERS.get(key, set())
         if "fixed_ids" in fields:
-            copper = got["placement.json"]["fixed_copper"]
-            recorded = after["placement.json"]["fixed_copper"]
+            copper = got["design.json"]["placement"]["fixed_copper"]
+            recorded = after["design.json"]["placement"]["fixed_copper"]
             assert copper == sorted(copper, key=canonical_json)
             ids = [row["fixed_id"] for row in copper]
             assert len(ids) == len(set(ids)) and min(ids) > 0
@@ -250,7 +250,7 @@ def _compare(directory, case, records=None, *, catalog_seeds=None):
             # Compare the rest of each pad, board, and every other document.
             comparable = deepcopy(got)
             have_pads, want_pads = (
-                d["board.json"]["batch"]["footprints"][0]["pads"]
+                d["design.json"]["board"]["batch"]["footprints"][0]["pads"]
                 for d in (comparable, after)
             )
             mismatches = 0
@@ -358,11 +358,14 @@ def test_script_reput_keeps_the_design_source():
     handler.put(id="one", args=args)
     docs = host.documents()
     source = b"def build():\n    pass\n"
-    docs.apply([Write("one/main.py", source, expect=None)])
-    trace = docs.read("one/trace.json").json
+    doc = docs.read("one/design.json")
+    docs.write_json(
+        doc.name, {**doc.json, "script": source.decode()}, expect=doc.revision
+    )
+    trace = docs.read_json("one/design.json")["trace"]
     handler.put(id="one", args=args)
-    assert docs.read("one/main.py").data == source
-    assert docs.read("one/trace.json").json == trace
+    assert docs.read_json("one/design.json")["script"].encode() == source
+    assert docs.read_json("one/design.json")["trace"] == trace
 
 
 def test_refused_authoring_put_keeps_every_revision():
@@ -408,4 +411,4 @@ def test_authoring_put_loses_race(monkeypatch, existing):
         == "REFUSED BadInput: shown snapshot changed; reload"
     )
     assert _revisions(docs) == committed
-    assert docs.read("one/board.json").json["title"] == "Winner"
+    assert docs.read("one/design.json").json["board"]["title"] == "Winner"

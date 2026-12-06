@@ -10,7 +10,7 @@ import pytest
 
 from precis_pcb.hooks import PcbKindHooks
 from tests.host_fixtures import MemoryHost
-from tests.port_data import recording
+from tests.port_data import log_rows, recording
 from tests.port_hooks import (
     HOOK_DIFFERS,
     HOOK_LIVE_ONLY,
@@ -230,7 +230,7 @@ def _compare_recording(case, folder):
     if meta.get("after_ref_id") and case.hook == "import_sandbox_run":
         docs.assigned_numbers[slug] = [meta["after_ref_id"]]
     _restore(docs, folder / "before")
-    if docs.revision(slug + "/board.json") is not None:
+    if docs.revision(slug + "/design.json") is not None:
         assert docs.thing(slug) == meta["ref_id"]
     assert len(meta["calls"]) == len(case.calls)
     for i, (template, call) in enumerate(
@@ -245,7 +245,7 @@ def _compare_recording(case, folder):
         if edit := meta.get("edits_before_call", {}).get(str(i)):
             _edit(_handler(host, records), slug, edit)
         expected = json.loads((folder / "answers" / f"{i}.json").read_bytes())
-        previous = docs.revision(slug + "/head.json")
+        previous = log_rows(docs, slug)
         if case.hook == "import_sandbox_run":
             call = {**call, "out_dir": folder / call["out_dir"]}
         got = hook_answer(records, slug, meta["ref_id"], case, call, host=host)
@@ -274,14 +274,16 @@ def _compare_recording(case, folder):
             replayed = case.name == "050-import-new-replay" and i == 2
             units = [] if case.refused or replayed else ["put"]
             if units:
-                assert docs.read(slug + "/head.json").json["previous"] == previous
+                assert log_rows(docs, slug)[:-1] == previous
                 assert docs.thing(slug) == meta["after_ref_id"]
                 if ("delete", {}) in case.setup:
                     assert docs.retired(meta["ref_id"])
                     assert docs.thing(slug) != meta["ref_id"]
             else:
-                assert docs.revision(slug + "/head.json") == previous
-            _compare_history(docs, slug, root, contents, after, {}, units, None, [])
+                assert log_rows(docs, slug) == previous
+            _compare_history(
+                docs, slug, root, contents, after, {}, units, None, previous
+            )
     if records is not None:
         assert not records.forbidden
         if case.hook == "import_sandbox_run":
@@ -325,7 +327,6 @@ def test_recorded_routed_design_matches_both_document_hashes():
 
 
 def test_verdict_hashes_follow_document_content():
-    from mcp_dispatch_store import Write
 
     from precis_pcb.design_files import Design
     from tests.host_fixtures import MemoryHost
@@ -365,15 +366,8 @@ def test_verdict_hashes_follow_document_content():
         host.catalog.footprints["C123"] = {"pads": [{"number": str(number)}]}
         # Both exports describe current routes for their authored feature order.
         design.routes["for"] = design.revision()
-        files = {
-            "board.json": design.board_document(),
-            "placement.json": design.placement_document(),
-            "routes.json": design.routes_document(),
-            "parts.json": {"form": 1, **design.parts},
-            "footprints.json": design.footprints,
-        }
         docs = host.documents()
-        docs.apply([Write("board/" + k, v, expect=None) for k, v in files.items()])
+        docs.write_json("board/design.json", design.document(), expect=None)
         assert docs.thing("board") == number
         result = _bridge_hashes(host, "board")
         assert result == _document_hashes(docs, "board")
@@ -453,7 +447,11 @@ def test_all_hooks_without_design_tables(tmp_path):
     )
     docs = host.documents()
     number = docs.thing(slug)
-    assert number and docs.revision(slug + "/trace.json") and records.job_reads == [73]
+    assert (
+        number
+        and docs.read_json(slug + "/design.json")["trace"]
+        and records.job_reads == [73]
+    )
     assert not hooks.checklist_default_applies(
         records, {"name": "pcb-mech-env"}, number, host=host
     )

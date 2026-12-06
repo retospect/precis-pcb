@@ -674,14 +674,14 @@ def _jsonb_order(value):
 class BatchEdit(EditReader):
     """Apply a batch to a private design and let the existing handler judge it.
 
-    Only publish() writes the documents, with the head seen on open().
+    Only publish() writes the documents, expecting the revisions seen on open().
     Catalogue reads, host records and jobs keep their own identities.
     """
 
     @classmethod
     def open(cls, host, records, slug):
         documents = host.documents()
-        existing = documents.revision(f"{slug}/board.json") is not None
+        existing = documents.revision(f"{slug}/design.json") is not None
         design = (
             load_design(documents, slug)
             if existing

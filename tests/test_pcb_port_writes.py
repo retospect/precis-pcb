@@ -11,7 +11,7 @@ from precis.errors import BadInput
 from precis_pcb import design_ops
 from precis_pcb.design_files import write_design
 from tests.host_memory import MemoryHost
-from tests.port_data import recording
+from tests.port_data import converted, log_rows, recording
 from tests.port_reads import documents_host
 from tests.port_writes import (
     WRITE_DIFFERS,
@@ -56,15 +56,7 @@ _RECORDING = recording("writes")
 
 
 def _contents(root):
-    return {
-        p.relative_to(root).as_posix(): json.loads(p.read_bytes())
-        if p.suffix == ".json"
-        else p.read_bytes()
-        for p in root.rglob("*")
-        if p.is_file()
-        and "archive" not in p.relative_to(root).parts
-        and p.name not in {"head.json", "log.jsonl"}
-    }
+    return _documents(converted(root.parent, root.name), root.name)
 
 
 def _documents(store, slug):
@@ -72,7 +64,7 @@ def _documents(store, slug):
     result = {}
     for name in store.names(prefix):
         key = name.removeprefix(prefix)
-        if key in {"head.json", "log.jsonl"} or key.startswith("archive/"):
+        if key == "log.jsonl" or key.startswith("archive/"):
             continue
         doc = store.read(name)
         result[key] = doc.json if name.endswith(".json") else doc.data
@@ -86,12 +78,11 @@ def _compare(directory, case, *, records=None):
     host = documents_host(directory, records=records, folder="before")
     handler = _handler(host, records)
     documents = host.documents()
-    head = slug + "/head.json"
     previous = _contents(directory / "before" / slug)
     runs = {}
     times = {}
     for i, call in enumerate(case.calls, 1):
-        before = documents.read(head)
+        before = log_rows(documents, slug)
         actual = write_answer(handler, slug, call)
         expected = (directory / "answers" / f"{i}.txt").read_bytes().decode()
         after = _contents(directory / "after" / str(i) / slug)
@@ -141,12 +132,12 @@ def _compare(directory, case, *, records=None):
         else:
             assert actual == expected
             assert got == after
-        latest = documents.read(head)
+        latest = log_rows(documents, slug)
         if case.refused:
-            assert latest.revision == before.revision
+            assert latest == before
         if after != previous:
-            assert latest.json["n"] == before.json["n"] + 1
-            assert latest.json["op"] == call["args"]["op"]
+            assert latest[:-1] == before
+            assert latest[-1]["op"] == call["args"]["op"]
         previous = after
 
 
@@ -175,7 +166,7 @@ def test_undo_a_recorded_success(name, explicit):
     host = documents_host(root, folder="before")
     handler = _handler(host)
     docs = host.documents()
-    n = docs.read(f"{slug}/head.json").json["n"]
+    n = len(docs.versions(f"{slug}/design.json"))
     assert (
         write_answer(handler, slug, case.calls[0])
         == (root / "answers/1.txt").read_text()
@@ -222,7 +213,7 @@ def test_losing_writer_leaves_winners_documents_and_head(monkeypatch):
         "REFUSED BadInput: shown snapshot changed; reload"
     )
     assert revisions() == committed
-    assert docs.read("one/head.json").json["op"] == "profile"
+    assert log_rows(docs, "one")[-1]["op"] == "profile"
 
 
 @pytest.mark.parametrize("operation", ["undo", "history"])

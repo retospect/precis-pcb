@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `design.json` holds the board, placement, script, trace, routes, footprints and parts. History and undo use its store versions. Every store records changes in `log.jsonl`. `precis pcb convert-designs` converts 0.3.0 directory stores.
+
 - The document store is the package `mcp-dispatch-store` (0.1): the
   interface, the memory and directory stores, canonical JSON and the
   contract test `mcp_dispatch_store.testing.check_store`.

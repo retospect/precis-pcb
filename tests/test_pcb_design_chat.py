@@ -84,13 +84,13 @@ def test_view_distinguishes_instances_sharing_a_footprint_and_get_writes_nothing
     handler, page_edit, design
 ):
     hub, ref, context = _seed_page(handler, page_edit)
-    initial_head = design(ref.slug).stored["head.json"]
+    initial_head = design(ref.slug).stored["log.jsonl"]
     view = capture_page(hub.store)
     assert len({i["instance_id"] for i in view.instances}) == 2
     assert view.instances[0]["footprint"] == view.instances[1]["footprint"]
     assert view.instances[0]["footprint"]["id"] == {"ref_id": ref.id, "name": "local-R"}
     assert pcb_design.resolve_selection(view, context) == context
-    assert design(ref.slug).stored["head.json"] == initial_head
+    assert design(ref.slug).stored["log.jsonl"] == initial_head
     assert page_edit(ref.slug).applied_turns() == {}
     forged = copy.deepcopy(context)
     forged["selected"][0]["footprint"]["id"]["ref_id"] += 1
@@ -103,11 +103,11 @@ def test_proposal_requires_explicit_canonical_apply_and_atomic_history(
 ):
     hub, ref, context = _seed_page(handler, page_edit)
     before = design(ref.slug)
-    initial_head = before.stored["head.json"]
+    initial_head = before.stored["log.jsonl"]
     turn = proposal(hub, ref, context)
     assert not turn.applied and turn.valid and turn.proposal
     assert design(ref.slug) == before
-    assert design(ref.slug).stored["head.json"] == initial_head
+    assert design(ref.slug).stored["log.jsonl"] == initial_head
     assert turn.turn == "pcb-design-chat-selection_fixture~0"
     denied = design_turn.apply_proposal(
         hub,
@@ -128,8 +128,8 @@ def test_proposal_requires_explicit_canonical_apply_and_atomic_history(
     assert applied.applied, applied.error
     assert applied.revision == 1
     assert page_edit(ref.slug).applied_turns() == {turn.turn: 1}
-    applied_head = document(ref.slug, "head.json")
-    assert applied_head["previous"] == initial_head
+    applied_head = json.loads(document(ref.slug, "log.jsonl").splitlines()[-1])
+    assert design(ref.slug).log[:-1] == before.log
     assert applied_head["turn"] == turn.turn
     assert design(ref.slug).poses["R1"]["fixed"] == "xy"
     again = design_turn.apply_proposal(
@@ -141,7 +141,7 @@ def test_proposal_requires_explicit_canonical_apply_and_atomic_history(
     )
     assert not again.applied and again.error == "proposal already applied"
     assert page_edit(ref.slug).applied_turns() == {turn.turn: 1}
-    assert document(ref.slug, "head.json") == applied_head
+    assert json.loads(document(ref.slug, "log.jsonl").splitlines()[-1]) == applied_head
 
 
 @pytest.mark.parametrize("history", [True, False])
@@ -157,9 +157,7 @@ def test_applied_turn_alone_is_a_change(
     page.commit(before, "move", turn=turn.turn)
     saved = design(ref.slug)
     assert saved.revision() == before
-    assert saved.head["turn"] == turn.turn
-    if not history:
-        assert saved.log[-1]["turn"] == turn.turn
+    assert saved.log[-1]["turn"] == turn.turn
     again = design_turn.apply_proposal(
         Hub(store=page_edit(ref.slug)),
         kind="pcb",
@@ -198,7 +196,7 @@ def test_model_mutation_after_display_is_refused_without_history(
     def model(_):
         nonlocal edited_head
         handler.put(id=ref.slug, args={"op": "move", "refdes": "R1", "fixed": "rot"})
-        edited_head = design(ref.slug).stored["head.json"]
+        edited_head = design(ref.slug).stored["log.jsonl"]
         return json.dumps(
             {
                 "ops": [{"op": "move", "refdes": "R1", "fixed": "xy"}],
@@ -216,7 +214,7 @@ def test_model_mutation_after_display_is_refused_without_history(
             model_call=model,
         )
     assert page_edit(ref.slug).applied_turns() == {}
-    assert design(ref.slug).stored["head.json"] == edited_head
+    assert design(ref.slug).stored["log.jsonl"] == edited_head
     assert (
         records.get_ref(kind="conv", id=design_turn.conv_slug(ref.slug, kind="pcb"))
         is None
@@ -227,7 +225,7 @@ def test_simultaneous_duplicate_apply_commits_one_revision(
     handler, page_edit, design, document
 ):
     hub, ref, context = _seed_page(handler, page_edit)
-    initial_head = design(ref.slug).stored["head.json"]
+    original_log = design(ref.slug).log
     turn = proposal(hub, ref, context)
     barrier = threading.Barrier(2)
 
@@ -246,7 +244,7 @@ def test_simultaneous_duplicate_apply_commits_one_revision(
         rows = list(pool.map(apply, (0, 1)))
     assert sum(r.applied for r in rows) == 1, rows
     assert page_edit(ref.slug).applied_turns() == {turn.turn: 1}
-    assert document(ref.slug, "head.json")["previous"] == initial_head
+    assert design(ref.slug).log[:-1] == original_log
 
 
 def test_proposal_arrival_during_apply_serializes_without_corrupting_history(
@@ -294,7 +292,7 @@ def test_proposal_arrival_during_apply_serializes_without_corrupting_history(
             author="fixture",
             related_ref_id=ref.id,
             before_append=lambda _: seen.append(
-                document(ref.slug, "head.json")["turn"]
+                json.loads(document(ref.slug, "log.jsonl").splitlines()[-1])["turn"]
             ),
             meta={
                 "design_kind": "pcb",
@@ -330,7 +328,7 @@ def test_remove_recreate_refdes_refuses_old_instance_selection(
         saved.board["components"].insert(0, removed)
         saved.board["connections"] = wires
     hub = Hub(store=page_edit(ref.slug))
-    initial_head = design(ref.slug).stored["head.json"]
+    initial_head = design(ref.slug).stored["log.jsonl"]
     result = design_turn.apply_proposal(
         hub,
         kind="pcb",
@@ -340,7 +338,7 @@ def test_remove_recreate_refdes_refuses_old_instance_selection(
     )
     assert not result.applied
     assert page_edit(ref.slug).applied_turns() == {}
-    assert design(ref.slug).stored["head.json"] == initial_head
+    assert design(ref.slug).stored["log.jsonl"] == initial_head
 
 
 def test_foreign_conversation_namespace_is_not_appended(handler, page_edit, records):
@@ -386,7 +384,7 @@ def test_default_renderer_bytes_unchanged_and_manifest_targets_escape_identity(
 
 def test_geometry_move_and_no_collateral_rollback(handler, page_edit, design):
     hub, ref, context = _seed_page(handler, page_edit, placed=True)
-    initial_head = design(ref.slug).stored["head.json"]
+    initial_head = design(ref.slug).stored["log.jsonl"]
     # Exact authored local geometry, not a catalogue placeholder.
     view = capture_page(hub.store)
     context = {**view.context, "selected": [view.instances[0]]}
@@ -396,7 +394,7 @@ def test_geometry_move_and_no_collateral_rollback(handler, page_edit, design):
     )
     assert error is None, error
     assert design(ref.slug) == before
-    assert design(ref.slug).stored["head.json"] == initial_head
+    assert design(ref.slug).stored["log.jsonl"] == initial_head
 
 
 def test_unrelated_pcb_conv_is_hidden_and_refused_before_model_and_apply(
@@ -436,7 +434,7 @@ def test_unavailable_footprint_does_not_invent_identity_and_refuses_geometry(
     handler, page_edit, design
 ):
     hub, ref, _ = _seed_page(handler, page_edit, part="C999998")
-    initial_head = design(ref.slug).stored["head.json"]
+    initial_head = design(ref.slug).stored["log.jsonl"]
     view = capture_page(hub.store)
     item = view.instances[0]
     assert item["footprint"]["id"] is None and not item["footprint"]["available"]
@@ -445,7 +443,7 @@ def test_unavailable_footprint_does_not_invent_identity_and_refuses_geometry(
         hub, ref, context, [{"op": "move", "refdes": "R1", "x": 10}]
     )
     assert "trusted footprint" in (error or "")
-    assert design(ref.slug).stored["head.json"] == initial_head
+    assert design(ref.slug).stored["log.jsonl"] == initial_head
 
 
 def test_cached_library_uuid_and_volatile_stock_are_separate_from_instance_id(
@@ -544,7 +542,7 @@ def test_apply_superseded_and_changed_owner_link_refuse_without_partial_history(
     handler, page_edit, design, records
 ):
     hub, ref, context = _seed_page(handler, page_edit)
-    initial_head = design(ref.slug).stored["head.json"]
+    initial_head = design(ref.slug).stored["log.jsonl"]
     first = proposal(hub, ref, context)
     second = proposal(hub, ref, context, fixed="both")
     refused = design_turn.apply_proposal(
@@ -573,7 +571,7 @@ def test_apply_superseded_and_changed_owner_link_refuse_without_partial_history(
     )
     assert not denied.applied and "ownership" in (denied.error or "")
     assert page_edit(ref.slug).applied_turns() == {}
-    assert design(ref.slug).stored["head.json"] == initial_head
+    assert design(ref.slug).stored["log.jsonl"] == initial_head
 
 
 def test_invalid_context_refuses_before_any_model_call(handler, page_edit, records):
@@ -669,7 +667,7 @@ def test_real_handler_group_and_router_collateral_are_refused_and_rolled_back(
     hub = Hub(store=page_edit(ref.slug))
     before = capture_page(hub.store)
     original = design(ref.slug)
-    initial_head = design(ref.slug).stored["head.json"]
+    initial_head = design(ref.slug).stored["log.jsonl"]
     context = {
         **before.context,
         "selected": [next(i for i in before.instances if i["refdes"] == "R1")],
@@ -680,4 +678,4 @@ def test_real_handler_group_and_router_collateral_are_refused_and_rolled_back(
     assert "collateral/group/router" in (error or ""), error
     assert design(ref.slug) == original
     assert page_edit(ref.slug).applied_turns() == {}
-    assert design(ref.slug).stored["head.json"] == initial_head
+    assert design(ref.slug).stored["log.jsonl"] == initial_head

@@ -148,7 +148,7 @@ def test_copy_current_documents(tmp_path):
         )
         opts.func(opts)
 
-    source.write_json("one/board.json", {"current": 1}, expect=None)
+    source.write_json("one/design.json", {"current": 1}, expect=None)
     source.write_bytes("one/runs/r/artifact.bin", b"\x00\xff", expect=None)
     source.write_json("retired/archive/ref.json", None, expect=None)
     export("one")
@@ -156,12 +156,12 @@ def test_copy_current_documents(tmp_path):
     for name in target.names():
         assert target.read(name) == source.read(name)
     source.write_json(
-        "one/board.json", {"current": 2}, expect=source.revision("one/board.json")
+        "one/design.json", {"current": 2}, expect=source.revision("one/design.json")
     )
     with pytest.raises(SystemExit) as refused:
         export("one")
     assert refused.value.code == 3
-    assert target.read("one/board.json").json == {"current": 1}
+    assert target.read("one/design.json").json == {"current": 1}
     target.write_bytes("one/working.txt", b"keep", expect=None)
     target.write_json("one/checks/0001.json", {}, expect=None)
     export("--force")

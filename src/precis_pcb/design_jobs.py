@@ -104,13 +104,13 @@ class JobEdit(ArgumentEdit):
     def for_number(cls, host, records, number):
         docs = host.documents()
         slug = docs.slug_of(number)
-        if slug is None or docs.revision(f"{slug}/board.json") is None:
+        if slug is None or docs.revision(f"{slug}/design.json") is None:
             return None
         try:
             design = load_design(docs, slug)
         except DesignError:
             if (
-                docs.revision(f"{slug}/board.json") is None
+                docs.revision(f"{slug}/design.json") is None
                 or docs.thing(slug) != number
             ):
                 return None

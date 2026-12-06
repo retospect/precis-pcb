@@ -105,14 +105,14 @@ def test_widen_is_a_noop_when_copper_already_wide(
     host, records, handler, design
 ) -> None:
     ref = _seed(host, records, handler)
-    before = design(ref.slug).head["n"]
+    before = len(design(ref.slug).log)
     first = pcb_loop._widen_power_copper(records, handler, ref)
     assert first["changed"] == 2
-    head = design(ref.slug).head
-    assert head["n"] == before + 1 and head["op"] == "route"
+    log = design(ref.slug).log
+    assert len(log) == before + 1 and log[-1]["op"] == "route"
     # second pass: nothing left under target — no rewrite, no DRC
     # bracket in the report.
     second = pcb_loop._widen_power_copper(records, handler, ref)
     assert second["changed"] == 0
     assert "drc_pre" not in second
-    assert design(ref.slug).head == head
+    assert design(ref.slug).log == log

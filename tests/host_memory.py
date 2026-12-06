@@ -118,6 +118,7 @@ class _Designs(MemoryStore):
                 for name, revision in made.items()
                 if revision != before.get(name)
             )
+            # For PCB the namespace describes a live thing exactly while design.json exists.
             descriptions = {
                 slug: self._namespace.describe(slug, self._read_current)
                 for slug in slugs

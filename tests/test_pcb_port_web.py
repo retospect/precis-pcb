@@ -23,7 +23,7 @@ from precis.utils.llm.router import LlmRequest
 from precis_pcb.design_web import PageEdit
 from precis_pcb.web import pcb_design, pcb_parts, quest_board, routes
 from tests.host_fixtures import recording_host as _host
-from tests.port_data import recording
+from tests.port_data import log_rows, recording
 from tests.port_reads import DESIGNS
 from tests.port_web import (
     LEFT_OUT,
@@ -137,7 +137,7 @@ def _clock_inputs(patch, case, folder, meta):
 
         patch.setattr("precis_pcb.design_web.datetime", Clock)
     if "import_time" in differs:
-        board = json.loads((folder / "after" / "1" / slug / "board.json").read_bytes())
+        board = _contents(folder / "after" / "1" / slug)["design.json"]["board"]
         _clock(
             patch,
             "precis_pcb.ingest.pcb_epro",
@@ -374,95 +374,48 @@ def _check_pour_rounding(actual, expected):
     assert candidate == expected
 
 
-def _export_head(contents):
-    from hashlib import sha256
-
+def _compare_history(
+    docs, slug, root, contents, after, prior_checks, units, turn, previous
+):
     from precis_pcb.design_files import content_hash, design_revision
 
-    return dict(
-        form=1,
-        n=1,
-        state=1,
-        op="put",
-        previous=None,
-        checks=sum(k.startswith("checks/") for k in contents),
-        snapshots=sum(k.startswith("snapshots/") for k in contents),
-        revision=design_revision(
-            contents["board.json"],
-            contents["placement.json"],
-            contents.get("trace.json"),
-        ),
-        documents={
-            k: sha256(v).hexdigest() if isinstance(v, bytes) else content_hash(v)
-            for k, v in contents.items()
-            if "/" not in k
-        },
-    )
-
-
-def _compare_history(
-    docs, slug, root, contents, after, prior_checks, units, turn, expected_log
-):
-    from precis_pcb.design_files import design_documents
-
-    head_name = slug + "/head.json"
+    old_log = root / "log.jsonl"
+    if old_log.exists():
+        assert docs.read_bytes(f"{slug}/log.jsonl").startswith(old_log.read_bytes())
+    log = log_rows(docs, slug)
+    assert log[: len(previous)] == previous
+    changes = log[len(previous) :]
+    assert [row["op"] for row in changes] == units
     if not contents:
-        assert docs.revision(head_name) is None and not (root / "head.json").exists()
+        assert not log
         return
-    # SQL exports start at a fresh "put". Check all its fields and the
-    # document writer's actual parent, op, sequence and undo state.
-    exported = json.loads((root / "head.json").read_bytes())
-    assert exported == _export_head(after)
-    head = docs.read(head_name).json
-    parent = docs.read(head_name, head["previous"]).json if head["previous"] else None
-    n = parent["n"] + 1 if parent else 1
-    state = n
-    if parent and design_documents(parent["documents"]) == design_documents(
-        head["documents"]
-    ):
-        state = parent["state"]
-    assert head == dict(
-        _export_head(contents),
-        previous=head["previous"],
-        n=n,
-        state=state,
-        op=units[-1] if units else head["op"],
-        **({"turn": turn} if turn is not None else {}),
+    value = contents["design.json"]
+    assert log[-1]["after"] == design_revision(
+        value["board"], value["placement"], value.get("trace")
     )
-
-    log_file = root / "log.jsonl"
-    exported_log = log_file.read_bytes() if log_file.exists() else b""
-    log_name = slug + "/log.jsonl"
-    log = docs.read(log_name).data if docs.revision(log_name) else b""
-    assert log.startswith(exported_log)
-    extra = [json.loads(row) for row in log[len(exported_log) :].splitlines()]
-    lost = {
-        check["run"]: [check["for"], check["routes"]]
-        for key, check in prior_checks.items()
-        if check["for"] is not None and after[key]["for"] is None
-    }
-    if lost:
-        expected_log.append(
-            dict(
-                at="2000-01-01T00:00:00+00:00",
-                op=units[-1],
-                before=parent["revision"],
-                after=head["revision"],
-                check_stamps=lost,
-            )
-        )
-    assert extra == expected_log
+    if changes:
+        for index, row in enumerate(changes, len(previous)):
+            assert row["before"] == (log[index - 1]["after"] if index else None)
+            assert datetime.fromisoformat(row["at"]).tzinfo is not None
+        assert changes[-1].get("turn") == turn
+        if "version" in changes[-1]:
+            assert changes[-1]["version"] == content_hash(value)
+        lost = {
+            check["run"]: [check["for"], check["routes"]]
+            for key, check in prior_checks.items()
+            if check["for"] is not None and after[key]["for"] is None
+        }
+        assert changes[-1].get("check_stamps", {}) == lost
 
 
 def _compare(case, folder, meta, host, records, client):
     slug = meta["slug"]
     docs = host.documents()
-    if docs.revision(slug + "/board.json") is not None:
+    if docs.revision(slug + "/design.json") is not None:
         assert docs.thing(slug) == meta["ref_id"]
     assert len(meta["requests"]) == len(case.requests)
     open_differences = []
     turn = None
-    expected_log = []
     host.jobs.assigned_numbers = [
         job["ref_id"] for group in meta["jobs"] for job in group
     ]
@@ -476,7 +429,7 @@ def _compare(case, folder, meta, host, records, client):
         host.models.answers.extend(
             SimpleNamespace(text=case.model, error=None) for _ in models
         )
-        previous = docs.revision(slug + "/head.json")
+        previous = log_rows(docs, slug)
         prior_checks = {
             p.removeprefix(slug + "/"): docs.read(p).json
             for p in docs.names(slug + "/checks/")
@@ -538,24 +491,18 @@ def _compare(case, folder, meta, host, records, client):
         if sent[0] != "GET":
             after = _contents(folder / "after" / str(index) / slug)
             contents = _documents(docs, slug)
-            if case.name == "005-import-open" and contents.get(
-                "routes.json"
-            ) != after.get("routes.json"):
-                assert contents.keys() == after.keys()
-                assert {k: v for k, v in contents.items() if k != "routes.json"} == {
-                    k: v for k, v in after.items() if k != "routes.json"
-                }
-                _check_pour_rounding(contents["routes.json"], after["routes.json"])
+            if case.name == "005-import-open" and contents["design.json"].get(
+                "routes"
+            ) != after["design.json"].get("routes"):
+                candidate = deepcopy(contents)
+                routes = candidate["design.json"]["routes"]
+                candidate["design.json"]["routes"] = after["design.json"]["routes"]
+                assert candidate == after
+                _check_pour_rounding(routes, after["design.json"]["routes"])
                 open_differences.append("routes.json")
             else:
                 assert contents == after
-        units = []
-        current = docs.revision(slug + "/head.json")
-        while current != previous:
-            assert current is not None
-            head = docs.read(slug + "/head.json", current).json
-            units.insert(0, head["op"])
-            current = head["previous"]
+        units = [row["op"] for row in log_rows(docs, slug)[len(previous) :]]
         expected_units = {
             ("003-create-open", 1): ["put"],
             ("005-import-open", 1): ["put", "put"],
@@ -577,7 +524,7 @@ def _compare(case, folder, meta, host, records, client):
                 prior_checks,
                 units,
                 turn,
-                expected_log,
+                previous,
             )
     if isinstance(records, _Records):
         assert not records.forbidden
@@ -613,7 +560,7 @@ def test_read_write_and_download_without_design_tables(tmp_path):
         "pinned"
     ]
     assert client.get("/pcb/board/fab.zip").content.startswith(b"PK")
-    assert host.documents().read("board/head.json").json["op"] == "pin"
+    assert log_rows(host.documents(), "board")[-1]["op"] == "pin"
     assert not records.forbidden
 
 
@@ -640,12 +587,14 @@ def test_note_loses_race_before_publication(tmp_path, monkeypatch):
     assert response.status_code == 400
     assert response.json() == {"error": STALE_EDIT}
     assert winner == _revisions(docs)
-    assert docs.read("board/head.json").json["op"] == "pin"
+    assert log_rows(docs, "board")[-1]["op"] == "pin"
     assert not host.models.requests
     assert not records.forbidden
 
 
-@pytest.mark.parametrize("history", [True, False], ids=["head-versions", "log"])
+@pytest.mark.parametrize(
+    "history", [True, False], ids=["with-history", "without-history"]
+)
 def test_chat_apply_from_the_same_loaded_head(history, monkeypatch):
     from precis.dispatch import Hub
     from precis_pcb import design_ops
@@ -674,7 +623,7 @@ def test_chat_apply_from_the_same_loaded_head(history, monkeypatch):
     )
     before = write_design(docs, design, expect=None)
     page = PageEdit.open(host, records, "board")
-    assert "turn" not in page.design.head
+    assert "turn" not in page.design.log[-1]
     view = _page_view(host, records, "board")
     ops = [{"op": "move", "refdes": "R1", "fixed": "xy"}]
     proposal = design_turn.run_turn(
@@ -696,30 +645,29 @@ def test_chat_apply_from_the_same_loaded_head(history, monkeypatch):
     other = PageEdit.open(host, records, "board")
     winner = apply(page, view.token)
     assert winner.applied, winner.error
-    saved = docs.read("board/head.json")
-    assert saved.json["turn"] == turn and saved.json["op"] == "move"
-    if history:
-        assert docs.revision("board/log.jsonl") is None
-    else:
-        (line,) = docs.read_bytes("board/log.jsonl").splitlines()
-        change = json.loads(line)
-        assert datetime.fromisoformat(change.pop("at")).tzinfo is not None
-        assert change == dict(
-            op="move", before=before, after=saved.json["revision"], turn=turn
-        )
+    saved = docs.read("board/log.jsonl")
+    change = json.loads(saved.data.splitlines()[-1])
+    assert datetime.fromisoformat(change.pop("at")).tzinfo is not None
+    assert change == dict(
+        op="move",
+        before=before,
+        after=page.design.revision(),
+        version=docs.revision("board/design.json"),
+        turn=turn,
+    )
     loser = apply(other, view.token)
     assert (
         not loser.applied
         and loser.error == "shown PCB snapshot changed; reload and select again"
     )
-    assert docs.revision("board/head.json") == saved.revision
+    assert docs.revision("board/log.jsonl") == saved.revision
 
     def check_refused():
         fresh = PageEdit.open(host, records, "board")
         assert design_turn.pending_proposal(fresh, slug="board") is None
         again = apply(fresh, _page_view(host, records, "board").token)
         assert not again.applied and again.error == "proposal already applied"
-        assert docs.revision("board/head.json") == fresh.design.stored["head.json"]
+        assert docs.revision("board/log.jsonl") == fresh.design.stored["log.jsonl"]
 
     check_refused()
     if history:
@@ -730,7 +678,7 @@ def test_chat_apply_from_the_same_loaded_head(history, monkeypatch):
             docs, "board", {"op": "move", "refdes": "R1", "fixed": "rot"}
         )
         assert restored.after == before
-    assert "turn" not in docs.read("board/head.json").json
+    assert "turn" not in log_rows(docs, "board")[-1]
     check_refused()
     assert not records.forbidden
 

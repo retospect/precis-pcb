@@ -8,12 +8,22 @@ from pathlib import Path
 
 from mcp_dispatch_store import Delete, DirectoryStore, Write, check_name, is_json_name
 
-from precis_pcb.design_files import ARCHIVE, BOARD, _own
+from precis_pcb import convert_designs
+from precis_pcb.design_files import ARCHIVE, DESIGN, _own, _refuse_legacy
 
 
 def add_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:
     parser = sub.add_parser("pcb", help="Copy PCB design documents.")
-    export = parser.add_subparsers(dest="pcb_cmd", required=True).add_parser(
+
+    commands = parser.add_subparsers(dest="pcb_cmd", required=True)
+    convert = commands.add_parser(
+        "convert-designs", help="Convert 0.3 designs into a separate directory store."
+    )
+    convert.add_argument("--from", dest="source", required=True, type=Path)
+    convert.add_argument("--to", dest="dest", required=True, type=Path)
+    convert.add_argument("slugs", nargs="*", metavar="SLUG")
+    convert.set_defaults(func=run)
+    export = commands.add_parser(
         "export-files", help="Copy current designs from a directory store."
     )
     export.add_argument("root", type=Path, help="Destination directory.")
@@ -44,10 +54,10 @@ def _copy(source, destination, slug, force):
         raise ValueError(f"expected a design slug, got {slug!r}")
     prefix = slug + "/"
     names = source.names(prefix)
-    if prefix + BOARD not in names and not any(
-        name.startswith(prefix + ARCHIVE) for name in names
-    ):
-        raise ValueError("no documents for this design")
+    if prefix + DESIGN not in names:
+        _refuse_legacy(source, prefix)
+        if not any(name.startswith(prefix + ARCHIVE) for name in names):
+            raise ValueError("no documents for this design")
     # Replace files of the design, preserving unrelated files in its directory.
     owned = {prefix + local for local in _own(destination, prefix)}
     incoming = set(names)
@@ -75,6 +85,9 @@ def _copy(source, destination, slug, force):
 
 
 def run(args: argparse.Namespace) -> None:
+    if args.pcb_cmd == "convert-designs":
+        convert_designs.run(args)
+        return
     try:
         source = DirectoryStore(args.source)
         dest = DirectoryStore(args.root, create=True)
@@ -83,7 +96,7 @@ def run(args: argparse.Namespace) -> None:
             designs = set()
             for name in source.names():
                 slug, _, local = name.partition("/")
-                if local == BOARD or local.startswith(ARCHIVE):
+                if local == DESIGN or local.startswith(ARCHIVE):
                     designs.add(slug)
             slugs = sorted(designs)
     except (OSError, ValueError) as exc:

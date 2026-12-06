@@ -1,0 +1,19 @@
+{
+ "at": "2026-12-05T12:00:00+00:00",
+ "findings": [
+  {
+   "detail": "pairwise IPC-2221B voltage spacing was NOT applied to pairs involving these nets — a missing annotation is not 0 V, so the pair was checked on the per-net clearance floors alone: LED_A. Set working_voltage_v on them (0 is a valid annotation for a net tied to chassis/ground).",
+   "margin_mm": null,
+   "objects": [{"net": "LED_A"}],
+   "rule": "voltage_spacing_unknown",
+   "severity": "warn",
+   "where": "1 net(s) with no working_voltage_v"
+  }
+ ],
+ "for": "6e93726dc16817a4cd8f05451b0ab144d0fec692c8356c4c9e2d77492dc64b7f",
+ "form": 1,
+ "phase": "placed",
+ "routes": "8efdfd8420e25254968b7f51dc85b37949ecd538a068358ceb708cf79edefb5e",
+ "run": "0001",
+ "scope": "full"
+}

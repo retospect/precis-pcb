@@ -1498,7 +1498,7 @@ def test_stackup_default_content(handler, document):
     board = target.store.pcb_load(ref.id)["board"]
     assert board["stackup"] == DEFAULT_STACKUP
     assert board["fold_lines"] == []
-    assert document("sensor-node", "board.json").get("fold_lines", []) == []
+    assert document("sensor-node", "design.json")["board"].get("fold_lines", []) == []
 
 
 def test_domain_defaults_electrical_and_accepts_explicit(handler, design):

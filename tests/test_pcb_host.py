@@ -5,7 +5,14 @@ from types import SimpleNamespace
 
 import mcp_dispatch_store as docstore
 import pytest
-from mcp_dispatch_store import ANY, Delete, DirectoryStore, RevisionConflict, Write
+from mcp_dispatch_store import (
+    ANY,
+    Delete,
+    DirectoryStore,
+    MemoryStore,
+    RevisionConflict,
+    Write,
+)
 from mcp_dispatch_store.testing import check_store
 
 from precis_pcb.design_files import load_design, write_design
@@ -60,7 +67,7 @@ def test_design_lifetime():
         "Signal test (PCB design). 2 parts: LED, R1. Nets: LED_A, VIN.",
         {"parts": 2, "nets": 2, "phase": "placed"},
     )
-    board = "blinky/board.json"
+    board = "blinky/design.json"
     revision = documents.read(board).revision
     assert documents.versions(board)[0].by == "author"
     documents.delete(board, expect=revision)
@@ -77,14 +84,12 @@ def test_design_lifetime():
 
 
 def test_names_and_absent_board():
+    docs = MemoryHost().documents()
+    docs.write_json("archived/board.json", {"title": "Legacy"}, expect=None)
+    assert docs.thing("archived") is None
     assert NAMESPACE.name == "pcb"
     for local in (
-        "board.json",
-        "placement.json",
-        "main.py",
-        "parts.json",
-        "footprints.json",
-        "routes.json",
+        "design.json",
         "checks/0001.json",
         "snapshots/0012.json",
         "order.json",
@@ -95,19 +100,33 @@ def test_names_and_absent_board():
         "runs/123/summary.txt",
         "runs/123/run.json",
         "runs/abc/files/pins.json",
-        "head.json",
         "out/fab.zip",
     ):
         assert NAMESPACE.design_of(f"sensor-2/{local}") == "sensor-2"
     for name in (
-        "board.json",
+        "design.json",
         "sensor-2",
         "sensor-2/",
         "sensor-2/runs//pins.json",
-        "../board.json",
+        "../design.json",
     ):
         assert NAMESPACE.design_of(name) is None
     assert NAMESPACE.describe("sensor-2", lambda name: None) is None
+
+
+def test_the_old_layout_describes_no_live_design():
+    # A store that skipped `precis pcb convert-designs` holds the seven old
+    # documents of a design and no design.json: the host sees no live
+    # design there, not a half-read one.
+    store = MemoryStore()
+    for name in ("board", "placement", "routes", "footprints", "parts"):
+        store.write_json(f"sensor-2/{name}.json", {"form": 1}, expect=None)
+    store.write_json("sensor-2/head.json", {"form": 1, "n": 1}, expect=None)
+
+    def read(name):
+        return store.read(name) if store.revision(name) is not None else None
+
+    assert NAMESPACE.describe("sensor-2", read) is None
 
 
 class _TestNamespace:
@@ -115,7 +134,7 @@ class _TestNamespace:
     design_of = staticmethod(NAMESPACE.design_of)
 
     def describe(self, slug, read):
-        board = read(f"{slug}/board.json")
+        board = read(f"{slug}/design.json")
         return Described(data={}, **board.json) if board else None
 
 
@@ -123,7 +142,7 @@ class _TestNamespace:
 def test_thing_keeps_its_identity(retire_first):
     host = MemoryHost(_TestNamespace())
     docs = host.documents()
-    board = "test/board.json"
+    board = "test/design.json"
     original = {"title": "Original", "text": "", "identity": "original"}
     docs.write_json(board, original, expect=None)
     old = docs.thing("test")
@@ -151,7 +170,7 @@ def test_thing_keeps_its_identity(retire_first):
 def test_identity_none_is_never_revived_by_a_put():
     host = MemoryHost(_TestNamespace())
     docs = host.documents()
-    board = "test/board.json"
+    board = "test/design.json"
     plain = {"title": "Original", "text": "", "identity": None}
     docs.write_json(board, plain, expect=None)
     old = docs.thing("test")
@@ -177,9 +196,9 @@ def test_search():
         ("retired", "Signal clock", ""),
     ):
         docs.write_json(
-            f"{slug}/board.json", {"title": title, "text": text}, expect=None
+            f"{slug}/design.json", {"title": title, "text": text}, expect=None
         )
-    docs.delete("retired/board.json", expect=ANY)
+    docs.delete("retired/design.json", expect=ANY)
     query = "  sIgNaL\tCLOCK "
     hits = docs.search(query, limit=10)
     assert all(isinstance(hit, Found) for hit in hits)
@@ -197,15 +216,17 @@ def test_search():
 def test_search_card_orders_distinct_labels_and_limits_nets():
     host = MemoryHost()
     host.documents().write_json(
-        "demo/board.json",
+        "demo/design.json",
         {
-            "title": "Demo",
-            "batch": {
-                "components": [
-                    {"refdes": "U1", "label": "amp"},
-                    {"refdes": "U2", "label": "amp"},
-                ],
-                "nets": [{"name": str(i)} for i in reversed(range(10))],
+            "board": {
+                "title": "Demo",
+                "batch": {
+                    "components": [
+                        {"refdes": "U1", "label": "amp"},
+                        {"refdes": "U2", "label": "amp"},
+                    ],
+                    "nets": [{"name": str(i)} for i in reversed(range(10))],
+                },
             },
         },
         expect=None,
@@ -230,7 +251,7 @@ def test_callbacks_observe_only_committed_changes():
 
         def describe(self, slug, read):
             descriptions.append(slug)
-            board = read(f"{slug}/board.json")
+            board = read(f"{slug}/design.json")
             if board is None:
                 return None
             note = read(f"{slug}/notes.jsonl")
@@ -241,14 +262,14 @@ def test_callbacks_observe_only_committed_changes():
     docs.apply(
         iter(
             [
-                Write("a/board.json", "A", expect=None),
-                Write("b/board.json", "B", expect=None),
+                Write("a/design.json", "A", expect=None),
+                Write("b/design.json", "B", expect=None),
                 Write("a/notes.jsonl", b"first", expect=None),
                 Write("shared.txt", b"none", expect=None),
             ]
         )
     )
-    assert names == ["a/board.json", "b/board.json", "a/notes.jsonl", "shared.txt"]
+    assert names == ["a/design.json", "b/design.json", "a/notes.jsonl", "shared.txt"]
     assert descriptions == ["a", "b"]
     assert host.described(1) == Described("A", "first", {})
     assert host.described(2) == Described("B", "", {})
@@ -257,15 +278,15 @@ def test_callbacks_observe_only_committed_changes():
     with pytest.raises(RevisionConflict):
         docs.apply(
             [
-                Delete("b/board.json", expect=ANY),
-                Write("a/board.json", "wrong", expect=None),
+                Delete("b/design.json", expect=ANY),
+                Write("a/design.json", "wrong", expect=None),
             ]
         )
     assert not names and not descriptions
     assert host.described(1) == Described("A", "first", {})
     assert host.described(2) == Described("B", "", {})
     docs.write_bytes("a/notes.jsonl", b"second", expect=ANY)
-    docs.write_json("b/board.json", "new", expect=ANY)
+    docs.write_json("b/design.json", "new", expect=ANY)
     assert descriptions == ["a", "b"]
     assert host.described(1) == Described("A", "second", {})
     assert host.described(2) == Described("new", "", {})

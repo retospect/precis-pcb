@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from mcp_dispatch_store import BadName, check_name
 
-from precis_pcb.design_files import HEAD, LOG, Design
+from precis_pcb.design_files import LOG, Design
 from precis_pcb.design_jobs import ArgumentEdit, selectable_rows
 from precis_pcb.design_reader import EditReader
 
@@ -37,29 +37,14 @@ class PageEdit(ArgumentEdit):
 
     def applied_turns(self) -> dict[str, int]:
         """Number applied proposals in order, through the change this page loaded."""
-        source = HEAD if self.documents.history else LOG
-        loaded = (self.design.stored or {}).get(source)
+        loaded = (self.design.stored or {}).get(LOG)
         if self._chat_history is not None and self._chat_history[0] == loaded:
             return self._chat_history[1]
-        turns = []
-        if self.documents.history and loaded is not None:
-            name = f"{self.design.slug}/{HEAD}"
-            revision = loaded
-            for version in self.documents.versions(name):
-                if version.revision == revision:
-                    head = self.documents.read(name, revision).json
-                    if "turn" in head:
-                        turns.append(head["turn"])
-                    revision = head["previous"]
-                    if revision is None:
-                        break
-            turns.reverse()
-        elif not self.documents.history:
-            turns = [
-                turn
-                for line in self.design.log
-                if isinstance(turn := line.get("turn"), str)
-            ]
+        turns = [
+            line["turn"]
+            for line in self.design.log
+            if isinstance(line.get("turn"), str)
+        ]
         applied = {turn: number for number, turn in enumerate(turns, 1)}
         self._chat_history = loaded, applied
         return applied
@@ -67,9 +52,9 @@ class PageEdit(ArgumentEdit):
     def require_current(
         self, message="shown PCB snapshot changed; reload and select again"
     ):
-        if self.documents.revision(self.design.slug + "/head.json") != (
+        if self.documents.revision(self.design.slug + "/log.jsonl") != (
             self.design.stored or {}
-        ).get("head.json"):
+        ).get(LOG):
             raise ValueError(message)
 
     def get_ref(self, *, kind, id, conn=None, **options):

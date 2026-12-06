@@ -20,8 +20,8 @@ from mcp_dispatch_store import canonical_json
 from precis_pcb import design_ops, generators, geom, local, route_state, rows
 from precis_pcb.capabilities import validate_class_voltage
 from precis_pcb.design_files import (
-    BOARD,
-    HEAD,
+    DESIGN,
+    LOG,
     POSE_KEYS,
     Design,
     content_hash,
@@ -391,7 +391,7 @@ class DocumentRefs:
         number = self.documents.thing(slug)
         if number is None or (isinstance(id, int) and number != id):
             return None
-        if self.documents.revision(f"{slug}/board.json") is None:
+        if self.documents.revision(f"{slug}/design.json") is None:
             return None
         return SimpleNamespace(id=number, slug=slug)
 
@@ -509,10 +509,8 @@ class ViewReader(BoardGraphReader):
         created_at = updated_at = None
         if self.documents.history:
             prefix = self.design.slug + "/"
-            board = self.documents.versions(prefix + BOARD)
-            latest = (
-                self.documents.versions(prefix + HEAD) if self.design.head else board
-            )
+            board = self.documents.versions(prefix + DESIGN)
+            latest = self.documents.versions(prefix + LOG) or board
             created_at = board[-1].at if board else None
             updated_at = latest[0].at if latest else None
         return SimpleNamespace(
@@ -637,6 +635,8 @@ class ViewReader(BoardGraphReader):
         self._one(ref_id)
         events = []
         for row in reversed(self.design.log):
+            if row["op"] == "convert" and "version" in row:
+                continue  # Migration preserves the source event view.
             if source is not None and row.get("source") != source:
                 continue
             if len(events) >= limit:
@@ -1001,8 +1001,10 @@ class EditReader(ViewReader):
             if footprint_replaced:
                 # The table revision includes the cache row's fetched_at.
                 # A board edit or undo cannot restore that catalogue state.
-                if check["run"] in origins:
-                    lost[check["run"]] = [None, None]
+                if check["for"] is not None:
+                    lost[check["run"]] = [check["for"], check["routes"]]
+                elif check["run"] in origins:
+                    lost[check["run"]] = origins[check["run"]]
                 check.update({"for": None, "routes": None})
                 continue
             if check.get("phase") is None and check is not design.checks[-1]:
@@ -1011,7 +1013,7 @@ class EditReader(ViewReader):
             stamp = origins.get(run)
             if check["for"] is not None:
                 stamp = [check["for"], check["routes"]]
-                if stamp != [revision, routed] and origins.get(run) != stamp:
+                if stamp != [revision, routed]:
                     lost[run] = stamp
             if stamp:
                 design_ops.project_check(check, stamp, revision, routed)
@@ -1024,19 +1026,15 @@ class EditReader(ViewReader):
         ):
             require_current_documents(self.documents, design)
             return
-        if lost or not self.documents.history:
-            change = {
-                "op": op,
-                "at": datetime.now(UTC).isoformat(),
-                "before": before,
-                "after": revision,
-            }
-            if lost:
-                change["check_stamps"] = lost
-            if turn is not None and not self.documents.history:
-                change["turn"] = turn
-            design.log.append(change)
-        write_design(self.documents, design, expect=before, op=op, turn=turn)
+        write_design(
+            self.documents,
+            design,
+            expect=before,
+            op=op,
+            turn=turn,
+            at=datetime.now(UTC).isoformat(),
+            check_stamps=lost,
+        )
         self._loaded_content = self._content_hash()
 
 

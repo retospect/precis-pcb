@@ -21,7 +21,7 @@ from precis_pcb.topoplace.runstore import manifest_run_hash
 from tests.host_fixtures import job_recording_records as _records
 from tests.host_fixtures import memory_job as _memory_job
 from tests.host_fixtures import recording_host as _host
-from tests.port_data import recording
+from tests.port_data import log_rows, recording
 from tests.port_jobs import (
     JOB_DIFFERS,
     JOB_LIVE_ONLY,
@@ -149,10 +149,9 @@ def _compare(case, folder, records, meta, expected, after, *, board_id=None):
     slug = meta["slug"]
     docs = host.documents()
     _restore(docs, folder)
-    if docs.revision(slug + "/board.json") is not None:
+    if docs.revision(slug + "/design.json") is not None:
         assert docs.thing(slug) == meta["params"]["pcb_ref_id"]
-    head = slug + "/head.json"
-    previous = docs.revision(head)
+    previous = log_rows(docs, slug)
     if board_id is not None:
         reader = _job_store(SimpleNamespace(host=host, store=records), meta["ref_id"])
         graph = _topo_graph(reader, meta["ref_id"])
@@ -174,15 +173,9 @@ def _compare(case, folder, records, meta, expected, after, *, board_id=None):
         actual = _memory_job(host, records, case, meta)
     got = _documents(docs, slug)
     assert got == after
-    # Export heads describe fresh exports. Check the actual lineage from the
-    # loaded head for the units that changed documents.
-    ops = []
-    current = docs.revision(head)
-    while current != previous:
-        commit = docs.read(head, current).json
-        ops.append(commit["op"])
-        current = commit["previous"]
-        assert current is not None or previous is None
+    latest = log_rows(docs, slug)
+    assert latest[: len(previous)] == previous
+    ops = [entry["op"] for entry in latest[len(previous) :]]
     if case.job_type == "pcb_place":
         if case.fails and case.name != "024-place-route-off-board":
             units = []
@@ -199,7 +192,7 @@ def _compare(case, folder, records, meta, expected, after, *, board_id=None):
         units = ["review"] if "new_run" in JOB_DIFFERS.get(case.name, ()) else []
     else:
         units = ["argue"] if "note_time" in JOB_DIFFERS.get(case.name, ()) else []
-    assert list(reversed(ops)) == units
+    assert ops == units
     if board_id is not None and actual != expected:
         # The manifest's two hashes are computed for the number each path
         # read, then every event, file and document compares equal.
@@ -379,7 +372,7 @@ def test_host_job_never_reads_design_tables(name, op):
     ] == ["job_summary"]
     assert all(event["call"] != "record_failure" for event in result["events"])
     assert not records.unexpected
-    assert host.documents().read("test-board/head.json").json["op"] == op
+    assert log_rows(host.documents(), "test-board")[-1]["op"] == op
     if op == "review":
         records.checklist_verdict_insert.assert_called_once()
 

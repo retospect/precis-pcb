@@ -19,7 +19,7 @@ from precis_pcb.design_reader import RecordsRequired
 from tests.host_fixtures import MemoryHost
 from tests.host_fixtures import op_recording_records as _records
 from tests.host_fixtures import recording_host as _host
-from tests.port_data import recording
+from tests.port_data import converted, log_rows, recording
 from tests.port_ops import (
     LEFT_OUT,
     OP_DIFFERS,
@@ -80,18 +80,15 @@ def test_case_names_are_unique():
 
 
 def _restore(docs, folder):
-    changes = []
-    for path in sorted(folder.rglob("*")):
-        name = path.relative_to(folder)
-        if path.is_file() and "archive" not in name.parts:
-            data = path.read_bytes()
-            changes.append(
-                Write(
-                    name.as_posix(),
-                    json.loads(data) if path.suffix == ".json" else data,
-                    expect=docs.revision(name.as_posix()),
-                )
-            )
+    seed = converted(folder)
+    changes = [
+        Write(
+            name,
+            seed.read_json(name) if name.endswith(".json") else seed.read_bytes(name),
+            expect=docs.revision(name),
+        )
+        for name in seed.names()
+    ]
     present = {c.name for c in changes}
     changes.extend(
         Delete(n, expect=docs.revision(n)) for n in docs.names() if n not in present
@@ -175,21 +172,21 @@ def _compare(directory, case, records=None):
             )
         if "fork_time" in fields:
             copy = slug + "-copy"
-            contents = got[copy]
-            board = contents["board.json"]
+            contents = got[copy]["design.json"]
+            board = contents["board"]
             stamp = board["batch"]["meta"]["forked_from"]
             if fork_at is None:
                 fork_at = stamp["at"]
                 assert datetime.fromisoformat(fork_at).tzinfo is not None
             assert stamp["at"] == fork_at
-            assert contents["routes.json"]["for"] == design_revision(
-                board, contents["placement.json"], contents.get("trace.json")
+            assert contents["routes"]["for"] == design_revision(
+                board, contents["placement"], contents.get("trace")
             )
-            stamp["at"] = after[copy]["board.json"]["batch"]["meta"]["forked_from"][
-                "at"
-            ]
-            contents["routes.json"]["for"] = design_revision(
-                board, contents["placement.json"], contents.get("trace.json")
+            stamp["at"] = after[copy]["design.json"]["board"]["batch"]["meta"][
+                "forked_from"
+            ]["at"]
+            contents["routes"]["for"] = design_revision(
+                board, contents["placement"], contents.get("trace")
             )
         if "order_time" in fields:
             order = got[slug]["order.json"]["jlc_order"]
@@ -311,7 +308,9 @@ def test_fork_and_edit_keeps_the_source_head():
     )
     assert {n: docs.revision(n) for n in docs.names("pins/")} == before
     assert (
-        docs.read("copy/board.json").json["batch"]["components"][0]["pins"][0]["name"]
+        docs.read("copy/design.json").json["board"]["batch"]["components"][0]["pins"][
+            0
+        ]["name"]
         == "X"
     )
 
@@ -321,7 +320,7 @@ def test_recreated_slug_starts_a_new_history():
     handler = _handler(host)
     _pin_board(handler)
     docs = host.documents()
-    head = docs.read("pins/head.json")
+    head = docs.read("pins/log.jsonl")
     number = docs.thing("pins")
     handler.delete(id="pins")
     handler.put(id="pins", title="Replacement")
@@ -332,7 +331,7 @@ def test_recreated_slug_starts_a_new_history():
     history = handler.get(id="pins", view="history").body.splitlines()
     assert len(history) == 1 and history[0].startswith("1 put ")
     assert docs.read(head.name, head.revision).data == head.data
-    assert docs.read("pins/board.json").json["batch"]["components"] == []
+    assert docs.read("pins/design.json").json["board"]["batch"]["components"] == []
 
 
 @pytest.mark.parametrize(
@@ -377,7 +376,7 @@ def test_two_pin_renames_compete_for_one_head(monkeypatch):
         == "REFUSED BadInput: shown snapshot changed; reload"
     )
     assert _revisions(docs) == committed
-    assert docs.read("pins/head.json").json["op"] == "pin_rename"
+    assert log_rows(docs, "pins")[-1]["op"] == "pin_rename"
 
 
 def test_delete_passes_the_reason_to_host_records():
@@ -438,4 +437,4 @@ def test_stale_review_does_not_queue(monkeypatch):
     with pytest.raises(BadInput, match="shown snapshot changed; reload"):
         handler.put(id="pins", args={"op": "review"})
     assert not host.jobs.queued
-    assert docs.read("pins/head.json").json["op"] == "put"
+    assert log_rows(docs, "pins")[-1]["op"] == "put"

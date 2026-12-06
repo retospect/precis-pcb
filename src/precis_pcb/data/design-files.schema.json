@@ -5,7 +5,7 @@
   "description": "One entry of $defs per document of a design. docs/design-files.md says what each is for. The loader and the writer of precis_pcb.design_files check every document against its entry, with the keywords used here and no others.",
   "$defs": {
     "revision": {
-      "description": "A design revision: the SHA-256 of board.json, placement.json and the optional trace.json (docs/design-files.md, 'Revision'). null: not known, which reads as stale.",
+      "description": "A design revision: the SHA-256 of board, placement and the optional trace (docs/design-files.md, 'Revision'). null: not known, which reads as stale.",
       "type": ["string", "null"],
       "pattern": "^[0-9a-f]{64}$"
     },
@@ -26,7 +26,7 @@
       }
     },
     "component": {
-      "description": "A components[] row of the batch. In board.json it has no pose: x, y, rot, layer and fixed are in placement.json.",
+      "description": "A components[] row of the batch. In board it has no pose: x, y, rot, layer and fixed are in placement.",
       "type": "object",
       "required": ["refdes"],
       "properties": {
@@ -55,8 +55,24 @@
         "profile": {"type": ["string", "object", "null"]}
       }
     },
+    "design": {
+      "description": "design.json holds the members restored together by undo.",
+      "type": "object",
+      "required": ["form", "board", "placement"],
+      "additionalProperties": false,
+      "properties": {
+        "form": {"type": "integer", "const": 1},
+        "board": {"$ref": "#/$defs/board"},
+        "placement": {"$ref": "#/$defs/placement"},
+        "script": {"type": "string"},
+        "trace": {"$ref": "#/$defs/trace"},
+        "routes": {"$ref": "#/$defs/routes"},
+        "footprints": {"$ref": "#/$defs/footprints"},
+        "parts": {"$ref": "#/$defs/parts"}
+      }
+    },
     "board": {
-      "description": "board.json: the authored design. The source of truth. phase: the phase the author claims (netlist, placed, routed, fab); absent when none is claimed. fold_lines: the lines a flexible board folds along; absent when it has none. board_meta: what the board row says of the board beside the batch, by key; absent when there is nothing.",
+      "description": "board: the authored design. The source of truth. phase: the phase the author claims (netlist, placed, routed, fab); absent when none is claimed. fold_lines: the lines a flexible board folds along; absent when it has none. board_meta: what the board row says of the board beside the batch, by key; absent when there is nothing.",
       "type": "object",
       "required": ["form", "title", "batch"],
       "additionalProperties": false,
@@ -111,7 +127,7 @@
       }
     },
     "trace": {
-      "description": "trace.json holds the construction trace of the board script in precis_geom.trace_schema format.",
+      "description": "trace holds the construction trace of the board script in precis_geom.trace_schema format.",
       "type": "object",
       "required": ["frames"],
       "properties": {
@@ -119,7 +135,7 @@
       }
     },
     "placement": {
-      "description": "placement.json: the pose of each placed part by refdes, and the fixed copper. last_place: the summary of the last placer run.",
+      "description": "placement: the pose of each placed part by refdes, and the fixed copper. last_place: the summary of the last placer run.",
       "type": "object",
       "required": ["form", "poses", "fixed_copper"],
       "additionalProperties": false,
@@ -131,7 +147,7 @@
       }
     },
     "routes": {
-      "description": "routes.json: what the router produced, and the revision it produced it for. Derived: it can be deleted and computed again.",
+      "description": "routes: what the router produced, and the revision it produced it for. Derived: it can be deleted and computed again.",
       "type": "object",
       "required": ["form", "for", "routes", "copper", "planes"],
       "additionalProperties": false,
@@ -145,7 +161,7 @@
       }
     },
     "check": {
-      "description": "checks/<n>.json: one check run, its findings and the revision they judge. Every scope names routes: the SHA-256 of the canonical JSON of routes.json present when recorded, or null when none was present. A change to either stamp makes the check stale.",
+      "description": "checks/<n>.json: one check run, its findings and the revision they judge. Every scope names routes: the SHA-256 of the canonical JSON of routes present when recorded, or null when none was present. A change to either stamp makes the check stale.",
       "type": "object",
       "required": ["form", "for", "run", "findings", "routes"],
       "additionalProperties": false,
@@ -176,7 +192,7 @@
       }
     },
     "footprints": {
-      "description": "footprints.json: the catalogue footprints the design uses, so that it builds without a catalogue. The document that get(kind='pcb', view='footprints', format='json') gives and precis_geom.pcb.catalog_part reads.",
+      "description": "footprints: the catalogue footprints the design uses, so that it builds without a catalogue. The document that get(kind='pcb', view='footprints', format='json') gives and precis_geom.pcb.catalog_part reads.",
       "type": "object",
       "required": ["footprints"],
       "properties": {
@@ -189,7 +205,7 @@
       }
     },
     "parts": {
-      "description": "parts.json: catalogue facts for the parts the design uses, when written. Not of the revision.",
+      "description": "parts: catalogue facts for the parts the design uses, when written. Not of the revision.",
       "type": "object",
       "required": [
         "form",
@@ -263,11 +279,14 @@
         "op": {"type": "string", "minLength": 1},
         "at": {"$ref": "#/$defs/time"},
         "before": {"$ref": "#/$defs/revision"},
-        "after": {"$ref": "#/$defs/revision"}
+        "after": {"$ref": "#/$defs/revision"},
+        "version": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "turn": {"type": "string", "minLength": 1},
+        "check_stamps": {"type": "object", "additionalProperties": {"type": "array", "items": {"$ref": "#/$defs/revision"}}}
       }
     },
-    "head": {
-      "description": "head.json records the numbered change and the document revisions it left.",
+    "legacy_head": {
+      "description": "The 0.3 head, validated only during conversion.",
       "type": "object",
       "required": ["form", "n", "op", "state", "revision", "documents", "checks", "snapshots", "previous"],
       "additionalProperties": false,

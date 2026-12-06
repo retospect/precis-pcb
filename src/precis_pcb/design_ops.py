@@ -21,7 +21,7 @@ The operations carry the names and the argument keys of
 ``check``        check the board as placed and routed (``phase``)
 
 A change of the board, placement or construction trace is a new revision. By the
-rule of the form ``routes.json`` and the checks of the old one are then
+rule of the form the routes and the checks of the old one are then
 stale, and nothing here has to rip them.
 
     python -m precis_pcb.design_ops --root DIR SLUG OP [KEY=VALUE ...]
@@ -37,17 +37,14 @@ import dataclasses
 import json
 import math
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from itertools import islice
 from typing import Any
 
 from mcp_dispatch_store import (
     BadDocument,
-    Delete,
     DirectoryStore,
-    Document,
     DocumentMissing,
     DocumentStore,
     Restore,
@@ -67,21 +64,12 @@ from precis_pcb import planes as pcb_planes
 from precis_pcb import profiles as pcb_profiles
 from precis_pcb import realize as pcb_realize
 from precis_pcb.design_files import (
-    BOARD,
-    CHECKS,
-    DESIGN_DOCUMENTS,
-    FORM,
-    HEAD,
+    DESIGN,
     LOG,
-    PLACEMENT,
-    ROUTES,
-    TRACE,
     Design,
     DesignError,
-    _apply_with_head,
-    _lines,
-    _slug,
-    design_documents,
+    append_log,
+    content_hash,
     design_revision,
     load_design,
     validate,
@@ -90,7 +78,7 @@ from precis_pcb.design_files import (
 from precis_pcb.rules import clearance_rule_problems
 
 #: What ``op='move'`` of the database takes and the move on design files
-#: does not. The first four are keys of the part's row in board.json and
+#: does not. The first four are keys of the part's row in the board member and
 #: are changed there; a room is a feature named by its database id, which
 #: the files do not have.
 _MOVE_IN_THE_BOARD = ("max_travel_mm", "label_spot", "fixed_side", "group_fixed")
@@ -127,7 +115,7 @@ def _catalog(design: Design) -> dict[str, dict[str, Any]]:
 
 
 def _current_routes(design: Design) -> dict[str, Any] | None:
-    """``routes.json`` when it is of the design as it is, else None."""
+    """The routes member when it is of the design as it is, else None."""
     routes = design.routes
     if routes is None or routes.get("for") != design.revision():
         return None
@@ -138,7 +126,7 @@ def _kernel_batch(design: Design, *, derived: bool = False) -> dict[str, Any]:
     """The batch :mod:`precis_pcb.local` builds the board from: the batch of
     the files with the poses, the board row's own keys laid over its
     ``meta`` (the kernel reads the board's meta where the database reads
-    the board row), and the fixed copper of ``placement.json``.
+    the board row), and the fixed copper of the placement member.
     ``derived``: with the planes a current route run assigned."""
     batch = copy.deepcopy(design.batch())
     batch["meta"] = {
@@ -263,7 +251,7 @@ def _move_entries(args: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
             + ", ".join(not_here)
             + (
                 f"; {', '.join(in_the_board)} is a key of the part's row in "
-                "board.json and is changed there"
+                "design.json.board and is changed there"
                 if in_the_board
                 else ""
             )
@@ -730,101 +718,63 @@ def apply(design: Design, args: dict[str, Any], *, at: str | None = None) -> str
     return text
 
 
-def _current_head(store: DocumentStore, slug: str) -> Document | None:
-    prefix = _slug(slug) + "/"
-    if store.revision(prefix + BOARD) is None:
-        raise DesignError(f"no design {slug!r}: there is no {prefix}{BOARD}")
-    try:
-        current = store.read(prefix + HEAD)
-    except DocumentMissing:
-        return None
-    validate(current.json, "head", current.name)
-    return current
-
-
-def _heads(store: DocumentStore, current: Document) -> Iterator[Document]:
-    """Follow just the chain belonging to this design, including its current head."""
-    while True:
-        yield current
-        previous = current.json["previous"]
-        if previous is None or not store.history:
-            return
-        n = current.json["n"]
-        current = store.read(current.name, previous)
-        validate(current.json, "head", current.name)
-        if current.json["n"] != n - 1:
-            raise DesignError(
-                f"{current.name}: change {n} has no preceding change {n - 1}"
-            )
+def _versions(store: DocumentStore, design: Design):
+    """Versions of this incarnation, paired with the log entry for each write."""
+    versions = []
+    for version in store.versions(f"{design.slug}/{DESIGN}"):
+        if version.revision is None:
+            break
+        versions.append(version)
+    if not versions or versions[0].revision != design.stored[DESIGN]:
+        raise RevisionConflict(
+            f"{design.slug}/{DESIGN}",
+            design.stored[DESIGN],
+            versions[0].revision if versions else None,
+        )
+    # Work backwards so a restored value gets the fact for that occurrence.
+    facts = [entry for entry in design.log if "version" in entry]
+    for version in versions:
+        entry = (
+            facts.pop() if facts and facts[-1]["version"] == version.revision else {}
+        )
+        yield version, entry
 
 
 def history(store: DocumentStore, slug: str, *, limit: int = 20) -> str:
-    """Describe the newest changes and mark the origin of the current state."""
     if type(limit) is not int or limit < 0:
         raise BadInput("history limit must be a non-negative integer")
-    current = _current_head(store, slug)
-    if current is None:
-        return f"No change is recorded yet for {slug}."
-    versions = {v.revision: v for v in reversed(store.versions(current.name))}
-    state = current.json["state"]
+    design = load_design(store, slug)
+    versions = list(_versions(store, design))
     lines = []
-    for doc in islice(_heads(store, current), limit):
-        head = doc.json
-        parts = [str(head["n"]), head["op"]]
-        version = versions.get(doc.revision)
-        if version and version.at is not None:
-            parts.append(version.at.isoformat())
-        if version and version.by is not None:
+    for index, (version, fact) in enumerate(versions[:limit]):
+        parts = [str(len(versions) - index), fact.get("op", "write")]
+        if fact.get("at") or version.at:
+            parts.append(fact.get("at") or version.at.isoformat())
+        if version.by is not None:
             parts.append(version.by)
-        parts.append(head["revision"][:12])
-        if head["state"] != head["n"] and head["op"] != "undo":
-            parts.append("(no design document changed)")
-        if head["n"] == state:
+        parts.append(f"version={version.revision}")
+        for key in ("before", "after", "turn", "check_stamps"):
+            if key in fact:
+                parts.append(f"{key}={canonical_json(fact[key])}")
+        if index == 0:
             parts.append("* current state")
         lines.append(" ".join(parts))
-    if state == 0:
-        lines.append("* The design is as it was before change 1.")
     if not store.history:
         lines.append("This store keeps no earlier states.")
     return "\n".join(lines)
-
-
-def _undo_target(
-    store: DocumentStore, current: Document, to: int | None
-) -> tuple[int, int, dict[str, str], str]:
-    """Find the target number, its state, its design documents and its design revision."""
-    state = current.json["state"]
-    present = design_documents(current.json["documents"])
-    for doc in _heads(store, current):
-        head = doc.json
-        n = head["n"]
-        documents = design_documents(head["documents"])
-        if n == to or (to is None and n < state and documents != present):
-            return n, head["state"], documents, head["revision"]
-
-    base = head.get("base")
-    if base is not None and (to == 0 or (to is None and base != present)):
-        prefix = current.name.removesuffix(HEAD)
-        board = store.read(prefix + BOARD, base[BOARD]).json
-        placement = (
-            store.read(prefix + PLACEMENT, base[PLACEMENT]).json
-            if PLACEMENT in base
-            else {"form": FORM, "poses": {}, "fixed_copper": []}
-        )
-        trace = store.read(prefix + TRACE, base[TRACE]).json if TRACE in base else None
-        return 0, 0, base, design_revision(board, placement, trace)
-    if to is None:
-        raise BadInput("Nothing to undo.")
-    raise BadInput(
-        f"No change {to}. Available changes are {0 if base is not None else 1} through {current.json['n']}."
-    )
 
 
 def check_origins(log: list[dict[str, Any]]) -> dict[str, list[str | None]]:
     """Stamps retained when a handler edit projected a stale check as null."""
     origins = {}
     for entry in log:
-        origins.update(entry.get("check_stamps", {}))
+        stamps = entry.get("check_stamps", {})
+        if entry["op"] == "footprint":
+            # The catalogue update survives a design undo. Keep its actual
+            # old stamps in the log, but they cannot make a run fresh again.
+            origins.update({run: [None, None] for run in stamps})
+        else:
+            origins.update(stamps)
     return origins
 
 
@@ -837,83 +787,85 @@ def project_check(
     check["routes"] = routed if current else None
 
 
-def _undo_check_stamps(
-    store: DocumentStore,
-    slug: str,
-    head: dict[str, Any],
-    revision: str,
-    routed: str | None,
-) -> list[Write]:
-    # Check runs survive undo. Recompute just the exported freshness fields
-    # of runs whose original stamps a handler edit saved.
-    if not head["checks"]:
-        return []
-    try:
-        log = store.read(f"{slug}/{LOG}")
-    except DocumentMissing:
-        return []
-    origins = check_origins(_lines(log.data or b"", "change", log.name))
-    changes = []
-    if origins:
-        for i in range(1, head["checks"] + 1):
-            name = f"{slug}/{CHECKS}{i:04d}.json"
-            doc = store.read(name)
-            check = doc.json.copy()
-            stamp = origins.get(check["run"])
-            if stamp and (check.get("phase") is not None or i == head["checks"]):
-                project_check(check, stamp, revision, routed)
-                if check != doc.json:
-                    changes.append(Write(name, check, expect=doc.revision))
-    return changes
-
-
-def undo(store: DocumentStore, slug: str, *, to: int | None = None) -> Done:
-    """Restore the design documents as one unit and record the state reached."""
+def undo(
+    store: DocumentStore, slug: str, *, to: int | None = None, at: str | None = None
+) -> Done:
+    """Restore a design version and append its operation in the same unit."""
     if not store.history:
         raise BadInput("This store keeps no earlier states.")
     if to is not None and type(to) is not int:
         raise BadInput("undo to must be a change number")
-    current = _current_head(store, slug)
-    if current is None:
-        raise BadInput("Nothing to undo. No change numbers are recorded.")
-    head = current.json
-    n, state, target, after = _undo_target(store, current, to)
-    present = design_documents(head["documents"])
-    if present == target:
+    design = load_design(store, slug)
+    versions = list(_versions(store, design))
+    total = len(versions)
+    n = total - 1 if to is None else to
+    if to is None and n < 1:
+        raise BadInput("Nothing to undo.")
+    if not 1 <= n <= total:
+        raise BadInput(f"No change {n}. Available changes are 1 through {total}.")
+    version = versions[total - n][0].revision
+    name = f"{slug}/{DESIGN}"
+    if version == design.stored[DESIGN]:
         raise BadInput(f"The design is already as after change {n}.")
-    documents = dict(head["documents"])
-    changes: list[Restore | Delete | Write] = []
-    for filename in DESIGN_DOCUMENTS:
-        if present.get(filename) == target.get(filename):
-            continue
-        name = f"{slug}/{filename}"
-        if filename in target:
-            changes.append(
-                Restore(name, target[filename], expect=present.get(filename))
-            )
-            documents[filename] = target[filename]
-        else:
-            changes.append(Delete(name, expect=present[filename]))
-            del documents[filename]
-    changes.extend(_undo_check_stamps(store, slug, head, after, target.get(ROUTES)))
-    next_head = {
-        "form": FORM,
-        "n": head["n"] + 1,
-        "op": "undo",
-        "state": state,
-        "revision": after,
-        "documents": documents,
-        "checks": head["checks"],
-        "snapshots": head["snapshots"],
-        "previous": current.revision,
-    }
-    _apply_with_head(
-        store, changes, Write(current.name, next_head, expect=current.revision)
+    value = store.read(name, version).json
+    validate(value, "design", name)
+    after = design_revision(value["board"], value["placement"], value.get("trace"))
+    routed = content_hash(value["routes"]) if "routes" in value else None
+    changes = [Restore(name, version, expect=design.stored[DESIGN])]
+    origins = check_origins(design.log)
+    lost = {}
+    current_routes = design.routes_document()
+    current_stamp = [
+        design.revision(),
+        content_hash(current_routes) if current_routes is not None else None,
+    ]
+    for check, filename in zip(
+        design.checks,
+        (k for k in design.stored if k.startswith("checks/")),
+        strict=True,
+    ):
+        stamp = origins.get(check["run"])
+        if [check["for"], check["routes"]] == current_stamp and current_stamp != [
+            after,
+            routed,
+        ]:
+            lost[check["run"]] = current_stamp
+        if stamp and (check.get("phase") is not None or check is design.checks[-1]):
+            revised = check.copy()
+            project_check(revised, stamp, after, routed)
+            if revised != check:
+                changes.append(
+                    Write(
+                        f"{slug}/{filename}",
+                        {"form": 1, **revised},
+                        expect=design.stored[filename],
+                    )
+                )
+    log_name = f"{slug}/{LOG}"
+    log_revision = design.stored.get(LOG)
+    raw = store.read(log_name, log_revision).data if log_revision else b""
+    before = current_stamp[0]
+    entry = dict(
+        op="undo",
+        at=at or datetime.now(UTC).isoformat(),
+        before=before,
+        after=after,
+        version=version,
     )
-    where = f"after change {n}" if n else "before change 1"
-    did = f"Undid change {head['state']}." if to is None else f"Went to change {n}."
-    text = f"{did} The design is now as it was {where}."
-    return Done(slug, "undo", text, head["revision"], after)
+    if lost:
+        entry["check_stamps"] = lost
+    changes.append(
+        Write(log_name, append_log(raw, entry, log_name), expect=log_revision)
+    )
+    store.apply(changes)
+    did = f"Undid change {total}." if to is None else f"Went to change {n}."
+    return Done(
+        slug,
+        "undo",
+        f"{did} The design is now as it was after change {n}.",
+        before,
+        after,
+    )
 
 
 def run(
@@ -923,27 +875,20 @@ def run(
     write names the revision the design was read at, so a design changed
     meanwhile is not overwritten
     (:class:`~mcp_dispatch_store.RevisionConflict`). A store without history
-    records the operation in ``log.jsonl``. ``at`` gives its time (now by default)."""
+    also records the operation in ``log.jsonl``. ``at`` gives its time (now by default)."""
     op = str(args.get("op") or "").strip()
     if op == "history":
         text = history(store, slug, limit=args.get("limit", 20))
-        current = _current_head(store, slug)
-        at_revision = (
-            current.json["revision"]
-            if current is not None
-            else load_design(store, slug).revision()
-        )
+        at_revision = load_design(store, slug).revision()
         return Done(slug, "history", text, at_revision, at_revision)
     if op == "undo":
-        return undo(store, slug, to=args.get("to"))
+        return undo(store, slug, to=args.get("to"), at=at)
     when = at if at is not None else datetime.now(UTC).isoformat(timespec="seconds")
     design = load_design(store, slug)
     before = design.revision()
     text = apply(design, args, at=when)
     after = design.revision()
-    if not store.history:
-        design.log.append({"op": op, "at": when, "before": before, "after": after})
-    write_design(store, design, expect=before, op=op)
+    write_design(store, design, expect=before, op=op, at=when)
     return Done(slug=slug, op=op, text=text, before=before, after=after)
 
 
