@@ -19,7 +19,6 @@ from typing import Any
 import pytest
 
 import precis_geom.pcb as pcb
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import eyes, local
 from precis_pcb.handler import PcbHandler
@@ -235,11 +234,6 @@ def test_the_converted_row_steers_and_is_judged_where_the_raw_one_was_not() -> N
 # ── store: every put path converts ─────────────────────────────────────
 
 
-@pytest.fixture
-def db_handler(store: Any) -> PcbHandler:
-    return PcbHandler(hub=Hub(store=store))
-
-
 def _board(c1_xy: tuple[float, float], *measures: dict[str, Any]) -> dict[str, Any]:
     """U1 at (10, 10) and its bypass C1 at ``c1_xy`` — the
     ``test_pcb_measure_check`` board — with ``measures`` as given."""
@@ -258,12 +252,6 @@ def _board(c1_xy: tuple[float, float], *measures: dict[str, Any]) -> dict[str, A
     if measures:
         board["measures"] = list(measures)
     return board
-
-
-def _ref_id(store: Any, slug: str) -> int:
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    return int(ref.id)
 
 
 def test_put_stores_a_builder_near_as_a_soft_proximity(
@@ -347,30 +335,6 @@ def test_adding_a_measure_changes_the_revision_and_stales_the_recorded_run(
     body = handler.get(id="mb-rev", view="drc").body
     assert "reused run" not in body
     assert "\terror\tmeasure\tmeasure C1–U1\t-3.000\t" in body, body
-
-
-@pytest.mark.db_only(
-    reason="document revisions include the worker's snapped measure metadata"
-)
-def test_the_snapped_stamp_leaves_the_revision_alone(
-    db_handler: PcbHandler, store: Any
-) -> None:
-    """``meta.snapped`` is the place job's mark on an ``ok`` align — no
-    check verdict reads it, so it must not stale a recorded run."""
-    align = {
-        "metric": "align",
-        "operands": _INSTANCES,
-        "meta": {"axis": "x"},
-        "goal": 0.05,
-        "strength": "hard",
-    }
-    db_handler.put(id="mb-snap", args=_board((10.0, 11.8), align))
-    ref_id = _ref_id(store, "mb-snap")
-    rev = store.pcb_design_revision(ref_id)
-    (row,) = store.pcb_measures_list(ref_id)
-    assert store.pcb_measures_mark_snapped(ref_id, [row["measure_id"]]) == 1
-    assert store.pcb_measures_list(ref_id)[0]["meta"]["snapped"] is True
-    assert store.pcb_design_revision(ref_id) == rev
 
 
 # ── offline: pcb.local prices the same rows ────────────────────────────

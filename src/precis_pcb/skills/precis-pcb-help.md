@@ -54,19 +54,11 @@ hand-authored pads), and the pattern playbooks [[precis-decoupling-help]],
 
 ## Local routed-board intake
 
-`uv run precis pcb import-epro LOCAL.epro2 --slug PREVIEW` preserves each
-accepted source LINE/ARC track and ordinary through via as authored fixed
-copper by default. Arc centres, handedness, nets and layers survive;
-`view='svg'` shows the source routing. This does not infer a route sketch
-or certify the source DRC. Real files stay local — there is no MCP
-import; copying a board is `op='fork'` (below), and `op='import_epro'`
-refuses a board source.
-`--dry-run` writes nothing. `--copper none` retains measurement-only intake;
-partial `--update` defaults to none and refuses fixed (changed copper may
-not match the deliberately retained netlist/outline). `--update` keeps the
-ref id and refreshes the rule table: classes, and the class of every net
-the board left unclassed (a class set on the board is kept and reported). Use a fresh preview
-slug for a faithful routed copy. Pinout-preview is an unsaved pin proposal
+Upload the EasyEDA project on the PCB creation page and choose a fresh
+design slug. The import preserves accepted source tracks and ordinary
+through vias as authored fixed copper. Arc centres, handedness, nets
+and layers survive. `view='svg'` shows the source routing. To copy an
+existing design use `op='fork'`. Pinout-preview is an unsaved pin proposal
 on an existing board, not a source-board importer; it never adds copper.
 
 `create {"path": "pcb/put", "id": "<slug>", "op": "import_epro", "source": "export:<board>", "report": true}` returns the **intake
@@ -112,11 +104,7 @@ part cards; these views are inspection, not fabrication approval.
 
 ## Finished PCB runs
 
-`uv run precis pcb import-run PATH/TO/out` imports a local finished run
-through the same judged put as the server. `--slug PREVIEW` overrides the
-manifest's slug; `--run-job ID` binds an existing producing job. The
-import always takes sibling `manifest.json` **and** `trace.json`; no
-manual `trace` argument is needed. MCP accepts the same two texts as
+Pass the sibling `manifest.json` and `trace.json` texts in one judged put.
 `create {"path": "pcb/put", "id": "board", "run": {"manifest.json": "<manifest_text>", "trace.json": "<trace_text>"}}`. Successful sandbox harvest imports PCB
 manifests automatically and binds its job. `view='frames'` then resolves
 part/net makers to script lines.

@@ -22,8 +22,7 @@ These tests still drive :mod:`precis_pcb.drc`'s rules directly against
 the SAME board-coordinate geometry the production path emits — pads via
 :func:`precis_pcb.padplace.board_pads` (now electrode BODIES only, one
 per pin), copper via :attr:`~precis_pcb.generators.GeneratorExpansion.
-copper` flattened the same way :meth:`precis_pcb.store_ops.PcbMixin.
-pcb_fixed_copper_list` flattens a stored row — independent of the
+copper` flattened the same way ``pcb_fixed_copper_list`` flattens a stored row — independent of the
 handler/DB layer, the fastest, most targeted way to stress specific
 rule/geometry interactions (e.g. the exact-geometry sweeps below) without
 paying for a store round-trip per case. See ``test_pcb_ewod_generator.py``
@@ -101,8 +100,7 @@ def _flatten_copper(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """``expansion.copper``'s nested ``{ctype, layer, net, geom, ...}``
     shape flattened to the ``{ctype, layer, net, **geom}`` shape
     :mod:`precis_pcb.drc` (and every other ``model["copper"]`` consumer)
-    expects — the same flattening :meth:`precis_pcb.store_ops.PcbMixin.
-    pcb_fixed_copper_list` does at DB read time, reproduced here since
+    expects — the same flattening ``pcb_fixed_copper_list`` does at DB read time, reproduced here since
     these tests never touch the DB. ``fixed: True`` on every row too —
     every ``expansion.copper`` row IS this generator's own authored fixed
     copper once stored (``pcb_fixed_copper_list``'s own "authored rows

@@ -13,11 +13,8 @@ import pytest
 from precis.errors import BadInput
 from precis.handlers.checklist import ChecklistHandler
 from precis.jobs.checklist_sync import (
-    check_drift,
     load_checklist_file,
-    sync_all,
 )
-from precis.store import Store
 from precis.workers.auto_check_evaluators import checklist_clean
 from precis_pcb import review
 from precis_pcb.checklist_bridge import mech_env_applies
@@ -217,20 +214,6 @@ def test_shipped_checklist_has_all_eight_judgment_items() -> None:
     assert all(item["prevents"].strip() for item in checklist.items)
     coverlay = next(i for i in checklist.items if i["name"] == "coverlay-clearances")
     assert "0.1" in coverlay["body"] and "0.15" in coverlay["body"]
-
-
-@pytest.mark.db_only(reason="core checklist sync locks and reads app_state by SQL")
-def test_shipped_sync_is_idempotent(store: Store) -> None:
-    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
-    checklist = store.checklist_get(_CHECKLIST)
-    assert checklist is not None
-    assert checklist["origin"] == "shipped"
-    before = store.checklist_items_current(checklist["id"])
-    assert len(before) == 8
-    assert all(item["origin"] == "shipped" for item in before)
-    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
-    assert store.checklist_items_current(checklist["id"]) == before
-    assert check_drift(store, src_dir=checklists_dir()) == []
 
 
 @pytest.mark.usefixtures("host_hooks")

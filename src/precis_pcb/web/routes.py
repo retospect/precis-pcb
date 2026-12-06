@@ -75,18 +75,17 @@ import json
 import logging
 from typing import TYPE_CHECKING, Any
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.responses import Response as RawResponse
 
-from precis.design import history
 from precis.errors import BadInput, NotFound
-from precis.handlers._slug_ref_shared import resolve_live_slug_ref
 from precis.utils.text import slugify
 from precis_pcb import argue
 from precis_pcb.design_web import ImportEdit, PageEdit
 from precis_pcb.docstore import RevisionConflict
 from precis_pcb.handler import EPRO_SHA_PREFIX, STALE_EDIT, PcbHandler
+from precis_pcb.host import require_host
 from precis_pcb.web import (
     design_chat,
     design_turn,
@@ -133,8 +132,6 @@ def _handler(store: Store) -> PcbHandler:
 
 def _page(request, slug, host):
     records = get_store(request)
-    if host is None:
-        return records, resolve_live_slug_ref(records, kind="pcb", id=slug)
     store = PageEdit.open(host, records, slug)
     if not store.exists:
         raise NotFound(f"no live pcb design with slug {slug!r}")
@@ -143,9 +140,7 @@ def _page(request, slug, host):
 
 def _read_view(store, ref, view, args):
     handler = _handler(store)
-    if isinstance(store, PageEdit):
-        return handler._render_view(ref.id, view, args or {})
-    return handler.get(id=ref.slug, view=view, args=args)
+    return handler._render_view(ref.id, view, args or {})
 
 
 def _vitals(store: Store, ref_id: int) -> dict[str, Any]:
@@ -228,6 +223,7 @@ async def pcb_board_svg(
     cache=None,
     host=None,
 ) -> RawResponse:
+    require_host(host)
     if cache is None:
         cache = _FAB_SVG_CACHE
     try:
@@ -284,8 +280,8 @@ async def pcb_board_svg(
                 ).encode("utf-8")
                 # Catalogue facts are live; only snapshot-bound geometry is cached.
                 body = body.replace(b"</svg>", metadata + b"</svg>", 1)
-            if isinstance(page := store, PageEdit) and shown is not None:
-                page.require_current("shown PCB changed; reload")
+            if shown is not None:
+                store.require_current("shown PCB changed; reload")
     except ValueError as exc:
         return RawResponse(status_code=409, content=str(exc))
     except Exception:
@@ -337,7 +333,10 @@ def _safe_back(back: str | None, slug: str) -> str:
 
 
 def make_router(host=None):
-    router = APIRouter(tags=["pcb"])
+    async def check_host():
+        require_host(host)
+
+    router = APIRouter(tags=["pcb"], dependencies=[Depends(check_host)])
     cache = collections.OrderedDict()
 
     @router.get("/pcb", response_class=HTMLResponse)
@@ -379,11 +378,7 @@ def make_router(host=None):
                 "Create refused",
                 "'new' is the board-creation page's own address — pick another slug.",
             )
-        taken = (
-            host.documents().revision(f"{want}/board.json") is not None
-            if host is not None
-            else get_store(request).get_ref(kind="pcb", id=want) is not None
-        )
+        taken = host.documents().revision(f"{want}/board.json") is not None
         if taken:
             return _pcb_error(
                 request,
@@ -426,7 +421,7 @@ def make_router(host=None):
                 "Import refused",
                 f"the upload is larger than {_EPRO_UPLOAD_MAX // 2**20} MiB — "
                 "import it with the CLI instead: "
-                "precis pcb import-epro <file> --slug <slug>.",
+                "upload a smaller project.",
             )
         if not data.startswith(b"PK\x03\x04"):
             return _pcb_error(
@@ -460,11 +455,7 @@ def make_router(host=None):
 
             def _run() -> tuple[Any, int, int]:
                 with human_write_context(request):
-                    destination = (
-                        ImportEdit.open(host, store, want)
-                        if host is not None
-                        else store
-                    )
+                    destination = ImportEdit.open(host, store, want)
                     result = import_epro(
                         destination,
                         data,
@@ -473,12 +464,7 @@ def make_router(host=None):
                         source_name=file.filename,
                         report=True,
                     )
-                    if isinstance(destination, ImportEdit):
-                        queued, facts = destination.queue_datasheets(force=False)
-                    else:
-                        queued, facts = _handler(destination)._queue_datasheets(
-                            result.ref_id
-                        )
+                    queued, facts = destination.queue_datasheets(force=False)
                     return result, queued, facts
 
             result, queued, facts = await asyncio.to_thread(_run)
@@ -542,22 +528,7 @@ def make_router(host=None):
                 read_only = rev is not None and rev != view.revision
                 summary = None
                 if read_only:
-                    assert rev is not None
-                    revision = (
-                        None
-                        if isinstance(store, PageEdit)
-                        else history.revision(store, ref.id, rev, conn=conn)
-                    )
-                    if revision is None:
-                        return RawResponse(
-                            status_code=404, content="revision not recorded"
-                        )
-                    summary = {
-                        "revision": revision.rev,
-                        "ops": revision.ops,
-                        "turn": revision.turn,
-                        "checkpoint_id": revision.checkpoint_id,
-                    }
+                    return RawResponse(status_code=404, content="revision not recorded")
                 # Sheets (workbench spec slice 2): one tab per authored
                 # placement group — the same ``group`` key on instance meta
                 # that ``pcb_graph`` hoists and schematic.sheet_names reads.
@@ -685,7 +656,7 @@ def make_router(host=None):
                     title=str(ref.title or ref.slug),
                     text=text,
                     resolved=resolved,
-                    models=host.models if host is not None else None,
+                    models=host.models,
                     vitals=_vitals(store, ref.id),
                     ref_id=ref.id,
                 )
@@ -915,11 +886,11 @@ def make_router(host=None):
             return JSONResponse(
                 {"error": f"no instance {rd!r} on {slug!r}"}, status_code=404
             )
-        if isinstance(page := store, PageEdit):
-            try:
-                page.commit(page.before, "pin")
-            except RevisionConflict:
-                return JSONResponse({"error": STALE_EDIT}, status_code=409)
+        page = store
+        try:
+            page.commit(page.before, "pin")
+        except RevisionConflict:
+            return JSONResponse({"error": STALE_EDIT}, status_code=409)
         return JSONResponse({"ok": True, "refdes": rd, "pinned": want})
 
     @router.post("/pcb/{slug}/chat")

@@ -4,8 +4,7 @@
 #
 # Written so that .github/workflows/check.yml can call these steps and
 # nothing else: what would run on GitHub can be run here first. It needs uv
-# and, for the tests of the page scripts, node. It needs no container and no
-# database: `scripts/test` is the full suite.
+# and, for the tests of the page scripts, node. The suite runs directly against the installed wheel.
 
 set -euo pipefail
 
@@ -31,8 +30,8 @@ Steps:
   entry-points  loads every entry point of the installed wheel, and checks
                 that the pcb modules of precis_geom joined precis-mcp's
                 package.
-  test          the tests that need no database and are not slow
-                (pytest -m "not db and not slow").
+  test          the tests that are not slow (pytest -m "not slow");
+                scripts/test runs them all.
 
 Environment:
   PRECIS_PCB_CI_WITH=<requirements>  added to the install step; separated by
@@ -117,7 +116,7 @@ step_install() {
         "precis-pcb[web] @ file://${REPO}/${wheel}" \
         --group dev \
         "${with[@]+"${with[@]}"}"
-    uv pip list --python "$PY" | grep -i -E '^(precis|mcp-dispatch|numpy|scipy|shapely|psycopg|pytest) ' || true
+    uv pip list --python "$PY" | grep -i -E '^(precis|mcp-dispatch|numpy|scipy|shapely|pytest) ' || true
 }
 
 step_entry_points() {
@@ -199,7 +198,7 @@ step_test() {
         NUMEXPR_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1 \
         "$PY" -P -m pytest --no-header --tb=short -p no:warnings \
         -p no:cacheprovider -q -rfEs \
-        -m "not db and not slow" -n "${PRECIS_PCB_CI_NPROC:-auto}"
+        -m "not slow" -n "${PRECIS_PCB_CI_NPROC:-auto}"
 }
 
 run_step() {

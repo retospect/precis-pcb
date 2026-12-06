@@ -12,6 +12,8 @@ changes an answer on purpose.
 from __future__ import annotations
 
 import argparse
+import datetime
+import decimal
 import hashlib
 import os
 from pathlib import Path
@@ -51,6 +53,20 @@ def manifest_text() -> str:
         digest = hashlib.sha256((ROOT / rel).read_bytes()).hexdigest()
         lines.append(f"{digest}  {rel.as_posix()}\n")
     return "".join(lines)
+
+
+def plain(value):
+    """A value of a store reader as JSON carries it: a time as ISO 8601, a
+    decimal as a float, a tuple as a list."""
+    if isinstance(value, datetime.date):
+        return value.isoformat()
+    if isinstance(value, decimal.Decimal):
+        return float(value)
+    if isinstance(value, dict):
+        return {str(key): plain(member) for key, member in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [plain(member) for member in value]
+    return value
 
 
 if __name__ == "__main__":

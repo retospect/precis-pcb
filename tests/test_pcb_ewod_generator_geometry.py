@@ -565,7 +565,7 @@ def test_net_islands_reads_a_genuinely_touching_diagonal_escape_as_connected():
     module, so NEITHER kind is flagged. A failure here means that pad model
     has regressed to the inscribed disk."""
     from precis_pcb import connectivity, padplace
-    from precis_pcb.store_ops import _normalize_local_footprint_pad
+    from precis_pcb.rows import normalize_pad as _normalize_local_footprint_pad
 
     name = "ARR"
     exp = G.expand(
@@ -622,7 +622,7 @@ def test_net_islands_splits_a_diagonal_neck_shortened_off_its_electrode():
     import math
 
     from precis_pcb import connectivity, padplace
-    from precis_pcb.store_ops import _normalize_local_footprint_pad
+    from precis_pcb.rows import normalize_pad as _normalize_local_footprint_pad
 
     name = "ARR"
     exp = G.expand(

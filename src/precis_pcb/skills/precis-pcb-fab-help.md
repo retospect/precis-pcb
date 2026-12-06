@@ -187,7 +187,7 @@ routed copper, vias, zones, stackup, rules) in one transaction, with
 `op='import_epro'` refuses a board source — the .epro2 round-trip drops
 part/LCSC fields, routed copper and sub-2-pin nets. It is for EasyEDA
 interop only: a real `.epro2` file imports with the CLI
-(`precis pcb import-epro`, see [[precis-pcb-help]]).
+(upload the project on the PCB creation page, see [[precis-pcb-help]]).
 
 ## Check the BOM is still buyable — `view='availability'` (the EOL sweep)
 

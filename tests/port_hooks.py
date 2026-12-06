@@ -1,4 +1,4 @@
-"""Record the kind hooks as called by the host, including sandbox import writes."""
+"""Cases and expected differences for the recorded kind hooks."""
 
 from __future__ import annotations
 
@@ -7,19 +7,13 @@ from dataclasses import asdict, dataclass, is_dataclass
 from pathlib import Path
 from typing import Any
 
-from precis.dispatch import Hub, kind_hook
+from precis.dispatch import kind_hook
 from precis.errors import PrecisError
-from precis.vendor.datasheet_facts import FACTS_META_KEY
-from precis_pcb.export_files import _plain
-from precis_pcb.handler import PcbHandler
-from tests.port_jobs import _batch, _board_id, _json
-from tests.port_ops import Call, _op, _part_numbers, _snapshot, op_answer
+from tests.port_data import plain
+from tests.port_jobs import _batch, _json
+from tests.port_ops import Call, _op, op_answer
 from tests.port_puts import _RUN as _RUN_FILES
-from tests.port_puts import _catalog, _seed_routes
-from tests.port_reads import DESIGNS
-from tests.port_web import _related
 from tests.port_writes import refusal_answer
-from tests.test_pcb_part_bind_op import _seed_part
 
 
 @dataclass(frozen=True)
@@ -88,17 +82,6 @@ _SCOPES = tuple(
 # A is both a refdes and a net. E starts missing, then joins B on N1.
 # Repeat the identical probes on the same board after each handler edit.
 _FP_CASE = "012-fingerprint-edits"
-_EDITS = {
-    _FP_CASE: {
-        len(_SCOPES) + 1: _batch(
-            {
-                "components": [{"refdes": "E", "pins": [{"name": "1"}]}],
-                "connections": [{"net": "N1", "refdes": "E", "pin": "1"}],
-            }
-        ),
-        2 * len(_SCOPES) + 1: ("put", {"title": "Revised title"}),
-    }
-}
 _ITEMS = ("drc-clean", "all-nets-routed", "netlist-exceptions-clean", "unknown")
 _FACT_PART = "C970123"
 _NO_PART = "C970124"
@@ -350,27 +333,26 @@ LEFT_OUT = {
 }
 
 
-def hook_answer(store, slug, number, case, call, *, host=None):
+def hook_answer(store, slug, number, case, call, *, host):
     """Call the registered class hook. The harvester consumes Response.body."""
     name, _, member = case.hook.partition(".")
     hook = kind_hook("pcb", name)
     assert hook is not None, case.hook
-    binding = {} if host is None else {"host": host}
     args = _bind(call, slug, number)
     try:
         if name == "checklist_bridge":
-            result = getattr(hook(**binding), member)(store, **args)
+            result = getattr(hook(host=host), member)(store, **args)
         elif name == "auto_check_evaluators":
-            result = hook(**binding)[member](store, args["spec"], ref_id=args["ref_id"])
+            result = hook(host=host)[member](store, args["spec"], ref_id=args["ref_id"])
         elif name == _IMPORT:
             result = hook(
-                store, Path(args["out_dir"]), run_job=args["run_job"], **binding
+                store, Path(args["out_dir"]), run_job=args["run_job"], host=host
             ).body
         else:
-            result = hook(store, **args, **binding)
+            result = hook(store, **args, host=host)
     except PrecisError as exc:
         return refusal_answer(exc)
-    return _plain(asdict(result) if is_dataclass(result) else result)
+    return plain(asdict(result) if is_dataclass(result) else result)
 
 
 def _prepare_run(folder, slug):
@@ -388,155 +370,6 @@ def _prepare_run(folder, slug):
         _json(folder / name, doc)
 
 
-def _prepare_stored(store, case, ref_id):
-    # These are worker outputs. There is no handler op to realize a route
-    # synchronously or to waive a particular persisted DRC finding.
-    if case.name in {"019-tool-realized", "029-route-realized"}:
-        _seed_routes(store, ref_id)
-    if case.name.endswith(("-waived", "-warnings", "-clean")):
-        waived = case.name.endswith("-waived")
-        board = store.pcb_ensure_board(ref_id)
-        store.pcb_write_drc_findings(
-            board,
-            case.name,
-            []
-            if case.name.endswith("-clean")
-            else [
-                {
-                    "rule": "clearance" if waived else "silk",
-                    "severity": "error" if waived else "warn",
-                    "objects": [],
-                    "detail": "",
-                },
-            ],
-        )
-        if waived:
-            with store.pool.connection() as conn:
-                conn.execute(
-                    "UPDATE pcb_drc_findings SET waived_by = 'reviewer' "
-                    "WHERE board_id = %s AND run_id = %s",
-                    (board, case.name),
-                )
-    if case.name == "024-input-revisions":
-        _seed_part(store, _FACT_PART)
-        part = store.ensure_part_ref(_FACT_PART)
-        store.update_ref(part, meta_patch={FACTS_META_KEY: {"rev": 3}})
-
-
-def _outside(store, ids, job):
-    # list_chunks_for_ref in port_web excludes the negative-ord search card.
-    state = {f"job/{job}/chunks": _related(store, job)["chunks"]}
-    for number in ids:
-        with store.pool.connection() as conn:
-            creation = conn.execute(
-                "SELECT to_jsonb(c) FROM web_ref_creations c WHERE ref_id = %s",
-                (number,),
-            ).fetchone()
-        if creation is not None:
-            state[f"pcb/{number}/creation"] = creation[0]
-        state[f"pcb/{number}/identifiers"] = store.list_ref_identifiers(number)
-        state[f"pcb/{number}/card_combined"] = [
-            asdict(row)
-            for row in store.chunks.list_chunks_for_ref_by_kind(number, "card_combined")
-        ]
-    return state
-
-
 def _edit(handler, slug, call):
     answer = op_answer(handler, slug, call)
     assert not answer.startswith("REFUSED "), (slug, call, answer)
-
-
-def prepare_hook(store, case, slug):
-    handler = PcbHandler(hub=Hub(store=store))
-    if case.design is not None:
-        DESIGNS[case.design](handler, slug=slug)
-    for call in case.setup:
-        _edit(handler, slug, call)
-    ref = store.get_ref(kind="pcb", id=slug, include_deleted=True)
-    number = ref.id if ref is not None else None
-    _prepare_stored(store, case, number)
-    return number
-
-
-def _record(store, root, case):
-    slug = "hook-" + case.name
-    number = prepare_hook(store, case, slug)
-    handler = PcbHandler(hub=Hub(store=store))
-    ids = {}
-    _snapshot(store, root / "before", [slug], ids)
-    parts = _part_numbers(store, ids, case.setup)
-    refs = {"{never}": NEVER}
-    if case.name.endswith("-never"):
-        assert not store.fetch_refs_by_ids([refs["{never}"]])
-    if case.hook.startswith("auto_check_evaluators."):
-        refs["{todo}"] = store.insert_ref(kind="todo", slug=None, title=slug).id
-    if case.hook == _IMPORT:
-        refs["{job}"] = store.insert_ref(
-            kind="job", slug=None, title="sandbox", meta={}
-        ).id
-        _prepare_run(root / case.calls[0]["out_dir"], slug)
-    if case.name == "024-input-revisions":
-        parts += [_FACT_PART, _NO_PART]
-
-    edits = _EDITS.get(case.name, {})
-    meta = {
-        "slug": slug,
-        "ref_id": number,
-        "board_id": _board_id(store, number) if number is not None else None,
-        "catalog": _catalog(store, parts=parts),
-        "calls": [],
-        "outside": [],
-    }
-    if case.name == "024-input-revisions":
-        meta["part_facts"] = {}
-        for part in (_FACT_PART, _NO_PART):
-            part_id = store.part_ref_id(part)
-            meta["part_facts"][part] = (
-                None
-                if part_id is None
-                else {
-                    "ref_id": part_id,
-                    FACTS_META_KEY: store.get_ref(kind="part", id=part_id).meta.get(
-                        FACTS_META_KEY
-                    ),
-                }
-            )
-    if edits:
-        meta["edits_before_call"] = edits
-    answers = root / "answers"
-    answers.mkdir(exist_ok=True)
-    for index, template in enumerate(case.calls, 1):
-        if index in edits:
-            _edit(handler, slug, edits[index])
-        sent = _bind(template, slug, number, **refs)
-        meta["calls"].append(sent)
-        args = sent
-        if case.hook == _IMPORT:
-            job = sent["run_job"]
-            previous = _outside(store, ids, job)
-            args = {**sent, "out_dir": root / sent["out_dir"]}
-        answer = hook_answer(store, slug, number, case, args)
-        _json(answers / f"{index}.json", answer)
-        assert (isinstance(answer, str) and answer.startswith("REFUSED ")) == (
-            case.refused and index == len(case.calls)
-        ), (case.name, index, answer)
-        changes = {}
-        if case.hook == _IMPORT:
-            _snapshot(store, root / "after" / str(index), [slug], ids)
-            live = store.get_ref(kind="pcb", id=slug)
-            meta["after_ref_id"] = live.id if live is not None else None
-            if number is None and live is not None:
-                number = meta["ref_id"] = live.id
-            changes = {
-                k: v
-                for k, v in _outside(store, ids, job).items()
-                if v != previous.get(k)
-            }
-        meta["outside"].append(changes)
-    _json(root / "meta.json", meta)
-
-
-def dump_hooks(store, out: Path) -> None:
-    for case in HOOKS:
-        _record(store, out / case.name, case)

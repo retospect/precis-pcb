@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- PCB designs now live only in the host's document store. The database
+  operations, migration entry point and database driver dependency are
+  gone. The PCB command copies current documents with `export-files`.
+  The database import, copper report and catalogue maintenance commands
+  are gone. The upload door remains available.
+
 - With a host, repeating an unchanged PCB edit writes no documents, head or
   log entry. Repeating `place` with the same inputs returns the same job.
   `routes.json` keeps the optional per-net `note` so topo route summaries

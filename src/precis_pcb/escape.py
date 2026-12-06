@@ -6,7 +6,7 @@ gaps, shell depth and per-gap escape capacity follow from the footprint
 alone — not the board, not placement, not rotation — so they are derived
 once per footprint from :func:`precis_pcb.easyeda.parse_component`'s
 canonical pads and cached in ``part_footprints.escape``
-(:meth:`precis_pcb.store_ops.PcbMixin.part_footprint_get`/``_put``).
+(``part_footprint_get``/``_put``).
 Available at L0/L1, before any placement exists. A placement move never
 touches this data; an instance rotation only *permutes* which physical
 corner holds which pad number, it does not change the multiset of shells

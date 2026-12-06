@@ -1,7 +1,6 @@
-"""Coverage of the authoring cases and their opt-in database recorder."""
+"""Compare authoring operations on the document host with their frozen answers."""
 
 import json
-import os
 import re
 from contextlib import nullcontext
 from copy import deepcopy
@@ -24,7 +23,6 @@ from tests.port_puts import (
     PUT_OPEN,
     PUTS,
     _staged_answer,
-    dump_puts,
     put_answer,
 )
 from tests.port_reads import documents_host
@@ -117,17 +115,6 @@ def test_authoring_coverage():
 def test_case_names_are_unique():
     names = [case.name for case in PUTS]
     assert len(names) == len(set(names))
-
-
-_OUT = os.environ.get("PRECIS_PCB_PUTS_OUT")
-
-
-@pytest.mark.skipif(
-    not _OUT or not Path(_OUT).is_dir(),
-    reason="set PRECIS_PCB_PUTS_OUT to an output directory",
-)
-def test_the_puts_are_recorded(store):
-    dump_puts(store, Path(os.environ["PRECIS_PCB_PUTS_OUT"]))
 
 
 def _revisions(docs):
@@ -348,12 +335,6 @@ def test_recorded_puts_with_host_records(case):
         id=id, kind=kind, meta={}
     )
     _compare(directory, case, records, catalog_seeds=seeds)
-
-
-def test_documents_put_as_the_database(store, tmp_path):
-    dump_puts(store, tmp_path)
-    for case in PUTS:
-        _compare(tmp_path / case.name, case, records=store)
 
 
 def test_undo_second_authoring_put_and_history():

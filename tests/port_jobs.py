@@ -1,35 +1,20 @@
-"""Record one database dispatch, including its inputs and its host-owned outputs."""
+"""Cases and expected differences for the recorded job dispatches."""
 
 from __future__ import annotations
 
 import json
 from copy import deepcopy
-from dataclasses import asdict, dataclass
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any
 
-import pytest
-
-from precis.dispatch import Hub
-from precis.jobs.checklist_sync import sync_all
-from precis.workers.job_types import get_job_type
-from precis_pcb import review
-from precis_pcb.checklist_bridge import MECH_ENV_CHECKLIST
-from precis_pcb.checklists import checklists_dir
-from precis_pcb.export_files import _plain
-from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
-from tests.host_fixtures import job_context
-from tests.port_ops import Call, _op, _part_numbers, _snapshot, op_answer
-from tests.port_puts import _catalog, _jobs
-from tests.port_reads import DESIGNS
-from tests.test_pcb_argue_job import _seed
+from tests.port_data import plain
+from tests.port_ops import Call, _op
 from tests.test_pcb_measure_builder_shape import _board as measure_board
 from tests.test_pcb_review_job import _PASS
-from tests.test_pcb_review_job import _board as review_board
 from tests.test_pcb_topo import _all_fixed_design
 from tests.test_pcb_topo_job_inputs import _FLEX
-from tests.workers.test_pcb_place import _CROSSED_INBOARD, _RIPUP, _seed_ripup
+from tests.workers.test_pcb_place import _CROSSED_INBOARD
 
 
 @dataclass(frozen=True)
@@ -269,166 +254,11 @@ LEFT_OUT = {
 }
 
 
-def _job(store, case, slug):
-    ref = store.get_ref(kind="pcb", id=slug, include_deleted=True)
-    assert ref is not None, (case.name, slug)
-    # _jobs orders the board's jobs by ref_id. Two reviews can have identical
-    # parameters and different idempotency keys after the intervening edit.
-    row = next(
-        r for r in reversed(_jobs(store, ref.id)) if r["job_type"] == case.job_type
-    )
-    job = store.get_ref(kind="job", id=row["ref_id"])
-    assert job is not None
-    assert job.meta["params"] == {"pcb_ref_id": ref.id, **case.params}, case.name
-    return job
-
-
-def run_job(store, case: JobCase, slug: str) -> dict:
-    """Dispatch the prepared job synchronously and record the callback order."""
-    job = _job(store, case, slug)
-    ctx, route, result = job_context(store, job, case, persist=True)
-    spec = get_job_type(case.job_type)
-    assert spec is not None and spec.dispatch is not None
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr("precis.utils.llm.router.route", route)
-        spec.dispatch(ctx, spec)
-    recorded = result()
-    events = recorded["events"]
-    assert bool(recorded["requests"]) == (case.model is not None), case.name
-    assert any(e["call"] == "record_failure" for e in events) == case.fails, (
-        case.name,
-        events,
-    )
-    return recorded
-
-
-def _outside(store, case, job):
-    # Read back the job BY ITS OWN NUMBER. The run files live inside the
-    # stored job.meta.topo_run, beside run_record. A design export includes
-    # neither that ref, its STATUS tag nor its chunks.
-    ref = store.get_ref(kind="job", id=job.id)
-    result = {
-        "job": asdict(ref),
-        "tags": sorted(str(t) for t in store.tags_for(job.id)),
-        "chunks": [asdict(c) for c in store.chunks.list_chunks_for_ref(job.id)],
-        "events": [
-            asdict(e) for e in reversed(store.events_for(job.id, limit=1_000_000))
-        ],
-    }
-    number = job.meta["params"]["pcb_ref_id"]
-    if case.job_type == "pcb_place":
-        result["snapshot"] = store.pcb_netlist_snapshot_latest(number)
-    elif case.job_type == "pcb_argue":
-        result["notes"] = store.pcb_notes_list(number)
-    else:
-        result["verdicts"] = {
-            name: store.checklist_verdicts_latest_for_target(
-                target_ref_id=number, checklist_id=cl["id"]
-            )
-            for name in (review.CHECKLIST, MECH_ENV_CHECKLIST)
-            if (cl := store.checklist_get(name)) is not None
-        }
-    return result
-
-
-def _prepare(handler, case, slug):
-    store = handler.store
-    if case.previous is None:
-        if case.design is not None:
-            DESIGNS[case.design](handler, slug=slug)
-        elif case.job_type == "pcb_argue":
-            ref = _seed(handler, store, slug, outline=True)
-            for name, body, about in case.questions:
-                store.pcb_note_insert(
-                    ref.id, name=name, kind="question", body=body, about=about
-                )
-            # PcbHandler has no argue op. This is the JobHandler.put used by
-            # test_pcb_parent_kind_accepts_the_job.
-            handler.hub.sibling("job").put(
-                job_type=case.job_type,
-                executor="job_inproc",
-                parent_id=ref.id,
-                params={"pcb_ref_id": ref.id, **case.params},
-            )
-        elif case.job_type == "pcb_review":
-            review_board(store, slug)
-        elif case.name == "002-place-rip-fixed":
-            _seed_ripup(store, slug, deepcopy(_RIPUP))
-    for call in case.setup:
-        answer = op_answer(handler, slug, call)
-        assert not answer.startswith("REFUSED "), (case.name, call, answer)
-        if call[1].get("args", {}).get("op") in ("place", "review"):
-            assert " — enqueued" in answer, (case.name, answer)
-
-    if case.name == "018-review-settled":
-        # A reviewer settled this item between enqueue and dispatch. A put
-        # after settlement would correctly decline to queue a job at all.
-        ref = store.get_ref(kind="pcb", id=slug)
-        (item,) = review.queue(store, ref.id, item=_ITEM).todo
-        store.checklist_verdict_insert(
-            target_ref_id=ref.id,
-            checklist_id=item.item["checklist_id"],
-            item_name=_ITEM,
-            item_rev=item.item["rev"],
-            verdict="pass",
-            evidence={"reason": "checked before dispatch"},
-        )
-
-
 def _json(path, value):
     path.write_text(
-        json.dumps(_plain(value), sort_keys=True, indent=1, allow_nan=False) + "\n",
+        json.dumps(plain(value), sort_keys=True, indent=1, allow_nan=False) + "\n",
         encoding="utf-8",
     )
-
-
-def _board_id(store, ref_id):
-    """The number of the design's board row. The topo manifest hashes it
-    with the graph, and documents have no such number."""
-    board = store.pcb_load(ref_id).get("board")
-    return None if board is None else int(board["board_id"])
-
-
-def job_before(handler, case, slug, root):
-    # Each outer case owns a design. Save both dispatches of a sequence on
-    # that identity, including the first verdict / flex-slot snapshot.
-    previous_id = None
-    if case.previous is not None:
-        previous_id = _record(handler, case.previous, slug, root / "previous")
-    _prepare(handler, case, slug)
-    store = handler.store
-    job = _job(store, case, slug)
-    assert job.id != previous_id, (case.name, "expected a new job on the edited design")
-    ref_id = job.meta["params"]["pcb_ref_id"]
-    ids = {ref_id: slug}
-    _snapshot(store, root / "before", [slug], ids)
-    meta = {
-        "slug": slug,
-        "ref_id": ref_id,
-        "board_id": _board_id(store, ref_id),
-        "params": job.meta["params"],
-        "catalog": _catalog(store, parts=_part_numbers(store, ids, case.setup)),
-        "outside_before": _outside(store, case, job),
-    }
-    return job, meta
-
-
-def _record(handler, case, slug, root):
-    job, meta = job_before(handler, case, slug, root)
-    store = handler.store
-    _json(root / "job.json", run_job(store, case, slug))
-    _snapshot(store, root / "after", [slug], {meta["ref_id"]: slug})
-    meta["outside"] = _outside(store, case, job)
-    _json(root / "meta.json", meta)
-    return job.id
-
-
-def dump_jobs(store, out: Path) -> None:
-    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
-    for case in JOBS:
-        _record(
-            PcbHandler(hub=Hub(store=store)), case, f"job-{case.name}", out / case.name
-        )
 
 
 JOB_LIVE_ONLY = {

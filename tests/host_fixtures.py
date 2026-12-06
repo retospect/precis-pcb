@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import sys
 from collections import defaultdict
@@ -12,6 +13,7 @@ from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import Mock
 
 import pytest
@@ -27,7 +29,6 @@ from precis.store._links_ops import _canonical_edge, canonical_relation
 from precis.store.types import ChunkInsert, ChunkRow, Link, Ref, ResolvedHandle, Tag
 from precis.utils import handle_registry
 from precis.workers.executors import _common
-from precis.workers.executors._context import DispatchContext
 from precis.workers.job_types import get_job_type
 from precis_pcb.checklists import checklists_dir
 from precis_pcb.design_files import design_from_batch, load_design, write_design
@@ -36,8 +37,8 @@ from precis_pcb.handler import PcbHandler
 from tests.host_memory import MemoryHost
 
 
-def job_context(store, job, case, *, host=None, persist=False):
-    """Record the callbacks in order. With a real job, also perform each callback."""
+def job_context(host, store, job, case):
+    """Record dispatch callbacks and update in-memory job records outside a replay."""
     events = []
     requests = []
     renewals = 0
@@ -46,8 +47,6 @@ def job_context(store, job, case, *, host=None, persist=False):
         events.append({"call": "append_chunk", "kind": kind, "text": text})
         if case is None:
             _append_chunk(store, job.id, kind, text)
-        elif persist:
-            _common.append_chunk(store, job.id, kind, text)
 
     def record_failure(message, **kwargs):
         events.append({"call": "record_failure", "message": message, "kwargs": kwargs})
@@ -60,25 +59,16 @@ def job_context(store, job, case, *, host=None, persist=False):
                 store.add_tag(
                     job.id, Tag.closed("STATUS", "failed"), replace_prefix=True
                 )
-        elif persist:
-            _common.record_failure(
-                store, job.id, message, gripe_rollback=None, **kwargs
-            )
 
     def set_meta(**fields):
         events.append({"call": "set_meta", "kwargs": deepcopy(fields)})
         if case is None:
             store.update_ref(job.id, meta_patch=fields)
-        elif persist:
-            with store.tx() as conn:
-                _common.set_meta(conn, job.id, **fields)
 
     def set_status(value):
         events.append({"call": "set_status", "value": value})
         if case is None:
             store.add_tag(job.id, Tag.closed("STATUS", value), replace_prefix=True)
-        elif persist:
-            _common.set_status(store, job.id, value)
 
     def renew():
         nonlocal renewals
@@ -108,23 +98,7 @@ def job_context(store, job, case, *, host=None, persist=False):
             else _fake_route(case.model)
         )
 
-    def route(req):
-        events.append({"call": "model_request", "index": len(requests)})
-        requests.append(
-            {
-                k: getattr(req, k)
-                for k in ("tier", "source", "prompt", "max_usd", "timeout_s", "ref_id")
-            }
-        )
-        assert case.model is not None, f"{case.name}: unexpected model call"
-        return fake(req)
-
-    if host is None:
-        ctx = DispatchContext(**fields)
-    else:
-        ctx = SimpleNamespace(host=host, **fields)
-        ask = host.models.ask
-
+    def record_ask(ask):
         def ask_host(**request):
             events.append({"call": "model_request", "index": len(requests)})
             requests.append(deepcopy(request))
@@ -133,27 +107,26 @@ def job_context(store, job, case, *, host=None, persist=False):
                 host.models.answers.append(fake(SimpleNamespace(**request)))
             return ask(**request)
 
-        host.models.ask = ask_host
+        return ask_host
 
     return (
-        ctx,
-        route,
+        SimpleNamespace(host=host, **fields),
+        record_ask,
         lambda: dict(events=events, requests=requests, lease_renewals=renewals),
     )
 
 
-def memory_job(host, records, case, meta, *, persist=False):
+def memory_job(host, records, case, meta):
     job = SimpleNamespace(**meta["outside_before"]["job"])
-    return dispatch_host_job(
-        host, records, job, case.job_type, case=case, persist=persist
-    )
+    return dispatch_host_job(host, records, job, case.job_type, case=case)
 
 
-def dispatch_host_job(host, records, job, job_type, *, case=None, persist=False):
+def dispatch_host_job(host, records, job, job_type, *, case=None):
     first_request = len(host.models.requests)
     ask = host.models.ask
     try:
-        ctx, _, result = job_context(records, job, case, host=host, persist=persist)
+        ctx, record_ask, result = job_context(host, records, job, case)
+        host.models.ask = record_ask(ask)
         spec = get_job_type(job_type)
         spec.dispatch(ctx, spec)
     finally:
@@ -267,10 +240,10 @@ def place_context(host, records):
             parent_id=params["pcb_ref_id"],
             meta={"executor": "job_inproc", "job_type": "pcb_place", "params": params},
         )
-        ctx, _, observations = job_context(records, job, None)
+        ctx, _, observations = job_context(host, records, job, None)
         fields = dict(vars(ctx))
         del fields["meta"]  # Read back the metadata persisted by the worker.
-        return _PlaceContext(host=host, observations=observations, **fields)
+        return _PlaceContext(observations=observations, **fields)
 
     return create
 
@@ -1701,16 +1674,135 @@ def make_design(host, handler, design):
     return make
 
 
+def _upgrade_legacy(fixture: dict[str, Any]) -> dict[str, Any]:
+    """Accept a v1 fixture captured before 0221 (``pcb_pin_swaps``).
+
+    Its swap rows become ONE ``pcb_netlist_snapshots`` row holding the full
+    effective pin set, the same semantics as the migration's SQL. Footprint
+    ``graphics`` (0260) fills its column default on rows captured before the
+    column existed, matching what the migration wrote.
+    """
+    tables = fixture.get("tables", {})
+    needs_graphics = any(
+        "graphics" not in r
+        for t in ("pcb_local_footprints", "part_footprints")
+        for r in tables.get(t, ())
+    )
+    if (
+        "pcb_pin_swaps" not in tables or "pcb_netlist_snapshots" in tables
+    ) and not needs_graphics:
+        return fixture
+    fixture = copy.deepcopy(fixture)
+    tables = fixture["tables"]
+    for t in ("pcb_local_footprints", "part_footprints"):
+        for r in tables.get(t, ()):
+            r.setdefault("graphics", [])
+    if "pcb_pin_swaps" not in tables or "pcb_netlist_snapshots" in tables:
+        return fixture
+    all_swaps = tables.pop("pcb_pin_swaps")
+    swaps = [r for r in all_swaps if not r.get("retired_at")]
+    retired_swaps = [r for r in all_swaps if r.get("retired_at")]
+    nets = {
+        r["net_id"]: r["name"] for r in tables["pcb_nets"] if not r.get("retired_at")
+    }
+    refdes = {
+        r["instance_id"]: r["refdes"]
+        for r in tables["pcb_instances"]
+        if not r.get("retired_at")
+    }
+    pin_names = {
+        r["pin_id"]: r["name"] for r in tables["pcb_pins"] if not r.get("retired_at")
+    }
+    declared = {
+        (c["instance_id"], c["pin_id"]): nets[c["net_id"]]
+        for c in tables["pcb_netconns"]
+        if c["net_id"] in nets
+    }
+    swapped = {(r["instance_id"], r["pin_id"]): nets.get(r["net_id"]) for r in swaps}
+    pins = []
+    for key in declared.keys() | swapped.keys():
+        if key[0] not in refdes or key[1] not in pin_names:
+            continue
+        decl = declared.get(key)
+        net = swapped.get(key) or decl
+        entry = {
+            "refdes": refdes[key[0]],
+            "pin": pin_names[key[1]],
+            "net": net,
+            "declared": decl,
+        }
+        if decl is None and net is not None:
+            entry["solver_created"] = True
+        pins.append(entry)
+    pins.sort(key=lambda e: (e["refdes"], e["pin"]))
+    every_net = {r["net_id"]: r["name"] for r in tables["pcb_nets"]}
+    every_refdes = {r["instance_id"]: r["refdes"] for r in tables["pcb_instances"]}
+    every_pin = {r["pin_id"]: r["name"] for r in tables["pcb_pins"]}
+
+    def _verbatim(r: dict[str, Any], *, retired: bool) -> dict[str, Any]:
+        out = {
+            "swap_id": r["swap_id"],
+            "instance_id": r["instance_id"],
+            "refdes": every_refdes.get(r["instance_id"]),
+            "pin_id": r["pin_id"],
+            "pin": every_pin.get(r["pin_id"]),
+            "net_id": r["net_id"],
+            "net": every_net.get(r["net_id"]),
+            "meta": r.get("meta", {}),
+            "created_at": r.get("created_at"),
+        }
+        if retired:
+            out["retired_at"] = r["retired_at"]
+        return out
+
+    # live rows naming a retired instance/pin/net: carried, never applied
+    unmapped = [
+        _verbatim(r, retired=False)
+        for r in sorted(swaps, key=lambda r: r["swap_id"])
+        if r["net_id"] not in nets
+        or r["instance_id"] not in refdes
+        or r["pin_id"] not in pin_names
+    ]
+    retired = [
+        _verbatim(r, retired=True)
+        for r in sorted(retired_swaps, key=lambda r: r["swap_id"])
+    ]
+    rows = []
+    if all_swaps:
+        rows.append(
+            {
+                "snapshot_id": 1,
+                "board_id": tables["pcb_boards"][0]["board_id"],
+                "content_hash": None,
+                "pins": pins,
+                "prior": [],
+                "meta": {
+                    "source": "pcb_pin_swaps",
+                    "swap_rows": len(swaps),
+                    "unmapped": unmapped,
+                    "retired_rows": len(retired),
+                    "retired": retired,
+                },
+            }
+        )
+    tables["pcb_netlist_snapshots"] = rows
+    return fixture
+
+
 @pytest.fixture
 def stale_ewod(host):
     """Read the captured v3 geometry and placement without expanding the recipe."""
+    import gzip
+    import json
     from pathlib import Path
 
     from precis_pcb.board_script import _deauth_pad
-    from precis_pcb.snapshot import _upgrade_legacy, read_snapshot
 
     slug = "ewod-dogfood-6-escape-regression"
-    fixture = read_snapshot(Path("tests/fixtures/pcb/ewod-dogfood-6-replay-v1.json.gz"))
+    with gzip.open(
+        Path("tests/fixtures/pcb/ewod-dogfood-6-replay-v1.json.gz"), "rt"
+    ) as source:
+        fixture = json.load(source)
     tables = _upgrade_legacy(fixture)["tables"]
     (generator,) = tables["pcb_generators"]
     (footprint,) = tables["pcb_local_footprints"]
@@ -1954,12 +2046,10 @@ def topo_bench_job(handler, records, run_job, job_reader, monkeypatch):
         target.store = reader
         return measure(reader, target, slug, wall)
 
-    monkeypatch.setattr(bench, "_drain", drain)
     monkeypatch.setattr(bench, "_measure", measure_documents)
-    monkeypatch.setattr(
-        bench, "_job_meta", lambda rows, job: rows.get_ref(kind="job", id=job).meta
+    return lambda slug, **options: bench._topo_side(
+        records, handler, slug, drain=drain, **options
     )
-    return lambda slug, **options: bench._topo_side(records, handler, slug, **options)
 
 
 @pytest.fixture

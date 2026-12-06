@@ -1109,8 +1109,7 @@ def test_check_via_pad_keepout_exempts_a_same_net_fixed_via():
     this rule's circumscribed-circle approximation of the electrode's
     real (crenellated/chamfered) outline. Narrowest correct fix: exempt
     ``via_net == pad_net`` ONLY when the via is authored FIXED copper
-    (``item["fixed"]`` — :meth:`precis_pcb.store_ops.PcbMixin.
-    pcb_fixed_copper_list`'s own marker) — a same-net FIXED via is this
+    (``item["fixed"]`` — ``pcb_fixed_copper_list``'s own marker) — a same-net FIXED via is this
     net's own designed fabric, not a foreign intrusion; an ordinary
     router-placed via stays fully checked (test immediately above)."""
     pad = _pad("SIG", "F.Cu", 0.0, 0.0, w=1.0, h=1.0)
@@ -1194,7 +1193,7 @@ def test_check_via_pad_keepout_ignores_a_pad_outside_the_vias_span():
 def test_check_via_pad_keepout_fires_on_a_polygon_electrode_pad():
     """pcb-ewod-multitile Slice 2: an EWOD electrode is a ``shape:
     polygon`` pad. This rule reads a pad's bbox (``w``/``h``), which
-    :meth:`precis_pcb.store_ops.PcbMixin` already fills from the
+    the design writer already fills from the
     polygon's own vertex extent -- a router-placed via must still be kept
     off an electrode exactly like any rect/obround pad, no waiver, no
     special case (round-3 verification that the ``one component, many

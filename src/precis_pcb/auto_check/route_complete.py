@@ -48,4 +48,3 @@ def _check(store: Store, ref_id: int) -> bool | None:
 
 
 for_host = partial(bind_evaluator, "route_complete", _check)
-evaluate = for_host()

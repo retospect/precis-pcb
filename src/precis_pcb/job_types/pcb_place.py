@@ -13,7 +13,7 @@ Placement-only: restricts the move schedule to
 ``TRANSLATE``/``ROTATE``/``SWAP`` for the WHOLE run (no topology/layer/
 plane/pin-swap moves) — those belong to routing (``_topo_route`` in this
 module), which also re-places jointly with the sketch. Positions land via
-:meth:`~precis_pcb.store_ops.PcbMixin.pcb_set_pose`, which never
+``pcb_set_pose``, which never
 overwrites a ``fixed`` instance (belt-and-suspenders: ``optimize.py``'s own
 move generators already respect ``inst_fixed_xy``/``inst_fixed_rot``, so
 this is a second, independent guard at the write boundary, not the only
@@ -56,6 +56,7 @@ from precis_pcb import session as pcb_session
 from precis_pcb import session_store as pcb_session_store
 from precis_pcb.design_jobs import JobEdit, write_unit
 from precis_pcb.docstore import RevisionConflict
+from precis_pcb.host import require_host
 from precis_pcb.job_types import _changed, _job_store
 from precis_pcb.optimize import (
     PLACE_ITERS,
@@ -1666,18 +1667,17 @@ def _stamp_committed_record(
 
 
 def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
+    require_host(getattr(ctx, "host", None))
     params = dict(ctx.meta.get("params") or {})
     pcb_ref_id = int(params["pcb_ref_id"])
     store = _job_store(ctx, pcb_ref_id)
     try:
         _place(ctx, store, params, pcb_ref_id)
     except RevisionConflict:
-        if not isinstance(store, JobEdit):
-            raise
         _changed(ctx, store, "pcb_place", "non-convergence")
 
 
-def _place(ctx, store, params, pcb_ref_id):
+def _place(ctx, store: JobEdit | None, params, pcb_ref_id):
     placer = str(params.get("placer") or "")
     # ``iters`` is the placer's budget either way — for 'topo' it is the
     # spec's eval-count effort (its own default 20000, mirroring
@@ -2234,7 +2234,7 @@ def _place(ctx, store, params, pcb_ref_id):
                     store=store,
                 )
             except Exception as exc:
-                if isinstance(store, JobEdit) and isinstance(exc, RevisionConflict):
+                if isinstance(exc, RevisionConflict):
                     raise
                 log.exception("pcb_place: topo route stage raised; placement kept")
                 route_error = f"{type(exc).__name__}: {exc}"

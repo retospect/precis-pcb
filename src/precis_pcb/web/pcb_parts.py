@@ -20,7 +20,6 @@ import re
 from typing import Any
 
 from precis.errors import NotFound
-from precis_pcb.design_web import PageEdit
 from precis_pcb.web.pcb_hover import part_summary
 
 _OG_IMAGE = re.compile(
@@ -94,9 +93,8 @@ def thumbnail(store: Any, lcsc: str, *, fetch: Any = None) -> tuple[bytes, str] 
     :meth:`Store.ensure_part_ref` when the catalog holds the part. ``fetch``
     is the test seam; production always uses :func:`_fetch_thumbnail`, whose
     two hops go through ``safe_get``."""
-    page = store if isinstance(store, PageEdit) else None
-    if page is not None:
-        store = page.records
+    page = store
+    store = page.records
     try:
         ref_id = store.ensure_part_ref(lcsc)
     except (NotFound, ValueError):
@@ -125,16 +123,7 @@ def thumbnail(store: Any, lcsc: str, *, fetch: Any = None) -> tuple[bytes, str] 
             "b64": base64.b64encode(got[0]).decode("ascii"),
         }
     )
-    if page is not None:
-        page.records.update_ref(ref_id, meta_patch={"thumb": thumb})
-    else:
-        meta["thumb"] = thumb
-        from psycopg.types.json import Jsonb
-
-        with store.tx() as conn:
-            conn.execute(
-                "UPDATE refs SET meta=%s WHERE ref_id=%s", (Jsonb(meta), ref_id)
-            )
+    page.records.update_ref(ref_id, meta_patch={"thumb": thumb})
     if got is None:
         return None
     return got

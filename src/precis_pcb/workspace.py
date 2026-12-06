@@ -1,17 +1,4 @@
-"""PCB run envelopes, shared by local intake and sandbox harvest.
-
-Only the finished manifest and its sibling trace cross this boundary.
-Finished PCB runs import through ``put(args={'run': ...})`` or
-``precis pcb import-run OUT_DIR``; successful sandbox harvest uses that
-same judged door automatically. The sibling trace is mandatory and the
-producing job is bound when present (local runs use the board's chunks).
-Offline building remains preview-only: an import is an explicit database
-operation. Identical construction does not append features again; a
-changed existing board refuses rather than pretending the batch extend
-path implements workspace replacement/retirement. Service requests still
-need the full workspace importer; plane assignments go in with the board
-(the ``planes`` section of the batch put).
-"""
+"""Read a PCB construction run for a judged put or sandbox harvest."""
 
 from __future__ import annotations
 

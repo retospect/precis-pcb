@@ -18,15 +18,8 @@ import zipfile
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis_pcb.handler import PcbHandler
 from tests.host_fixtures import edit_design
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
 
 
 def _array_args(**params):
@@ -131,32 +124,6 @@ def test_field_wide_mask_open_feature_is_emitted(handler):
 
 
 # ── idempotency ──────────────────────────────────────────────────────────
-def test_reapplying_the_same_params_is_a_no_op(pcb):
-    pcb.put(id="ewod-gen-1", args=_array_args(grid=[3, 3]))
-    ref = pcb.store.get_ref(kind="pcb", id="ewod-gen-1")
-    assert ref is not None
-    with pcb.store.pool.connection() as conn:
-        before = conn.execute(
-            "SELECT component_id FROM pcb_instances WHERE ref_id=%s AND refdes='ARR1'",
-            (ref.id,),
-        ).fetchone()
-
-    resp = pcb.put(id="ewod-gen-1", args=_array_args(grid=[3, 3]))
-    assert "generator(s) applied" not in resp.body
-
-    with pcb.store.pool.connection() as conn:
-        after = conn.execute(
-            "SELECT component_id FROM pcb_instances WHERE ref_id=%s AND refdes='ARR1' "
-            "AND retired_at IS NULL",
-            (ref.id,),
-        ).fetchone()
-        n_instances = conn.execute(
-            "SELECT count(*) FROM pcb_instances WHERE ref_id=%s AND retired_at IS NULL",
-            (ref.id,),
-        ).fetchone()
-    assert after is not None
-    assert after[0] == before[0]  # SAME component -- never retired/reinserted
-    assert n_instances[0] == 1
 
 
 def test_a_stale_board_is_named_and_regenerate_re_expands_it(handler, design):
@@ -195,41 +162,6 @@ def test_regenerate_re_expands_even_when_nothing_changed(handler):
     args = _array_args(grid=[3, 3])
     args["generators"][0]["regenerate"] = True
     assert "1 generator(s) applied" in handler.put(id="ewod-gen-1", args=args).body
-
-
-def test_changed_params_retires_and_reinserts_the_expansion(pcb):
-    pcb.put(id="ewod-gen-1", args=_array_args(grid=[3, 3]))
-    ref = pcb.store.get_ref(kind="pcb", id="ewod-gen-1")
-    assert ref is not None
-    with pcb.store.pool.connection() as conn:
-        before = conn.execute(
-            "SELECT component_id FROM pcb_instances WHERE ref_id=%s AND refdes='ARR1'",
-            (ref.id,),
-        ).fetchone()
-
-    resp = pcb.put(id="ewod-gen-1", args=_array_args(grid=[4, 4], variant="rim"))
-    assert "1 generator(s) applied" in resp.body
-
-    graph = pcb.store.pcb_graph(ref.id)
-    assert len(graph["instances"]) == 1  # old one retired, not accumulated
-    inst = graph["instances"][0]
-    assert inst["refdes"] == "ARR1"
-    assert inst["n_pins"] == 12  # 4x4 rim -- 16 - 2x2 hollow interior
-
-    with pcb.store.pool.connection() as conn:
-        after = conn.execute(
-            "SELECT component_id FROM pcb_instances WHERE ref_id=%s AND refdes='ARR1' "
-            "AND retired_at IS NULL",
-            (ref.id,),
-        ).fetchone()
-        n_old_nets = conn.execute(
-            "SELECT count(*) FROM pcb_nets WHERE ref_id=%s AND name LIKE 'ARR1\\_R2C2%%' "
-            "AND retired_at IS NULL",
-            (ref.id,),
-        ).fetchone()
-    assert after is not None
-    assert after[0] != before[0]  # a NEW component, old one retired
-    assert n_old_nets[0] == 0  # R2C2 doesn't exist in the 4x4 rim's pin set
 
 
 # ── validation ───────────────────────────────────────────────────────────
@@ -392,39 +324,6 @@ def test_sink_grid_channels_per_sink_exceeding_channel_pins_is_bad_input(handler
                 sink_grid={"channel_pins": ["OUT0"], "channels_per_sink": 5}
             ),
         )
-
-
-def test_sink_grid_changed_params_retires_old_sinks_too(pcb):
-    pcb.put(id="ewod-sink-1", args=_sink_args())
-    ref = pcb.store.get_ref(kind="pcb", id="ewod-sink-1")
-    assert ref is not None
-
-    # channels_per_sink=32 collapses the 4-sink split down to a single
-    # sink -- 32 usable electrodes (36 cells - 4 plazas) now need one
-    # sink's worth of channel_pins, so widen it past the base fixture's 16.
-    pcb.put(
-        id="ewod-sink-1",
-        args=_sink_args(
-            sink_grid={
-                "channels_per_sink": 32,
-                "channel_pins": [f"OUT{i}" for i in range(32)],
-            }
-        ),
-    )
-    graph = pcb.store.pcb_graph(ref.id)
-    sink_refdes = {i["refdes"] for i in graph["instances"] if "_SINK_" in i["refdes"]}
-    assert sink_refdes == {"ARR1_SINK_0"}
-    with pcb.store.pool.connection() as conn:
-        n_retired_sinks = conn.execute(
-            "SELECT count(*) FROM pcb_instances WHERE ref_id=%s "
-            "AND refdes LIKE 'ARR1\\_SINK\\_%%' AND retired_at IS NOT NULL",
-            (ref.id,),
-        ).fetchone()
-    # All 4 old sinks are retired before the new one is inserted (retire
-    # happens on the OLD refdes set, independent of what the new expansion
-    # names) -- the surviving "ARR1_SINK_0" above is a FRESH row, not the
-    # old one kept alive.
-    assert n_retired_sinks[0] == 4
 
 
 def test_sink_grid_not_supported_with_rim_variant(handler):

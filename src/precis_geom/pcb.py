@@ -4301,7 +4301,7 @@ class Board:
         """The part's footprint-local ``[x0, y0, x1, y1]`` from its
         registered :class:`Footprint` — the authored ``courtyard.bbox``
         first, else the pad bbox (the store's own normalization order,
-        ``store_ops``). ``None`` for a catalog/named footprint the script
+        the design writer). ``None`` for a catalog/named footprint the script
         never authored — an honest point column, not a guess."""
         fp = self._footprints.get(str(part.footprint or ""))
         if fp is None:

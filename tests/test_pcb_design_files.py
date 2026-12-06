@@ -902,7 +902,7 @@ def test_the_two_modules_load_nothing_of_precis() -> None:
         "    store = DirectoryStore(root)\n"
         "    write_design(store, design_from_batch('d', 'D', batch), expect=None)\n"
         "    assert load_design(store, 'd').batch() == batch\n"
-        "print(sorted(m for m in sys.modules if m.split('.')[0] in ('precis', 'precis_web', 'psycopg')))\n"
+        "print(sorted(m for m in sys.modules if m.split('.')[0] in ('precis', 'precis_web')))\n"
     )
     done = subprocess.run(
         [sys.executable, "-c", probe],

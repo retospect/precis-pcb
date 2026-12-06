@@ -1,8 +1,7 @@
-"""Record the remaining database handler writes, including their other targets."""
+"""Cases and expected differences for the recorded handler operations."""
 
 from __future__ import annotations
 
-import json
 from copy import deepcopy
 from dataclasses import dataclass
 from functools import partial
@@ -13,30 +12,13 @@ from typing import Any
 import pytest
 
 from precis import file_links, secrets
-from precis.dispatch import Hub
-from precis.jobs.checklist_sync import sync_all
-from precis.store import Store
 from precis_pcb import footprint
-from precis_pcb.checklists import checklists_dir
-from precis_pcb.docstore import DirectoryStore
-from precis_pcb.export_files import _plain, export_design, export_retired
 from precis_pcb.handler import PcbHandler
-from precis_pcb.ingest.pcb_epro import import_epro
-from tests.port_puts import _catalog, _jobs, _seed_routes
-from tests.port_reads import DESIGNS
 from tests.port_writes import _put, write_answer
-from tests.test_pcb_datasheet_pull import _design as resistor_design
-from tests.test_pcb_epro_import import _zip as tiny_epro
-from tests.test_pcb_export_files import _track
 from tests.test_pcb_footprint_op import _fake_footprint
-from tests.test_pcb_handler import _quest_ref_id
 from tests.test_pcb_op_idempotent import _STACKUP
-from tests.test_pcb_order import _ADDRESS, _TWO_PAD, _FakeOrderClient
-from tests.test_pcb_order import _DESIGN as ORDER_BOARD
+from tests.test_pcb_order import _ADDRESS, _FakeOrderClient
 from tests.test_pcb_order import _install as install_order_client
-from tests.test_pcb_pad_op import _design as pad_design
-from tests.test_pcb_part_bind_op import _bind_footprint, _generic_design, _seed_part
-from tests.test_pcb_pin_edit_ops import _design_with
 
 Call = tuple[str, dict[str, Any]]
 
@@ -413,175 +395,6 @@ def op_answer(handler: PcbHandler, slug: str, call: Call) -> str:
                 )
                 return write_answer(handler, target, kw, verb=verb)
         return write_answer(handler, target, kw, verb=verb)
-
-
-def _prepare(handler, case, slug, calls):
-    store = handler.store
-    if case.design is not None:
-        DESIGNS[case.design](handler, slug=slug)
-
-    if case.op == "part" and not case.refused:
-        board = _generic_design()
-        swap = case.name == "001-part-swap-rename"
-        for number in ("C9003", "C9004") if swap else ("C9001", "C9002"):
-            _seed_part(store, number)
-            fp = _bind_footprint()
-            if number == "C9004":
-                # The replacement calls its first pad SENSE. The swap keeps
-                # the old pin and its connection for the rename to correct.
-                fp["pin_map"]["1"]["name"] = "SENSE"
-            store.part_footprint_put(number, fp)
-        if swap:
-            board["components"][0]["part"] = "C9003"
-        handler.put(id=slug, args=board)
-        _seed_routes(store, store.get_ref(kind="pcb", id=slug).id)
-    elif case.name == "014-pin-remove-unconnected":
-        board = _design_with([])
-        board["components"][0]["pins"].append({"name": "BOGUS"})
-        handler.put(id=slug, args=board)
-    elif case.name == "025-footprint-missing":
-        board = pad_design(placed=True, two=True)
-        board["components"][1]["part"] = "C222222"
-        handler.put(id=slug, args=board)
-        _seed_routes(store, store.get_ref(kind="pcb", id=slug).id)
-    elif case.op == "order":
-        handler.put(id=slug, args=deepcopy(ORDER_BOARD))
-        for number in ("C1525", "C25900"):
-            store.part_footprint_put(number, _TWO_PAD)
-        # Routed copper in the Gerber sent to the fake supplier.
-        ref_id = store.get_ref(kind="pcb", id=slug).id
-        board_id = store.pcb_ensure_board(ref_id)
-        track = _track(store.pcb_net_ids(ref_id)["GND"], 7.0)
-        track["geom"]["segments"] = [
-            {"shape": "line", "start": [10, 7], "end": [12, 7]}
-        ]
-        store.pcb_routes_write(ref_id, board_id, {"GND": {"status": "realized"}})
-        store.pcb_copper_replace(board_id, [track])
-    elif case.op == "import_epro" and calls[0][1]["args"]["source"].startswith(
-        "export:"
-    ):
-        src = import_epro(store, tiny_epro(), slug=slug, title="Tiny")
-        if case.name == "035-import-epro-update":
-            # The update census requires the UUID of this very export.
-            build = handler.epro_build(src.ref_id)
-            assert build is not None
-            import_epro(store, build.blob, slug=slug + "-copy", title="Earlier import")
-            calls[0][1]["args"]["source"] = f"export:pb{src.ref_id}"
-    elif case.op == "review":
-        assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
-    elif case.op == "datasheets" and not case.refused:
-        force = calls[0][1]["args"].get("force")
-        # Distinct idempotency keys. Seed the BOM directly so the batch
-        # handler's automatic enqueue does not consume the op's first pull.
-        number = "C9112" if force else "C9111"
-        _seed_part(store, number)
-        store.pcb_apply(
-            slug=slug, title=slug, nets=[], connections=[], **resistor_design(number)
-        )
-        if force:
-            store.update_ref(
-                store.ensure_part_ref(number),
-                meta_patch={
-                    "datasheet_pull": {
-                        "status": "failed",
-                        "reason": "no_url",
-                        "at": "2000-01-01T00:00:00Z",
-                    }
-                },
-            )
-    elif case.op == "link" and not case.refused:
-        target = f"quest:{_quest_ref_id(store)}"
-        for _, kw in calls:
-            kw["target"] = target
-
-
-def _snapshot(store, folder, slugs, ref_ids):
-    """Keep earlier identities even after a new board takes a retired slug."""
-    docs = DirectoryStore(folder, create=True)
-    for slug in slugs:
-        ref = store.get_ref(kind="pcb", id=slug, include_deleted=True)
-        if ref is not None:
-            ref_ids[ref.id] = slug
-    for number in ref_ids:
-        ref = store.get_ref(kind="pcb", id=number, include_deleted=True)
-        if ref.retired_at is not None:
-            export_retired(store, docs, number)
-        else:
-            export_design(store, docs, ref.slug)
-    return docs
-
-
-def _part_numbers(store, ref_ids, calls):
-    numbers = {
-        row["part_lcsc"]
-        for number in ref_ids
-        for row in store.pcb_load(number)["instances"]
-        if row.get("part_lcsc")
-    }
-    for _, kw in calls:
-        args = kw.get("args", {})
-        for item in [args, *args.get("moves", [])]:
-            number = item.get("part")
-            if number and number.startswith("C") and number[1:].isdigit():
-                numbers.add(number)
-    return sorted(numbers)
-
-
-def dump_ops(store: Store, out: Path) -> None:
-    for case in OPS:
-        handler = PcbHandler(hub=Hub(store=store))
-        slug = f"op-{case.name}"
-        root = out / case.name
-        calls = deepcopy(case.calls)
-        _prepare(handler, case, slug, calls)
-        slugs = sorted({slug} | {kw["id"] for _, kw in calls if kw.get("id")})
-        ref_ids: dict[int, str] = {}
-        before = _snapshot(store, root / "before", slugs, ref_ids)
-        parts = _part_numbers(store, ref_ids, calls)
-        meta = {
-            "slug": slug,
-            "ref_ids": ref_ids,
-            "calls": calls,
-            "catalog": _catalog(store, parts=parts),
-            "jobs": [],
-        }
-        answers = root / "answers"
-        answers.mkdir(exist_ok=True)
-        for i, call in enumerate(calls, 1):
-            prior = {
-                row["ref_id"] for number in ref_ids for row in _jobs(store, number)
-            }
-            body = op_answer(handler, slug, call)
-            (answers / f"{i}.txt").write_bytes(body.encode("utf-8"))
-            assert body.startswith("REFUSED ") == (case.refused and i == len(calls)), (
-                case.name,
-                i,
-                body,
-            )
-            after = _snapshot(store, root / "after" / str(i), slugs, ref_ids)
-            if case.op == "fork":
-                names = before.names(slug + "/")
-                assert after.names(slug + "/") == names and all(
-                    after.revision(n) == before.revision(n) for n in names
-                ), (case.name, i, "fork source changed")
-            jobs = [
-                row
-                for number in ref_ids
-                for row in _jobs(store, number)
-                if row["ref_id"] not in prior
-            ]
-            meta["jobs"].append(jobs)
-            if case.op == "footprint" and not case.refused:
-                # The design-free write has no board on which to observe the new cache row.
-                meta.setdefault("catalog_after", []).append(
-                    _catalog(store, parts=parts)
-                )
-        # ref_id is the original board for port_reads.documents_host. ref_ids
-        # includes every identity, including both owners of a reused slug.
-        meta["ref_id"] = next((n for n, s in ref_ids.items() if s == slug), None)
-        (root / "meta.json").write_text(
-            json.dumps(_plain(meta), sort_keys=True, indent=1) + "\n", encoding="utf-8"
-        )
 
 
 # Calls with inputs owned by the host rather than the design.

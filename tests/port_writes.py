@@ -1,19 +1,12 @@
-"""Record each database put and the design it leaves for the next call."""
+"""Cases and expected differences for the recorded design writes."""
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
-from precis.dispatch import Hub
 from precis.errors import PrecisError
-from precis.store import Store
-from precis_pcb.docstore import DirectoryStore
-from precis_pcb.export_files import _plain, export_design
 from precis_pcb.handler import PcbHandler
-from tests.port_reads import DESIGNS
 
 
 @dataclass(frozen=True)
@@ -166,41 +159,3 @@ def write_answer(
         return getattr(handler, verb)(id=slug, **call).body
     except PrecisError as exc:
         return refusal_answer(exc)
-
-
-def dump_writes(store: Store, out: Path) -> None:
-    for case in WRITES:
-        handler = PcbHandler(hub=Hub(store=store))
-        slug = DESIGNS[case.design](handler, slug=f"write-{case.name}")
-        ref = store.get_ref(kind="pcb", id=slug)
-        assert ref is not None
-        root = out / case.name
-        export_design(store, DirectoryStore(root / "before", create=True), slug)
-        parts = {
-            str(i["part_lcsc"]).strip().upper()
-            for i in store.pcb_load(ref.id)["instances"]
-            if i.get("part_lcsc")
-        }
-        meta = {
-            "slug": slug,
-            "ref_id": ref.id,
-            "calls": case.calls,
-            "catalog": {
-                "footprints": {
-                    part: store.part_footprint_get(part) for part in sorted(parts)
-                },
-                "availability": store.pcb_bom_availability(ref.id),
-            },
-        }
-        (root / "meta.json").write_text(
-            json.dumps(_plain(meta), sort_keys=True, indent=1) + "\n", encoding="utf-8"
-        )
-        answers = root / "answers"
-        answers.mkdir(exist_ok=True)
-        for i, call in enumerate(case.calls, 1):
-            (answers / f"{i}.txt").write_bytes(
-                write_answer(handler, slug, call).encode("utf-8")
-            )
-            export_design(
-                store, DirectoryStore(root / "after" / str(i), create=True), slug
-            )

@@ -13,7 +13,7 @@ from __future__ import annotations
 from precis.cli.registry import Command
 
 COMMANDS: tuple[Command, ...] = (
-    Command("pcb", "precis_pcb.cli.pcb", "PCB board import and catalog maintenance."),
+    Command("pcb", "precis_pcb.cli.pcb", "Copy PCB design documents."),
     Command(
         "door",
         "precis_pcb.cli.door",

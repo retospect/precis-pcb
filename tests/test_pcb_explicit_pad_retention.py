@@ -3,13 +3,10 @@
 from __future__ import annotations
 
 import copy
-import json
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis_pcb.handler import PcbHandler
 
 
 def _args():
@@ -45,34 +42,6 @@ def _args():
             {"refdes": "J_UNPLACED", "pin": "OTHER", "net": "OTHER_NET"},
         ],
     }
-
-
-def _snapshot(store):
-    with store.pool.connection() as conn:
-        tables = [
-            row[0]
-            for row in conn.execute(
-                "SELECT tablename FROM pg_tables WHERE schemaname='public' "
-                "AND (tablename LIKE 'pcb_%' OR tablename IN "
-                "('refs', 'ref_identifiers', 'chunks', 'ref_tags', 'ref_links'))"
-            ).fetchall()
-        ]
-        return {
-            table: sorted(
-                json.dumps(row[0], sort_keys=True, default=str)
-                for row in conn.execute(
-                    f'SELECT to_jsonb(t) FROM "{table}" t'
-                ).fetchall()
-            )
-            for table in tables
-        }
-
-
-@pytest.fixture
-def pcb(store, monkeypatch):
-    handler = PcbHandler(hub=Hub(store=store))
-    monkeypatch.setattr(handler, "_queue_datasheets", lambda *a, **k: (0, 0))
-    return handler
 
 
 def _forbid_post_commit(pcb, monkeypatch):
@@ -146,22 +115,6 @@ def test_existing_board_rolls_back_all_earlier_writes(
     assert host_snapshot() == before
 
 
-@pytest.mark.parametrize("supplied_conn", [False, True])
-def test_shared_store_authoring_rollback(store, supplied_conn):
-    args = _args()
-    args["components"].insert(0, {"refdes": "J_GOOD", "pins": [{"name": "A"}]})
-    before = _snapshot(store)
-    with pytest.raises(ValueError, match="one canonical name"):
-        if supplied_conn:
-            with store.tx() as conn:
-                store.pcb_apply(
-                    slug="direct-invalid", title="Invalid", conn=conn, **args
-                )
-        else:
-            store.pcb_apply(slug="direct-invalid", title="Invalid", **args)
-    assert _snapshot(store) == before
-
-
 @pytest.mark.parametrize("pads", [("2", "3"), (None, "2")])
 def test_same_name_contradictory_pads_refuse(handler, host_snapshot, pads):
     args = _args()
@@ -211,35 +164,6 @@ def test_identical_declarations_reput_null_lazy_and_physical_duplicates(
     changed["connections"] = []
     handler.put(id="valid-controls", args=changed)
     assert design("valid-controls").revision() == before
-
-
-def test_database_pad_constraint_unwinds_before_error_translation(
-    pcb, store, monkeypatch
-):
-    valid = _args()
-    valid["components"][0]["pins"] = [{"name": "CLK", "pad": "2"}]
-    valid["connections"] = valid["connections"][:1]
-    pcb.put(id="db-authority", args=valid)
-    ref = store.get_ref(kind="pcb", id="db-authority")
-    assert ref is not None
-    before = _snapshot(store)
-    # Simulate validation missing a concurrent owner: the actual DB index
-    # must still refuse, and diagnostic reads must run after savepoint unwind.
-    monkeypatch.setattr("precis_pcb.rows.validate_pin_declarations", lambda *a: None)
-    with store.tx() as conn:
-        component_id = conn.execute(
-            "SELECT component_id FROM pcb_instances WHERE ref_id=%s",
-            (ref.id,),
-        ).fetchone()[0]
-        with pytest.raises(ValueError, match="CLK.*OTHER.*one canonical name"):
-            store._pcb_insert_pins(
-                conn,
-                component_id,
-                [{"name": "OTHER", "pad": "2"}],
-                refdes="J_UNPLACED",
-            )
-        assert conn.execute("SELECT 1").fetchone() == (1,)
-    assert _snapshot(store) == before
 
 
 def test_omitted_pad_keeps_footprint_mapping_without_backfill(handler, component):

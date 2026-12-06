@@ -22,10 +22,10 @@ The files of a run are documents under ``<slug>/runs/<id>/``. The job
 writes ``run.json`` there with its outcome as its last document. A run
 without it is unfinished.
 
-A handler given a host reads and writes a design through it: the
+The handler reads and writes a design through its host: the
 documents, the catalogue and the queue of jobs. Tags, links, events and
 the records of other kinds it still takes from the host's own store. The
-web pages still use the database. A job given a host uses its documents
+web pages and jobs use the same host. A job uses its documents
 and models and keeps its job record on the context.
 """
 
@@ -300,10 +300,12 @@ def _rows(value: Any) -> list[dict[str, Any]]:
 NAMESPACE: Namespace = _PcbNamespace()
 
 
-def ask_model(models, **request):
-    """Send the same request to the supplied host or the database job's router."""
-    if models is not None:
-        return models.ask(**request)
-    from precis.utils.llm.router import LlmRequest, route
+def require_host(host: Host | None) -> Host:
+    if host is None:
+        from precis.errors import BadInput
 
-    return route(LlmRequest(**request))
+        raise BadInput(
+            "pcb: this server gives the pcb kind no document store; "
+            "precis-pcb 0.4 keeps designs only as documents"
+        )
+    return host

@@ -21,10 +21,12 @@ import logging
 from typing import Any
 from urllib.parse import quote
 
-from precis.checklist.status import VERDICTS, compute_statuses
+from precis.checklist.status import VERDICTS
 from precis.vendor.catalog import has_no_buy, min_unit_price
 from precis_pcb import ROUTE_DANGLING, route_summary_status
+from precis_pcb.checklist_bridge import checklist_statuses
 from precis_pcb.design_web import PageEdit
+from precis_pcb.host import require_host
 from precis_pcb.route_state import route_state
 
 log = logging.getLogger(__name__)
@@ -89,18 +91,7 @@ def _status_tag(tags: Any) -> str | None:
 def last_job(store: Any, pcb_ref_id: int, job_type: str) -> dict[str, Any] | None:
     """The newest ``job_type`` job for one board: id, status, failure class
     and the error's first line. ``None`` when the board never ran one."""
-    if isinstance(page := store, PageEdit):
-        row = page.latest_job(job_type)
-    else:
-        with store.pool.connection() as conn:
-            row = conn.execute(
-                "SELECT ref_id, meta->>'failure_class', meta->>'error', created_at "
-                "FROM refs WHERE kind = 'job' AND retired_at IS NULL "
-                "AND meta->>'job_type' = %s "
-                "AND meta->'params'->>'pcb_ref_id' = %s "
-                "ORDER BY ref_id DESC LIMIT 1",
-                (job_type, str(pcb_ref_id)),
-            ).fetchone()
+    row = store.latest_job(job_type)
     if row is None:
         return None
     job_id = int(row[0])
@@ -176,9 +167,7 @@ def _checklist_sections(
     verdicts = store.checklist_verdicts_latest_for_target(
         target_ref_id=ref_id, checklist_id=checklist["id"]
     )
-    statuses = compute_statuses(
-        store, items=items, verdicts=verdicts, kind="pcb", ref_id=ref_id
-    )
+    statuses = checklist_statuses(store, items=items, verdicts=verdicts, ref_id=ref_id)
     by_verdict = {v: 0 for v in VERDICTS}
     origins: collections.Counter[str] = collections.Counter()
     stale = not_checked = 0
@@ -338,17 +327,13 @@ def board_panel(
     store: Any, live_servers: list[Any], *, host=None
 ) -> dict[str, Any] | None:
     """The whole panel, or ``None`` when no pcb serves the quest."""
+    require_host(host)
     boards = pcb_servers(live_servers)
     columns = []
     for board in boards:
-        if host is None:
-            columns.append(board_column(store, board))
-        else:
-            page = PageEdit.open(host, store, board.slug)
-            if page.exists:
-                columns.append(
-                    board_column(page, page.get_ref(kind="pcb", id=board.slug))
-                )
+        page = PageEdit.open(host, store, board.slug)
+        if page.exists:
+            columns.append(board_column(page, page.get_ref(kind="pcb", id=board.slug)))
     if not columns:
         return None
     return {

@@ -768,8 +768,7 @@ def render_capability_map(
     (used/free/reserved), pin names and computed sizing figures — a
     schematic overview off the generator's own ledger + canonical params
     (:attr:`precis_pcb.generators.GeneratorExpansion.ledger` /
-    ``.canonical_params``, the same shape :meth:`precis_pcb.store_ops.
-    PcbMixin.pcb_generators_for` round-trips), **not** the exact
+    ``.canonical_params``, the same shape ``pcb_generators_for`` round-trips), **not** the exact
     fab-accurate zigzag geometry (:mod:`precis_pcb.generators`'s own
     ``_electrode_polygon`` owns that — ``view='svg' args={'level':'fab'}``
     is the render that must match the artefact bit-for-bit). This view

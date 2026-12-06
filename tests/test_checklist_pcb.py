@@ -6,7 +6,6 @@ kind-default assignments, argument-thread rendering, and the
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -16,9 +15,7 @@ from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis.handlers.checklist import ChecklistHandler
 from precis.jobs.checklist_sync import (
-    check_drift,
     load_checklist_file,
-    sync_all,
 )
 from precis.store import Store
 from precis.workers.auto_check_evaluators import (
@@ -117,47 +114,6 @@ class TestShippedTapeout:
         cf = load_checklist_file(_TAPEOUT)
         names = [it["name"] for it in cf.items]
         assert len(names) == len(set(names))
-
-    @pytest.mark.db_only(reason="core checklist sync locks and reads app_state by SQL")
-    def test_bundled_sync_lands_pcb_tapeout_as_pcb_default(self, store: Store) -> None:
-        out = sync_all(store, src_dir=checklists_dir())
-        assert out["status"] == "ok"
-        cl = store.checklist_get("pcb-tapeout")
-        assert cl is not None
-        assert cl["origin"] == "shipped"
-        assert cl["default_for"] == ["pcb"]
-        items = store.checklist_items_current(cl["id"])
-        assert [it["phase"] for it in items][:1] == ["schematic"]
-        assert items[-1]["phase"] == "fab"
-        assert all(it["origin"] == "shipped" for it in items)
-        assert check_drift(store, src_dir=checklists_dir()) == []
-
-    @pytest.mark.db_only(reason="core checklist sync locks and reads app_state by SQL")
-    def test_sync_default_for_change_is_applied_and_drift_seen(
-        self, tmp_path: Path, store: Store
-    ) -> None:
-        yaml_path = tmp_path / "cl.yaml"
-        yaml_path.write_text(
-            "name: dflt\nitems:\n  - name: a\n    prevents: x\n", encoding="utf-8"
-        )
-        sync_all(store, src_dir=tmp_path)
-        cl = store.checklist_get("dflt")
-        assert cl is not None and cl["default_for"] == []
-        yaml_path.write_text(
-            "name: dflt\ndefault_for: [pcb]\nitems:\n  - name: a\n    prevents: x\n",
-            encoding="utf-8",
-        )
-        assert check_drift(store, src_dir=tmp_path) == [
-            {
-                "checklist": "dflt",
-                "item": None,
-                "reason": "default_for differs from the shipped file",
-            }
-        ]
-        sync_all(store, src_dir=tmp_path)
-        cl = store.checklist_get("dflt")
-        assert cl is not None and cl["default_for"] == ["pcb"]
-        assert check_drift(store, src_dir=tmp_path) == []
 
 
 # ── pcb bridge: fingerprints ─────────────────────────────────────────────

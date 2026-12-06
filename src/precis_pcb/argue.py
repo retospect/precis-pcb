@@ -57,6 +57,7 @@ from typing import Any
 
 from precis_pcb.handles import net_handle as net_handle
 from precis_pcb.handles import pad_handle as pad_handle
+from precis_pcb.host import Models
 
 #: Candidate-handle tokenizer. Prefixed forms take everything up to
 #: whitespace (net names carry ``/``, ``+``, ``-``); bare forms are an
@@ -296,14 +297,12 @@ def vitals(store: Any, ref_id: int) -> dict[str, Any]:
     }
 
 
-def _route_call(prompt_text: str, ref_id: int | None, models=None) -> str:
+def _route_call(prompt_text: str, ref_id: int | None, models: Models) -> str:
     """One MEDIUM-tier call; the model's prose answer. Raises on transport
     failure or an empty reply — the caller degrades, this never does."""
     from precis.utils.llm.router import Tier
-    from precis_pcb.host import ask_model
 
-    res = ask_model(
-        models,
+    res = models.ask(
         tier=Tier.MEDIUM,
         source=LLM_SOURCE,
         prompt=prompt_text,
@@ -326,7 +325,7 @@ def ask(
     resolved: list[Resolved],
     vitals: dict[str, Any],
     ref_id: int | None = None,
-    models=None,
+    models: Models,
 ) -> str:
     """The inline answer (POST /pcb/{slug}/note): one MEDIUM-tier call."""
     return _route_call(
@@ -408,7 +407,7 @@ def act(
     vitals: dict[str, Any],
     evidence: list[str],
     ref_id: int | None = None,
-    models=None,
+    models: Models,
 ) -> str:
     """The job-side answer (``pcb_argue`` job): the gr335242 playbook
     prompt + the machinery's numbers, one MEDIUM-tier call."""

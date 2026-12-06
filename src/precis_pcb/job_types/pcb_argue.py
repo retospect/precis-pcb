@@ -4,7 +4,7 @@ me690151 slice 2, following gr335242 comment
 1's playbook: an argument note is an instruction, not just a record — "so
 the llm can fix problems". This job reads the open argument notes on ONE
 pcb design (:func:`precis.utils.notes.open_questions` over
-:meth:`precis_pcb.store_ops.PcbMixin.pcb_notes_list` is the work queue),
+``pcb_notes_list`` is the work queue),
 resolves each question's anchors through :mod:`precis_pcb.argue` — the
 same grammar/resolver the board page's ``POST /pcb/{slug}/note`` uses,
 typed and clicked handles alike — runs the real machinery once, and
@@ -73,10 +73,10 @@ from precis_pcb import selectables as pcb_selectables
 from precis_pcb import session as pcb_session
 from precis_pcb.design_jobs import JobEdit, selectable_rows
 from precis_pcb.docstore import RevisionConflict
+from precis_pcb.host import require_host
 from precis_pcb.job_types import _changed, _job_store
 
 if TYPE_CHECKING:
-    from precis.store import Store
     from precis.workers.executors._context import DispatchContext
 
 log = logging.getLogger(__name__)
@@ -125,7 +125,7 @@ Finding = dict[str, Any]
 
 
 def _board_inputs(
-    store: Store, ref_id: int, design: dict[str, Any], graph: dict[str, Any]
+    store: JobEdit, ref_id: int, design: dict[str, Any], graph: dict[str, Any]
 ) -> dict[str, Any] | None:
     """The shared board-side inputs the catalogue and the machinery both
     read — stackup/layers, outline, IR, footprint remap, copper. ``None``
@@ -175,7 +175,7 @@ def _board_inputs(
 
 
 def _catalogue(
-    store: Store,
+    store: JobEdit,
     ref_id: int,
     slug: str,
     design: dict[str, Any],
@@ -226,13 +226,7 @@ def _catalogue(
             "pads": pads,
             "silkscreen": silk_draws,
         }
-        if isinstance(store, JobEdit):
-            tables = selectable_rows(design)
-        else:
-            with store.pcb_view_tx() as conn:
-                from precis_pcb.snapshot import capture_raw
-
-                tables = capture_raw(conn, slug)["tables"]
+        tables = selectable_rows(design)
     except Exception as exc:
         log.warning("pcb_argue: object catalogue failed for %s: %s", slug, exc)
         return {}
@@ -251,7 +245,7 @@ def _catalogue(
 
 
 def _machinery(
-    store: Store,
+    store: JobEdit,
     ref_id: int,
     inp: dict[str, Any] | None,
 ) -> tuple[list[str], list[Finding]]:
@@ -458,6 +452,7 @@ def _evidence(
 
 
 def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
+    require_host(getattr(ctx, "host", None))
     params = dict(ctx.meta.get("params") or {})
     pcb_ref_id = int(params["pcb_ref_id"])
     limit = int(params.get("limit") or _DEFAULT_LIMIT)
@@ -550,7 +545,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
                 vitals=vitals,
                 evidence=evidence,
                 ref_id=pcb_ref_id,
-                models=store.host.models if isinstance(store, JobEdit) else None,
+                models=store.host.models,
             )
         except Exception as exc:
             # Same degrade as the web route: the question is on record,
@@ -574,8 +569,6 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
                 origin="proposed",
             )
         except RevisionConflict:
-            if not isinstance(store, JobEdit):
-                raise
             _changed(ctx, store, "pcb_argue", "infra")
             return
         answered += 1

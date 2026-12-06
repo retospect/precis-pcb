@@ -395,7 +395,7 @@ def coating_extent_mm() -> tuple[float, float] | None:
     ``None`` means UNKNOWN, never "no limit". A caller that treats an
     absent figure as a pass turns "we did not check" into "it is fine",
     which is this package's own recurring failure (see
-    :meth:`precis_pcb.store_ops.PcbMixin.pcb_drc_findings_latest`'s
+    ``pcb_drc_findings_latest``'s
     docstring: "no run yet means 'not yet', not 'clean'"). Every caller
     must therefore branch on ``None`` explicitly and SAY that the extent
     went unchecked.

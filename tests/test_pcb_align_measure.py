@@ -17,10 +17,8 @@ import random
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import DEFAULT_STACKUP, eyes, place, session
 from precis_pcb.cost import evaluate_cost
-from precis_pcb.handler import PcbHandler
 from precis_pcb.ir import Level, from_graph
 from precis_pcb.optimize import (
     MOVE_GENERATORS,
@@ -650,12 +648,6 @@ def test_content_hash_orders_rows_tied_up_to_their_dict_operands():
     assert h(rows) == h(list(reversed(rows)))
 
 
-# ── store + handler: meta round trip, snapped stamp, view detail ────────
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
 def _align_batch():
     return {
         "components": [
@@ -683,27 +675,6 @@ def _align_batch():
     }
 
 
-def _align_design(pcb, slug):
-    pcb.put(id=slug, args=_align_batch())
-    ref = pcb.store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    # The LED sits on its mounting hole and the connector overlaps it — the
-    # point of the fixture, and exactly what `put` refuses to create, so the
-    # poses and the hole are written straight to the store.
-    pcb.store.pcb_set_pose(ref.id, {"D3": (10.0, 5.0, 0.0), "J1": (10.0, 6.5, 0.0)})
-    pcb.store.pcb_apply(
-        slug=slug,
-        title=slug,
-        components=[],
-        nets=[],
-        connections=[],
-        features=[
-            {"ftype": "mounting_hole", "x": 10.0, "y": 5.0, "geom": {"diameter": 3.2}}
-        ],
-    )
-    return ref.id
-
-
 def test_measure_meta_round_trips_and_view_evaluates_it(handler, design):
     handler.put(id="align-a", args=_align_batch())
     with edit_design(handler.host, "align-a") as saved:
@@ -720,18 +691,3 @@ def test_measure_meta_round_trips_and_view_evaluates_it(handler, design):
     body = handler.get(id="align-a", view="measures").body
     assert "align" in body and "ok" in body and "VIOLATED" not in body
     assert "snapped" not in body
-
-
-def test_mark_snapped_stamps_clears_and_surfaces_as_detail(pcb, store):
-    ref_id = _align_design(pcb, "align-b")
-    (row,) = store.pcb_measures_list(ref_id)
-    assert store.pcb_measures_mark_snapped(ref_id, [row["measure_id"]]) == 1
-    (row,) = store.pcb_measures_list(ref_id)
-    assert row["meta"] == {"axis": "x", "offset": [0.0, 1.5], "snapped": True}
-    body = pcb.get(id="align-b", view="measures").body
-    assert "detail" in body and "snapped" in body
-    # the next run snapped nothing: the flag is cleared, authored meta kept
-    assert store.pcb_measures_mark_snapped(ref_id, []) == 0
-    (row,) = store.pcb_measures_list(ref_id)
-    assert row["meta"] == {"axis": "x", "offset": [0.0, 1.5]}
-    assert "snapped" not in pcb.get(id="align-b", view="measures").body

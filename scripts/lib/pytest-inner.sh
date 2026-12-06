@@ -23,7 +23,7 @@ _ep_out="$(cd /app && python3 scripts/lib/check-entry-points.py --heal 2>&1)" ||
 }
 
 # 2. This repository, editable and without dependencies: its entry points
-#    (handler, job types, migrations, skills, commands, web) and the
+#    (handler, job types, skills, commands, web) and the
 #    precis_geom/pcb*.py files on the extended package path.
 uv pip install --python "$(python3 -c 'import sys; print(sys.executable)')" \
     --no-deps -q -e "$PLUGIN" || {

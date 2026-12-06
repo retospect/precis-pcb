@@ -1,3 +1,3 @@
-REFUSED BadInput: op='import_epro' needs source='export:<board slug>', got 'tiny.epro2'; a real .epro2 file imports with the CLI: precis pcb import-epro <file> --slug <slug>
+REFUSED BadInput: op='import_epro' needs source='export:<board slug>', got 'tiny.epro2'; a real .epro2 file imports through the upload of the pcb web page (/pcb/import)
 next: create {"path": "pcb/put", "id": "op-063-import-epro-file", "op": "fork", "from_": "<existing board slug>"} copies a board losslessly
 options: export:<board slug>

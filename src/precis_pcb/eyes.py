@@ -1,7 +1,7 @@
 """Ratsnest/crossings, proximity, signal-trace, and measure evaluation.
 
 Pure folds over the graph dict the store hands up
-(:meth:`precis_pcb.store_ops.PcbMixin.pcb_graph`):
+(``pcb_graph``):
 
     {
       "instances":  [{refdes, x, y, layer, roles, label, height_mm, n_pins}],

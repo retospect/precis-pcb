@@ -1,10 +1,8 @@
-"""Case inventory and opt-in database recorder for the web pages."""
+"""Compare web pages on the document host with their frozen answers."""
 
 import html
 import json
-import os
 import re
-import time
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import datetime
@@ -33,10 +31,8 @@ from tests.port_web import (
     WEB_DIFFERS,
     WEB_LIVE_ONLY,
     WEB_OPEN,
-    dump_web,
     web_answer,
 )
-from tests.precis_web.test_pcb import pcb_client  # noqa: F401 (fixture)
 from tests.test_pcb_port_jobs import _clock
 from tests.test_pcb_port_ops import _restore
 from tests.test_pcb_port_writes import _contents, _documents
@@ -101,17 +97,6 @@ def test_cases_cover_router_and_refusals():
         "quest_board.board_panel",
         "quest_board.declares_objectives",
     }
-
-
-_OUT = os.environ.get("PRECIS_PCB_WEB_OUT")
-
-
-@pytest.mark.skipif(
-    not _OUT or not Path(_OUT).is_dir(),
-    reason="set PRECIS_PCB_WEB_OUT to an output directory",
-)
-def test_the_pages_are_recorded(store, pcb_client):  # noqa: F811 (fixture)
-    dump_web(store, pcb_client, Path(os.environ["PRECIS_PCB_WEB_OUT"]))
 
 
 def test_router_factory():
@@ -328,7 +313,8 @@ def test_documents_page_as_the_recording(case, tmp_path, monkeypatch):
             assert PcbKindHooks.quest_board_declares_objectives(
                 {"rubric_objectives": ["cost:min"]}
                 if case.name.startswith("038")
-                else {}
+                else {},
+                host=host,
             ) == ('id="frontier"' in full)
             assert not records.forbidden
             pytest.skip(WEB_LIVE_ONLY[case.name])
@@ -599,19 +585,12 @@ def _compare(case, folder, meta, host, records, client):
         pytest.xfail(WEB_OPEN[case.name] + " " + ", ".join(open_differences))
 
 
-def test_without_host_resolves_design_in_records(tmp_path):
-    from precis.errors import NotFound
-
-    calls = []
-
-    class Records:
-        def get_ref(self, **fields):
-            calls.append(fields)
-            raise NotFound("missing")
-
-    client = _client(None, Records(), tmp_path)
-    assert client.get("/pcb/missing/board.svg").status_code == 404
-    assert [(c["kind"], c["id"]) for c in calls] == [("pcb", "missing")]
+def test_route_requires_a_host(tmp_path):
+    client = _client(None, SimpleNamespace(), tmp_path)
+    response = client.get("/pcb/missing/board.svg")
+    for refused in (response, client.get("/pcb/missing?rev=invalid")):
+        assert refused.status_code == 400
+        assert "pcb: this server gives the pcb kind no document store" in refused.text
 
 
 def _standalone(tmp_path):
@@ -754,258 +733,6 @@ def test_chat_apply_from_the_same_loaded_head(history, monkeypatch):
     assert "turn" not in docs.read("board/head.json").json
     check_refused()
     assert not records.forbidden
-
-
-def _twin_values(value, source, twin, strings):
-    """Translate only record references, including those embedded in browser JSON."""
-    if isinstance(value, dict):
-        return {
-            _twin_values(k, source, twin, strings): (
-                twin["ref_id"]
-                if k in {"ref_id", "parent_id", "pcb_ref_id"} and v == source["ref_id"]
-                else _twin_values(v, source, twin, strings)
-            )
-            for k, v in value.items()
-        }
-    if isinstance(value, list):
-        return [_twin_values(v, source, twin, strings) for v in value]
-    if not isinstance(value, str):
-        return value
-    value = value.replace(source["slug"], twin["slug"])
-    for old, new in strings.items():
-        value = value.replace(old, new)
-    number = source["ref_id"]
-    return re.sub(
-        rf'("ref_id": |\bpb|/preview/pcb/|data-pcb-board="){number}\b',
-        lambda m: m[1] + str(twin["ref_id"]),
-        value,
-    )
-
-
-def _twin_queue(store, source, twin, job):
-    """Compute both identity-dependent keys with the DB handler. Intercept its enqueue."""
-    from unittest.mock import Mock
-
-    from precis.dispatch import Hub
-    from precis_pcb.handler import PcbHandler
-
-    hub = Hub(store=store)
-    put = Mock(
-        return_value=SimpleNamespace(body="queued", reused=False, ref_id=job["ref_id"])
-    )
-    hub.register_handler("job", SimpleNamespace(put=put))
-    args = {
-        "op": job["job_type"].removeprefix("pcb_"),
-        **{k: v for k, v in job["params"].items() if k != "pcb_ref_id"},
-    }
-    handler = PcbHandler(hub=hub)
-    for board in (source, twin):
-        handler.put(id=board["slug"], args=args)
-        queued = put.call_args.kwargs
-        if board is source:
-            assert all(
-                job[k] == queued[k]
-                for k in ("job_type", "parent_id", "params", "idem_key")
-            )
-    return {**job, **{k: queued[k] for k in ("parent_id", "params", "idem_key")}}
-
-
-def _synced(store):
-    """The checklist sync gives up with "locked" while another worker of a
-    parallel run holds its lock; once that one is done, a sync is a no-op."""
-    from precis.jobs.checklist_sync import sync_all
-    from precis_pcb.checklists import checklists_dir
-
-    for _ in range(100):
-        status = sync_all(store, src_dir=checklists_dir())["status"]
-        if status != "locked":
-            return status
-        time.sleep(0.1)
-    return status
-
-
-@pytest.mark.parametrize("case", WEB, ids=lambda c: c.name)
-def test_documents_page_as_the_database(store, pcb_client, tmp_path, case, monkeypatch):  # noqa: F811
-    """Each app edits its own design and conversation in the same live records store."""
-    from functools import partial
-    from itertools import count
-    from uuid import UUID
-
-    from precis.dispatch import kind_hook
-    from precis_pcb.design_files import content_hash
-    from precis_web.timefmt import abs_ts
-    from tests.port_jobs import _json
-    from tests.port_ops import _snapshot
-    from tests.port_web import _PART, _quest_id, _record, prepare_web
-    from tests.test_pcb_port_jobs import _translate_design
-
-    assert _synced(store) == "ok"
-    source_dir, folder = tmp_path / "source", tmp_path / "twin"
-    slug = "web-" + case.name
-    other = slug + "-twin"
-    prepare_web(store, case, other)
-    numbers = {}
-    _snapshot(store, folder / "before", [other], numbers)
-
-    # The host shell assigns these transient identities each time it renders.
-    ids = count(1)
-    monkeypatch.setattr(
-        "precis_web.linkify.uuid",
-        SimpleNamespace(uuid4=lambda: UUID(int=next(ids) << 88)),
-    )
-    monkeypatch.setattr("precis.utils.record_frame.new_nonce", lambda: "TEST")
-    for module in ("precis_web.timefmt", "precis_pcb.handler"):
-        _clock(monkeypatch, module, "2000-01-01T00:00:00+00:00")
-
-    part = store.part_ref_id(_PART) if case.name == "018-thumb-cache" else None
-    thumb = store.get_ref(kind="part", id=part).meta.get("thumb") if part else None
-    _record(store, pcb_client, case, source_dir)
-    if case.name == "018-thumb-cache":
-        part = store.part_ref_id(_PART)
-        assert part is not None
-        if thumb is None:
-            store.clear_ref_meta_keys(part, ["thumb"], source="test")
-        else:
-            store.update_ref(part, meta_patch={"thumb": thumb})
-
-    source = json.loads((source_dir / "meta.json").read_bytes())
-    number = next(iter(numbers), None)
-    if number is None and source["ref_id"] is not None:
-        # A document host mints the record identity on creation. Reserve its
-        # FK in the real records store, keeping the design documents absent.
-        number = store.insert_ref(kind="pcb", slug=other, title=other).id
-    twin = dict(source, slug=other, ref_id=number)
-    before = _contents(source_dir / "before" / slug)
-    other_before = _contents(folder / "before" / other)
-    strings = {}
-    for key in before:
-        if key.startswith("checks/"):
-            left, right = before[key], other_before[key]
-            for field in ("run", "at"):
-                strings[left[field]] = right[field]
-            strings[left["run"][:8]] = right["run"][:8]
-            strings[abs_ts(left["at"])] = abs_ts(right["at"])
-            strings[abs_ts(left["at"]).replace(" UTC", "Z")] = abs_ts(
-                right["at"]
-            ).replace(" UTC", "Z")
-    for a, b in zip(
-        before.get("notes.jsonl", b"").splitlines(),
-        other_before.get("notes.jsonl", b"").splitlines(),
-        strict=True,
-    ):
-        at, other_at = json.loads(a)["at"], json.loads(b)["at"]
-        strings[at] = other_at
-        strings[abs_ts(at)] = abs_ts(other_at)
-    if case.route.startswith("quest_board."):
-        old_q, new_q = _quest_id(store, slug), _quest_id(store, other)
-        for prefix in (
-            "qu",
-            "/refs/quest/",
-            "quest ",
-            "with id ",
-            "directly_serves=",
-            "/preview/quest/",
-            "tag=quest%3A",
-        ):
-            strings[prefix + str(old_q)] = prefix + str(new_q)
-
-    def convert(value):
-        return _twin_values(value, source, twin, strings)
-
-    twin["requests"] = convert(source["requests"])
-    twin["model_requests"] = convert(source["model_requests"])
-    twin["jobs"] = [
-        [_twin_queue(store, source, twin, j) for j in group] for group in source["jobs"]
-    ]
-    (folder / "answers").mkdir()
-    for i, sent in enumerate(twin["requests"], 1):
-        expected = convert(
-            json.loads((source_dir / "answers" / f"{i}.json").read_bytes())
-        )
-        if case.name in {"014-epro-download", "015-epro-bad-sha"}:
-            # EPRO embeds the design slug inside the hashed archive members.
-            # Read the DB renderer on the twin to translate those hashes only.
-            answer = web_answer(pcb_client, other, sent)
-            if case.name.startswith("014"):
-                assert (
-                    expected["body"]["members"].keys()
-                    == answer["body"]["members"].keys()
-                )
-                expected["body"]["members"].update(answer["body"]["members"])
-            else:
-                digest = re.search(r"now ([a-f0-9]{16})", answer["body"])[1]
-                expected["body"] = re.sub(
-                    r"now [a-f0-9]{16}", "now " + digest, expected["body"]
-                )
-        _json(folder / "answers" / f"{i}.json", expected)
-        if sent[0] == "GET":
-            continue
-        after = _contents(source_dir / "after" / str(i) / slug)
-        # Imports create fresh fixed-copper row numbers in insertion order.
-        old_ids = sorted(
-            r["fixed_id"]
-            for r in after.get("placement.json", {}).get("fixed_copper", [])
-        )
-        twin_ids = sorted(
-            r["fixed_id"]
-            for r in other_before.get("placement.json", {}).get("fixed_copper", [])
-        )
-        fixed = dict(zip(old_ids, twin_ids or range(1, len(old_ids) + 1), strict=True))
-        routes_hash = (
-            content_hash(after["routes.json"]) if "routes.json" in after else None
-        )
-        _translate_design(after, before, other_before, source, twin, fixed)
-        if "footprints.json" in after:
-            assert after["footprints.json"]["board"] == slug
-            after["footprints.json"]["board"] = other
-        for name, value in after.items():
-            if (
-                name.startswith("checks/")
-                and routes_hash
-                and value["routes"] == routes_hash
-            ):
-                value["routes"] = content_hash(after["routes.json"])
-            target = folder / "after" / str(i) / other / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if isinstance(value, bytes):
-                target.write_bytes(value)
-            else:
-                _json(target, value)
-
-        if after:
-            root = folder / "after" / str(i) / other
-            _json(root / "head.json", _export_head(after))
-            source_log = source_dir / "after" / str(i) / slug / "log.jsonl"
-            if source_log.exists():
-                assert (
-                    source_log.read_bytes()
-                    == (source_dir / "before" / slug / "log.jsonl").read_bytes()
-                )
-                (root / "log.jsonl").write_bytes(
-                    (folder / "before" / other / "log.jsonl").read_bytes()
-                )
-
-    host = _host(twin, store)
-    _restore(host.documents(), folder / "before")
-    _clock_inputs(monkeypatch, case, folder, twin)
-    for module in ("precis_web.timefmt", "precis_pcb.handler"):
-        _clock(monkeypatch, module, "2000-01-01T00:00:00+00:00")
-    monkeypatch.setattr(
-        pcb_parts, "_fetch_thumbnail", lambda _: (b"\x89PNG-thumb", "image/png")
-    )
-
-    def web_hook(kind, name, **kwargs):
-        hook = kind_hook(kind, name, **kwargs)
-        return (
-            partial(hook, host=host)
-            if (kind, name) == ("pcb", "quest_board_panel")
-            else hook
-        )
-
-    monkeypatch.setattr("precis.dispatch.kind_hook", web_hook)
-    client = _client(host, store, tmp_path, live_runtime=pcb_client.app.state.runtime)
-    ids = count(1)
-    _compare(case, folder, twin, host, store, client)
 
 
 def test_quest_job_uses_design_parameter_and_descending_record_numbers(tmp_path):

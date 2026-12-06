@@ -15,6 +15,8 @@ from typing import Any
 import pytest
 
 from precis.store import Tag
+from precis_pcb.design_files import design_from_batch, write_design
+from precis_pcb.design_web import PageEdit
 from precis_pcb.handler import PcbHandler
 from precis_pcb.web import quest_board
 from precis_pcb.web import routes as pcb_routes
@@ -143,24 +145,46 @@ def _job(pcb_id: int, job_type: str) -> dict[str, Any] | None:
 
 
 @pytest.fixture
-def board_quest(runtime, monkeypatch):
+def board_quest(runtime, monkeypatch, host):
     """Quest 97 served by ``boards`` (set by the test) plus two todos."""
     store = runtime.store
+    for board in _BOARDS.values():
+        write_design(
+            host.documents(),
+            design_from_batch(
+                board.slug,
+                board.title,
+                {"components": [], "nets": [], "connections": []},
+            ),
+            expect=None,
+        )
+    numbers = {host.documents().thing(b.slug): b.id for b in _BOARDS.values()}
     served: list[Any] = []
 
     monkeypatch.setattr("precis.quest.gaps._live_servers", lambda s, qid: list(served))
-    monkeypatch.setattr(store, "pcb_load", lambda rid: _DESIGNS[rid], raising=False)
     monkeypatch.setattr(
-        store, "pcb_route_status", lambda rid: _NETS[rid], raising=False
+        PageEdit, "pcb_load", lambda self, rid: _DESIGNS[numbers[rid]], raising=False
     )
     monkeypatch.setattr(
-        store, "pcb_drc_findings_latest", lambda rid: _FINDINGS[rid], raising=False
+        PageEdit,
+        "pcb_route_status",
+        lambda self, rid: _NETS[numbers[rid]],
+        raising=False,
     )
     monkeypatch.setattr(
-        store, "pcb_drc_run_stale", lambda rid, run_id: False, raising=False
+        PageEdit,
+        "pcb_drc_findings_latest",
+        lambda self, rid: _FINDINGS[numbers[rid]],
+        raising=False,
     )
     monkeypatch.setattr(
-        store, "pcb_bom_availability", lambda rid: _BOM[rid], raising=False
+        PageEdit, "pcb_drc_run_stale", lambda self, rid, run_id: False, raising=False
+    )
+    monkeypatch.setattr(
+        PageEdit,
+        "pcb_bom_availability",
+        lambda self, rid: _BOM[numbers[rid]],
+        raising=False,
     )
     monkeypatch.setattr(
         store, "checklist_get", lambda name: {"id": 7, "name": name}, raising=False
@@ -174,7 +198,7 @@ def board_quest(runtime, monkeypatch):
     monkeypatch.setattr(
         store,
         "checklist_verdicts_latest_for_target",
-        lambda *, target_ref_id, checklist_id: _VERDICTS[target_ref_id],
+        lambda *, target_ref_id, checklist_id: _VERDICTS[numbers[target_ref_id]],
         raising=False,
     )
     original_tags = store.tags_for
@@ -185,7 +209,9 @@ def board_quest(runtime, monkeypatch):
         return original_tags(ref_id, **kw)
 
     monkeypatch.setattr(store, "tags_for", tags_for)
-    monkeypatch.setattr(quest_board, "last_job", lambda s, rid, jt: _job(rid, jt))
+    monkeypatch.setattr(
+        quest_board, "last_job", lambda s, rid, jt: _job(numbers[rid], jt)
+    )
     return served
 
 
@@ -236,7 +262,7 @@ def test_one_board_replaces_frontier(client, runtime, board_quest) -> None:
 
 
 def test_not_checkable_verdict_counts_distinctly_and_stays_open(
-    client, runtime, board_quest, monkeypatch
+    client, runtime, board_quest, monkeypatch, host
 ) -> None:
     board_quest[:] = [_BOARDS[482130], *_TODOS]
     nc = {
@@ -251,7 +277,9 @@ def test_not_checkable_verdict_counts_distinctly_and_stays_open(
     monkeypatch.setattr(
         runtime.store,
         "checklist_verdicts_latest_for_target",
-        lambda *, target_ref_id, checklist_id: nc if target_ref_id == 482130 else {},
+        lambda *, target_ref_id, checklist_id: (
+            nc if target_ref_id == host.documents().thing(_BOARDS[482130].slug) else {}
+        ),
         raising=False,
     )
     html = client.get("/refs/quest/97").text
@@ -262,7 +290,8 @@ def test_not_checkable_verdict_counts_distinctly_and_stays_open(
     assert "1 not checked" in html and "1 stale" in html
     assert "0/2 blocking items clear" in html
     # Zero not-checkable reads as zero, not hidden.
-    data = quest_board._checklist_sections(runtime.store, 482131)[0]
+    page = PageEdit.open(host, runtime.store, _BOARDS[482131].slug)
+    data = quest_board._checklist_sections(page, page.ref_id)[0]
     assert data is not None and data["verdicts"]["not checkable"] == 0
 
 
@@ -286,10 +315,10 @@ def test_section_failure_degrades_not_500(
 ) -> None:
     board_quest[:] = [_BOARDS[482130]]
 
-    def boom(rid: int) -> Any:
+    def boom(self, rid: int) -> Any:
         raise RuntimeError("db hiccup")
 
-    monkeypatch.setattr(runtime.store, "pcb_drc_findings_latest", boom)
+    monkeypatch.setattr(PageEdit, "pcb_drc_findings_latest", boom)
     resp = client.get("/refs/quest/97")
     assert resp.status_code == 200
     assert "could not read: drc" in resp.text

@@ -22,78 +22,10 @@ from typing import Any, cast
 import pytest
 
 from precis.errors import BadInput
-from precis.store import Store
 from precis_geom import pcb
-from precis_pcb import local as pcb_local
 from precis_pcb import rows as pcb_rows
 
 _SRC = Path(__file__).resolve().parents[1] / "src"
-
-
-def _parity_board() -> Any:
-    b = pcb.Board("rows-parity", stackup=4)
-    fp = pcb.Footprint(
-        "DIP4",
-        [
-            pcb.pad("1", "rect", 0.0, 0.0, w=1.0, h=2.0),
-            {"number": "2", "shape": "rect", "x": 2.54, "y": 0.0, "w": 1.0, "h": 2.0},
-            {"number": "3", "shape": "rect", "x": 5.08, "y": 0.0, "w": 1.0, "h": 2.0},
-            {
-                "number": "8",
-                "shape": "circle",
-                "x": 7.62,
-                "y": 0.0,
-                "w": 1.2,
-                "h": 1.2,
-                "drill": 0.8,
-            },
-        ],
-        pin_map={"3": "GPIO2", "8": "GND1"},
-    )
-    u1 = b.part(
-        "U1",
-        footprint=fp,
-        label="uC",
-        roles={"vbat"},
-        pins=[
-            {
-                "name": "VDD",
-                "tags": ["power_in"],
-                "etype": "power_in",
-                "meta": {
-                    "note": "rail pin",
-                    "max_current_a": 0.5,
-                    "max_voltage_v": 3.3,
-                    "assume": "vdd rail",
-                },
-            },
-            {"name": "GPIO1", "etype": "bidi"},
-            {"name": "NC1", "nc": True},
-            {
-                "name": "SW1",
-                "client_of": {"role": "vbat", "min_voltage_v": 2.7},
-                "etype": "power_in",
-                "meta": {
-                    "max_current_a": 0.5,
-                    "max_voltage_v": 3.3,
-                    "assume": "vbat switch",
-                },
-            },
-            {"name": "HS", "max_voltage_v": 3.6, "rail": "3v3"},
-        ],
-    )
-    r1 = b.part("R1", lcsc="C25804", pins=["1", "2"])
-    vbat = b.net("VBAT", cls="power", current=0.5, voltage=3.3)
-    gnd = b.net("GND")
-    sig = b.net("SIG", function="reset")
-    b.role("vbat", voltage=3.3)
-    u1["GND1"].etype("power_in", max_current_a=0.5, max_voltage_v=3.3, assume="ic gnd")
-    u1["GPIO2"].etype("input", fmax_hz=0.0, assume="reset line")
-    r1["1"].etype("passive", fmax_hz=0.0, assume="resistor")
-    vbat.tie(u1["VDD"], u1["SW1"])
-    gnd.tie(u1["GND1"], r1["1"])  # GND1 is the completed pin_map name for pad 8
-    sig.tie(u1["GPIO2"])  # GPIO2 = completed name for pad 3
-    return b
 
 
 _CATALOG_FP = {
@@ -130,36 +62,6 @@ def _fake_client(call: Callable[..., str]) -> Any:
     client = cast(Any, types.ModuleType("precis_client"))
     client.call = call
     return client
-
-
-def _apply_batch(store: Store, batch: dict[str, Any]) -> Any:
-    ref, _created, _counts = store.pcb_apply(
-        slug=str(batch.get("slug") or "rows-parity"),
-        title="rows-parity",
-        components=[dict(c) for c in batch.get("components") or []],
-        nets=[dict(n) for n in batch.get("nets") or []],
-        connections=[dict(k) for k in batch.get("connections") or []],
-        measures=[dict(m) for m in batch.get("measures") or []],
-        features=[dict(f) for f in batch.get("features") or []],
-        footprints=[dict(f) for f in batch.get("footprints") or []],
-        meta=dict(batch.get("meta") or {}),
-    )
-    roles = batch.get("roles") or {}
-    if roles:
-        store.pcb_upsert_roles(
-            ref.id,
-            [
-                {
-                    "name": name,
-                    "voltage_v": r.get("voltage"),
-                    **({"fanout": r["fanout"]} if "fanout" in r else {}),
-                }
-                for name, r in roles.items()
-            ],
-        )
-    if isinstance(batch.get("net_classes"), dict) and batch["net_classes"]:
-        store.pcb_upsert_net_classes(ref.id, batch["net_classes"])
-    return ref
 
 
 def test_pad_pin_alias_normalizes_to_number() -> None:
@@ -449,56 +351,6 @@ def test_the_row_of_a_part_carries_what_the_operations_wrote() -> None:
     assert row["polarized"] is False
     bare = pcb_rows.instance_row({"refdes": "U2", "pad_overrides": {}})
     assert not {"pad_overrides", "label_spot", "supply", "fixed_side"} & bare.keys()
-
-
-def test_batch_to_graph_matches_pcb_graph(store: Store) -> None:
-    """The wheel's preview and the store's truth emit identical rows."""
-    b = _parity_board()
-    batch = b.to_batch()
-    # The catalog half of the footprint join: R1's C25804 resolves its
-    # part_footprints row on the store side; the wheel gets the same row
-    # handed in via footprints=.
-    store.part_footprint_put("C25804", dict(_CATALOG_FP))
-    batch["connections"].append({"net": "SIG", "refdes": "U1", "pin": "3"})
-    batch["connections"].append({"net": "SIG2", "refdes": "U1", "pin": "GHOST"})
-
-    ref = _apply_batch(store, batch)
-    store_side = store.pcb_graph(ref.id)
-    fp_row = store.part_footprint_get("C25804")
-    assert fp_row is not None
-    wheel_side = pcb_local.batch_to_graph(batch, footprints={"C25804": fp_row})
-
-    assert wheel_side["instances"] == store_side["instances"]
-    assert wheel_side["nets"] == store_side["nets"]
-    assert wheel_side["unconnected"] == store_side["unconnected"]
-    assert wheel_side["roles"] == store_side["roles"]
-    assert wheel_side["board"]["stackup"] == store_side["board"]["stackup"]
-
-
-def test_meta_etype_rides_meta_and_earns_no_tag(store: Store) -> None:
-    """gr514460 seam review: ``etype`` is top-level only — the store
-    rule (``p['etype']``, never ``meta['etype']``). An etype authored
-    under ``meta`` rides meta verbatim and earns NO tag, identically on
-    the store path and the wheel's ``batch_to_graph``."""
-    b = pcb.Board("etype-meta")
-    b.part(
-        "U1",
-        pins=[
-            {"name": "P1", "meta": {"etype": "bidi"}},
-            {"name": "P2", "etype": "bidi"},
-        ],
-    )
-    batch = b.to_batch()
-    ref = _apply_batch(store, batch)
-    sides = (
-        store.pcb_graph(ref.id)["unconnected"],
-        pcb_local.batch_to_graph(batch)["unconnected"],
-    )
-    for unconnected in sides:
-        pins = {(u["refdes"], u["pin"]): u for u in unconnected}
-        assert "bidi" not in pins[("U1", "P1")]["tags"]
-        assert pins[("U1", "P1")]["meta"]["etype"] == "bidi"
-        assert pins[("U1", "P2")]["tags"] == ["bidi"]
 
 
 def test_catalog_resolves_via_precis_client(monkeypatch: pytest.MonkeyPatch) -> None:

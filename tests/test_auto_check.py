@@ -51,9 +51,9 @@ def _seed_pcb(seed_board, slug: str) -> int:
     )
 
 
-def test_placement_legal_missing_pcb_spec_rejected() -> None:
+def test_placement_legal_missing_pcb_spec_rejected(host) -> None:
     with pytest.raises(BadInput, match="needs a pcb design"):
-        placement_legal.evaluate(None, {})  # type: ignore[arg-type]
+        placement_legal.for_host(host)(None, {})  # type: ignore[arg-type]
 
 
 def test_placement_legal_false_on_courtyard_overlap(
@@ -102,6 +102,6 @@ def test_placement_legal_false_outside_outline(
     assert placement_legal.for_host(host)(records, {"pcb": "gate-outline"}) is False
 
 
-def test_route_complete_missing_pcb_spec_rejected() -> None:
+def test_route_complete_missing_pcb_spec_rejected(host) -> None:
     with pytest.raises(BadInput, match="needs a pcb design"):
-        route_complete.evaluate(None, {})  # type: ignore[arg-type]
+        route_complete.for_host(host)(None, {})  # type: ignore[arg-type]

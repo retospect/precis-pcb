@@ -60,18 +60,17 @@ from typing import Any
 from shapely.geometry import Polygon
 from shapely.ops import unary_union
 
-from precis.vendor import datasheets
 from precis_pcb import check_run, copper_report, drc, epro, ir, padplace, rows
 from precis_pcb.capabilities import CapabilityRow, capability_for
 from precis_pcb.design_web import ImportEdit
-from precis_pcb.rules import NetRules, resolve_net_rules
-from precis_pcb.store_ops import (
+from precis_pcb.rows import (
     _LOCAL_FP_MATCH_TOL_MM,
     footprint_differ,
 )
-from precis_pcb.store_ops import (
-    _normalize_local_footprint as normalize_local_footprint,
+from precis_pcb.rows import (
+    normalize_footprint as normalize_local_footprint,
 )
+from precis_pcb.rules import NetRules, resolve_net_rules
 
 #: What ``op='place'`` accepts (``_enqueue_op``) and what
 #: ``_FIXED_COPPER_FAB_PROCESS`` is pinned to. Refusing HERE, naming the
@@ -1011,7 +1010,7 @@ def drop_dangling_nets(
 
 
 def import_epro(
-    store: Any,
+    store: ImportEdit,
     data: bytes,
     *,
     slug: str,
@@ -1287,8 +1286,7 @@ def import_epro(
                 source_rows,
                 conn=conn,
             )
-    if isinstance(store, ImportEdit):
-        result.ref_id = board_id = store.ref_id
+    result.ref_id = board_id = store.ref_id
     if copper_mode == "fixed" and assignments:
         # The pcb_planes row above is only the router's skip-net
         # instruction — on a frozen import nothing ever re-pours it, so
@@ -1347,11 +1345,7 @@ def import_epro(
     # CLI runs datasheets.enqueue_pulls after this returns. Best-effort:
     # the import committed above, a link hiccup must not re-raise it.
     try:
-        linked = (
-            page.link_known()
-            if isinstance(page := store, ImportEdit)
-            else datasheets.link_known(store, result.ref_id)
-        )
+        linked = store.link_known()
     except Exception:
         log.warning("epro import: datasheet linking failed", exc_info=True)
     else:
@@ -1660,37 +1654,6 @@ def _legacy_hole_features(
     return sorted(out)
 
 
-def _legacy_hole_measure_warnings(
-    retired: list[int],
-    features: list[dict[str, Any]],
-    measures: list[dict[str, Any]],
-) -> list[str]:
-    """One warning per (live measure, retired feature) pair where the measure
-    has a ``{"feature_id": n}`` operand on a retired legacy hole."""
-    owner = {
-        int(f["feature_id"]): str((f.get("geom") or {}).get("part") or "?")
-        for f in features
-        if int(f["feature_id"]) in set(retired)
-    }
-    out: list[str] = []
-    for m in measures:
-        for o in m.get("operands") or []:
-            if not isinstance(o, dict) or "feature_id" not in o:
-                continue
-            try:
-                fid = int(o["feature_id"])
-            except (TypeError, ValueError):
-                continue
-            if fid in owner:
-                out.append(
-                    f"measure #{m.get('measure_id')} ({m.get('metric')}) "
-                    f"references feature {fid}, the retired hole of part "
-                    f"{owner[fid]}: the hole now rides the footprint, so this "
-                    f"measure is redundant and now reads unresolved; remove it"
-                )
-    return out
-
-
 def _pad_numbers(footprint: dict[str, Any]) -> list[str]:
     return sorted(str(p.get("number")) for p in footprint.get("pads") or [])
 
@@ -1709,7 +1672,7 @@ def _stackup_shape(stackup: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
 
 
 def _update(
-    store: Any,
+    store: ImportEdit,
     existing: Any,
     data: bytes,
     *,
@@ -1728,7 +1691,7 @@ def _update(
 ) -> ImportResult:
     """``--update``: apply the source's moves and new parts to an existing
     import of the same board, report the rest (:class:`UpdatePlan`)."""
-    edit = store if isinstance(store, ImportEdit) else None
+    edit = store
     if existing is None:
         raise EproImportError(
             f"no pcb {slug!r} to update; import it without --update first"
@@ -1764,11 +1727,7 @@ def _update(
     )
     plan.features_missing -= len(plan.legacy_hole_features)
     if plan.legacy_hole_features:
-        warn = (
-            edit.hole_measure_warnings
-            if edit is not None
-            else _legacy_hole_measure_warnings
-        )
+        warn = edit.hole_measure_warnings
         plan.legacy_hole_measures = warn(
             plan.legacy_hole_features, features, store.pcb_measures_list(ref_id)
         )
@@ -1887,17 +1846,7 @@ def _update(
                 # namer, or one whose C-number's cache row is absent or
                 # differs, keeps it (deleting would orphan its pads). A
                 # name with no live namer at all is dead weight: it goes.
-                if edit is not None:
-                    live = edit.footprint_users(dropped_fp)
-                else:
-                    live = conn.execute(
-                        "SELECT c.footprint, upper(btrim(c.part_lcsc)) "
-                        "FROM pcb_instances i "
-                        "JOIN pcb_components c ON c.component_id = i.component_id "
-                        "WHERE i.ref_id = %s AND i.retired_at IS NULL "
-                        "  AND c.footprint = ANY(%s)",
-                        (ref_id, sorted(dropped_fp)),
-                    ).fetchall()
+                live = edit.footprint_users(dropped_fp)
                 catalog = store.part_footprints_many({str(lc) for _n, lc in live if lc})
                 rows = store.pcb_local_footprints_for(ref_id)
                 deletable = [
@@ -1912,14 +1861,8 @@ def _update(
                         if n == name
                     )
                 ]
-                if deletable and edit is not None:
+                if deletable:
                     edit.drop_local_footprints(deletable)
-                elif deletable:
-                    conn.execute(
-                        "DELETE FROM pcb_local_footprints "
-                        "WHERE ref_id = %s AND name = ANY(%s)",
-                        (ref_id, deletable),
-                    )
             store.pcb_features_retire(ref_id, plan.legacy_hole_features, conn=conn)
             for refdes, _old, new, _fixed in plan.moved:
                 store.pcb_move_instance(
@@ -1933,11 +1876,7 @@ def _update(
                 )
         result.counts = dict(counts)
         try:
-            linked = (
-                edit.link_known()
-                if edit is not None
-                else datasheets.link_known(store, ref_id)
-            )
+            linked = edit.link_known()
         except Exception:
             log.warning("epro update: datasheet linking failed", exc_info=True)
         else:

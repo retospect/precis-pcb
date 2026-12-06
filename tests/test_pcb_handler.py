@@ -1,4 +1,4 @@
-"""PCB handler behavior on documents and database store contracts."""
+"""PCB handler behavior on design documents."""
 
 from __future__ import annotations
 
@@ -8,9 +8,7 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
-from precis.vendor import catalog
 from precis_pcb import drc as pcb_drc
 from precis_pcb import session as pcb_session
 from precis_pcb.design_reader import ViewReader
@@ -71,11 +69,6 @@ _DESIGN: dict[str, Any] = {
 }
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
 def test_put_creates_and_lists(handler):
     resp = handler.put(id="sensor-node", args=_DESIGN)
     assert "created" in resp.body
@@ -86,94 +79,6 @@ def test_put_creates_and_lists(handler):
     # listing shows it
     lst = handler.get()
     assert "sensor-node" in lst.body
-
-
-def test_pcb_graph_carries_part_lcsc_per_instance(pcb, store):
-    """The join :func:`precis_pcb.session.footprints_by_refdes` needs:
-    ``Store.pcb_graph``'s instance rows must carry the SAME ``part_lcsc``
-    the store already joins (``pcb_components.part_lcsc``) for
-    ``pcb_load`` — before this it was selected there and nowhere else, so
-    nothing built off ``pcb_graph`` (every ``PcbIR``) had a C-number to
-    remap a cached footprint onto."""
-    pcb.put(id="sensor-node", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    graph = store.pcb_graph(ref.id)
-    by_refdes = {i["refdes"]: i["part_lcsc"] for i in graph["instances"]}
-    assert by_refdes == {"U1": "C2838500", "C1": "C1525", "R1": "C25900"}
-
-
-def test_pcb_graph_part_lcsc_is_none_for_a_part_less_component(pcb, store):
-    pcb.put(
-        id="part-less",
-        args={
-            "components": [
-                {"refdes": "MH1", "label": "mounting hole", "pins": [{"name": "1"}]}
-            ]
-        },
-    )
-    ref = store.get_ref(kind="pcb", id="part-less")
-    assert ref is not None
-    graph = store.pcb_graph(ref.id)
-    assert graph["instances"][0]["part_lcsc"] is None
-
-
-def test_pcb_graph_carries_extended_part_per_instance(pcb, store):
-    """``Store.pcb_graph`` must join the Basic-vs-Extended signal
-    (``parts.basic``, populated by ``pcb.catalog.normalize_jlcparts_row``)
-    into the instance rows it hands to ``PcbIR.inst_extended_part`` — before
-    this it was never selected, so ``cost.py``'s ``extended_part_fees``
-    always priced every board's JLC Extended-part surcharge at $0, real or
-    not (the third instance of the same gap ``rot``/``part_lcsc`` document
-    in ``pcb_graph``'s own comments)."""
-    store.parts_import(
-        [
-            catalog.normalize_jlcparts_row(
-                {"lcsc": "C2838500", "description": "MCU", "basic": 0}
-            ),  # Extended
-            catalog.normalize_jlcparts_row(
-                {"lcsc": "C1525", "description": "cap", "basic": 1}
-            ),  # Basic
-            # C25900 (R1) deliberately absent from the catalog: a part
-            # with no resolvable Basic/Extended signal must read as "not
-            # (known) Extended", never guessed either way.
-        ]
-    )
-    pcb.put(id="sensor-node", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    graph = store.pcb_graph(ref.id)
-    by_refdes = {i["refdes"]: i["extended_part"] for i in graph["instances"]}
-    assert by_refdes == {"U1": True, "C1": False, "R1": False}
-
-
-def test_pcb_graph_netconns_members_are_sorted(pcb, store):
-    """gr296327: ``Store.pcb_graph``'s netconns SELECT (src/precis/store/
-    _pcb_ops.py) had no ``ORDER BY``, so a net's ``members`` list order
-    tracked Postgres scan order — not insertion order — a trap for any
-    consumer reading ``graph["nets"]`` directly instead of through
-    ``pcb_session.sorted_graph``. Insert one net's connections in shuffled
-    (non-alphabetical) refdes order and confirm ``pcb_graph`` hands back
-    members sorted by ``(refdes, pin)`` straight off the SELECT."""
-    design = {
-        "components": [
-            {"refdes": "Z1", "label": "r", "pins": [{"name": "1"}]},
-            {"refdes": "A1", "label": "r", "pins": [{"name": "1"}]},
-            {"refdes": "M1", "label": "r", "pins": [{"name": "1"}]},
-        ],
-        "nets": [{"name": "BUS"}],
-        "connections": [
-            {"net": "BUS", "refdes": "Z1", "pin": "1"},
-            {"net": "BUS", "refdes": "A1", "pin": "1"},
-            {"net": "BUS", "refdes": "M1", "pin": "1"},
-        ],
-    }
-    pcb.put(id="shuffled-net", args=design)
-    ref = store.get_ref(kind="pcb", id="shuffled-net")
-    assert ref is not None
-    graph = store.pcb_graph(ref.id)
-    (bus,) = [n for n in graph["nets"] if n["name"] == "BUS"]
-    assert [m["refdes"] for m in bus["members"]] == ["A1", "M1", "Z1"]
 
 
 def test_schematic_pin_numbers_inverts_the_footprint_pin_map() -> None:
@@ -237,63 +142,6 @@ def test_schematic_pin_numbers_prefers_local_and_skips_unknown() -> None:
     assert got["J1"] == {"A1": "A1", "A2": "A2"}
     assert got["U1"] == {"X": "1", "EP": "9"}
     assert "Q9" not in got
-
-
-def test_pcb_graph_round_trips_group_and_pattern_fields(pcb, store):
-    """The placement-constraint fields (rigid super-footprint ``group`` +
-    ``group_offset``, repeated-tile ``pattern`` + ``pattern_instance``)
-    ride ``pcb_instances.meta`` through create and come back HOISTED onto
-    the instance dict — the exact top-level shape
-    ``precis_pcb.ir.from_graph`` parses. A component without them must
-    come back without the keys at all (no ``None`` placeholders), so a
-    group-less design's graph is unchanged."""
-    design = {
-        "components": [
-            {
-                "refdes": "J1",
-                "label": "HDR-1x2",
-                "pins": [{"name": "1"}, {"name": "2"}],
-                "group": "hdr_pair",
-                "group_offset": {"x": 0.0, "y": 0.0, "rot": 0.0},
-            },
-            {
-                "refdes": "J2",
-                "label": "HDR-1x2",
-                "pins": [{"name": "1"}, {"name": "2"}],
-                "group": "hdr_pair",
-                "group_offset": {"x": 15.24, "y": 0.0, "rot": 0.0},
-            },
-            {
-                "refdes": "Q1",
-                "label": "TO-220",
-                "pins": [{"name": "1"}, {"name": "2"}, {"name": "3"}],
-                "pattern": "channel",
-                "pattern_instance": 0,
-            },
-            {
-                "refdes": "R1",
-                "label": "RES-0402",
-                "pins": [{"name": "1"}, {"name": "2"}],
-            },
-        ],
-        "nets": [{"name": "GND"}],
-        "connections": [
-            {"net": "GND", "refdes": "Q1", "pin": "3"},
-            {"net": "GND", "refdes": "R1", "pin": "2"},
-        ],
-    }
-    pcb.put(id="grouped-node", args=design)
-    ref = store.get_ref(kind="pcb", id="grouped-node")
-    assert ref is not None
-    graph = store.pcb_graph(ref.id)
-    by_refdes = {i["refdes"]: i for i in graph["instances"]}
-    assert by_refdes["J1"]["group"] == "hdr_pair"
-    assert by_refdes["J1"]["group_offset"] == {"x": 0.0, "y": 0.0, "rot": 0.0}
-    assert by_refdes["J2"]["group_offset"] == {"x": 15.24, "y": 0.0, "rot": 0.0}
-    assert by_refdes["Q1"]["pattern"] == "channel"
-    assert by_refdes["Q1"]["pattern_instance"] == 0
-    for key in ("group", "group_offset", "pattern", "pattern_instance"):
-        assert key not in by_refdes["R1"]
 
 
 def test_toc_shows_placement_and_fanout(handler):
@@ -1653,82 +1501,6 @@ def test_stackup_default_content(handler, document):
     assert document("sensor-node", "board.json").get("fold_lines", []) == []
 
 
-def test_pcb_ensure_board_is_idempotent(pcb, store):
-    """Simulates the backfill semantics: a design's rows (any created
-    before this call) resolve to the SAME default board on repeated calls,
-    and the graph/TOC hydration picks it up."""
-    pcb.put(id="sensor-node", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    board_id_1 = store.pcb_ensure_board(ref.id)
-    board_id_2 = store.pcb_ensure_board(ref.id)
-    assert board_id_1 == board_id_2
-
-    graph = store.pcb_graph(ref.id)
-    assert graph["board"] is not None
-    assert graph["board"]["board_id"] == board_id_1
-    assert graph["board"]["name"] == "main"
-
-
-def test_pcb_ensure_board_already_exists_returns_same_id(pcb, store):
-    """Calling ensure twice for a design that already has a board (the
-    common get-or-create path) returns the SAME id both times."""
-    pcb.put(id="sensor-node", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    first = store.pcb_ensure_board(ref.id)
-    second = store.pcb_ensure_board(ref.id)
-    assert first == second
-
-
-def test_pcb_ensure_board_conflict_path_returns_existing(pcb, store, monkeypatch):
-    """Simulates the concurrent-insert race pcb_boards_ref_name_key guards
-    against: between our SELECT-miss and our INSERT, a concurrent session
-    wins and commits the 'main' board first. Our INSERT ... ON CONFLICT
-    DO NOTHING must absorb that (not raise UniqueViolation) and the
-    get-or-create fallback must resolve to the concurrent winner's row
-    (gr — Fix 2 of the pcb-guided-place-route Slice 1 review)."""
-    from psycopg.types.json import Jsonb
-
-    from precis_pcb import DEFAULT_STACKUP
-
-    pcb.put(id="race-node", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="race-node")
-    assert ref is not None
-    with store.pool.connection() as conn:
-        conn.execute("DELETE FROM pcb_boards WHERE ref_id = %s", (ref.id,))
-        conn.commit()
-
-    winner: dict[str, int] = {}
-
-    with store.pool.connection() as our_conn:
-        real_execute = our_conn.execute
-        calls = {"n": 0}
-
-        def spy_execute(query, params=None, **kw):
-            calls["n"] += 1
-            if calls["n"] == 2:
-                # our own SELECT (call 1) already came back empty; before
-                # our INSERT (this call) runs, a concurrent session wins
-                # the race and commits the board first.
-                with store.pool.connection() as winner_conn:
-                    row = winner_conn.execute(
-                        "INSERT INTO pcb_boards (ref_id, name, stackup) "
-                        "VALUES (%s, 'main', %s) RETURNING board_id",
-                        (ref.id, Jsonb(DEFAULT_STACKUP)),
-                    ).fetchone()
-                    winner_conn.commit()
-                    assert row is not None
-                    winner["id"] = int(row[0])
-            return real_execute(query, params, **kw)
-
-        monkeypatch.setattr(our_conn, "execute", spy_execute)
-        board_id = store._pcb_ensure_board(our_conn, ref.id)
-
-    assert calls["n"] == 3  # SELECT (miss), INSERT ON CONFLICT (absorbed), re-SELECT
-    assert board_id == winner["id"]
-
-
 def test_domain_defaults_electrical_and_accepts_explicit(handler, design):
     resp = handler.put(
         id="explicit-electrical",
@@ -1747,36 +1519,6 @@ def test_domain_defaults_electrical_and_accepts_explicit(handler, design):
     assert domains == {"N1": "electrical", "N2": "electrical"}
     rows = {n["name"]: n["domain"] for n in design("explicit-electrical").board["nets"]}
     assert rows == {"N1": "electrical", "N2": "electrical"}
-
-
-def test_domain_round_trips_non_default_value(pcb, store):
-    """Proves the read path carries the REAL `domain` column value rather
-    than a hardcoded 'electrical' — insert a net with domain='fluidic'
-    directly via SQL (the handler rejects it at put(), so this is the only
-    way to seed one pre-Slice-2) and confirm both domain-projecting reads
-    (:meth:`pcb_graph`, :meth:`pcb_route_status`) hydrate it (gr — Fix 3 of
-    the pcb-guided-place-route Slice 1 review)."""
-    pcb.put(
-        id="fluidic-seed",
-        args={
-            "components": [{"refdes": "V1", "label": "valve", "pins": [{"name": "1"}]}]
-        },
-    )
-    ref = store.get_ref(kind="pcb", id="fluidic-seed")
-    assert ref is not None
-    with store.pool.connection() as conn:
-        conn.execute(
-            "INSERT INTO pcb_nets (ref_id, name, domain) VALUES (%s, %s, %s)",
-            (ref.id, "COOLANT_IN", "fluidic"),
-        )
-        conn.commit()
-
-    graph = store.pcb_graph(ref.id)
-    domains = {n["name"]: n["domain"] for n in graph["nets"]}
-    assert domains["COOLANT_IN"] == "fluidic"
-
-    status_rows = {r["name"]: r["domain"] for r in store.pcb_route_status(ref.id)}
-    assert status_rows["COOLANT_IN"] == "fluidic"
 
 
 def test_net_classes_upsert_and_toc_visibility(handler, design):
@@ -1836,66 +1578,6 @@ def test_route_status_view_reflects_seeded_routes(handler):
     resp = handler.get(id="sensor-node", view="route-status")
     assert "sketched" in resp.body
     assert "1 sketched" in resp.body
-
-
-def test_pcb_copper_list_excludes_a_retired_net(pcb, store):
-    """A copper row on a retired net must not leak into ``view='drc'``'s
-    input model (gr — Finding 3: ``pcb_copper_list`` was missing the same
-    ``n.retired_at IS NULL`` filter every sibling method in this file
-    applies)."""
-    pcb.put(id="sensor-node", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    net_id = store.pcb_net_ids(ref.id)["I2C_SCL"]
-    store.pcb_copper_replace(
-        board_id,
-        [
-            {
-                "ctype": "track",
-                "layer": "F.Cu",
-                "net_id": net_id,
-                "route_id": None,
-                "geom": {
-                    "segments": [
-                        {"shape": "line", "start": [0.0, 0.0], "end": [1.0, 0.0]}
-                    ],
-                    "width_mm": 0.25,
-                },
-            }
-        ],
-    )
-    assert store.pcb_copper_list(board_id)  # present while the net is live
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE pcb_nets SET retired_at = now() WHERE net_id = %s", (net_id,)
-        )
-        conn.commit()
-    assert store.pcb_copper_list(board_id) == []
-
-
-def test_pcb_rip_route_ignores_a_retired_net(pcb, store):
-    """A retired net's stale ``pcb_routes`` row must not be rippable by
-    name — a later live net that reuses that name (rename/merge) could
-    otherwise have ITS route ripped by a rip-up call meant for the retired
-    one (gr — Finding 3: ``pcb_rip_route`` was missing the same
-    ``n.retired_at IS NULL`` filter every sibling method in this file
-    applies)."""
-    pcb.put(id="sensor-node", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="sensor-node")
-    assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    net_id = store.pcb_net_ids(ref.id)["I2C_SCL"]
-    with store.pool.connection() as conn:
-        conn.execute(
-            "INSERT INTO pcb_routes (board_id, net_id, status) VALUES (%s, %s, %s)",
-            (board_id, net_id, "realized"),
-        )
-        conn.execute(
-            "UPDATE pcb_nets SET retired_at = now() WHERE net_id = %s", (net_id,)
-        )
-        conn.commit()
-    assert store.pcb_rip_route(ref.id, "I2C_SCL") is False
 
 
 # ── congestion / planes views (pcb-guided-place-route Slice 10) ─────────
@@ -2842,17 +2524,6 @@ def _route_near_pad(host, slug, pad_x):
     )
 
 
-def _stored_board(store, slug):
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    return ref, int(store.pcb_graph(ref.id)["board"]["board_id"])
-
-
-def _judge_board(pcb, store, slug):
-    _make_judge_board(pcb, slug)
-    return _stored_board(store, slug)
-
-
 def _class_rules(pcb, slug, **rules):
     return pcb.put(
         id=slug, args={"op": "class_rules", "name": "sig", "rules": dict(rules)}
@@ -2998,27 +2669,6 @@ def test_standing_overlap_does_not_refuse_an_unrelated_legal_put(handler):
     assert n >= 1
 
 
-def test_judged_tx_reads_its_own_writes_and_rolls_back(pcb, store):
-    ref, _ = _judge_board(pcb, store, "jr-tx")
-    with pytest.raises(RuntimeError, match="boom"):
-        with store.pcb_judged_tx() as conn:
-            store.pcb_upsert_net_classes(
-                ref.id, {"zz": {"clearance_mm": 0.3}}, conn=conn
-            )
-            assert "zz" in store.pcb_graph(ref.id)["net_classes"]
-            # a plain pool connection (what a read outside the tx opens)
-            # cannot see the uncommitted row
-            with store.pool.connection() as other:
-                (n,) = other.execute(
-                    "SELECT count(*) FROM pcb_net_classes WHERE ref_id = %s "
-                    "AND name = 'zz'",
-                    (ref.id,),
-                ).fetchone()
-            assert n == 0
-            raise RuntimeError("boom")
-    assert "zz" not in store.pcb_graph(ref.id)["net_classes"]
-
-
 def test_unplaced_netlist_is_never_judged(handler):
     """Netlist-first authoring must stay storable: no x/y, no geometry."""
     resp = handler.put(
@@ -3104,11 +2754,6 @@ def _make_fp_board(pcb, slug, *, routed=False):
     return slug
 
 
-def _fp_board(pcb, store, slug):
-    _make_fp_board(pcb, slug)
-    return _stored_board(store, slug)
-
-
 def test_footprint_bigger_pads_rip_router_copper_and_store_the_footprint(
     handler, host, design
 ):
@@ -3153,50 +2798,6 @@ def test_footprint_that_changes_nothing_illegal_is_silent(handler, design):
     assert "ripped" not in resp.body
     assert "now visible" not in resp.body
     assert _routed_nets(design(slug)) == {"A"}
-
-
-def test_footprint_fetch_runs_outside_the_transaction(pcb, store, monkeypatch):
-    from precis_pcb import footprint as pcb_footprint_mod
-    from precis_pcb.store_ops import _AMBIENT_CONN
-
-    _fp_board(pcb, store, "fpj-fetch")
-    events: list[str] = []
-
-    def fake_fetch(lcsc):
-        events.append(f"fetch:{'in-tx' if _AMBIENT_CONN.get() else 'no-tx'}")
-        return {
-            "pads": [
-                {
-                    "number": "1",
-                    "shape": "RECT",
-                    "x": 0.0,
-                    "y": 0.0,
-                    "w": 1.0,
-                    "h": 1.0,
-                    "rot": 0.0,
-                    "layer": "F.Cu",
-                    "drill": None,
-                }
-            ],
-            "pin_map": {"1": {"name": "1", "tags": []}},
-            "courtyard": {"bbox": [-0.5, -0.5, 0.5, 0.5]},
-            "centroid": {"x": 0.0, "y": 0.0},
-            "source": "easyeda:test",
-            "raw": {},
-        }
-
-    real_put = store.part_footprint_put
-
-    def spy_put(lcsc, data):
-        events.append(f"put:{'in-tx' if _AMBIENT_CONN.get() else 'no-tx'}")
-        return real_put(lcsc, data)
-
-    monkeypatch.setattr(pcb_footprint_mod, "_easyeda_fetch", fake_fetch)
-    monkeypatch.setattr(store, "part_footprint_put", spy_put)
-    pcb.put(id="fpj-fetch", args={"op": "footprint", "part": _FP_P2, "force": True})
-    assert events == ["fetch:no-tx", "put:in-tx"]
-    row = store.part_footprint_get(_FP_P2)
-    assert row is not None and row["source"] == "easyeda:test"
 
 
 def test_footprint_names_other_designs_using_the_part(handler):
@@ -3634,52 +3235,6 @@ def test_drc_view_filters_by_severity_and_rule_and_sorts_errors_first(
 
 
 # ── gr485159: link / unlink ────────────────────────────────────────────
-
-
-def _quest_ref_id(store) -> int:
-    """Mint a quest the design can ``serve`` (gr485159's own pair:
-    pcb → quest, the edge the quest side could only write backwards)."""
-    import re
-
-    from precis.handlers.quest import QuestHandler
-
-    resp = QuestHandler(hub=Hub(store=store)).put(text="Own the board build")
-    m = re.search(r"\bqu(\d+)\b", resp.body)
-    assert m is not None, resp.body
-    return int(m.group(1))
-
-
-@pytest.mark.db_only(
-    reason="the shared links renderer reads endpoint status directly from SQL"
-)
-def test_pcb_link_serves_round_trip(pcb, store):
-    """``link(kind='pcb', rel='serves')`` writes the edge through the
-    shared link door; it reads back on ``view='links'`` and from the
-    target's side (``served-by`` auto-mirrors), and ``mode='remove'``
-    takes it out."""
-    from precis.handlers.quest import QuestHandler
-
-    pcb.put(id="taz-link", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="taz-link")
-    assert ref is not None
-    qid = _quest_ref_id(store)
-
-    resp = pcb.link(id="taz-link", target=f"quest:{qid}", rel="serves")
-    assert "+1 link" in resp.body
-    out_edges = store.links_for(ref.id, direction="out", relation="serves")
-    assert [e.dst_ref_id for e in out_edges] == [qid]
-
-    # The design's own links view shows the outbound edge…
-    body = pcb.get(id="taz-link", view="links").body
-    assert "serves" in body
-    # …and the quest's neighbourhood shows the mirrored inbound edge.
-    quest_body = QuestHandler(hub=Hub(store=store)).get(id=qid).body
-    assert "serves" in quest_body and "taz-link" in quest_body
-
-    resp = pcb.link(id="taz-link", target=f"quest:{qid}", rel="serves", mode="remove")
-    assert "-1 link" in resp.body
-    assert store.links_for(ref.id, direction="out") == []
-    assert "(no links)" in pcb.get(id="taz-link", view="links").body
 
 
 def test_pcb_link_refused_rel_lists_vocabulary(handler):

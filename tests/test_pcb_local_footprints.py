@@ -16,10 +16,8 @@ import zipfile
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import gerber as pcb_gerber
-from precis_pcb.handler import PcbHandler
 
 # A single hexagon-ish electrode pad -- role=electrode, mask=covered (the
 # field-wide mask_open feature below is what actually opens it), paste
@@ -87,11 +85,6 @@ _DESIGN = {
         },
     ],
 }
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
 
 
 def _seed(handler) -> str:

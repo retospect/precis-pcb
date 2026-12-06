@@ -19,31 +19,6 @@ import pytest
 
 from precis.vendor import jlc_api
 
-#: Trimmed real row: keyword 'C2655145' → AS7341 DLGT (expand, stock 492).
-C2655145 = {
-    "componentCode": "C2655145",
-    "componentLibraryType": "expand",
-    "preferredComponentFlag": False,
-    "stockCount": 492,
-    "componentPrices": [
-        {"startNumber": 1, "endNumber": 9, "productPrice": 7.9527},
-        {"startNumber": 30, "endNumber": 99, "productPrice": 6.1518},
-        {"startNumber": 104, "endNumber": -1, "productPrice": 5.5808},
-    ],
-    "componentBrandEn": "AMS",
-    "componentModelEn": "AS7341-DLGT",
-    "componentSpecificationEn": "OLGA-8(2x3.1)",
-    "describe": "-30℃~+70℃ I2C OLGA-8(2x3.1) Ambient Light Sensors ROHS",
-    "dataManualUrl": "https://www.lcsc.com/datasheet/x_C2655145.pdf",
-    "lcscGoodsUrl": "https://www.lcsc.com/product-detail/_C2655145.html",
-    "firstSortName": "Ambient Light Sensors",
-    "secondSortName": "Sensors",
-    "attributes": [
-        {"attribute_name_en": "Voltage - Supply", "attribute_value_name": "1.7V~2V"}
-    ],
-}
-
-
 #: The same part as the Open API's getComponentDetailByCode returns it.
 API_C2655145 = {
     "componentCode": "C2655145",
@@ -91,29 +66,6 @@ def _api_client(rows_by_code, calls=None, *, status=200):
     )
 
 
-def test_pcb_apply_normalizes_part_to_c_number(store):
-    ref, _created, _counts = store.pcb_apply(
-        slug="b-url",
-        title="b",
-        components=[
-            {
-                "refdes": "U1",
-                "part": "https://jlcpcb.com/partdetail/AMS-AS7341DLGT/C2655145",
-                "pins": [{"name": "1"}],
-            },
-            {"refdes": "R1", "part": "c25804", "pins": [{"name": "1"}]},
-            {"refdes": "X1", "part": "WIDGET-NOT-CATALOG", "pins": [{"name": "1"}]},
-        ],
-        nets=[],
-        connections=[],
-    )
-    design = store.pcb_load(ref.id)
-    by_refdes = {i["refdes"]: i.get("part_lcsc") for i in design["instances"]}
-    assert by_refdes["U1"] == "C2655145"
-    assert by_refdes["R1"] == "C25804"
-    assert by_refdes["X1"] == "WIDGET-NOT-CATALOG"  # untouched, not coerced
-
-
 # ── view='availability' (EOL sweep) ──────────────────────────────────
 
 
@@ -133,6 +85,10 @@ def _board(make_design, slug, parts):
 
 
 def _live_refresh(host, records, client, monkeypatch):
+    monkeypatch.setattr(
+        jlc_api.jlc_library, "partdetail_lookup", lambda *args, **kwargs: None
+    )
+
     def refresh(number):
         return jlc_api.live_refresh_many(records, [number], client=client)[number]
 

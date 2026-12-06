@@ -227,10 +227,6 @@ def selectable_rows(design):
 
 @contextmanager
 def write_unit(store, op):
-    if isinstance(store, JobEdit):
-        # A non-null token keeps moves in the transaction's one write.
-        yield store
-        _publish_unit(store, op)
-    else:
-        with store.tx() as conn:
-            yield conn
+    # A non-null token keeps moves in the transaction's one write.
+    yield store
+    _publish_unit(store, op)

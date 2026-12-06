@@ -67,6 +67,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from precis_pcb.host import require_host
+
 #: Columns a line may not exceed (slice 2's contract).
 _LIMIT = 100
 
@@ -138,31 +140,6 @@ def classified_batch(batch: dict[str, Any]) -> dict[str, Any]:
         for c in batch.get("components") or []
     ]
     return out
-
-
-#: The store's per-pin columns, for :func:`board_batch`'s raw SELECTs —
-#: no existing reader returns ``pad``/``description``/``note`` and the
-#: netconn ``note`` complete (``pcb_graph`` members carry tags/meta,
-#: ``pcb_instance_neighbors`` pad but no meta; same read-only pattern the
-#: handler's own ``pin_sem`` query uses).
-_PINS_SQL = (
-    "SELECT i.refdes, p.name, p.pad, p.tags, p.description, p.note, p.meta "
-    "FROM pcb_instances i JOIN pcb_pins p ON p.component_id = i.component_id "
-    "WHERE i.ref_id = %s AND i.retired_at IS NULL AND p.retired_at IS NULL "
-    "ORDER BY i.instance_id, p.pin_id"
-)
-_CONNS_SQL = (
-    "SELECT n.name, i.refdes, p.name, k.note "
-    "FROM pcb_netconns k "
-    "JOIN pcb_nets n ON n.net_id = k.net_id "
-    "JOIN pcb_instances i ON i.instance_id = k.instance_id "
-    "JOIN pcb_pins p ON p.pin_id = k.pin_id "
-    "WHERE n.ref_id = %s AND n.retired_at IS NULL "
-    "ORDER BY n.name, i.refdes, p.name"
-)
-_FOOTPRINT_NOTES_SQL = (
-    "SELECT name, note FROM pcb_local_footprints WHERE ref_id = %s AND note IS NOT NULL"
-)
 
 
 class BoardScriptError(ValueError):
@@ -1352,35 +1329,6 @@ def _deauth_pad(p: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _stored_annotations(store, ref_id):
-    pins: dict[str, list[dict[str, Any]]] = {}
-    connections: list[dict[str, Any]] = []
-    with store.pool.connection() as conn:
-        for row in conn.execute(_PINS_SQL, (ref_id,)).fetchall():
-            pin: dict[str, Any] = {"name": row[1]}
-            if row[2] is not None:
-                pin["pad"] = row[2]
-            if row[3]:
-                pin["tags"] = list(row[3])
-            if row[4] is not None:
-                pin["description"] = row[4]
-            if row[5] is not None:
-                pin["note"] = row[5]
-            if row[6]:
-                pin["meta"] = dict(row[6])
-            pins.setdefault(str(row[0]), []).append(pin)
-        for row in conn.execute(_CONNS_SQL, (ref_id,)).fetchall():
-            k: dict[str, Any] = {"net": row[0], "refdes": row[1], "pin": row[2]}
-            if row[3] is not None:
-                k["note"] = row[3]
-            connections.append(k)
-        footprint_notes = {
-            str(row[0]): row[1]
-            for row in conn.execute(_FOOTPRINT_NOTES_SQL, (ref_id,)).fetchall()
-        }
-    return pins, connections, footprint_notes
-
-
 def board_batch(
     store: Any, slug: str, *, host=None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -1389,14 +1337,7 @@ def board_batch(
     and ``{"parts": {refdes: "pn<id>"}}`` for every part whose LCSC
     resolves to a live part ref (:meth:`part_ref_id`).
 
-    With a host, read the loaded design and annotate parts and nets by name.
-    On the database, reads only: ``get_ref``/``pcb_graph``/``pcb_load``/
-    ``pcb_features_list``/``pcb_local_footprints_for``/
-    ``pcb_measures_list``/``pcb_generators_for``/``part_ref_id``, plus the
-    raw SELECTs above for pin ``pad``/``description``/``note``, the
-    netconn ``note`` and the ``note`` of a design-local footprint, which no
-    reader returns complete. Order is stored order (instance / net name /
-    stored netconn), not the lost authored order.
+    The host supplies the design documents and catalogue records.
 
     A part's row carries what a put stored and what the operations wrote
     on it since: ``polarized`` and ``supply``; the pad overrides of
@@ -1424,13 +1365,9 @@ def board_batch(
     is put. They are the features whose ``note`` is ``generator:<name>`` and
     the measures whose ``meta.generator`` is the name.
     """
-    from precis_pcb.design_reader import ViewReader
+    from precis_pcb.design_batch import BatchEdit
 
-    if host is not None:
-        from precis_pcb.design_batch import BatchEdit
-
-        store = BatchEdit.open(host, store, slug)
-    reader = store if isinstance(store, ViewReader) else None
+    reader = store = BatchEdit.open(require_host(host), store, slug)
     ref = store.get_ref(kind="pcb", id=slug)
     if ref is None:
         raise BoardScriptError(f"no pcb {slug!r}", op="board_batch")
@@ -1439,17 +1376,12 @@ def board_batch(
     load = store.pcb_load(ref_id)
     load_nets = {str(n["name"]): n for n in (load.get("nets") or [])}
 
-    if reader is None:
-        pins, connections, footprint_notes = _stored_annotations(store, ref_id)
-    else:
-        source = reader._batch()
-        pins = {c["refdes"]: c.get("pins", []) for c in source["components"]}
-        connections = sorted(
-            source["connections"], key=lambda k: (k["net"], k["refdes"], k["pin"])
-        )
-        footprint_notes = {
-            f["name"]: f.get("note") for f in source.get("footprints", [])
-        }
+    source = reader._batch()
+    pins = {c["refdes"]: c.get("pins", []) for c in source["components"]}
+    connections = sorted(
+        source["connections"], key=lambda k: (k["net"], k["refdes"], k["pin"])
+    )
+    footprint_notes = {f["name"]: f.get("note") for f in source.get("footprints", [])}
 
     graph_by_refdes = {str(i["refdes"]): i for i in graph["instances"]}
     components = []
@@ -1623,15 +1555,14 @@ def board_batch(
         ]
     meta = dict(ref.meta or {})
     board = graph.get("board") or {}
-    if reader is not None:
-        board_meta = board.get("meta") or {}
-        meta.update(
-            {
-                k: board_meta[k]
-                for k in ("coating", "environment", "enclosure")
-                if k in board_meta
-            }
-        )
+    board_meta = board.get("meta") or {}
+    meta.update(
+        {
+            k: board_meta[k]
+            for k in ("coating", "environment", "enclosure")
+            if k in board_meta
+        }
+    )
     stackup = board.get("stackup")
     if (
         isinstance(stackup, list)
@@ -1659,20 +1590,8 @@ def board_batch(
         "parts": {},
         "footprints": {},
     }
-    if reader is not None:
-        annotations["refdes"] = list(pins)
-        annotations["net_names"] = list(load_nets)
-    else:
-        annotations["instance_ids"] = {
-            str(i["refdes"]): i["instance_id"]
-            for i in load["instances"]
-            if i.get("instance_id") is not None
-        }
-        annotations["net_ids"] = {
-            str(n["name"]): n["net_id"]
-            for n in load["nets"]
-            if n.get("net_id") is not None
-        }
+    annotations["refdes"] = list(pins)
+    annotations["net_names"] = list(load_nets)
     if dead_planes:
         annotations["left_out"] = [
             f"{len(dead_planes)} plane_net feature(s) that name no net "

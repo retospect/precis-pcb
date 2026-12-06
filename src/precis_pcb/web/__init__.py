@@ -42,8 +42,6 @@ STATIC_URL = f"/ext/{STATIC_NAME}"
 
 def register(app: FastAPI, host=None) -> None:
     """Add the pcb routes, templates, filter and scripts to ``app``."""
-    # The store operations the routes call.
-    import precis_pcb.plugin  # noqa: F401
     from precis_pcb.argue import display_handle
     from precis_pcb.web import routes
     from precis_web.plugins import (

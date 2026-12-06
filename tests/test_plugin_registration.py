@@ -28,7 +28,6 @@ EXPECTED: dict[str, set[str]] = {
     "precis.handlers": {"pcb"},
     "precis.mcpd_kinds": {"pcb"},
     "precis.job_types": {"pcb_argue", "pcb_place", "pcb_review"},
-    "precis.migrations": {"precis_pcb"},
     "precis.skills": {"precis_pcb"},
     "precis.cli": {"pcb"},
     "precis.web": {"pcb"},
@@ -46,12 +45,31 @@ HOOKS = (
 )
 
 
+def _entry_points():
+    # A source run can use an interpreter with an earlier wheel installed.
+    # Installed-wheel runs exercise the metadata shipped in that wheel.
+    import tomllib
+    from importlib.metadata import EntryPoint
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    if Path(precis_pcb.__file__).resolve().is_relative_to(root / "src"):
+        with (root / "pyproject.toml").open("rb") as stream:
+            groups = tomllib.load(stream)["project"]["entry-points"]
+        return [
+            EntryPoint(name=name, value=value, group=group)
+            for group, entries in groups.items()
+            for name, value in entries.items()
+        ]
+    return distribution(DIST).entry_points
+
+
 def _own(group: str) -> dict[str, object]:
-    return {ep.name: ep for ep in distribution(DIST).entry_points if ep.group == group}
+    return {ep.name: ep for ep in _entry_points() if ep.group == group}
 
 
 def test_no_other_group_is_declared() -> None:
-    groups = {ep.group for ep in distribution(DIST).entry_points}
+    groups = {ep.group for ep in _entry_points()}
     assert groups == set(EXPECTED)
 
 
@@ -77,21 +95,6 @@ def test_precis_finds_each_kind_hook_on_the_class(name: str) -> None:
     from precis.dispatch import kind_hook
 
     assert callable(kind_hook("pcb", name))
-
-
-def test_store_operations_are_attached() -> None:
-    from precis.store import Store
-    from precis_pcb.plugin import ATTACHED
-
-    # ``attach_ops`` attaches everything the mixin defines: the operations,
-    # their private helpers and the class constants they read.
-    public = [name for name in ATTACHED if not name.startswith("_")]
-    assert len(public) > 70
-    assert all(name.startswith("pcb_") for name in public)
-    assert all(callable(getattr(Store, name)) for name in public)
-    assert all(hasattr(Store, name) for name in ATTACHED)
-    # The parts catalogue is precis's own: none of its operations is ours.
-    assert not [n for n in ATTACHED if n.startswith(("pcb_parts_", "pcb_part_row"))]
 
 
 def test_job_types_are_known_to_the_worker() -> None:
@@ -214,19 +217,6 @@ def test_commands_are_listed_and_their_help_matches_the_module() -> None:
         helps = {a.dest: a.help for a in sub._get_subactions()}
         assert helps[cmd.name] == cmd.help
         assert callable(getattr(module, cmd.run))
-
-
-def test_migration_namespace_holds_no_file_yet() -> None:
-    """The pcb tables were created by migrations that stay in precis-mcp;
-    the first file here is 0001."""
-    from importlib import resources
-
-    files = [
-        p.name
-        for p in resources.files("precis_pcb.migrations").iterdir()
-        if p.name.endswith(".sql")
-    ]
-    assert files == []
 
 
 def test_packaged_data_loads() -> None:

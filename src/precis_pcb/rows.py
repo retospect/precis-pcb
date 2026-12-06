@@ -11,7 +11,7 @@ path uses the store's own rules byte-for-byte rather than a mirror.
 Contents, by seam:
 
 - **Authored-row validators**, moved verbatim out of
-  ``store_ops.py``: :func:`normalize_supplies`,
+  the design writer: :func:`normalize_supplies`,
   :func:`normalize_client_of`, :func:`validate_tuple_clients`,
   :func:`normalize_roles`, :func:`validate_pin_declarations`,
   :func:`normalize_pad`, :func:`normalize_footprint_holes`,
@@ -47,7 +47,7 @@ from precis.utils.units import parse_angle_deg
 from precis_pcb import MAX_FOOTPRINT_GRAPHICS, MAX_GRAPHIC_POINTS, PIN_ETYPES
 from precis_pcb import padplace as pcb_padplace
 
-# ── authored-row validators (moved from store_ops.py) ──────────────
+# ── authored-row validators (normalized for design documents) ──────────────
 
 
 def normalize_supplies(
@@ -1451,3 +1451,65 @@ def measure_row(m: dict[str, Any]) -> dict[str, Any]:
         "reason": m.get("reason"),
         "meta": meta,
     }
+
+
+_LOCAL_FP_MATCH_TOL_MM = 0.05
+
+
+def pads_differ(local_pads: Any, catalog_pads: Any) -> str | None:
+    """``None`` when two footprint pad lists place the same pads — same
+    count and, sorted, every centre within ``_LOCAL_FP_MATCH_TOL_MM`` —
+    else a short reason (``"pad count 3 vs 2"`` / ``"pad (1.20,0.30) off
+    by 0.41mm"``) fit for a meta record. Position and count only: pad
+    *names* legitimately differ (the catalog names pads after the part's
+    pin map; an imported footprint keeps the source file's numbers), so
+    this is deliberately not an equality check."""
+    try:
+        lp = sorted((float(p["x"]), float(p["y"])) for p in local_pads or [])
+        cp = sorted((float(p["x"]), float(p["y"])) for p in catalog_pads or [])
+    except (KeyError, TypeError, ValueError) as exc:
+        return f"unreadable pads ({type(exc).__name__})"
+    if len(lp) != len(cp):
+        return f"pad count {len(lp)} vs catalog {len(cp)}"
+    worst = 0.0
+    for (ax, ay), (cx, cy) in zip(lp, cp):
+        off = max(abs(ax - cx), abs(ay - cy))
+        if off >= _LOCAL_FP_MATCH_TOL_MM:
+            return (
+                f"pad ({ax:.3f},{ay:.3f}) off by {off:.3f}mm "
+                f"(catalog ({cx:.3f},{cy:.3f}), tol {_LOCAL_FP_MATCH_TOL_MM})"
+            )
+        worst = max(worst, off)
+    return None if worst < _LOCAL_FP_MATCH_TOL_MM else "positions differ"
+
+
+def footprint_differ(local: dict[str, Any], catalog: dict[str, Any]) -> str | None:
+    """``None`` when a design-local footprint row is interchangeable with
+    the catalog's cached one — the dedup verdict. Pads compare by count
+    and position (:func:`pads_differ`); pin names compare per pad NUMBER,
+    identity-filled — because dropping the local copy switches pin joins
+    to the catalog's ``pin_map``, and a pad set that matches but names
+    its pins differently would orphan the imported pins just the same."""
+    why = pads_differ(local.get("pads"), catalog.get("pads"))
+    if why is not None:
+        return why
+
+    def _names(pm: Any) -> dict[str, str]:
+        out = {}
+        for k, v in (pm or {}).items():
+            if isinstance(v, dict):
+                out[str(k)] = str(v.get("name") or k)
+            else:
+                out[str(k)] = str(v or k)
+        return out
+
+    nums = {str(p.get("number") or p.get("pin")) for p in local.get("pads") or []}
+    cnums = {str(p.get("number") or p.get("pin")) for p in catalog.get("pads") or []}
+    if nums != cnums:
+        return f"pad numbers differ ({sorted(nums)} vs catalog {sorted(cnums)})"
+    ln, cn = _names(local.get("pin_map")), _names(catalog.get("pin_map"))
+    for num in sorted(nums):
+        a, b = ln.get(num, num), cn.get(num, num)
+        if a != b:
+            return f"pin map: pad {num} is {a!r} locally, {b!r} in catalog"
+    return None

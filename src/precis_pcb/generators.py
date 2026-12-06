@@ -2,8 +2,7 @@
 its escape fabric as real copper (docs/backlog/pcb-pre-place-route-blocks.md
 Slice 2).
 
-A ``generators`` block on ``put(kind='pcb')`` (:meth:`precis.store.
-store_ops.PcbMixin._pcb_apply`) names a generator call — ``{name, generator,
+A ``generators`` block on ``put(kind='pcb')`` (``_pcb_apply``) names a generator call — ``{name, generator,
 params}`` — that gets *expanded*, deterministically and in pure Python, into
 the same shapes the manual authoring surface already accepts: components,
 nets, connections, local footprints, features, and (as of pcb-pre-place-
@@ -43,7 +42,7 @@ carry an ``envelope`` (:func:`_fabric_envelope`) — the capability floor
 (layer count, clearance/track-width/via-size) the fabric was solved
 under — so a re-apply into a design whose rules have since moved refuses
 honestly rather than silently keeping copper that may no longer be legal
-(:meth:`precis_pcb.store_ops.PcbMixin._pcb_fixed_copper_envelope_mismatch`).
+(``_pcb_fixed_copper_envelope_mismatch``).
 A merged pad may never cover a plaza (:func:`_parse_pad_sizes` refuses that
 whole apply outright — 8 OTHER nets' escapes live there); a ``reserve``'d
 slot suppresses its via/stub the same as it always suppressed the old pad
@@ -138,7 +137,7 @@ correct fabric, is done regardless of when that lands.
 
 **Idempotency contract.** :func:`expand` is a pure function of
 ``(generator, name, params)`` — same inputs, byte-identical output, no
-randomness, no DB reads. The store layer (:mod:`precis_pcb.store_ops`)
+randomness, no DB reads. The store layer (the design writer)
 owns the "same params -> no-op, changed params -> retire + reinsert"
 policy by comparing this module's own :attr:`GeneratorExpansion.
 canonical_params` against the ``pcb_generators`` row from the PREVIOUS
@@ -172,7 +171,7 @@ necessarily still-open spec questions):
 - **Electrode-gap net-class clearance floor — resolved round 3.** Every
   electrode net gets ``net_class = f"ewod_{name}"`` with a dedicated
   ``pcb_net_classes`` rule (``clearance_mm = gap``), upserted by
-  :meth:`precis_pcb.store_ops.PcbMixin._pcb_apply` in the same
+  ``_pcb_apply`` in the same
   transaction as the rest of the expansion. Without it, every ordinary
   electrode-adjacency pair would carry a spurious WARN against the fab's
   flat ``trace_spacing_mm`` house_default tier (0.15mm at the default
@@ -391,7 +390,7 @@ VERSIONS: dict[str, int] = {
 @dataclass
 class GeneratorExpansion:
     """One generator call's expansion — the exact shapes
-    :meth:`precis_pcb.store_ops.PcbMixin._pcb_apply` already accepts in
+    ``_pcb_apply`` already accepts in
     its ``components``/``nets``/``connections``/``footprints``/``features``
     batch args, plus the identity/idempotency bookkeeping the store layer
     needs and a plain-dict capability ledger for the caller to read back."""
@@ -399,7 +398,7 @@ class GeneratorExpansion:
     refdes: str
     generator: str
     #: Bump this whenever the expansion's OUTPUT SHAPE changes, even if no
-    #: param did. :meth:`precis_pcb.store_ops.PcbMixin._pcb_apply` decides
+    #: param did. ``_pcb_apply`` decides
     #: no-op vs. retire-and-reinsert on ``(generator, version,
     #: canonical_params)`` alone — it never compares the emitted rows — so a
     #: code change that emits different copper for identical params is
@@ -411,7 +410,7 @@ class GeneratorExpansion:
     #: otherwise; version 2 boards keep their locked sinks until they
     #: regenerate.
     version: int
-    #: JSON-safe, fully-defaulted params — what :mod:`precis_pcb.store_ops`
+    #: JSON-safe, fully-defaulted params — what the design writer
     #: diffs against the PREVIOUS apply's stored row to decide no-op vs.
     #: retire-and-reinsert. Never re-derive this from ``params`` again once
     #: computed — the caller's raw ``params`` may omit fields this fills in.
@@ -424,7 +423,7 @@ class GeneratorExpansion:
     ledger: dict[str, Any]
     warnings: list[str] = field(default_factory=list)
     #: ``pcb_net_classes`` rows this expansion wants (name -> rules,
-    #: :meth:`precis_pcb.store_ops.PcbMixin._pcb_upsert_net_classes`'s own
+    #: ``_pcb_upsert_net_classes``'s own
     #: shape) — ``ewod_pad_array`` uses this to give its electrode nets a
     #: DEDICATED clearance floor equal to the authored ``gap``, upserted
     #: alongside the rest of the expansion's rows rather than merely
@@ -434,8 +433,7 @@ class GeneratorExpansion:
     #: copper this expansion wants routed into ``pcb_fixed_copper`` (an
     #: AUTHORED input parallel to ``pcb_planes``, never ``pcb_copper``
     #: directly — that table is DERIVED and would have this fabric deleted
-    #: by the next realize run; see :meth:`precis_pcb.store_ops.PcbMixin.
-    #: _pcb_apply`'s routing of this field). Each dict: ``{ctype: 'track'|
+    #: by the next realize run; see ``_pcb_apply``'s routing of this field). Each dict: ``{ctype: 'track'|
     #: 'via', layer: <layer NAME, e.g. 'F.Cu'>, net: <net name>, geom:
     #: {...}, envelope?: {...}, meta?: {...}}``. ``geom`` uses the exact
     #: same per-``ctype`` shape ``pcb_copper.geom`` already carries
@@ -463,7 +461,7 @@ class GeneratorExpansion:
     #: rows at ``strength='invariant'`` (``put``-insertable shape, keyed
     #: to this call by ``meta.generator``/``operands[{'generator':
     #: name}]`` so a changed-params re-apply retires exactly its own;
-    #: :meth:`precis_pcb.store_ops.PcbMixin._pcb_apply` merges them into
+    #: ``_pcb_apply`` merges them into
     #: the batch's measures). Unlike ``soft``/``hard`` an ``invariant``
     #: never steers the anneal — it is evaluated by
     #: :func:`evaluate_invariant` (the emitter-adjacent checker, so rule
@@ -1637,8 +1635,7 @@ def _electrode_polygon(
     return out, chamfer_count
 
 
-#: The rule-envelope keys :meth:`precis_pcb.store_ops.PcbMixin.
-#: _pcb_fixed_copper_envelope_mismatch` reads off a copper row's own
+#: The rule-envelope keys ``_pcb_fixed_copper_envelope_mismatch`` reads off a copper row's own
 #: ``envelope`` dict -- built once per :func:`_expand_ewod_pad_array` call
 #: (the fabric is a pure function of the SAME capability floor
 #: :func:`resolve_ewod_sizing` already reads, never a per-row recompute)
@@ -1914,7 +1911,7 @@ class _SinkGrid:
     ``pcb_local_footprints`` row would answer at IR-build time; the caller
     names them explicitly (``channel_pins``/``serial_in_pin``/
     ``serial_out_pin``/``top_plate_pin``/``power``). ``_pcb_pin_id``
-    (:mod:`precis_pcb.store_ops`) creates a referenced pin ad hoc if it
+    (the design writer) creates a referenced pin ad hoc if it
     isn't already registered, so this module never needs to see the real
     footprint at all -- it just has to name pins consistently with
     whatever the real part/footprint calls them.
@@ -3608,7 +3605,7 @@ def stale_generators(
     rows: dict[str, dict[str, Any]],
 ) -> list[tuple[str, str, int, int]]:
     """``(name, generator, stored version, code version)`` for every stored
-    generator row (:meth:`precis_pcb.store_ops.PcbMixin.pcb_generators_for`'s
+    generator row (``pcb_generators_for``'s
     shape) whose version is behind :data:`VERSIONS`. Such a board serves the
     copper an older build emitted until its generators entry is put again:
     ``op='place'``/``op='route'`` never re-expand, and a put that does not

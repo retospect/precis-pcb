@@ -14,8 +14,7 @@ module; store/handler wiring (the DB round-trip through
 store) and ``tests/test_pcb_fixed_copper.py`` (the storage seam itself,
 via a fake generator). The envelope-refusal test below is the one place
 this file goes through the store, since the refusal itself is store-layer
-behaviour (:meth:`precis_pcb.store_ops.PcbMixin.
-_pcb_fixed_copper_envelope_mismatch`) this module only ever SUPPLIES data
+behaviour (``_pcb_fixed_copper_envelope_mismatch``) this module only ever SUPPLIES data
 for.
 
 See ``precis_pcb.generators``'s module docstring ("pcb-pre-place-route-

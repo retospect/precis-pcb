@@ -7,15 +7,10 @@ that rebuilds it through ``precis_geom.pcb``. Thin CLI over
 Usage::
 
     scripts/pcb-batch-to-board SOURCE SLUG OUT_DIR
-    scripts/pcb-batch-to-board --epro FILE.epro2 SLUG OUT_DIR
     scripts/pcb-batch-to-board --catalog-footprints FOOTPRINTS.json SOURCE SLUG OUT_DIR
 
 ``SOURCE`` is a ``.json`` file holding the batch dict, or
-``path/to/module.py:callable`` returning it. ``--epro`` instead imports
-the ``.epro2`` into the dev DB (:func:`precis_pcb.ingest.pcb_epro.import_epro`,
-``PRECIS_DATABASE_URL`` via ``resolve_dsn``), reads the stored board back
-with :func:`board_batch`, and emits that — annotations (``pn<id>``
-handles) included. After writing, the script re-imports the result and
+``path/to/module.py:callable`` returning it. After writing, the script re-imports the result and
 refuses (exit 1) unless ``build().to_batch()`` equals the source batch —
 skipped when the emitter reported dropped keys (``--allow-loss``).
 
@@ -66,7 +61,7 @@ def _verify(main_py: Path, expected: dict[str, Any]) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    from precis_pcb.board_script import BoardScriptError, board_batch, emit
+    from precis_pcb.board_script import BoardScriptError, emit
 
     allow_loss = "--allow-loss" in argv
     argv = [a for a in argv if a != "--allow-loss"]
@@ -76,35 +71,11 @@ def main(argv: list[str]) -> int:
         catalog = Path(argv[i + 1])
         argv = argv[:i] + argv[i + 2 :]
     annotations: dict[str, Any] = {}
-    if "--epro" in argv:
-        i = argv.index("--epro")
-        epro_path = Path(argv[i + 1])
-        argv = argv[:i] + argv[i + 2 :]
-        if len(argv) != 3:
-            print(__doc__, file=sys.stderr)
-            return 2
-        slug, out_dir = argv[1:]
-        from precis.cli._common import resolve_dsn
-        from precis_pcb.ingest.pcb_epro import import_epro
-        from precis.store import Store
-
-        store = Store.connect(resolve_dsn(None))
-        try:
-            result = import_epro(
-                store, epro_path.read_bytes(), slug=slug, source_name=epro_path.name
-            )
-            for w in result.warnings:
-                print(f"import warn: {w}", file=sys.stderr)
-            batch, annotations = board_batch(store, slug)
-        finally:
-            store.close()
-        source = str(epro_path)
-    else:
-        if len(argv) != 4:
-            print(__doc__, file=sys.stderr)
-            return 2
-        source, slug, out_dir = argv[1:]
-        batch = _load_source(source)
+    if len(argv) != 4:
+        print(__doc__, file=sys.stderr)
+        return 2
+    source, slug, out_dir = argv[1:]
+    batch = _load_source(source)
     dest = Path(out_dir)
     dest.mkdir(parents=True, exist_ok=True)
     main_py = dest / "main.py"

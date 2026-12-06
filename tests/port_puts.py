@@ -1,4 +1,4 @@
-"""Record database answers and exports for create-or-extend batch authoring."""
+"""Cases and expected differences for the recorded batch authoring."""
 
 from __future__ import annotations
 
@@ -10,26 +10,17 @@ from tempfile import TemporaryDirectory
 from typing import Any
 from unittest.mock import patch
 
-import pytest
-from psycopg.rows import dict_row
-
-from precis.dispatch import Hub
-from precis.store import Store
 from precis_geom import trace
 from precis_geom.pcb import write_manifest
-from precis_pcb.docstore import DirectoryStore
-from precis_pcb.export_files import _plain, export_design
 from precis_pcb.handler import PcbHandler
 from precis_pcb.workspace import read_run, run_batch
 from tests.port_writes import write_answer
 from tests.test_pcb_batch_door import _BATCH, _bytes, _sha, _stage
-from tests.test_pcb_datasheet_pull import _catalog_row, _design
+from tests.test_pcb_datasheet_pull import _design
 from tests.test_pcb_declared_pins import _mini_design
 from tests.test_pcb_ewod_capability_map import _array_args
 from tests.test_pcb_explicit_pad_retention import _args as conflicting_pads
-from tests.test_pcb_explicit_pad_retention import _forbid_post_commit
-from tests.test_pcb_export_files import _track
-from tests.test_pcb_footprint_cache import _ROW, _batch
+from tests.test_pcb_footprint_cache import _batch
 from tests.test_pcb_frames_view import _E2E_SCRIPT
 from tests.test_pcb_handler import _CROSSED, _client_state_design, _sns_board_args
 from tests.test_pcb_second_reference_design import FIXTURE as MOTOR_BOARD
@@ -75,7 +66,6 @@ _RUN = _script_files(_E2E_SCRIPT)
 _CHANGED = _script_files(_E2E_SCRIPT.replace('name="VCC"', 'name="VDD"'))
 _GOOD_FILE = _bytes(_BATCH)
 _BAD_FILE = _bytes({**_BATCH, "tags": ["x"]})
-_STAGED = {_sha(data): data for data in (_GOOD_FILE, _BAD_FILE)}
 
 # Variants of test_pcb_handler's placed four-part crossing. Omission is
 # the author's requested removal. In the rename the new E site is vacant.
@@ -394,76 +384,6 @@ def put_answer(handler: PcbHandler, slug: str, call: dict[str, Any]) -> str:
     return write_answer(handler, slug, deepcopy(call))
 
 
-def _catalog(store, case=None, *, parts=None):
-    # The three catalogue cases use disjoint numbers: a datasheet job is
-    # idempotent on its number across boards, not just within a design.
-    if parts is None:
-        parts = sorted(
-            {
-                number
-                for call in case.calls
-                for component in call.get("args", {}).get("components", [])
-                if (number := component.get("part_lcsc") or component.get("part"))
-            }
-        )
-        if "unknown-part" in case.covers:
-            store.parts_import([{"lcsc": "CREAL1", "stock": 5}])
-            store.part_footprint_put("CREAL1", _ROW)
-        elif parts:
-            store.parts_import([_catalog_row(int(part[1:]), None) for part in parts])
-    if not parts:
-        return {"footprints": {}, "availability": []}
-
-    # Same columns as pcb_bom_availability, driven by every input number
-    # before a BOM exists. The board-specific columns have no bindings yet.
-    with store.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        availability = cur.execute(
-            """SELECT wanted.part_lcsc, p.mfr_part, p.basic, p.stock, p.price,
-                      p.description, p.package, p.height_mm,
-                      p.params, p.refreshed_at, coalesce(a.discontinued, false) AS discontinued,
-                      a.ewma_stock, a.restock_count
-               FROM unnest(%s::text[]) AS wanted(part_lcsc)
-               LEFT JOIN parts p ON p.lcsc = wanted.part_lcsc
-               LEFT JOIN part_availability a ON a.lcsc = wanted.part_lcsc
-               ORDER BY wanted.part_lcsc""",
-            (parts,),
-        ).fetchall()
-    return {
-        "footprints": {n: store.part_footprint_get(n) for n in parts},
-        "availability": [
-            dict(row, component_id=None, label=None, refdes=[], qty=0, supply=None)
-            for row in availability
-        ],
-    }
-
-
-def _jobs(store, ref_id):
-    # The fields the datasheet and autoplace enqueue tests inspect, scoped
-    # to this design. A second call exposes both reuse and new enqueues.
-    with store.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
-        return cur.execute(
-            """SELECT ref_id, parent_id, meta->>'job_type' AS job_type,
-                      meta->>'idem_key' AS idem_key, meta->'params' AS params
-               FROM refs WHERE kind = 'job' AND parent_id = %s ORDER BY ref_id""",
-            (ref_id,),
-        ).fetchall()
-
-
-def _seed_routes(store, ref_id):
-    # test_pcb_export_files' stored router output, one track per net.
-    # The 0.4 mm edge-to-edge gap is legal until case 010 raises N1's
-    # clearance to 0.8 mm, as in test_pcb_handler's judged rip fixture.
-    board_id = store.pcb_ensure_board(ref_id)
-    nets = store.pcb_net_ids(ref_id)
-    store.pcb_routes_write(
-        ref_id, board_id, {net: {"status": "realized"} for net in ("N1", "N2")}
-    )
-    store.pcb_copper_replace(
-        board_id, [_track(nets["N1"], 9.0), _track(nets["N2"], 8.4)]
-    )
-    store.pcb_set_board_phase(ref_id, "routed")
-
-
 def _staged_answer(handler, slug, call, ref_id, data):
     # The batch-door staging fixture. No link, upload, or worker.
     with TemporaryDirectory() as work:
@@ -477,65 +397,6 @@ def _staged_answer(handler, slug, call, ref_id, data):
             sha = _stage(staging, ref_id, data)
             assert sha == call["args"]["batch_ref"]
             return put_answer(handler, slug, call)
-
-
-def dump_puts(store: Store, out: Path) -> None:
-    for case in PUTS:
-        handler = PcbHandler(hub=Hub(store=store))
-        slug = "" if "blank-slug" in case.covers else f"put-{case.name}"
-        root = out / case.name
-        answers = root / "answers"
-        answers.mkdir(parents=True, exist_ok=True)
-        calls = deepcopy(case.calls)
-        if "run_job" in case.covers:
-            job = store.insert_ref(kind="job", slug=None, title="run", meta={})
-            calls[0]["args"]["run_job"] = job.id
-        meta = {
-            "slug": slug,
-            "ref_id": None,
-            "calls": calls,
-            "catalog": _catalog(store, case),
-        }
-        ref = None
-        for i, call in enumerate(calls, 1):
-            if i == 2 and "routed" in case.covers:
-                # after/1 is solely what the first put wrote. Preserve the
-                # independently replayable input to the second call as well.
-                assert ref is not None
-                _seed_routes(store, ref.id)
-                meta["before"] = {"2": "before/2"}
-                export_design(
-                    store, DirectoryStore(root / "before" / "2", create=True), slug
-                )
-            sha = call.get("args", {}).get("batch_ref")
-            if sha is not None:
-                assert ref is not None
-                data = _STAGED[sha]
-                meta.setdefault("staged", {})[sha] = data.decode("utf-8")
-                body = _staged_answer(handler, slug, call, ref.id, data)
-            elif "duplicate-refdes" in case.covers:
-                with pytest.MonkeyPatch.context() as monkeypatch:
-                    _forbid_post_commit(handler, monkeypatch)
-                    body = put_answer(handler, slug, call)
-            else:
-                body = put_answer(handler, slug, call)
-            (answers / f"{i}.txt").write_bytes(body.encode("utf-8"))
-            assert body.startswith("REFUSED ") == (case.refused and i == len(calls)), (
-                case.name,
-                i,
-                body,
-            )
-            ref = store.get_ref(kind="pcb", id=slug) if slug else None
-            if ref is not None:
-                meta["ref_id"] = ref.id
-                export_design(
-                    store, DirectoryStore(root / "after" / str(i), create=True), slug
-                )
-                if "jobs" in case.covers:
-                    meta.setdefault("jobs_after", []).append(_jobs(store, ref.id))
-        (root / "meta.json").write_text(
-            json.dumps(_plain(meta), sort_keys=True, indent=1) + "\n", encoding="utf-8"
-        )
 
 
 _PART_RECORDS = "The board's contains links and datasheet decisions read part records."

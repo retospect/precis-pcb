@@ -136,6 +136,8 @@ coderef = load_script("coderef", _coderef_copy)
 #: of the contract: an entry that gains a real caller must be REMOVED,
 #: not left masking a future regression check forever.
 _KNOWN_UNWIRED: dict[str, str] = {
+    "src/precis_pcb/design_files.py::write_archive": "Public design-file API for preserving archive documents, exercised by test_pcb_design_files.",
+    "src/precis_pcb/board_script.py::board_batch": "Public host API for reading a design into an annotated board-script batch, exercised by test_pcb_board_script.",
     "src/precis_pcb/design_jobs.py::JobEdit.checklist_verdict_insert": (
         "review.record inserts the verdict through the job's store argument"
     ),
@@ -335,26 +337,6 @@ _KNOWN_UNWIRED: dict[str, str] = {
     "src/precis_pcb/silk.py::outline_via_keepouts": (
         "via silk keep-out rings; its only consumer was the deleted "
         "router's ink field — no via producer until the topo realiser"
-    ),
-    "src/precis_pcb/snapshot.py::export_snapshot": (
-        "internal manual SELECT-only capture of raw routing inputs; "
-        "pcb/__init__.py documents dev/test replay instead of a public op, "
-        "and tests/test_pcb_snapshot.py exercises export/replay round trips"
-    ),
-    "src/precis_pcb/snapshot.py::load_snapshot": (
-        "internal dev/test fixture replay into a fresh slug, with database "
-        "and shared-cache guards in its own implementation; snapshot tests "
-        "exercise it, but no production handler or job should load fixtures"
-    ),
-    "src/precis_pcb/snapshot.py::canonical_json": (
-        "manual diagnostic fixture serializer with sorted keys and stable "
-        "JSON formatting; snapshot.py defines source-version-bound replay, "
-        "not a public export format or production serialization path"
-    ),
-    "src/precis_pcb/snapshot.py::read_snapshot": (
-        "internal JSON/gzip fixture reader used by test_pcb_snapshot.py and "
-        "test_pcb_escape_replay.py; snapshot.py explicitly excludes a public "
-        "op, so production ingest does not consume these diagnostic files"
     ),
     "src/precis_pcb/tiling.py::expansion_rate_from_objective": (
         "Slice 5's copper-tiling engine (module docstring) -- not yet "
@@ -1027,7 +1009,7 @@ def _production_callers(anchor: str) -> set[str]:
 #: that confirms by import cannot see any of that, so these modules are read
 #: as callers here and are not subjects of the gate, as before the split.
 _HOST_ENTRY_MODULES = frozenset(
-    {"handler.py", "hooks.py", "mcpd.py", "store_ops.py", "checklist_bridge.py"}
+    {"handler.py", "hooks.py", "mcpd.py", "checklist_bridge.py"}
 )
 
 

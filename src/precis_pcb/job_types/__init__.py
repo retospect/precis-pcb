@@ -16,19 +16,17 @@ of these types unclaimed.
 # orders of tests/test_plugin_registration.py pass against it without this
 # import. It stays for 0.1.0 and goes once the lower bound of precis-mcp is a
 # release with that commit.
-import precis.workers.registry  # noqa: F401
 
-# The executors call the pcb_* store operations.
-import precis_pcb.plugin  # noqa: F401
+import precis.workers.registry  # noqa: F401
+from precis_pcb.host import require_host
 
 
 def _job_store(ctx, number):
-    host = getattr(ctx, "host", None)
-    if host is None:
-        return ctx.store
     from precis_pcb.design_jobs import JobEdit
 
-    return JobEdit.for_number(host, ctx.store, number)
+    return JobEdit.for_number(
+        require_host(getattr(ctx, "host", None)), ctx.store, number
+    )
 
 
 def _changed(ctx, store, name, failure_class):

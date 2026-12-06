@@ -52,7 +52,7 @@ Map, in pipeline order (design spec ``pcb-guided-place-route`` retired
 * **Eyes** — :mod:`~precis_pcb.eyes` / :mod:`~precis_pcb.ratsnest`:
   ratsnest + crossing count, proximity, signal trace, measures — the
   pre-routing objective, folded over
-  :meth:`precis_pcb.store_ops.PcbMixin.pcb_graph`.
+  ``pcb_graph``.
 * **Parts + footprints** — :mod:`~precis.vendor.catalog` (jlcparts),
   :mod:`~precis.vendor.jlc_api` (stock), :mod:`~precis_pcb.easyeda` /
   :mod:`~precis_pcb.footprint` (geometry), :mod:`~precis_pcb.padplace`
@@ -144,7 +144,7 @@ Unsaved label overlays remain proposals, never inferred vendor pinouts.
 
 ``geom.py`` stays dependency-free for its closed-form primitives; shapely is
 a core package dependency. The handler renders TOON; this package owns the
-algorithms. Internal :mod:`~precis_pcb.snapshot` owns raw-input replay rules.
+algorithms.
 The route pitch cap retains two-thirds of clearance: finer grids change
 deterministic competition and do not monotonically improve routing yield.
 Existing floors, rules and budgets remain authoritative.

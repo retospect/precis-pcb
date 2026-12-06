@@ -16,8 +16,6 @@ pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient
 
-from precis_web.app import create_app
-from precis_web.config import WebConfig
 from tests._static import PCB_STATIC
 from tests.host_fixtures import capture_page, edit_design
 
@@ -49,17 +47,6 @@ def test_pcb_svg_routes_404(client: TestClient) -> None:
 
 
 # ── document-host integration ───────────────────────────────────────────────
-
-
-@pytest.fixture
-def pcb_client(runtime_with_store, tmp_path) -> TestClient:
-    """Database client imported by the opt-in web recorder."""
-    return TestClient(
-        create_app(
-            runtime=runtime_with_store,
-            web_config=WebConfig(auth_required=False, corpus_dir=tmp_path),
-        )
-    )
 
 
 def _seed(handler, slug: str = "web_pcb") -> None:
@@ -595,23 +582,6 @@ def test_board_endpoint_422_when_render_raises(
 
 # ── argue with the design: POST /pcb/{slug}/note
 #    (docs/backlog/pcb-argue-with-design.md slice 1) ────────────────────────
-
-
-def _fake_router(monkeypatch, answer: str = "Move R1 next to U1.") -> list:
-    """Stub the LLM router at the seam ``precis_pcb.argue.ask`` calls
-    (``route``), recording every request it saw."""
-    import precis.utils.llm.router as router
-
-    seen: list = []
-
-    def fake_route(req):
-        seen.append(req)
-        return router.LlmResult(
-            text=answer, cost_usd=0.01, turns_used=1, model="m", tier=req.tier
-        )
-
-    monkeypatch.setattr(router, "route", fake_route)
-    return seen
 
 
 def test_note_resolves_clicked_handles_stores_verbatim_and_answers(

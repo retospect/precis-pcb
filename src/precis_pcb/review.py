@@ -56,9 +56,6 @@ import precis_pcb as _pcb_pkg
 from precis.checklist.status import (
     NOT_CHECKABLE,
     ItemStatus,
-    bridge_for,
-    compute_statuses,
-    default_applies,
 )
 from precis.mcpd.verbcall import render_verb
 from precis.vendor import datasheet_facts as ds_facts
@@ -66,8 +63,13 @@ from precis.vendor.catalog import parse_passive_description
 from precis_pcb.checklist_bridge import (
     MECH_ENV_CHECKLIST,
     MECH_ENV_INPUT,
+    PcbBridge,
+    checklist_statuses,
+    mech_env_applies,
     mech_env_design,
 )
+from precis_pcb.hooks import PcbKindHooks
+from precis_pcb.host import Models
 
 if TYPE_CHECKING:
     from precis.store import Store
@@ -129,9 +131,7 @@ def queue(store: Store, ref_id: int, *, item: str | None = None) -> Queue:
     if mechanical is None:
         # A declared board must not silently lose its mechanical review
         # if boot-time checklist sync has not installed the new file yet.
-        if default_applies(
-            store, {"name": MECH_ENV_CHECKLIST, "default_for": ["pcb"]}, "pcb", ref_id
-        ):
+        if mech_env_applies(mech_env_design(store, ref_id)):
             primary.reason = f"checklist {MECH_ENV_CHECKLIST!r} is not installed"
         return primary
     extra = _queue_checklist(store, ref_id, mechanical, item=item)
@@ -147,7 +147,12 @@ def _queue_checklist(
     explicit = store.checklist_assignment_live(
         target_ref_id=ref_id, checklist_id=checklist["id"]
     )
-    if not explicit and not default_applies(store, checklist, "pcb", ref_id):
+    if not explicit and (
+        "pcb" not in (checklist.get("default_for") or [])
+        or not PcbKindHooks.checklist_default_applies(
+            store, checklist, ref_id, host=store.host
+        )
+    ):
         return Queue(
             checklist, reason=f"{checklist['name']} is not assigned to this design"
         )
@@ -159,9 +164,7 @@ def _queue_checklist(
     verdicts = store.checklist_verdicts_latest_for_target(
         target_ref_id=ref_id, checklist_id=checklist["id"]
     )
-    statuses = compute_statuses(
-        store, items=items, verdicts=verdicts, kind="pcb", ref_id=ref_id
-    )
+    statuses = checklist_statuses(store, items=items, verdicts=verdicts, ref_id=ref_id)
     todo = [
         st
         for st in statuses
@@ -380,15 +383,13 @@ def parse(text: str) -> Answer:
 
 
 def ask(
-    *, title: str, st: ItemStatus, evidence_text: str, ref_id: int, models=None
+    *, title: str, st: ItemStatus, evidence_text: str, ref_id: int, models: Models
 ) -> Answer:
     """One fresh-context MEDIUM-tier call for one item. Raises on transport
     failure or an unparseable answer — the job counts it and moves on."""
     from precis.utils.llm.router import Tier
-    from precis_pcb.host import ask_model
 
-    res = ask_model(
-        models,
+    res = models.ask(
         tier=Tier.MEDIUM,
         source=LLM_SOURCE,
         prompt=prompt(title=title, st=st, evidence_text=evidence_text),
@@ -414,7 +415,7 @@ def record(
 ) -> str:
     """Write one answer as a machine verdict (``not checkable`` included).
     Returns a one-line account for the job summary."""
-    bridge = bridge_for("pcb")
+    bridge = PcbBridge(host=store.host)
     anchors = [
         a
         for a in answer.anchors

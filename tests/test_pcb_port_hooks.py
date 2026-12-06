@@ -1,16 +1,15 @@
-"""Inventory of class hooks and the opt-in database recorder."""
+"""Compare kind hooks on the document host with their frozen answers."""
 
 import hashlib
 import inspect
 import json
-import os
-import re
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
 from precis_pcb.hooks import PcbKindHooks
+from tests.host_fixtures import MemoryHost
 from tests.port_data import recording
 from tests.port_hooks import (
     HOOK_DIFFERS,
@@ -18,7 +17,6 @@ from tests.port_hooks import (
     HOOKS,
     LEFT_OUT,
     NEVER_FOR,
-    dump_hooks,
 )
 
 
@@ -34,7 +32,7 @@ def test_hook_inventory():
     assert heads.isdisjoint(LEFT_OUT)
     assert all(LEFT_OUT.values())
     assert heads | LEFT_OUT.keys() == methods
-    bridge = PcbKindHooks.checklist_bridge()
+    bridge = PcbKindHooks.checklist_bridge(host=MemoryHost())
     assert {
         name
         for name, method in inspect.getmembers(bridge, callable)
@@ -42,22 +40,11 @@ def test_hook_inventory():
     } == {
         name.split(".")[1] for name in recorded if name.startswith("checklist_bridge.")
     }
-    assert set(PcbKindHooks.auto_check_evaluators()) == {
+    assert set(PcbKindHooks.auto_check_evaluators(host=MemoryHost())) == {
         name.split(".")[1]
         for name in recorded
         if name.startswith("auto_check_evaluators.")
     }
-
-
-_OUT = os.environ.get("PRECIS_PCB_HOOKS_OUT")
-
-
-@pytest.mark.skipif(
-    not _OUT or not Path(_OUT).is_dir(),
-    reason="set PRECIS_PCB_HOOKS_OUT to an output directory",
-)
-def test_the_hooks_are_recorded(store):
-    dump_hooks(store, Path(os.environ["PRECIS_PCB_HOOKS_OUT"]))
 
 
 _RECORDING = recording("hooks")
@@ -435,19 +422,16 @@ def test_hook_host_signatures():
             assert params["host"].default is None, name
     assert list(
         inspect.signature(PcbKindHooks.quest_board_declares_objectives).parameters
-    ) == ["quest_meta"]
+    ) == ["quest_meta", "host"]
 
 
-def test_hook_without_host_reads_database():
-    from unittest.mock import Mock
+def test_hook_requires_a_host():
+    from precis.errors import BadInput
 
-    records = Mock(spec=["pcb_drc_findings_latest"])
-    records.pcb_drc_findings_latest.return_value = (None, [])
-    assert PcbKindHooks.drc_clean_verdict(records, 7, board="pb7") == (
-        False,
-        "no DRC run yet on pb7",
-    )
-    records.pcb_drc_findings_latest.assert_called_once_with(7)
+    with pytest.raises(
+        BadInput, match="pcb: this server gives the pcb kind no document store"
+    ):
+        PcbKindHooks.drc_clean_verdict(None, 7, board="pb7")
 
 
 def test_all_hooks_without_design_tables(tmp_path):
@@ -492,141 +476,5 @@ def test_all_hooks_without_design_tables(tmp_path):
         records, [SimpleNamespace(kind="pcb", slug=slug, id=number)], host=host
     )
     assert panel["boards"][0]["errors"] == []
-    assert not hooks.quest_board_declares_objectives({})
+    assert not hooks.quest_board_declares_objectives({}, host=host)
     assert not records.forbidden
-
-
-def _translate_answer(answer, old, new, *, runs=None):
-    """Translate only identities printed by the hook."""
-    if isinstance(answer, dict):
-        return {k: _translate_answer(v, old, new, runs=runs) for k, v in answer.items()}
-    if isinstance(answer, list):
-        return [_translate_answer(v, old, new, runs=runs) for v in answer]
-    if not isinstance(answer, str):
-        return answer
-    slug, number = old
-    twin, other_number = new
-    answer = answer.replace(slug, twin)
-    if number is not None:
-        answer = re.sub(rf"\bpb{number}\b", f"pb{other_number}", answer)
-    if runs:
-        left, right = runs
-        if answer == left:
-            return right
-        answer = answer.replace(left[:12], right[:12])
-    return answer
-
-
-@pytest.mark.parametrize("case", HOOKS, ids=lambda c: c.name)
-def test_documents_hook_as_the_database(store, tmp_path, case):
-    from precis.dispatch import Hub
-    from precis_pcb.handler import PcbHandler
-    from tests.host_fixtures import recording_host as _host
-    from tests.port_hooks import (
-        _EDITS,
-        _FACT_PART,
-        _NO_PART,
-        NEVER,
-        _bind,
-        _edit,
-        _outside,
-        _prepare_run,
-        hook_answer,
-        prepare_hook,
-    )
-    from tests.port_ops import _part_numbers, _snapshot
-    from tests.port_puts import _catalog
-    from tests.test_pcb_port_ops import _restore
-    from tests.test_pcb_port_writes import _contents, _documents
-
-    slug = "hook-" + case.name
-    twin = slug + "-twin"
-    number = prepare_hook(store, case, slug)
-    other = prepare_hook(store, case, twin)
-    ids = {}
-    before = tmp_path / "before"
-    _snapshot(store, before, [twin], ids)
-    parts = _part_numbers(store, ids, case.setup)
-    if case.name == "024-input-revisions":
-        parts += [_FACT_PART, _NO_PART]
-    host = _host({"ref_id": other, "catalog": _catalog(store, parts=parts)}, store)
-    docs = host.documents()
-    if ("delete", {}) in case.setup:
-        docs.seed_retired(twin, other)
-    _restore(docs, before)
-    if docs.revision(twin + "/board.json") is not None:
-        assert docs.thing(twin) == other
-
-    refs = {"{never}": NEVER}
-    assert not store.fetch_refs_by_ids([NEVER])
-    if case.hook.startswith("auto_check_evaluators."):
-        refs["{todo}"] = store.insert_ref(kind="todo", slug=None, title=slug).id
-    importing = case.hook == "import_sandbox_run"
-    import_ids = set(ids)
-    if importing:
-        if case.refused:
-            _snapshot(store, tmp_path / "source-before", [slug], {})
-        refs["{job}"] = store.insert_ref(
-            kind="job", slug=None, title="sandbox", meta={}
-        ).id
-        if not case.refused:
-            # Reserve the host record for the document put. A retired
-            # identity stays retired when the same slug is used again.
-            reserved = store.insert_ref(kind="pcb", slug=twin, title=twin).id
-            assert reserved != other
-            docs.assigned_numbers[twin] = [reserved]
-            import_ids.add(reserved)
-
-    hub = Hub(store=store)
-    kinds = HOOK_DIFFERS.get(case.name, ())
-    runs = None
-    if "run_id" in kinds:
-        runs = tuple(store.pcb_drc_findings_latest(n)[0] for n in (number, other))
-        assert all(runs)
-
-    for i, template in enumerate(case.calls, 1):
-        if edit := _EDITS.get(case.name, {}).get(i):
-            _edit(PcbHandler(hub=hub), slug, edit)
-            _edit(PcbHandler(hub=hub, host=host), twin, edit)
-        left = _bind(template, slug, number, **refs)
-        right = _bind(template, twin, other, **refs)
-        if importing:
-            for label, call, design in (("source", left, slug), ("twin", right, twin)):
-                folder = tmp_path / label / call["out_dir"]
-                folder.parent.mkdir(exist_ok=True)
-                _prepare_run(folder, design)
-                call["out_dir"] = folder
-
-        expected = hook_answer(store, slug, number, case, left)
-        if importing:
-            # The SQL import can write the shared job's trace chunk. Only
-            # the document import runs between these two record snapshots.
-            outside = _outside(store, import_ids, right["run_job"])
-        got = hook_answer(store, twin, other, case, right, host=host)
-        if importing:
-            assert _outside(store, import_ids, right["run_job"]) == outside
-        if "deleted_rows" in kinds:
-            # Preserve the board handle in the message. Only the query
-            # number changes when asking SQL about a number it never had.
-            never = dict(left)
-            if "spec" in left:
-                never["spec"] = dict(left["spec"], pcb=NEVER)
-            else:
-                never["ref_id"] = NEVER
-            expected = hook_answer(store, slug, NEVER, case, never)
-        expected = _translate_answer(expected, (slug, number), (twin, other), runs=runs)
-        assert got == _expected_digest(kinds, right, docs, twin, expected)
-        if importing:
-            after = tmp_path / "after" / str(i)
-            _snapshot(store, after, [slug], {})
-            exported = _contents(after / slug)
-            if case.refused:
-                # The two setups have their own run IDs and note times.
-                # A refusal keeps both designs exactly as they were.
-                assert exported == _contents(tmp_path / "source-before" / slug)
-                assert _documents(docs, twin) == _contents(before / twin)
-            else:
-                assert docs.thing(twin) == reserved
-                assert exported["board.json"]["title"] == slug
-                exported["board.json"]["title"] = twin
-                assert _documents(docs, twin) == exported

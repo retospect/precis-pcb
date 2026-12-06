@@ -7,11 +7,9 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis_pcb import eyes
 from precis_pcb.design_reader import ViewReader
-from precis_pcb.handler import PcbHandler
 from tests.host_fixtures import edit_design
 
 _CENTERS = [(-2, 1), (0, 1), (3, 1), (-2, -1), (0, -1), (3, -1)]
@@ -188,20 +186,6 @@ def _board_args():
 
 
 @pytest.fixture
-def db_board(store):
-    pcb = PcbHandler(hub=Hub(store=store))
-    pcb.put(id="preview-test", args=_board_args())
-    ref = store.get_ref(kind="pcb", id="preview-test")
-    assert ref is not None
-    with store._pcb_tx() as conn:
-        conn.execute(
-            "DELETE FROM pcb_local_footprints WHERE ref_id = %s AND name = %s",
-            (ref.id, "NO_GEOMETRY"),
-        )
-    return pcb
-
-
-@pytest.fixture
 def board(handler):
     handler.put(id="preview-test", args=_board_args())
     return handler
@@ -250,20 +234,6 @@ def test_handler_read_only_repeatable_and_legacy_compatibility(
         ]
     ]
     assert after_reads == baselines and host_snapshot() == before
-
-
-@pytest.mark.db_only(
-    reason="the document graph refuses a part naming a missing local footprint before the view can report it"
-)
-def test_missing_geometry_keeps_explicit_proposals_and_unknowns(db_board):
-    text = db_board.get(
-        id="preview-test#J_MISSING",
-        view="pinout-preview",
-        args={"pins": [{"name": "NC", "pad": None}, {"name": "LOST", "pad": "99"}]},
-    ).body
-    assert "geometry: unavailable" in text and "NO_GEOMETRY" in text
-    assert "unknown" in text and "unmatched" in text and "LOST" in text
-    assert "author footprints[]" in text and "net assignments" in text
 
 
 @pytest.mark.parametrize(

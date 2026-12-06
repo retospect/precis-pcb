@@ -8,16 +8,11 @@ from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
-from precis.dispatch import Hub
-from precis.handlers.job import JobHandler
 from precis.utils.llm.router import LlmResult, Tier
 from precis.utils.notes import open_questions
 from precis.workers.job_types import get_job_type, known_job_types
 from precis.workers.registry import SERVICES_BY_NAME, ServiceKind
 from precis_pcb import argue
-from precis_pcb.handler import PcbHandler
 from precis_pcb.job_types import pcb_argue as pa
 
 
@@ -66,18 +61,6 @@ def _design(*, outline: bool = False) -> dict[str, Any]:
             }
         ]
     return args
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
-def _seed(pcb, store, slug="argue-board", *, outline: bool = False):
-    pcb.put(id=slug, args=_design(outline=outline))
-    store.pcb_move_instance(_ref(store, slug).id, "R1", x=10.0, y=10.0, rot=0)
-    store.pcb_move_instance(_ref(store, slug).id, "R2", x=20.0, y=10.0, rot=0)
-    return _ref(store, slug)
 
 
 def _specs(notes):
@@ -144,18 +127,6 @@ def test_registered_as_inproc_bounded_job_type():
     svc = SERVICES_BY_NAME["pcb_argue"]
     assert svc.kind is ServiceKind.JOB
     assert svc.uses_model
-
-
-@pytest.mark.db_only(reason="core JobHandler validates the parent kind by SQL")
-def test_pcb_parent_kind_accepts_the_job(pcb, store):
-    ref = _seed(pcb, store)
-    resp = JobHandler(hub=pcb.hub).put(
-        job_type="pcb_argue",
-        executor="job_inproc",
-        parent_id=ref.id,
-        params={"pcb_ref_id": ref.id},
-    )
-    assert "job" in resp.body
 
 
 # ── _finding_touches ──────────────────────────────────────────────────

@@ -43,12 +43,12 @@ def _store(
 def test_none_when_the_latest_clean_run_is_stale():
     """gr492096: a run older than the board's last edit never reads clean."""
     store = _store(("run1", []), stale=True)
-    assert netlist_drc_clean.evaluate(store, {"pcb": 42}) is None
+    assert netlist_drc_clean._check(store, 42) is None
 
 
 def test_none_when_no_run_recorded_yet():
     store = _store((None, []))
-    result = netlist_drc_clean.evaluate(store, {"type": "netlist_drc_clean", "pcb": 42})
+    result = netlist_drc_clean._check(store, 42)
     assert result is None  # "not yet checked", not "clean"
 
 
@@ -58,7 +58,7 @@ def test_false_when_latest_run_has_an_error_finding():
         {"rule": "clearance", "severity": "error", "objects": [], "detail": "…"},
     ]
     store = _store(("run1", findings))
-    assert netlist_drc_clean.evaluate(store, {"pcb": 42}) is False
+    assert netlist_drc_clean._check(store, 42) is False
 
 
 def test_true_when_latest_run_has_only_warnings():
@@ -66,7 +66,7 @@ def test_true_when_latest_run_has_only_warnings():
         {"rule": "trace_width", "severity": "warn", "objects": [], "detail": "…"}
     ]
     store = _store(("run1", findings))
-    assert netlist_drc_clean.evaluate(store, {"pcb": 42}) is True
+    assert netlist_drc_clean._check(store, 42) is True
 
 
 def test_true_when_the_only_error_is_waived():
@@ -82,20 +82,20 @@ def test_true_when_the_only_error_is_waived():
         }
     ]
     store = _store(("run1", findings))
-    assert netlist_drc_clean.evaluate(store, {"pcb": 42}) is True
+    assert netlist_drc_clean._check(store, 42) is True
 
 
 def test_true_when_latest_run_is_clean():
     store = _store(("run1", []))
-    assert netlist_drc_clean.evaluate(store, {"pcb": 42}) is True
+    assert netlist_drc_clean._check(store, 42) is True
 
 
-def test_missing_pcb_raises_bad_input():
+def test_missing_pcb_raises_bad_input(host):
     from precis.errors import BadInput
 
     store = _store((None, []))
     try:
-        netlist_drc_clean.evaluate(store, {"type": "netlist_drc_clean"})
+        netlist_drc_clean.for_host(host)(store, {"type": "netlist_drc_clean"})
     except BadInput as exc:
         assert "netlist_drc_clean" in str(exc)
     else:

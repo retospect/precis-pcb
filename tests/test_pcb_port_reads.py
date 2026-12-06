@@ -1,7 +1,6 @@
-"""Coverage of the read judge and its opt-in database recorder."""
+"""Compare design reads on the document host with their frozen answers."""
 
 import json
-import os
 import re
 import tempfile
 from dataclasses import replace
@@ -28,7 +27,6 @@ from tests.port_reads import (
     OPEN,
     answer,
     documents_host,
-    dump,
 )
 from tests.test_pcb_frames_view import _E2E_SCRIPT
 from tests.workspaces._script import load_script
@@ -191,28 +189,15 @@ def test_links_need_the_host_records(view, method):
 
 
 def test_every_view_and_alias_has_a_case():
-    inventory = json.loads(
-        Path(__file__).with_name("port_inventory.json").read_text(encoding="utf-8")
-    )
+    from precis_pcb.handler import _VIEWS
+
     covered = {case.view for case in [*CASES, *HISTORY_CASES]}
-    assert set(inventory["views"]) | set(_VIEW_ALIASES) <= covered
+    assert set(_VIEWS) | set(_VIEW_ALIASES) <= covered
 
 
 def test_case_names_are_unique():
     names = [case.name for case in CASES]
     assert len(names) == len(set(names))
-
-
-_OUT = os.environ.get("PRECIS_PCB_JUDGE_OUT")
-
-
-@pytest.mark.skipif(
-    not _OUT or not Path(_OUT).is_dir(),
-    reason="set PRECIS_PCB_JUDGE_OUT to an output directory",
-)
-def test_the_judge_is_recorded(store):
-    # History has no database recording. Its cases run on a MemoryHost.
-    dump(store, Path(os.environ["PRECIS_PCB_JUDGE_OUT"]))
 
 
 _JUDGE = recording("reads")
@@ -286,13 +271,6 @@ def _compare(directory, case, monkeypatch, *, records=None, export_root=None):
 )
 def test_documents_answer_as_the_recording(case, monkeypatch, tmp_path):
     _compare(Path(_JUDGE) / case.design, case, monkeypatch, export_root=tmp_path)
-
-
-def test_documents_answer_as_the_database(store, tmp_path, monkeypatch):
-    dump(store, tmp_path)
-    for case in CASES:
-        with monkeypatch.context() as patch:
-            _compare(tmp_path / case.design, case, patch, records=store)
 
 
 @pytest.mark.parametrize("case", HISTORY_CASES)

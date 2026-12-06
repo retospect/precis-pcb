@@ -5,7 +5,6 @@ and part-pin chunk positions directly in tables. Here the source kind is
 known, and the target, its selector and its graph are host records.
 """
 
-from contextlib import nullcontext
 from dataclasses import replace
 
 from precis import profiles
@@ -253,26 +252,20 @@ def _guard(records, source, target, rel):
         )
 
 
-def record_link(records, source, raw, rel, mode, hub, *, edit=None):
-    if edit is not None:
-        edit._records("get_ref")
+def record_link(records, source, raw, rel, mode, hub, *, edit):
+    edit._records("get_ref")
     relation = links.validate_relation(rel, store=records)
     remove = mode == "remove"
     raw = targets.canonical_python_target(raw, hub=hub, store=records, remove=remove)
     if remove:
         targets.check_python_alias(raw, hub=hub)
-    if edit is None:
-        if not remove:
-            targets.mint_lazy_link_target(raw, store=records, hub=hub)
-        target = targets.parse_link_target(raw, store=records, include_retired=remove)
-    else:
-        target = _record_target(edit, raw, hub, remove)
+    target = _record_target(edit, raw, hub, remove)
     if not remove:
         _guard(records, source, target, relation)
     ends = dict(src_ref_id=source.id, dst_ref_id=target.ref_id, dst_pos=target.pos)
     added = removed = 0
     proposals = []
-    with records.tx() if edit is not None else nullcontext() as tx:
+    with records.tx() as tx:
         if remove:
             removed = records.remove_link(
                 **ends, relation=relation if rel is not None else None, conn=tx
@@ -283,9 +276,8 @@ def record_link(records, source, raw, rel, mode, hub, *, edit=None):
                 proposals.append(result)
             else:
                 added = 1
-        if edit is not None:
-            edit.documents = edit.host.documents(tx=tx)
-            edit.commit(edit.before, "link")
+        edit.documents = edit.host.documents(tx=tx)
+        edit.commit(edit.before, "link")
     if (
         (added or removed)
         and target.kind == "memory"
@@ -293,16 +285,7 @@ def record_link(records, source, raw, rel, mode, hub, *, edit=None):
     ):
         links.reaudit_route_edge(records, hub, source.id, target, relation)
     if added and target.kind == "part":
-        if edit is None:
-            from precis.vendor import datasheets
-
-            datasheets.queue_pull_facts_for_part_ref(
-                records, hub.sibling("job"), target.ref_id
-            )
-        else:
-            part = records.get_ref(kind="part", id=target.ref_id)
-            if part and part.slug:
-                edit.queue_datasheets(
-                    force=False, numbers=[part.slug], parent_id=part.id
-                )
+        part = records.get_ref(kind="part", id=target.ref_id)
+        if part and part.slug:
+            edit.queue_datasheets(force=False, numbers=[part.slug], parent_id=part.id)
     return added, removed, proposals

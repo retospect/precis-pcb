@@ -38,22 +38,6 @@ def _handler(store: Store) -> ChecklistHandler:
     return ChecklistHandler(hub=Hub(store=store))
 
 
-def _board(store: Store, slug: str = "cl4-board") -> int:
-    ref, _created, _counts = store.pcb_apply(
-        slug=slug,
-        title=slug,
-        components=[
-            {"refdes": "U1", "label": "MCU", "pins": [{"name": "1"}, {"name": "2"}]},
-        ],
-        nets=[{"name": "VCC"}, {"name": "GND"}],
-        connections=[
-            {"net": "VCC", "refdes": "U1", "pin": "1"},
-            {"net": "GND", "refdes": "U1", "pin": "2"},
-        ],
-    )
-    return int(ref.id)
-
-
 def _document_board(seed_board, slug: str = "cl4-board") -> int:
     return seed_board(
         slug,
@@ -184,23 +168,6 @@ def test_verdict_rejects_bad_origin_and_inputs(seed_board, records) -> None:
             item="margin-checked",
             verdict="pass",
             inputs=not_a_dict,
-        )
-
-
-def test_store_rejects_unknown_verdict_origin(store: Store) -> None:
-    _board(store)
-    _checklist(store)
-    cl = store.checklist_get("cl4")
-    ref = store.get_ref(kind="pcb", id="cl4-board")
-    assert cl is not None and ref is not None
-    with pytest.raises(ValueError, match="origin"):
-        store.checklist_verdict_insert(
-            target_ref_id=ref.id,
-            checklist_id=cl["id"],
-            item_name="margin-checked",
-            item_rev=1,
-            verdict="pass",
-            origin="robot",
         )
 
 

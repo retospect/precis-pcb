@@ -106,40 +106,22 @@ def test_prompt_names_a_whole_design_argument_as_such() -> None:
     assert "whole-design argument" in p
 
 
-def test_ask_goes_through_the_router_and_raises_on_error(monkeypatch) -> None:
-    import precis.utils.llm.router as router
+def test_ask_uses_host_models_and_raises_on_error(host) -> None:
+    from types import SimpleNamespace
 
-    seen: dict[str, Any] = {}
+    from precis.utils.llm.router import Tier
 
-    def fake_route(req):
-        seen["req"] = req
-        return router.LlmResult(
-            text="  Move R_BLEED.  ",
-            cost_usd=0.01,
-            turns_used=1,
-            model="m",
-            tier=req.tier,
-        )
-
-    monkeypatch.setattr(router, "route", fake_route)
-    out = argue.ask(title="t", text="x", resolved=[], vitals={}, ref_id=7)
+    host.models.answers.append(SimpleNamespace(text="  Move R_BLEED.  ", error=None))
+    out = argue.ask(
+        title="t", text="x", resolved=[], vitals={}, ref_id=7, models=host.models
+    )
     assert out == "Move R_BLEED."
-    req = seen["req"]
-    assert req.source == argue.LLM_SOURCE
-    assert req.tier == router.Tier.MEDIUM
-    assert req.ref_id == 7
-    assert req.max_usd == argue.LLM_MAX_USD
+    (req,) = host.models.requests
+    assert req["source"] == argue.LLM_SOURCE
+    assert req["tier"] == Tier.MEDIUM
+    assert req["ref_id"] == 7
+    assert req["max_usd"] == argue.LLM_MAX_USD
 
-    def failing(req):
-        return router.LlmResult(
-            text="",
-            cost_usd=None,
-            turns_used=None,
-            model="m",
-            tier=req.tier,
-            error="quota",
-        )
-
-    monkeypatch.setattr(router, "route", failing)
+    host.models.answers.append(SimpleNamespace(text="", error="quota"))
     with pytest.raises(RuntimeError, match="quota"):
-        argue.ask(title="t", text="x", resolved=[], vitals={})
+        argue.ask(title="t", text="x", resolved=[], vitals={}, models=host.models)

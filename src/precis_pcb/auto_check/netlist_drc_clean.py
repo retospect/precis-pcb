@@ -50,4 +50,3 @@ def _check(store: Store, ref_id: int) -> bool | None:
 
 
 for_host = partial(bind_evaluator, "netlist_drc_clean", _check)
-evaluate = for_host()

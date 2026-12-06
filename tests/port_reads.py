@@ -1,4 +1,4 @@
-"""Record database answers alongside the documents of the same board."""
+"""Cases and expected differences for the recorded design reads."""
 
 from __future__ import annotations
 
@@ -9,163 +9,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from precis.dispatch import Hub
 from precis.errors import PrecisError
-from precis.store import Store
-from precis_geom import trace, trace_schema
-from precis_pcb.docstore import DirectoryStore, Write
-from precis_pcb.export_files import _plain, export_design
+from precis_pcb.docstore import Write
 from precis_pcb.handler import PcbHandler
 from tests.host_memory import MemoryHost
-from tests.test_pcb_declared_pins import _mini_design
-from tests.test_pcb_ewod_capability_map import _array_args
-from tests.test_pcb_export_files import _track
-from tests.test_pcb_footprint_cache import _ROW, _batch
-from tests.test_pcb_frames_view import _E2E_SCRIPT
-from tests.test_pcb_handler import (
-    _CROSSED,
-    _client_state_design,
-    _quest_ref_id,
-    _topo_files,
-    _topo_job,
-)
-from tests.workspaces._script import load_script
 
-
-def _unplaced(handler: PcbHandler, slug: str = "judge-unplaced") -> str:
-    # test_pcb_footprint_cache's two unplaced parts, one cache hit and one miss.
-    batch = _batch()
-    # Fresh catalogue rows, as in test_pcb_part_live, keep the availability
-    # read local and give the judge the same catalogue that goes into meta.json.
-    handler.store.parts_import(
-        [{"lcsc": c["part"], "stock": 5} for c in batch["components"]]
-    )
-    handler.put(id=slug, args=batch)
-    handler.store.part_footprint_put("CREAL1", _ROW)
-    return slug
-
-
-def _placed(handler: PcbHandler, slug: str = "judge-placed") -> str:
-    # The MINI8 pair and outline from test_pcb_declared_pins, with the
-    # inspectable polygon from test_pcb_pinout and measure from test_pcb_export_files.
-    batch = _mini_design()
-    batch["footprints"] = [
-        {
-            **batch["footprints"][0],
-            "graphics": [
-                {
-                    "kind": "polygon",
-                    "layer": "F.SilkS",
-                    "width_mm": 0.1,
-                    "points": [[-3, -2], [4, -2], [4, 2], [-3, -2]],
-                }
-            ],
-        }
-    ]
-    batch["measures"] = [
-        {
-            "metric": "separation",
-            "goal": 10.0,
-            "strength": "soft",
-            "operands": [{"refdes": "U1"}, {"refdes": "U2"}],
-            "reason": "keep the two apart",
-        }
-    ]
-    handler.put(id=slug, args=batch)
-    # test_pcb_stackup_op's two-signal stackup, grounding its inner plane.
-    handler.put(
-        id=slug,
-        args={
-            "op": "stackup",
-            "layers": [
-                {"name": "F.Cu", "role": "signal"},
-                {"name": "In1.Cu", "role": "plane", "plane_net": "GND"},
-                {"name": "In2.Cu", "role": "signal"},
-                {"name": "B.Cu", "role": "signal"},
-            ],
-        },
-    )
-    ref = handler.store.get_ref(kind="pcb", id=slug)
-    # The note writer used by test_pcb_export_files and the linked quest
-    # from test_pcb_handler.test_pcb_link_serves_round_trip.
-    handler.store.pcb_note_insert(ref.id, name="q1", kind="question", body="Why B.Cu?")
-    handler.link(id=slug, target=f"quest:{_quest_ref_id(handler.store)}", rel="serves")
-    handler.put(id=slug, args={"op": "check"})
-    return slug
-
-
-def _routed(handler: PcbHandler, slug: str = "judge-routed") -> str:
-    # The realized SIG row and the two B.Cu tracks from test_pcb_export_files._full.
-    # This is the router's stored output, so no worker or solver is needed.
-    handler.put(id=slug, args=_mini_design())
-    store = handler.store
-    ref = store.get_ref(kind="pcb", id=slug)
-    board_id = store.pcb_ensure_board(ref.id)
-    net_id = store.pcb_net_ids(ref.id)["SIG"]
-    # The sketch view consumes endpoint records (test_pcb_idempotency).
-    # B.Cu is layer 3 on the MINI8 board's four-layer stackup.
-    segment = {"a": "U1.SIG", "b": "U2.SIG"}
-    store.pcb_routes_write(
-        ref.id,
-        board_id,
-        {
-            "SIG": {
-                "status": "realized",
-                "tree": [segment],
-                "layer_assign": [{**segment, "layer": 3}],
-            }
-        },
-    )
-    store.pcb_copper_replace(board_id, [_track(net_id, 9.0), _track(net_id, 8.0)])
-    store.pcb_last_route_merge(ref.id, {"realized": 1, "failed": 0})
-    store.pcb_set_board_phase(ref.id, "routed")
-    store.append_event(
-        ref.id, source="job", event="route", payload={"realized": 1}, duration_ms=12
-    )
-    handler.put(id=slug, args={"op": "check"})
-    return slug
-
-
-def _generated(handler: PcbHandler, slug: str = "judge-generated") -> str:
-    # test_pcb_ewod_capability_map's single 3x3 EWOD array.
-    handler.put(id=slug, args=_array_args(grid=[3, 3]))
-    return slug
-
-
-def _crossed(handler: PcbHandler, slug: str = "judge-crossed") -> str:
-    # test_pcb_handler's crossing airwires and its stored topo-job fixture.
-    handler.put(id=slug, args=_CROSSED)
-    ref = handler.store.get_ref(kind="pcb", id=slug)
-    _topo_job(handler.store, ref.id, _topo_files(crossings=0))
-    return slug
-
-
-def _channels(handler: PcbHandler, slug: str = "judge-channels") -> str:
-    # test_pcb_handler.test_route_status_client_states has all three client states.
-    handler.put(id=slug, args=_client_state_design(with_unmatched=True))
-    return slug
-
-
-def _script(handler: PcbHandler, slug: str = "judge-script") -> str:
-    # test_pcb_frames_view.test_put_trace_binds_the_run_end_to_end.
-    with tempfile.TemporaryDirectory() as work:
-        script = load_script(Path(work), _E2E_SCRIPT)
-        with trace.run(work_root=Path(work)) as run:
-            board = script.build()
-            doc = run.dump()
-    handler.put(id=slug, args={**board.to_batch(), "trace": trace_schema.dumps(doc)})
-    return slug
-
-
-DESIGNS = {
-    "unplaced": _unplaced,
-    "placed": _placed,
-    "routed": _routed,
-    "generated": _generated,
-    "crossed": _crossed,
-    "channels": _channels,
-    "script": _script,
-}
+DESIGNS = {"crossed", "placed", "script", "unplaced", "routed", "channels", "generated"}
 
 
 @dataclass(frozen=True)
@@ -334,51 +183,6 @@ def answer(handler: PcbHandler, slug: str, case: Case) -> str:
         return "\n".join(lines)
     # interpreted() already puts the handler's alias reading in the body.
     return response.body
-
-
-def dump(store: Store, out: Path) -> None:
-    for name, build in DESIGNS.items():
-        handler = PcbHandler(hub=Hub(store=store))
-        slug = build(handler)
-        ref = store.get_ref(kind="pcb", id=slug)
-        assert ref is not None
-        root = out / name
-        export_design(store, DirectoryStore(root / "documents", create=True), slug)
-        views = root / "views"
-        views.mkdir(exist_ok=True)
-        cases = []
-        for case in CASES:
-            if case.design == name:
-                (views / (case.name + ".txt")).write_bytes(
-                    answer(handler, slug, case).encode("utf-8")
-                )
-                cases.append(
-                    {
-                        "name": case.name,
-                        "id": case.id,
-                        "view": case.view,
-                        "args": case.args,
-                    }
-                )
-        parts = {
-            str(i["part_lcsc"]).strip().upper()
-            for i in store.pcb_load(ref.id)["instances"]
-            if i.get("part_lcsc")
-        }
-        meta = {
-            "slug": slug,
-            "ref_id": ref.id,
-            "cases": cases,
-            "catalog": {
-                "footprints": {
-                    part: store.part_footprint_get(part) for part in sorted(parts)
-                },
-                "availability": store.pcb_bom_availability(ref.id),
-            },
-        }
-        (root / "meta.json").write_text(
-            json.dumps(_plain(meta), sort_keys=True, indent=1) + "\n", encoding="utf-8"
-        )
 
 
 LIVE_ONLY: dict[str, str] = {

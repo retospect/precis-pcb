@@ -1,7 +1,6 @@
-"""Coverage of the write cases and their opt-in database recorder."""
+"""Compare design writes on the document host with their frozen answers."""
 
 import json
-import os
 import re
 from datetime import datetime
 from pathlib import Path
@@ -19,7 +18,6 @@ from tests.port_writes import (
     WRITE_LIVE_ONLY,
     WRITE_OPEN,
     WRITES,
-    dump_writes,
     write_answer,
 )
 from tests.test_pcb_port_reads import _handler, _one_part
@@ -52,17 +50,6 @@ def test_every_inline_operation_has_successes_and_a_refusal():
 def test_case_names_are_unique():
     names = [case.name for case in WRITES]
     assert len(names) == len(set(names))
-
-
-_OUT = os.environ.get("PRECIS_PCB_WRITES_OUT")
-
-
-@pytest.mark.skipif(
-    not _OUT or not Path(_OUT).is_dir(),
-    reason="set PRECIS_PCB_WRITES_OUT to an output directory",
-)
-def test_the_writes_are_recorded(store):
-    dump_writes(store, Path(os.environ["PRECIS_PCB_WRITES_OUT"]))
 
 
 _RECORDING = recording("writes")
@@ -174,12 +161,6 @@ def test_documents_write_as_the_recording(case):
     _compare(Path(_RECORDING) / case.name, case)
 
 
-def test_documents_write_as_the_database(store, tmp_path):
-    dump_writes(store, tmp_path)
-    for case in WRITES:
-        _compare(tmp_path / case.name, case, records=store)
-
-
 @pytest.mark.skipif(
     not _RECORDING or not Path(_RECORDING).is_dir(),
     reason="set PRECIS_PCB_WRITES_DIR to the recording",
@@ -254,5 +235,5 @@ def test_history_requires_document_store(operation):
             handler.get(id="one", view="history")
     assert (
         exc.value.cause
-        == "Earlier states are kept only for a design in a document store."
+        == "pcb: this server gives the pcb kind no document store; precis-pcb 0.4 keeps designs only as documents"
     )

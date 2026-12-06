@@ -18,6 +18,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from precis_pcb.host import require_host
+
 
 class PcbKindHooks:
     """Base of ``PcbHandler``: the optional methods precis asks for."""
@@ -25,6 +27,7 @@ class PcbKindHooks:
     @staticmethod
     def checklist_bridge(*, host=None) -> Any:
         """``precis.checklist.status.bridge_for('pcb')``."""
+        require_host(host)
         from precis_pcb.checklist_bridge import PcbBridge
 
         return PcbBridge(host=host)
@@ -36,6 +39,7 @@ class PcbKindHooks:
         """``precis.checklist.status.default_applies`` for kind ``pcb``: the
         conditional ``pcb-mech-env`` default (the core has already checked that
         the checklist lists ``pcb`` under ``default_for``)."""
+        require_host(host)
         if checklist["name"] != "pcb-mech-env":
             return True
         from precis_pcb.checklist_bridge import mech_env_applies
@@ -53,6 +57,7 @@ class PcbKindHooks:
     ) -> tuple[bool, str]:
         """The ``drc-clean`` plan gate (``precis.plans.gates._drc_clean``):
         ``(open, why)``. ``board`` is the design's handle for the message."""
+        require_host(host)
         from precis_pcb.design_hooks import hook_store
 
         store = hook_store(store, host, ref_id)
@@ -77,12 +82,16 @@ class PcbKindHooks:
         store: Any, live_servers: list[Any], *, host=None
     ) -> dict[str, Any] | None:
         """The board panel of a quest page (``precis_web.routes.refs``)."""
+        require_host(host)
         from precis_pcb.web.quest_board import board_panel
 
         return board_panel(store, live_servers, host=host)
 
     @staticmethod
-    def quest_board_declares_objectives(quest_meta: dict[str, Any] | None) -> bool:
+    def quest_board_declares_objectives(
+        quest_meta: dict[str, Any] | None, *, host=None
+    ) -> bool:
+        require_host(host)
         from precis_pcb.web.quest_board import declares_objectives
 
         return declares_objectives(quest_meta)
@@ -95,6 +104,7 @@ class PcbKindHooks:
         says ``kind: pcb``): ``precis.workers.executors._sandbox_harvest``.
         Returns a Response (the harvest appends ``.body`` to its messages);
         raises ``PrecisError`` to refuse."""
+        require_host(host)
         from precis_pcb.ingest.pcb_workspace import import_pcb_run
 
         return import_pcb_run(store, out_dir, run_job=run_job, host=host)
@@ -103,6 +113,7 @@ class PcbKindHooks:
     def auto_check_evaluators(*, host=None) -> dict[str, Callable[..., bool | None]]:
         """The ``meta.auto_check`` evaluators this kind contributes
         (``precis.workers.auto_check_evaluators.evaluators``)."""
+        require_host(host)
         from precis_pcb.auto_check import (
             netlist_drc_clean,
             placement_legal,
@@ -110,7 +121,7 @@ class PcbKindHooks:
         )
 
         return {
-            name: module.evaluate if host is None else module.for_host(host)
+            name: module.for_host(host)
             for name, module in (
                 ("placement_legal", placement_legal),
                 ("route_complete", route_complete),

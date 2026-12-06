@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from precis.dispatch import Hub
 from precis.errors import BadInput
+from precis_pcb.host import require_host
 from precis_pcb.workspace import RUN_NEXT, read_run
 
 if TYPE_CHECKING:
@@ -24,6 +25,7 @@ def import_pcb_run(
     host=None,
 ) -> Response:
     """Use the same judged put as MCP, binding trace and run job together."""
+    require_host(host)
     files = read_run(out_dir)
     if slug is None:
         try:
@@ -37,10 +39,7 @@ def import_pcb_run(
     if run_job is not None:
         args["run_job"] = run_job
     hub = Hub(store=store)
-    if host is None:
-        handler = hub.sibling("pcb")
-    else:
-        from precis_pcb.handler import PcbHandler
+    from precis_pcb.handler import PcbHandler
 
-        handler = PcbHandler(hub=hub, host=host)
+    handler = PcbHandler(hub=hub, host=host)
     return handler.put(id=slug, args=args)

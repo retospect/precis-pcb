@@ -1,32 +1,20 @@
-"""Record the database web pages and the state each request leaves behind."""
+"""Cases and expected differences for the recorded web pages."""
 
 from __future__ import annotations
 
 import hashlib
 import io
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
 
-import pytest
-
-from precis.dispatch import Hub
-from precis.jobs.checklist_sync import sync_all
-from precis.tool_ledger import calls_mining
-from precis.utils.llm import router
-from precis_pcb.checklists import checklists_dir
 from precis_pcb.epro_write import zip_epro
-from precis_pcb.handler import PcbHandler
-from precis_pcb.web import design_turn, pcb_design, pcb_parts
-from tests.port_jobs import _GROUPED, _batch, _json
-from tests.port_ops import Call, _op, _part_numbers, _snapshot, op_answer
-from tests.port_puts import _catalog, _jobs
-from tests.port_reads import DESIGNS
-from tests.precis_web.test_pcb import _fake_router
+from precis_pcb.web import design_turn, pcb_design
+from tests.port_jobs import _GROUPED, _batch
+from tests.port_ops import Call, _op
 from tests.test_pcb_datasheet_pull import _design as resistor_design
-from tests.test_pcb_part_bind_op import _seed_part
 
 Request = tuple[str, str, dict[str, Any]]
 
@@ -350,159 +338,6 @@ def web_answer(client, slug, request: Request) -> dict:
             "sha256": hashlib.sha256(response.content).hexdigest(),
         }
     return {"status": response.status_code, "headers": headers, "body": body}
-
-
-def _related(store, ref_id):
-    """The host rows attached to a ref, outside its PCB archive."""
-    return {
-        "identifiers": store.list_ref_identifiers(ref_id),
-        "tags": sorted(str(t) for t in store.tags_for(ref_id)),
-        "chunks": [asdict(c) for c in store.chunks.list_chunks_for_ref(ref_id)],
-        "links": [asdict(e) for e in store.links_for(ref_id)],
-    }
-
-
-def _host_ref(store, ref):
-    return {
-        "ref": asdict(ref),
-        **_related(store, ref.id),
-        "events": [
-            asdict(e) for e in reversed(store.events_for(ref.id, limit=1_000_000))
-        ],
-    }
-
-
-def _quest_reads(store, path):
-    # The host quest page dispatches gets of the quest. get_ref does not
-    # project its last-recalled stamp or the debounced ref_reads row.
-    with store.pool.connection() as conn:
-        recalled, reads = conn.execute(
-            """SELECT q.last_recalled_at, to_jsonb(r)
-               FROM refs q LEFT JOIN ref_reads r USING (ref_id)
-               WHERE q.ref_id = %s""",
-            (int(path.rsplit("/", 1)[1]),),
-        ).fetchone()
-    return {"last_recalled_at": recalled, "ref_reads": reads}
-
-
-def _external(store, slug, ref_id, parts):
-    rows = {}
-    if ref_id is not None:
-        rows["design"] = _related(store, ref_id)
-    conv = store.get_ref(kind="conv", id=design_turn.conv_slug(slug))
-    if conv is not None:
-        rows["transcript"] = _host_ref(store, conv)
-    for part in parts:
-        number = store.part_ref_id(part)
-        if number is not None:
-            rows[f"part/{part}"] = _host_ref(
-                store, store.get_ref(kind="part", id=number)
-            )
-    return rows
-
-
-def prepare_web(store, case, slug):
-    handler = PcbHandler(hub=Hub(store=store))
-    if case.design is not None:
-        DESIGNS[case.design](handler, slug=slug)
-    if case.route == _THUMB and not case.refused:
-        _seed_part(store, _PART)
-    for call in case.setup:
-        answer = op_answer(handler, slug, call)
-        assert not answer.startswith("REFUSED "), (case.name, call, answer)
-
-    if case.route == _OBJECTIVES:
-        store.update_ref(
-            _quest_id(store, slug),
-            meta_patch={"rubric_objectives": ["cost:min", "area:min"]},
-        )
-
-
-def _record(store, client, case, root):
-    slug = "web-" + case.name
-    prepare_web(store, case, slug)
-    ids = {}
-    _snapshot(store, root / "before", [slug], ids)
-    ref_id = next(iter(ids), None)
-    parts = _part_numbers(store, ids, case.setup)
-    meta = {
-        "slug": slug,
-        "ref_id": ref_id,
-        "catalog": _catalog(store, parts=parts),
-        "requests": [],
-        "jobs": [],
-        "model_requests": [],
-        "outside": [],
-    }
-    answers = root / "answers"
-    answers.mkdir(exist_ok=True)
-    # Host dispatch writes its tool-call ledger even for a GET. The client
-    # owns the isolated test database. Read each new row once in call order.
-    last_call = max(
-        (r["call_id"] for r in calls_mining(store, limit=1)["rows"]), default=0
-    )
-    with pytest.MonkeyPatch.context() as patch:
-        seen = _fake_router(patch, case.model or "")
-        patch.setattr(design_turn, "route", router.route)
-        patch.setattr(
-            pcb_parts, "_fetch_thumbnail", lambda _: (b"\x89PNG-thumb", "image/png")
-        )
-        for index, template in enumerate(case.requests, 1):
-            sent = _sent(client, slug, template)
-            previous = _external(store, slug, ref_id, parts)
-            quest = template[1] == _QUEST
-            if quest:
-                previous["quest_reads"] = _quest_reads(store, sent[1])
-            old_jobs = {r["ref_id"] for r in _jobs(store, ref_id)}
-            start = len(seen)
-            answer = web_answer(client, slug, sent)
-            _json(answers / f"{index}.json", answer)
-            assert (
-                400 <= answer["status"] < 500
-                if case.refused and index == len(case.requests)
-                else 200 <= answer["status"] < 400
-            ), (case.name, index, answer)
-            if sent[0] != "GET":
-                _snapshot(store, root / "after" / str(index), [slug], ids)
-                ref_id = meta["ref_id"] = next(iter(ids), None)
-            meta["requests"].append(sent)
-            meta["model_requests"].append([asdict(req) for req in seen[start:]])
-            jobs = [r for r in _jobs(store, ref_id) if r["ref_id"] not in old_jobs]
-            meta["jobs"].append(jobs)
-            parts = _part_numbers(store, ids, case.setup)
-            current = _external(store, slug, ref_id, parts)
-            if quest:
-                current["quest_reads"] = _quest_reads(store, sent[1])
-            changes = {k: v for k, v in current.items() if v != previous.get(k)}
-            calls = [r for r in calls_mining(store)["rows"] if r["call_id"] > last_call]
-            if calls:
-                changes["tool_calls"] = calls
-                last_call = max(r["call_id"] for r in calls)
-            for row in jobs:
-                number = row["ref_id"]
-                changes[f"job/{number}"] = _host_ref(
-                    store, store.get_ref(kind="job", id=number)
-                )
-            meta["outside"].append(changes)
-            if template[1] == _OP and not case.refused:
-                assert [r["job_type"] for r in jobs] == [
-                    "pcb_" + sent[2]["data"]["op"]
-                ], (case.name, jobs)
-            if template[1] == _NOTE and not case.refused:
-                assert json.loads(answer["body"])["degraded"] is False, case.name
-            if case.route in {_PANEL, _OBJECTIVES}:
-                assert f'data-slug="{slug}"' in answer["body"], case.name
-                assert ('id="frontier"' in answer["body"]) == (
-                    case.route == _OBJECTIVES
-                ), case.name
-        assert bool(seen) == (case.model is not None), case.name
-    _json(root / "meta.json", meta)
-
-
-def dump_web(store, client, out: Path) -> None:
-    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
-    for case in WEB:
-        _record(store, client, case, out / case.name)
 
 
 WEB_LIVE_ONLY = {

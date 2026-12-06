@@ -5,9 +5,6 @@ precis asks the kind's handler for them
 (``PcbHandler.auto_check_evaluators``, see :mod:`precis_pcb.hooks`).
 """
 
-# The evaluators call the pcb_* store operations.
-import precis_pcb.plugin  # noqa: F401
-
 
 def _design_target(store, spec, name, host):
     """Resolve the evaluator's PCB independently of the todo that called it."""
@@ -15,7 +12,9 @@ def _design_target(store, spec, name, host):
     from precis.utils.slug_ref import resolve_live_slug_ref
     from precis_pcb.design_hooks import hook_store
     from precis_pcb.design_reader import DocumentRefs
+    from precis_pcb.host import require_host
 
+    require_host(host)
     raw = spec.get("pcb")
     if raw is None or (isinstance(raw, str) and not raw.strip()):
         raise BadInput(
@@ -31,7 +30,7 @@ def _design_target(store, spec, name, host):
     else:
         # DocumentRefs supplies thing/slug_of and the live board check to
         # the same resolver, including its handle and missing-slug messages.
-        refs = store if host is None else DocumentRefs(host.documents(), None)
+        refs = DocumentRefs(host.documents(), None)
         number = resolve_live_slug_ref(refs, kind="pcb", id=slug).id
     return hook_store(store, host, number), number
 

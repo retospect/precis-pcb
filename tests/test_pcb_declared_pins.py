@@ -25,15 +25,8 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import drc
 from precis_pcb.capabilities import capability_for
-from precis_pcb.handler import PcbHandler
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
 
 
 def _outline() -> dict[str, Any]:
@@ -645,94 +638,6 @@ def test_join_failed_instance_is_not_completed_and_reports_mismatch(
     mismatch = [f for f in ran.findings if f.rule == "pin_name_mismatch"]
     assert len(mismatch) == 1
     assert "WRONGNAME" in mismatch[0].detail
-
-
-@pytest.mark.db_only(
-    reason="the document graph refuses a part naming a missing local footprint before the view can report it"
-)
-def test_gerber_banner_reports_not_checked_for_uncached_footprint(pcb, store) -> None:
-    """A board whose ONLY finding is 'this part cannot be checked' must
-    not read clean on the fab path: '0 errors, 1 warn ✓' would present an
-    uninspected footprint as verified copper. (A missing CATALOG
-    footprint goes louder still — `synthesized_footprint` is an error —
-    so the quiet case is a local footprint name nothing ever authored.)"""
-    pcb.put(
-        id="d-banner",
-        args={
-            "components": [
-                {
-                    "refdes": "U1",
-                    "label": "ghost",
-                    "footprint": "GHOST-FP",
-                    "x": 0.0,
-                    "y": 0.0,
-                    "pins": [{"name": "P1"}],
-                }
-            ],
-            # gr524240: the put refuses a partless footprint name nothing
-            # authored — author it, then drop the row below to leave the
-            # pre-rule dangling state this test exercises.
-            "footprints": [
-                {
-                    "name": "GHOST-FP",
-                    "pads": [
-                        {
-                            "pin": "P1",
-                            "shape": "circle",
-                            "x": 0.0,
-                            "y": 0.0,
-                            "w": 1.0,
-                        }
-                    ],
-                }
-            ],
-            "nets": [{"name": "N1"}],
-            "connections": [{"net": "N1", "refdes": "U1", "pin": "P1"}],
-            "features": [_outline()],
-        },
-    )
-    ref = store.get_ref(kind="pcb", id="d-banner")
-    assert ref is not None
-    with store._pcb_tx() as conn:
-        conn.execute(
-            "DELETE FROM pcb_local_footprints WHERE ref_id = %s AND name = %s",
-            (ref.id, "GHOST-FP"),
-        )
-    banner, _n = pcb._gerber_drc_banner(ref.id, "d-banner")
-    assert "not fully checked" in banner
-    assert "1 footprint(s) uncached" in banner
-    assert "✓" not in banner
-
-
-def test_retired_pin_is_not_resurrected_by_completion(pcb, store) -> None:
-    """A pin row put to rest must stay retired: the ON CONFLICT partial
-    index ignores retired rows, so completion would silently un-retire
-    the name on every re-apply unless its dedupe set covers retired rows
-    too (review of 8dbb84edb, finding 1)."""
-    pcb.put(id="d-retire", args=_mini_design())
-    ref = store.get_ref(kind="pcb", id="d-retire")
-    assert ref is not None
-    with store.pool.connection() as conn, conn.transaction():
-        conn.execute(
-            "UPDATE pcb_pins SET retired_at = now() WHERE name = 'SPARE' "
-            "AND component_id IN ("
-            "  SELECT i.component_id FROM pcb_instances i "
-            "  WHERE i.ref_id = %s AND i.refdes = 'U1' "
-            "  AND i.retired_at IS NULL)",
-            (ref.id,),
-        )
-    pcb.put(id="d-retire", args={"components": [_mini_component("U1", -8.0)]})
-    with store.pool.connection() as conn:
-        rows = conn.execute(
-            "SELECT (retired_at IS NOT NULL) FROM pcb_pins WHERE name = 'SPARE' "
-            "AND component_id IN ("
-            "  SELECT i.component_id FROM pcb_instances i "
-            "  WHERE i.ref_id = %s AND i.refdes = 'U1' "
-            "  AND i.retired_at IS NULL)",
-            (ref.id,),
-        ).fetchall()
-    # Still exactly ONE row, still retired — completion did not re-add it.
-    assert len(rows) == 1 and rows[0][0]
 
 
 # ── gr520797: a topo-assigned netless pin is not a spare ───────────────

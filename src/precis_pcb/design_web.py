@@ -224,7 +224,7 @@ class ImportEdit(PageEdit):
         )
         # Record the same verdict as the table apply for the instances in
         # this batch, while both the local and catalogue footprints are known.
-        from precis_pcb.store_ops import footprint_differ
+        from precis_pcb.rows import footprint_differ
 
         local = self.pcb_local_footprints_for(self.ref_id)
         applied = {c["refdes"] for c in batch["components"]}

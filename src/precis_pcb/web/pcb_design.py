@@ -17,15 +17,13 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
-from psycopg import Connection, Error
-
-from precis.design import history
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis_pcb.design_web import PageEdit
 from precis_pcb.docstore import RevisionConflict
 from precis_pcb.handler import STALE_EDIT, PcbHandler
-from precis_pcb.snapshot import VOLATILE, capture_raw
+
+VOLATILE = {"created_at", "updated_at", "generated_at", "fetched_at", "refreshed_at"}
 
 _UUID = re.compile(
     r"easyeda:packageDetail:([0-9a-fA-F]{32}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})$"
@@ -61,106 +59,24 @@ def _stable(raw: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def _owners(raw: dict[str, Any]) -> None:
-    """Foreign dependencies are rejected, never silently locked/captured."""
-    tables = raw["tables"]
-    rid = raw["design"]["ref_id"]
-    ids = {
-        key: {r[key] for r in tables[table]}
-        for table, key in (
-            ("pcb_boards", "board_id"),
-            ("pcb_components", "component_id"),
-            ("pcb_instances", "instance_id"),
-            ("pcb_pins", "pin_id"),
-            ("pcb_nets", "net_id"),
-            ("pcb_routes", "route_id"),
-        )
-    }
-    for table, rows in tables.items():
-        if table in {"parts", "part_footprints"}:
-            continue
-        for row in rows:
-            if "ref_id" in row and row["ref_id"] != rid:
-                raise ValueError("cross-owner PCB dependency")
-            for key, owned in ids.items():
-                if key in row and row[key] is not None and row[key] not in owned:
-                    raise ValueError(f"cross-owner PCB dependency: {table}.{key}")
-    boards = tables["pcb_boards"]
-    # A bare ref is a valid read-only reader. Without a board it has no
-    # instances, so strict selection still refuses before model generation.
-    if len(boards) > 1 or (boards and boards[0].get("retired_at")):
-        raise ValueError("selection requires exactly one live physical board")
-
-
-def _database_snapshot(store, ref, conn):
-    current = store.get_ref(kind="pcb", id=ref.slug, conn=conn)
-    if current is None or current.id != ref.id:
-        raise ValueError("PCB binding changed; reload")
-    raw = capture_raw(conn, str(current.slug))
-    _owners(raw)
-    # A reverse foreign child might be omitted by the board-scoped projection.
-    foreign = conn.execute(
-        """
-        SELECT EXISTS (
-          SELECT 1 FROM pcb_instances i JOIN pcb_components c USING(component_id)
-            JOIN pcb_boards b USING(board_id)
-          WHERE %s IN (i.ref_id,c.ref_id,b.ref_id)
-            AND (i.ref_id<>c.ref_id OR i.ref_id<>b.ref_id)
-          UNION ALL
-          SELECT 1 FROM pcb_netconns k JOIN pcb_nets n USING(net_id)
-            JOIN pcb_instances i USING(instance_id)
-          WHERE %s IN (n.ref_id,i.ref_id) AND n.ref_id<>i.ref_id
-          UNION ALL
-          SELECT 1 FROM pcb_features f JOIN pcb_boards b USING(board_id)
-          WHERE %s IN (f.ref_id,b.ref_id) AND f.ref_id<>b.ref_id
-        )""",
-        (ref.id, ref.id, ref.id),
-    ).fetchone()
-    if foreign and foreign[0]:
-        raise ValueError("cross-owner PCB dependency")
-    for table in (
-        "pcb_routes",
-        "pcb_planes",
-        "pcb_copper",
-        "pcb_fixed_copper",
-    ):
-        row = conn.execute(
-            f"""SELECT EXISTS (
-            SELECT 1 FROM {table} c JOIN pcb_boards b USING(board_id)
-                LEFT JOIN pcb_nets n USING(net_id)
-            WHERE %s IN (b.ref_id,n.ref_id) AND n.ref_id<>b.ref_id)""",
-            (ref.id,),
-        ).fetchone()
-        if row and row[0]:
-            raise ValueError("cross-owner board/net dependency")
-    revisions = history.list_revisions(store, ref.id, conn=conn)
-    rev = revisions[-1].rev if revisions else None
-    return current, raw, rev
-
-
 def bound_handler(store):
-    if isinstance(store, PageEdit):
-        handler = PcbHandler(hub=Hub(store=store.records), host=store.host)
-        handler.store = handler._view_queries = store
-        return handler
-    return PcbHandler(hub=Hub(store=store))
+    handler = PcbHandler(hub=Hub(store=store.records), host=store.host)
+    handler.store = handler._view_queries = store
+    return handler
 
 
-def capture_view(store: Any, ref: Any, *, conn: Connection) -> PcbView:
-    if isinstance(page := store, PageEdit):
-        current = ref
-        rev = len(page.applied_turns()) or None
-        raw = {
-            "design": {"ref_id": ref.id, "slug": ref.slug},
-            "tables": page.view_rows(),
-        }
-    else:
-        current, raw, rev = _database_snapshot(store, ref, conn)
+def capture_view(store: PageEdit, ref: Any, *, conn: Any) -> PcbView:
+    page = store
+    current = ref
+    rev = len(page.applied_turns()) or None
+    raw = {
+        "design": {"ref_id": ref.id, "slug": ref.slug},
+        "tables": page.view_rows(),
+    }
     tables = raw["tables"]
     clean = _stable(raw)
-    if isinstance(store, PageEdit):
-        clean["head"] = (store.design.stored or {}).get("head.json")
-        clean["revision"] = store.design.revision()
+    clean["head"] = (store.design.stored or {}).get("head.json")
+    clean["revision"] = store.design.revision()
     token = (
         "pcb-view-v1:"
         + hashlib.sha256(
@@ -333,8 +249,7 @@ def _move(
     view: PcbView,
     context: dict[str, Any],
     ops: list[dict[str, Any]],
-    conn: Connection | None,
-) -> dict[str, Any] | None:
+) -> None:
     if error := vet_move(ops, context):
         raise ValueError(error)
     if not ops:
@@ -372,24 +287,8 @@ def _move(
         if k in {"x", "y", "rot", "fixed"}
     ):
         raise ValueError("move has no supported state change")
-    store = hub.live_store
-    if isinstance(page := store, PageEdit):
-        with page.guard_move(ops[0]):
-            bound_handler(page)._op_move(view.ref, ops[0])
-        return None
-    PcbHandler(hub=hub)._op_move(view.ref, ops[0])
-    after = capture_view(hub.live_store, view.ref, conn=conn).raw
-    allowed = _stable(view.raw)
-    for row in allowed["tables"]["pcb_instances"]:
-        if row["instance_id"] == selected["instance_id"]:
-            row.update(
-                {k: v for k, v in ops[0].items() if k in {"x", "y", "rot", "fixed"}}
-            )
-    if allowed != _stable(after):
-        raise ValueError(
-            "move changes collateral/group/router/annotation state; refused"
-        )
-    return after
+    with hub.live_store.guard_move(ops[0]):
+        bound_handler(hub.live_store)._op_move(view.ref, ops[0])
 
 
 def dry_run(
@@ -397,18 +296,13 @@ def dry_run(
 ) -> str | None:
     started = time.monotonic()
     try:
-        if isinstance(page := hub.live_store, PageEdit):
-            trial = page.trial()
-            view = capture_view(trial, ref, conn=None)
-            canonical = resolve_selection(view, context, trial)
-            _move(Hub(store=trial), view, canonical, ops, None)
-            return None
-        with hub.live_store.pcb_guarded_tx(ref.id, str(ref.slug)) as conn:
-            view = capture_view(hub.live_store, ref, conn=conn)
-            canonical = resolve_selection(view, context, hub.live_store)
-            with conn.transaction(force_rollback=True):
-                _move(hub, view, canonical, ops, conn)
-    except (ValueError, BadInput, NotFound, Error) as exc:
+        page = hub.live_store
+        trial = page.trial()
+        view = capture_view(trial, ref, conn=None)
+        canonical = resolve_selection(view, context, trial)
+        _move(Hub(store=trial), view, canonical, ops)
+        return None
+    except (ValueError, BadInput, NotFound) as exc:
         return str(exc)
     finally:
         # Recorded by the existing web logger; tests measure residence separately.
@@ -454,13 +348,8 @@ def apply_proposal(hub: Hub, slug: str, turn: str | None, shown: str | None) -> 
         conv = store.get_ref(kind="conv", id=cslug)
         if ref is None or conv is None or not turn or not shown:
             raise ValueError("stored proposal and shown snapshot required")
-        page = store if isinstance(store, PageEdit) else None
-        guard = (
-            store.records.atomic()
-            if page
-            else store.pcb_guarded_tx(ref.id, slug, conv_id=conv.id, conv_slug=cslug)
-        )
-        with guard as conn:
+        page = store
+        with store.records.atomic() as conn:
             current = store.get_ref(kind="conv", id=conv.id, conn=conn)
             if (
                 current is None
@@ -468,14 +357,7 @@ def apply_proposal(hub: Hub, slug: str, turn: str | None, shown: str | None) -> 
                 or current.meta.get("design") != slug
             ):
                 raise ValueError("conversation ownership mismatch")
-            links = (
-                page.related_targets(conv.id)
-                if page
-                else conn.execute(
-                    "SELECT dst_ref_id FROM links WHERE src_ref_id=%s AND relation='related-to'",
-                    (conv.id,),
-                ).fetchall()
-            )
+            links = page.related_targets(conv.id)
             if links != [(ref.id,)]:
                 raise ValueError("proposal ownership link changed")
             blocks = store.chunks.list_chunks_for_ref(conv.id, conn=conn)
@@ -490,14 +372,7 @@ def apply_proposal(hub: Hub, slug: str, turn: str | None, shown: str | None) -> 
             meta = latest.meta or {}
             if meta.get("design_kind") != "pcb" or meta.get("design") != slug:
                 raise ValueError("proposal belongs to another design")
-            applied = (
-                turn in page.applied_turns()
-                if page
-                else any(
-                    r.turn == turn
-                    for r in history.list_revisions(store, ref.id, conn=conn)
-                )
-            )
+            applied = turn in page.applied_turns()
             if applied:
                 raise ValueError("proposal already applied")
             view = capture_view(store, ref, conn=conn)
@@ -507,46 +382,18 @@ def apply_proposal(hub: Hub, slug: str, turn: str | None, shown: str | None) -> 
             ops = meta.get("ops")
             if not isinstance(ops, list) or not all(isinstance(op, dict) for op in ops):
                 raise ValueError("invalid stored proposal")
-            after = _move(hub, view, context, ops, conn)
+            _move(hub, view, context, ops)
             rev = (view.revision or 0) + 1
-            if page:
-                store.documents = store.host.documents(tx=conn)
-                page.commit(page.before, "move", turn=turn)
-                return result(
-                    applied=True,
-                    ops=ops,
-                    valid=True,
-                    revision=rev,
-                    turn=turn,
-                )
-            if view.revision is None:
-                history.save_checkpoint(
-                    store,
-                    ref.id,
-                    label="pcb-before-first-chat",
-                    payload=view.raw,
-                    envelope_revision=0,
-                    conn=conn,
-                )
-            checkpoint = history.save_checkpoint(
-                store,
-                ref.id,
-                label=f"pcb-chat-{rev}",
-                payload=after,
-                envelope_revision=rev,
-                conn=conn,
-            )
-            history.record_revision(
-                store,
-                ref.id,
-                rev=rev,
+            store.documents = store.host.documents(tx=conn)
+            page.commit(page.before, "move", turn=turn)
+            return result(
+                applied=True,
                 ops=ops,
+                valid=True,
+                revision=rev,
                 turn=turn,
-                checkpoint_id=checkpoint.id,
-                conn=conn,
             )
-        return result(applied=True, ops=ops, valid=True, revision=rev, turn=turn)
-    except (ValueError, BadInput, NotFound, Error) as exc:
+    except (ValueError, BadInput, NotFound) as exc:
         return result(applied=False, error=str(exc), turn=turn)
     except RevisionConflict:
         return result(

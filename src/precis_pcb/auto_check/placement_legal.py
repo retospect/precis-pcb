@@ -8,7 +8,7 @@ anneal) and resolves ``True`` when:
 3. every courtyard sits inside the drawn board outline (when one exists);
 4. locked (``fixed``) instances are placed same as anyone else — the
    INVARIANT that they are never *moved* is enforced structurally by
-   :meth:`~precis_pcb.store_ops.PcbMixin.pcb_set_pose`'s per-axis SQL
+   ``pcb_set_pose``'s per-axis SQL
    guard at write time (every ``pcb_place``/``pcb_route`` job write goes
    through it), not re-checked here by diffing against a prior snapshot.
 
@@ -127,4 +127,3 @@ def _check(store: Store, ref_id: int) -> bool | None:
 
 
 for_host = partial(bind_evaluator, "placement_legal", _check)
-evaluate = for_host()

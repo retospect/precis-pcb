@@ -11,9 +11,7 @@ as the spec's fallback), ``pcb_nets.meta.frame``.
 ``precis`` cannot import ``precis_se`` (layering — ``precis_se`` sits on
 ``precis``), so the frame walk below is a ported subset of
 ``precis_se.traceview`` (``Trace`` minus lca/modifiers/diff, ``line``,
-``chain_line``, ``card``) and the ws_trace read speaks plain SQL over
-``chunks``, the same table ``precis_se.persist._read_ws_trace`` walks —
-the ``_python_ws.py`` precedent. Deferred to later slices: set→LCA,
+``chain_line``, ``card``) and reads ws_trace chunks through the host records service. Deferred to later slices: set→LCA,
 run-vs-run ``against``, modifier/service frames and the findings
 ``frame`` column.
 """
@@ -25,24 +23,6 @@ from typing import Any
 from precis.errors import BadInput
 from precis_geom import trace_schema
 
-#: The ws_trace read — ``precis_se.persist._read_ws_trace``'s own query.
-_TRACE_SQL = (
-    "SELECT text FROM chunks WHERE ref_id = %s "
-    "AND chunk_kind = 'ws_trace' ORDER BY ord DESC"
-)
-
-#: The next free chunk ord on a ref — ws_trace stores append like
-#: ``import_workspace_run``'s manifest/trace pair.
-_ORD_SQL = "SELECT COALESCE(MAX(ord), -1) + 1 FROM chunks WHERE ref_id = %s"
-
-#: The newest ws_trace chunk on a ref — a re-put of the same board
-#: carries an identical trace doc, and the append is skipped when the
-#: latest chunk already holds it (dumps is canonical).
-_NEWEST_TRACE_SQL = _TRACE_SQL + " LIMIT 1"
-
-#: ``args['trace']`` payload ceiling in UTF-8 bytes — far above a real
-#: run's trace.json; a bigger payload is a misdirected blob, so vetting
-#: refuses it before parse rather than storing a multi-MB chunk.
 _MAX_TRACE_BYTES = 2_000_000
 
 #: Per-field cap on a frame's free text (``src``/``file``/``qual`` and any
@@ -117,45 +97,6 @@ def bind_trace_meta(
     return {**(meta or {}), "generated": gen}
 
 
-def pending_trace_chunk(
-    conn: Any,
-    ref_id: int,
-    doc: dict[str, Any],
-    *,
-    run_job: int | None,
-) -> tuple[int, int, str] | None:
-    """The producer half of ``view='frames'`` (gr521596): the run's trace
-    doc as a ``ws_trace`` chunk to store, as ``(home, ord, text)`` — on
-    ``run_job`` when the run had a job ref, else on the board itself (the
-    containerless path — the same home rule ``import_workspace_run``
-    uses). The caller inserts it (this module ships in the store-free
-    geom wheel); the board's ``meta.generated.trace`` stamp rides the
-    put's own ``meta`` merge (:func:`bind_trace_meta`). A re-put whose
-    trace serializes to the newest existing chunk's text returns ``None``
-    — the same board must not grow chunks."""
-    home = int(run_job) if run_job is not None else int(ref_id)
-    text = trace_schema.dumps(doc)
-    latest = conn.execute(_NEWEST_TRACE_SQL, (home,)).fetchone()
-    if latest is not None and latest[0] == text:
-        return None
-    row = conn.execute(_ORD_SQL, (home,)).fetchone()
-    assert row is not None
-    return home, int(row[0]), text
-
-
-def trace_texts(store: Any, home: int) -> list[str]:
-    with store.pool.connection() as conn:
-        return [text for (text,) in conn.execute(_TRACE_SQL, (home,)).fetchall()]
-
-
-def read_ws_trace(store: Any, home: int, root: Any) -> dict[str, Any] | None:
-    """Newest ``ws_trace`` chunk on ``home`` whose root frame's key is
-    ``root`` (``root=None`` → the latest chunk); a chunk that fails the
-    schema parse is skipped, never raised — the same lenient posture as
-    ``precis_se.persist._read_ws_trace``."""
-    return matching_trace(trace_texts(store, home), root)
-
-
 def matching_trace(texts: list[str], root: Any) -> dict[str, Any] | None:
     """The newest parseable trace with this root, from newest-first texts."""
     for text in texts:
@@ -169,34 +110,6 @@ def matching_trace(texts: list[str], root: Any) -> dict[str, Any] | None:
         ):
             return doc
     return None
-
-
-def bound_frames(
-    store: Any, ref_id: int
-) -> tuple[dict[str, int | None], dict[str, int | None]]:
-    """``({refdes: frame}, {net: frame})`` — every instance/net row and
-    the creator frame id its ``meta.frame`` cites (``None`` when the row
-    carries no binding). The instance's stamp wins over its component's
-    (the spec stores both)."""
-    parts: dict[str, int | None] = {}
-    nets: dict[str, int | None] = {}
-    with store.pool.connection() as conn:
-        rows = conn.execute(
-            "SELECT i.refdes, COALESCE(i.meta->>'frame', c.meta->>'frame')"
-            " FROM pcb_instances i"
-            " JOIN pcb_components c ON c.component_id = i.component_id"
-            " WHERE i.ref_id = %s",
-            (ref_id,),
-        ).fetchall()
-        for refdes, frame in rows:
-            parts[str(refdes)] = _frame_id(frame)
-        rows = conn.execute(
-            "SELECT name, meta->>'frame' FROM pcb_nets WHERE ref_id = %s",
-            (ref_id,),
-        ).fetchall()
-        for name, frame in rows:
-            nets[str(name)] = _frame_id(frame)
-    return parts, nets
 
 
 def _frame_id(raw: Any) -> int | None:

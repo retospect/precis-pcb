@@ -2038,8 +2038,7 @@ def check_via_pad_keepout(
     **A same-net FIXED (authored) via is exempted** (docs/backlog/
     pcb-pre-place-route-blocks.md geometry residues) — a NARROWER
     carve-out than the paragraph above argues against, and deliberately
-    scoped to ``item.get("fixed")`` (:meth:`precis_pcb.store_ops.
-    PcbMixin.pcb_fixed_copper_list`'s own "authored rows carry
+    scoped to ``item.get("fixed")`` (``pcb_fixed_copper_list``'s own "authored rows carry
     ``fixed: True```, absent/``False`` on derived ones" marker) so it
     NEVER reaches a router-PLACED via: that argument above is about a via
     genuinely landing ON a pad's solder land, which stays an error

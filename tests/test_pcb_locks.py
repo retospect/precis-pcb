@@ -8,16 +8,8 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import padplace
-from precis_pcb.handler import PcbHandler
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
 
 _BOARD: dict[str, Any] = {
     "footprints": [
@@ -74,25 +66,8 @@ _BOARD: dict[str, Any] = {
 }
 
 
-def _inst(store, slug: str, refdes: str) -> dict[str, Any]:
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    return next(
-        i for i in store.pcb_graph(ref.id)["instances"] if i["refdes"] == refdes
-    )
-
-
 def _instance(design, slug, refdes):
     return next(c for c in design(slug).batch()["components"] if c["refdes"] == refdes)
-
-
-def _col(store, slug: str, refdes: str, col: str) -> Any:
-    ref = store.get_ref(kind="pcb", id=slug)
-    with store.pool.connection() as conn:
-        return conn.execute(
-            f"SELECT {col} FROM pcb_instances WHERE ref_id = %s AND refdes = %s",
-            (ref.id, refdes),
-        ).fetchone()[0]
 
 
 def _move(pcb, slug: str, refdes: str = "U1", **kw: Any):
@@ -101,13 +76,6 @@ def _move(pcb, slug: str, refdes: str = "U1", **kw: Any):
 
 def _board(pcb, slug: str) -> None:
     pcb.put(id=slug, args=_BOARD)
-
-
-def test_authored_leash_lands_in_the_column_not_meta(pcb, store):
-    _board(pcb, "lk-insert")
-    assert _col(store, "lk-insert", "R1", "max_travel_mm") == 2.5
-    assert "max_travel_mm" not in _col(store, "lk-insert", "R1", "meta")
-    assert _inst(store, "lk-insert", "R1")["max_travel_mm"] == 2.5
 
 
 def test_lock_free_graph_has_no_lock_keys(handler, design):
@@ -222,49 +190,6 @@ def test_toc_of_a_lock_free_board_has_no_lock_columns(handler):
     handler.put(id="lk-plain2", args=plain)
     toc = handler.get(id="lk-plain2").body
     assert "flags" not in toc
-
-
-@pytest.mark.db_only(
-    reason="derived plane replacement by net has no document writeback"
-)
-def test_plane_priority_and_region_round_trip(pcb, store):
-    _board(pcb, "lk-plane")
-    ref = store.get_ref(kind="pcb", id="lk-plane")
-    board_id = int(store.pcb_graph(ref.id)["board"]["board_id"])
-    pcb.put(id="lk-plane", args={"op": "plane_net", "layer": "In1.Cu", "net": "N1"})
-    row = store.pcb_planes_list(ref.id)[0]
-    assert (row["region"], row["priority"]) == (None, 0)
-    assert "whole board" in pcb.get(id="lk-plane", view="planes").body
-
-    pcb.put(
-        id="lk-plane",
-        args={"op": "plane_net", "layer": "In1.Cu", "net": "N1", "priority": 3},
-    )
-    assert store.pcb_planes_list(ref.id)[0]["priority"] == 3
-    # an omitted priority leaves the stored one alone
-    pcb.put(id="lk-plane", args={"op": "plane_net", "layer": "In1.Cu", "net": "N1"})
-    assert store.pcb_planes_list(ref.id)[0]["priority"] == 3
-    with pytest.raises(BadInput, match="priority must be an integer"):
-        pcb.put(
-            id="lk-plane",
-            args={"op": "plane_net", "layer": "In1.Cu", "net": "N1", "priority": "hi"},
-        )
-    assert "3" in pcb.get(id="lk-plane", view="planes").body
-
-    # derived write-back carries region / priority when the spec is a dict
-    poly = [[0, 0], [5, 0], [5, 5]]
-    store.pcb_planes_replace_derived(
-        ref.id,
-        board_id,
-        {"N1": {"layer": "B.Cu", "region": poly, "priority": 2}},
-    )
-    derived = next(r for r in store.pcb_planes_list(ref.id) if r["layer"] == "B.Cu")
-    assert (derived["region"], derived["priority"]) == (poly, 2)
-    assert "polygon 3 pts" in pcb.get(id="lk-plane", view="planes").body
-    # the plain str form still means whole board / priority 0
-    store.pcb_planes_replace_derived(ref.id, board_id, {"N1": "B.Cu"})
-    derived = next(r for r in store.pcb_planes_list(ref.id) if r["layer"] == "B.Cu")
-    assert (derived["region"], derived["priority"]) == (None, 0)
 
 
 def test_side_flip_onto_an_occupied_spot_is_refused(handler, design):

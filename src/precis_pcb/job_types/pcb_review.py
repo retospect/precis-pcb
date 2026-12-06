@@ -39,8 +39,8 @@ from precis.workers.job_types import JobTypeSpec
 from precis.workers.registry import ServiceKind, ServiceSpec
 from precis_pcb import check_run, review
 from precis_pcb.checklist_bridge import MECH_ENV_CHECKLIST, MECH_ENV_INPUT, PcbBridge
-from precis_pcb.design_jobs import JobEdit
 from precis_pcb.docstore import RevisionConflict
+from precis_pcb.host import require_host
 from precis_pcb.job_types import _changed, _job_store
 
 if TYPE_CHECKING:
@@ -76,6 +76,7 @@ _DEFAULT_LIMIT = 15
 
 
 def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
+    require_host(getattr(ctx, "host", None))
     params = dict(ctx.meta.get("params") or {})
     pcb_ref_id = int(params["pcb_ref_id"])
     limit = int(params.get("limit") or _DEFAULT_LIMIT)
@@ -111,7 +112,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
     work = work[:limit]
     mechanical = any(st.item.get("checklist_name") == MECH_ENV_CHECKLIST for st in work)
     if mechanical:
-        revisions[MECH_ENV_INPUT] = PcbBridge().input_revision(
+        revisions[MECH_ENV_INPUT] = PcbBridge(host=store.host).input_revision(
             store, pcb_ref_id, MECH_ENV_INPUT
         )
 
@@ -133,8 +134,6 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
             record=True,
         )
     except RevisionConflict:
-        if not isinstance(store, JobEdit):
-            raise
         _changed(ctx, store, "pcb_review", "infra")
         return
     except BadInput as exc:
@@ -162,7 +161,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
                 st=st,
                 evidence_text=evidence_text,
                 ref_id=pcb_ref_id,
-                models=store.host.models if isinstance(store, JobEdit) else None,
+                models=store.host.models,
             )
             lines.append(
                 review.record(

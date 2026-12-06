@@ -1,7 +1,6 @@
-"""Coverage of the remaining writes and their opt-in database recorder."""
+"""Compare handler operations on the document host with their frozen answers."""
 
 import json
-import os
 import re
 from collections import defaultdict
 from contextlib import nullcontext
@@ -27,7 +26,6 @@ from tests.port_ops import (
     OP_LIVE_ONLY,
     OP_OPEN,
     OPS,
-    dump_ops,
     op_answer,
 )
 from tests.port_reads import DESIGNS
@@ -37,8 +35,9 @@ from tests.test_pcb_port_writes import _contents, _documents
 
 
 def test_remaining_writes_have_successes_and_a_refusal():
-    inventory = json.loads(Path(__file__).with_name("port_inventory.json").read_bytes())
-    required = set(inventory["ops"]) - set(OP_NAMES)
+    from precis_pcb.handler import _OPS
+
+    required = set(_OPS) - set(OP_NAMES)
     required.update(
         {"delete", "link", "bare", "title", "tags", "untags", "note", "log"}
     )
@@ -78,17 +77,6 @@ def test_remaining_writes_have_successes_and_a_refusal():
 def test_case_names_are_unique():
     names = [case.name for case in OPS]
     assert len(set(names)) == len(names)
-
-
-_OUT = os.environ.get("PRECIS_PCB_OPS_OUT")
-
-
-@pytest.mark.skipif(
-    not _OUT or not Path(_OUT).is_dir(),
-    reason="set PRECIS_PCB_OPS_OUT to an output directory",
-)
-def test_the_ops_are_recorded(store):
-    dump_ops(store, Path(os.environ["PRECIS_PCB_OPS_OUT"]))
 
 
 def _restore(docs, folder):
@@ -272,15 +260,6 @@ _RECORDING = recording("ops")
 @pytest.mark.parametrize("case", OPS, ids=lambda c: c.name)
 def test_documents_op_as_the_recording(case):
     opened = _compare(Path(_RECORDING) / case.name, case)
-    if opened:
-        pytest.xfail("\n".join(opened))
-
-
-def test_documents_op_as_the_database(store, tmp_path):
-    dump_ops(store, tmp_path)
-    opened = []
-    for case in OPS:
-        opened.extend(_compare(tmp_path / case.name, case, records=store))
     if opened:
         pytest.xfail("\n".join(opened))
 

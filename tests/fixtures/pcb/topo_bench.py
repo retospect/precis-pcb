@@ -43,28 +43,19 @@ placement comparison to measure.
 from __future__ import annotations
 
 import collections
-import copy
-import dataclasses
-import json
 import math
-import os
 import re
 import statistics
-import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis.store import Store
-from precis.workers.executors._common import SUCCEEDED, TERMINAL, current_status
-from precis.workers.executors.job_inproc import run_job_inproc_pass
+from precis.workers.executors._common import SUCCEEDED
 from precis_pcb import drc
 from precis_pcb.handler import PcbHandler
-from precis_pcb.snapshot import load_snapshot, read_snapshot
-from tests.fixtures.pcb import nano_usb_pd_testboard as nano_fx
 
 FIXTURES = Path(__file__).parent
 ESP32C3_FIXTURE = FIXTURES / "esp32c3_reference.json"
@@ -467,68 +458,8 @@ def job_summary_text(store: Store, job_id: int) -> str:
     return "\n".join(texts)
 
 
-def _drain(
-    store: Store,
-    parent_id: int,
-    *,
-    target_job_id: int | None = None,
-    strict: bool = True,
-    max_passes: int = 60,
-) -> tuple[int, str, float]:
-    """Drain this design's job to a terminal status; returns
-    ``(job_id, status, wall_s)`` — a failed job is a measurement, not
-    an exception.
-
-    ``target_job_id`` names the job the caller just enqueued (default:
-    the newest job under ``parent_id``) — the drain watches THAT job to
-    terminal, so a stray queued job left on a shared dev DB by a
-    crashed run or another session cannot fail an unrelated run.
-    ``strict=True`` (the default every bench/test caller keeps) asserts
-    each pass claims exactly one job — today's behaviour. ``strict=False``
-    records any other claim count as a note and keeps passing until the
-    target is terminal, bounded by ``max_passes`` — past the bound a
-    clear error names the job and its last status."""
-    if target_job_id is None:
-        with store.pool.connection() as conn:
-            row = conn.execute(
-                "SELECT ref_id FROM refs WHERE kind = 'job' AND parent_id = %s "
-                "ORDER BY ref_id DESC LIMIT 1",
-                (parent_id,),
-            ).fetchone()
-        assert row is not None, f"no job queued for parent_id={parent_id}"
-        job_id = int(row[0])
-    else:
-        job_id = int(target_job_id)
-    t0 = time.monotonic()
-    last_status: str | None = None
-    for _ in range(max_passes):
-        with store.pool.connection() as conn:
-            status = current_status(conn, job_id)
-            if status in TERMINAL:
-                assert status is not None
-                return job_id, status, time.monotonic() - t0
-            last_status = status
-        result = run_job_inproc_pass(store, limit=1)
-        if strict:
-            assert result["claimed"] == 1, f"expected a queued job, got {result}"
-        elif int(result.get("claimed") or 0) != 1:
-            print(
-                f"topo_bench: drain pass claimed {result['claimed']} job(s), "
-                f"not 1 — a stray queued job may share the DB; draining "
-                f"until job {job_id} is terminal"
-            )
-    raise AssertionError(
-        f"job {job_id} not terminal after {max_passes} drain pass(es); "
-        f"last status: {last_status!r}"
-    )
-
-
-def _job_meta(store: Store, job_id: int) -> dict[str, Any]:
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT meta FROM refs WHERE ref_id = %s", (job_id,)
-        ).fetchone()
-    return dict(row[0]) if row and row[0] else {}
+def _job_meta(store, job_id):
+    return store.get_ref(kind="job", id=job_id).meta
 
 
 def _topo_stage(store: Store, job_id: int, place_wall: float) -> TopoStage:
@@ -648,33 +579,12 @@ def _measure(store: Store, pcb: PcbHandler, slug: str, wall: float) -> PipeSide:
     )
 
 
-def _anneal_side(store: Store, pcb: PcbHandler, slug: str, *, seed: int) -> PipeSide:
-    """The default pipeline: one ``op='route'`` job — joint place+sketch
-    anneal, then realize."""
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    try:
-        enq = pcb.put(id=slug, args={"op": "route", "seed": seed})
-    except BadInput as exc:
-        return PipeSide(note=f"anneal route refused: {exc}")
-    if "enqueued" not in enq.body:
-        return PipeSide(note=f"anneal route refused: {enq.body.splitlines()[0]}")
-    job_id, status, wall = _drain(store, ref.id)
-    if status != SUCCEEDED:
-        # A failed route still writes its partial copper — report the
-        # counts it did get, with the failure as the note.
-        return dataclasses.replace(
-            _measure(store, pcb, slug, wall),
-            note=_fail_side(store, job_id, "anneal+vroute job failed").note,
-        )
-    return _measure(store, pcb, slug, wall)
-
-
 def _topo_side(
     store: Store,
     pcb: PcbHandler,
     slug: str,
     *,
+    drain,
     seed: int,
     effort: int,
     force: bool = False,
@@ -710,7 +620,7 @@ def _topo_side(
             PipeSide(note=f"topo place refused: {enq.body.splitlines()[0]}"),
             TopoStage(),
         )
-    place_job, status, place_wall = _drain(store, ref.id)
+    place_job, status, place_wall = drain(store, ref.id)
     if status != SUCCEEDED:
         # The job stamps meta.topo_run before recording the refusal —
         # the refused run's crossings/evals still land in the table. A
@@ -733,257 +643,3 @@ def _topo_side(
 
 
 # ── boards ──────────────────────────────────────────────────────────────
-
-
-def _refresh_generators(store: Store, pcb: PcbHandler, slug: str) -> int:
-    """Re-put every stale generator entry at the current code version
-    (gr480010's gate refuses route on stale copper; the refusal's own
-    ``next`` is to put the same entry again, which re-expands and
-    re-places its output). Both board copies get the same refresh."""
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    from precis_pcb import generators as pcb_generators
-
-    rows = store.pcb_generators_for(ref.id)
-    n = 0
-    for name, gen, _stored, _cur in pcb_generators.stale_generators(rows):
-        entry = {
-            "name": name,
-            "generator": gen,
-            "params": dict(rows[name].get("params") or {}),
-        }
-        # A true refusal raises BadInput; the response body is the
-        # expansion report.
-        pcb.put(id=slug, args={"generators": [entry]})
-        n += 1
-    return n
-
-
-#: The anneal column's standing note when the side is skipped —
-#: ``op='route'`` refuses unconditionally (vroute deleted 2026-10-25),
-#: so the comparison column can never carry a number again.
-_ANNEAL_RETIRED = "anneal+vroute retired — op='route' refuses"
-
-
-def _snapshot_board(
-    store: Store,
-    pcb: PcbHandler,
-    board: str,
-    fixture: Path,
-    *,
-    seed: int,
-    effort: int,
-    anneal: bool,
-) -> TopoBenchRow:
-    """A prod export loaded twice (anneal/topo copies share nothing) —
-    once when the anneal side is skipped."""
-    fixture_data = read_snapshot(fixture)
-    suffixes = ("anneal", "topo") if anneal else ("topo",)
-    with store.pool.connection() as conn:
-        for suffix in suffixes:
-            load_snapshot(conn, fixture_data, f"{board}-{suffix}")
-    refreshed = sum(
-        _refresh_generators(store, pcb, f"{board}-{suffix}") for suffix in suffixes
-    )
-    note = f"re-expanded {refreshed} stale generator(s)" if refreshed else ""
-    anneal_side = (
-        _anneal_side(store, pcb, f"{board}-anneal", seed=seed)
-        if anneal
-        else PipeSide(note=_ANNEAL_RETIRED)
-    )
-    topo, stage = _topo_side(store, pcb, f"{board}-topo", seed=seed, effort=effort)
-    return TopoBenchRow(
-        board=board,
-        source=SNAPSHOT_SOURCES.get(board, "fixture"),
-        anneal=anneal_side,
-        topo=topo,
-        topo_stage=stage,
-        note=note,
-    )
-
-
-def _design_board(
-    store: Store,
-    pcb: PcbHandler,
-    board: str,
-    design: dict[str, Any],
-    *,
-    seed: int,
-    effort: int,
-    setup: Any = None,
-    anneal: bool,
-) -> TopoBenchRow:
-    """A batch design put under two slugs (one when the anneal side is
-    skipped); ``setup(pcb, slug)`` applies board extras (stackup, plane
-    nets) identically to every copy."""
-    suffixes = ("anneal", "topo") if anneal else ("topo",)
-    for suffix in suffixes:
-        slug = f"{board}-{suffix}"
-        assert "created" in pcb.put(id=slug, args=copy.deepcopy(design)).body
-        if setup is not None:
-            setup(store, pcb, slug)
-    anneal_side = (
-        _anneal_side(store, pcb, f"{board}-anneal", seed=seed)
-        if anneal
-        else PipeSide(note=_ANNEAL_RETIRED)
-    )
-    topo, stage = _topo_side(store, pcb, f"{board}-topo", seed=seed, effort=effort)
-    return TopoBenchRow(
-        board=board,
-        source="fixture",
-        anneal=anneal_side,
-        topo=topo,
-        topo_stage=stage,
-    )
-
-
-def bench_nano(
-    store: Store, seed: int = 1, *, effort: int = TOPO_EFFORT, anneal: bool = False
-) -> TopoBenchRow:
-    for lcsc, fp in nano_fx.CATALOG_FOOTPRINTS.items():
-        store.part_footprint_put(lcsc, fp)
-    pcb = PcbHandler(hub=Hub(store=store))
-    return _design_board(
-        store,
-        pcb,
-        "nano",
-        dict(nano_fx.DESIGN),
-        seed=seed,
-        effort=effort,
-        anneal=anneal,
-    )
-
-
-def _esp32c3_setup(store: Store, pcb: PcbHandler, slug: str) -> None:
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE pcb_boards SET stackup = %s WHERE board_id = %s",
-            (json.dumps(_ESP32C3_STACKUP), board_id),
-        )
-    pcb.put(id=slug, args={"op": "plane_net", "layer": "F.Cu", "net": "GND"})
-    pcb.put(id=slug, args={"op": "plane_net", "layer": "B.Cu", "net": "VCC3V3"})
-
-
-def bench_esp32c3(
-    store: Store, seed: int, *, effort: int = TOPO_EFFORT, anneal: bool = False
-) -> TopoBenchRow:
-    with ESP32C3_FIXTURE.open(encoding="utf-8") as fh:
-        design: dict[str, Any] = copy.deepcopy(json.load(fh))
-    m = _ESP32C3_BOARD_MM
-    design["features"] = [
-        {
-            "ftype": "outline",
-            "geom": {"path": [[0, 0], [m, 0], [m, m], [0, m], [0, 0]]},
-        }
-    ]
-    pcb = PcbHandler(hub=Hub(store=store))
-    return _design_board(
-        store,
-        pcb,
-        f"esp32c3-s{seed}",
-        design,
-        seed=seed,
-        effort=effort,
-        setup=_esp32c3_setup,
-        anneal=anneal,
-    )
-
-
-def bench_ewod(
-    store: Store, *, seed: int = 1, effort: int = TOPO_EFFORT, anneal: bool = False
-) -> TopoBenchRow:
-    """The replay fixture as a fixed-pose control — the topo side must
-    leave the frozen placement alone and equal the anneal side."""
-    pcb = PcbHandler(hub=Hub(store=store))
-    return _snapshot_board(
-        store,
-        pcb,
-        "ewod-replay",
-        EWOD_REPLAY_FIXTURE,
-        seed=seed,
-        effort=effort,
-        anneal=anneal,
-    )
-
-
-def snapshot_fixture(board: str) -> Path | None:
-    """The board's exported snapshot path, overridable per board via
-    ``PRECIS_PCB_SNAP_<SLUG>`` (slug uppercased, ``-`` → ``_``); ``None``
-    when the export does not exist (the board is skipped, not failed)."""
-    env = os.environ.get(f"PRECIS_PCB_SNAP_{board.upper().replace('-', '_')}")
-    path = Path(env) if env else SNAPSHOT_DIR / f"{board}.json"
-    return path if path.exists() else None
-
-
-def bench_snapshot(
-    store: Store,
-    board: str,
-    *,
-    seed: int = 1,
-    effort: int = TOPO_EFFORT,
-    anneal: bool = False,
-) -> TopoBenchRow:
-    pcb = PcbHandler(hub=Hub(store=store))
-    fixture = snapshot_fixture(board)
-    assert fixture is not None, f"no snapshot for {board}"
-    return _snapshot_board(
-        store, pcb, board, fixture, seed=seed, effort=effort, anneal=anneal
-    )
-
-
-def run_bench(
-    store: Store, *, effort: int = TOPO_EFFORT, anneal: bool = False
-) -> list[TopoBenchRow]:
-    """The full set: standing boards when their exports exist, then the
-    route bench's placement boards. ``anneal=True`` still runs the
-    retired ``op='route'`` side (it can only report the refusal — kept
-    for the comparison table's shape)."""
-    rows: list[TopoBenchRow] = []
-    for board in SNAPSHOT_BOARDS:
-        if snapshot_fixture(board) is not None:
-            rows.append(bench_snapshot(store, board, effort=effort, anneal=anneal))
-    rows.append(bench_nano(store, effort=effort, anneal=anneal))
-    rows += [
-        bench_esp32c3(store, seed, effort=effort, anneal=anneal)
-        for seed in ESP32C3_SEEDS
-    ]
-    rows.append(bench_ewod(store, effort=effort, anneal=anneal))
-    return rows
-
-
-def render(rows: list[TopoBenchRow]) -> str:
-    return "\n".join(
-        [
-            render_table(rows),
-            render_drc_table(rows),
-            render_stage_table(rows),
-            render_verdicts(rows),
-        ]
-    )
-
-
-__all__ = [
-    "TOPO_EFFORT",
-    "TOPO_ROUTE_MODE",
-    "PipeSide",
-    "TopoBenchRow",
-    "TopoStage",
-    "bench_esp32c3",
-    "bench_ewod",
-    "bench_json",
-    "bench_nano",
-    "bench_snapshot",
-    "overall",
-    "power_net_names",
-    "render",
-    "render_drc_table",
-    "render_stage_table",
-    "render_table",
-    "render_verdicts",
-    "run_bench",
-    "snapshot_fixture",
-    "verdicts",
-]

@@ -33,12 +33,12 @@ from urllib.parse import quote, urlencode
 from fastapi import Request
 from fastapi.responses import RedirectResponse
 
-from precis.design import history as design_history
 from precis.dispatch import Hub
 from precis_pcb.design_web import PageEdit
+from precis_pcb.host import require_host
 from precis_pcb.web import design_turn
 from precis_pcb.web.design_turn import DesignKind, TranscriptTurn, TurnResult
-from precis_web.deps import get_runtime, get_store, templates
+from precis_web.deps import get_store, templates
 from precis_web.timefmt import ago as _ago
 
 #: A flashed error/note is a URL query value — cap it so a validator
@@ -49,16 +49,8 @@ _HANDLE_SPLIT = re.compile(r"[,\s]+")
 
 
 def hub_for(request: Request, *, host=None, slug=None) -> Hub:
-    """The app's :class:`Hub` — the runtime's when it has one (the served
-    app, ``runtime_with_store`` in tests), else a bare store-backed hub
-    (the web fakes' runtime has none)."""
-    if host is not None:
-        return Hub(store=PageEdit.open(host, get_store(request), slug))
-    runtime = get_runtime(request)
-    hub = getattr(runtime, "hub", None)
-    if isinstance(hub, Hub):
-        return hub
-    return Hub(store=get_store(request))
+    """A hub for this page, bound to the design and the request's records."""
+    return Hub(store=PageEdit.open(require_host(host), get_store(request), slug))
 
 
 def chat_error(
@@ -245,21 +237,7 @@ def _applied_turns(
     store: Any, kind: DesignKind, slug: str, *, conn: Any = None
 ) -> dict[str, int]:
     """``{turn handle: rev}`` over the design's revision rows."""
-    page = store if isinstance(store, PageEdit) else None
-    if page is not None:
-        return page.applied_turns()
-    ref = (
-        store.get_ref(kind=kind, id=slug, conn=conn)
-        if conn is not None
-        else store.get_ref(kind=kind, id=slug)
-    )
-    if ref is None:
-        return {}
-    return {
-        r.turn: r.rev
-        for r in design_history.list_revisions(store, ref.id, conn=conn)
-        if r.turn
-    }
+    return store.applied_turns()
 
 
 def _int_or_none(raw: str | None) -> int | None:

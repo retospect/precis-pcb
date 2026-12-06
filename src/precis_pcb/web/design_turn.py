@@ -55,19 +55,17 @@ import json
 import logging
 import re
 from collections.abc import Callable
-from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
-from precis.design import history as design_history
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis.handlers.conversation import ConversationHandler
 from precis.utils.llm.json_reply import extract_json_object
-from precis.utils.llm.router import LlmRequest, Tier, route
+from precis.utils.llm.router import Tier
 from precis_pcb.design_web import PageEdit
-from precis_pcb.host import ask_model
+from precis_pcb.host import Models
 
 log = logging.getLogger(__name__)
 
@@ -75,8 +73,7 @@ log = logging.getLogger(__name__)
 #: function so the call sites read the same as the core's engine.
 DesignKind = Literal["pcb"]
 
-#: ``prompt -> reply text``. The default is the router at ``Tier.BIG``
-#: (:func:`_router_call`); tests inject a stub and never reach the router.
+#: The host model answers a prompt at the BIG tier.
 ModelCall = Callable[[str], str]
 
 
@@ -110,7 +107,7 @@ def conv_slug(slug: str, *, kind: DesignKind = "pcb") -> str:
 
 
 def _owned_conv(
-    store: Any,
+    store: PageEdit,
     slug: str,
     kind: DesignKind = "pcb",
     *,
@@ -125,43 +122,31 @@ def _owned_conv(
     Append may initialize a metadata-owned empty conversation while holding
     its ordered parent locks.
     """
-    page = store if isinstance(store, PageEdit) else None
-    with (
-        nullcontext(conn) if page or conn is not None else store.pool.connection() as c
-    ):
-        conv = store.get_ref(
-            kind="conv", id=conv_slug(slug, kind=kind), include_deleted=True, conn=c
-        )
-        if conv is None:
-            return None
-        parent = store.get_ref(kind=kind, id=slug, conn=c)
-        links = (
-            page.related_targets(conv.id)
-            if page
-            else c.execute(
-                "SELECT dst_ref_id FROM links WHERE src_ref_id=%s AND relation='related-to' "
-                "ORDER BY dst_ref_id" + (" FOR UPDATE" if allow_empty else ""),
-                (conv.id,),
-            ).fetchall()
-        )
-        meta = conv.meta or {}
-        exact_meta = meta.get("design_kind") == kind and meta.get("design") == slug
-        parent_ok = parent is not None and (
-            expected_ref_id is None or parent.id == expected_ref_id
-        )
-        linked = parent_ok and links == [(parent.id,)]
-        empty = (
-            allow_empty
-            and parent_ok
-            and not links
-            and exact_meta
-            and not store.chunks.list_chunks_for_ref(conv.id, conn=c)
-        )
-        if conv.retired_at is None and ((linked and exact_meta) or empty):
-            return conv
-        if reject:
-            raise BadInput("conversation ownership mismatch; reload the design")
+    conv = store.get_ref(
+        kind="conv", id=conv_slug(slug, kind=kind), include_deleted=True, conn=conn
+    )
+    if conv is None:
         return None
+    parent = store.get_ref(kind=kind, id=slug, conn=conn)
+    links = store.related_targets(conv.id)
+    meta = conv.meta or {}
+    exact_meta = meta.get("design_kind") == kind and meta.get("design") == slug
+    parent_ok = parent is not None and (
+        expected_ref_id is None or parent.id == expected_ref_id
+    )
+    linked = parent_ok and links == [(parent.id,)]
+    empty = (
+        allow_empty
+        and parent_ok
+        and not links
+        and exact_meta
+        and not store.chunks.list_chunks_for_ref(conv.id, conn=conn)
+    )
+    if conv.retired_at is None and ((linked and exact_meta) or empty):
+        return conv
+    if reject:
+        raise BadInput("conversation ownership mismatch; reload the design")
+    return None
 
 
 # ── digest ─────────────────────────────────────────────────────────────
@@ -339,8 +324,8 @@ def _write_transcript(
         meta["repair"] = repair
     # Shared append locks ordered design/conv refs; ownership, insertion and
     # the numeric parent link observe one connection. No model runs here.
-    records = store.records if isinstance(store, PageEdit) else store
-    with records.atomic() if isinstance(store, PageEdit) else records.tx() as conn:
+    records = store.records
+    with records.atomic() as conn:
 
         def validate(c: Any) -> None:
             _owned_conv(
@@ -352,13 +337,10 @@ def _write_transcript(
                 allow_empty=True,
                 expected_ref_id=design_ref.id,
             )
-            if isinstance(page := store, PageEdit):
-                page.require_current()
+            store.require_current()
             resolve_selection(capture_view(store, design_ref, conn=c), context, store)
 
-        conversation = ConversationHandler(
-            hub=Hub(store=records) if isinstance(store, PageEdit) else hub
-        )
+        conversation = ConversationHandler(hub=Hub(store=records))
         appended = conversation.append_turn(
             slug=cslug,
             body=body,
@@ -562,21 +544,13 @@ def pending_proposal(
     )
     if ref is None:
         return None
-    page = store if isinstance(store, PageEdit) else None
-    if page is not None:
-        return None if last.handle in page.applied_turns() else last
-    applied = {
-        r.turn
-        for r in design_history.list_revisions(store, ref.id, conn=conn)
-        if r.turn
-    }
-    return None if last.handle in applied else last
+    return None if last.handle in store.applied_turns() else last
 
 
 # ── the turn ───────────────────────────────────────────────────────────
 
 
-def _router_call(ref_id: int, models=None) -> ModelCall:
+def _router_call(ref_id: int, models: Models) -> ModelCall:
     """The default ``model_call``: one tool-less ``Tier.BIG`` route, spend
     attributed to the design. Raises on a transport error."""
 
@@ -591,11 +565,7 @@ def _router_call(ref_id: int, models=None) -> ModelCall:
             disallowed_tools=("WebFetch", "WebSearch"),
             timeout_s=120.0,
         )
-        res = (
-            route(LlmRequest(**fields))
-            if models is None
-            else ask_model(models, **fields)
-        )
+        res = models.ask(**fields)
         if res.error:
             raise RuntimeError(res.error)
         return res.text or ""
@@ -662,9 +632,7 @@ def run_turn(
         handles=clicked,
     )
     prompt += "\n# Exact shown selection\n" + json.dumps(context, sort_keys=True)
-    if model_call is None and isinstance(store, PageEdit):
-        model_call = _router_call(ref.id, store.host.models)
-    call = model_call or _router_call(ref.id)
+    call = model_call or _router_call(ref.id, store.host.models)
     try:
         reply = call(prompt)
     except Exception as exc:

@@ -19,7 +19,7 @@ from precis_pcb.web import routes as pcb
 
 
 @pytest.fixture
-def svg_route(monkeypatch):
+def svg_route(monkeypatch, host):
     state = SimpleNamespace(
         token="snapshot",
         svg="<svg><path /></svg>",
@@ -27,13 +27,14 @@ def svg_route(monkeypatch):
         renders=[],
         hover_reads=[],
     )
-    store = SimpleNamespace(pcb_view_tx=lambda: nullcontext(None))
+    store = SimpleNamespace(
+        pcb_view_tx=lambda: nullcontext(None), require_current=lambda *args: None
+    )
     monkeypatch.setattr(pcb, "_FAB_SVG_CACHE", collections.OrderedDict())
-    monkeypatch.setattr(pcb, "get_store", lambda _: store)
     monkeypatch.setattr(
         pcb,
-        "resolve_live_slug_ref",
-        lambda *_, **kw: SimpleNamespace(id=int(kw["id"]), slug=kw["id"]),
+        "_page",
+        lambda request, slug, host: (store, SimpleNamespace(id=int(slug), slug=slug)),
     )
     monkeypatch.setattr(
         pcb.pcb_design,
@@ -52,13 +53,15 @@ def svg_route(monkeypatch):
 
     monkeypatch.setattr(pcb.pcb_hover, "hover_facts", hover)
     monkeypatch.setattr(
-        pcb, "_handler", lambda _: SimpleNamespace(get=render, _render_fab_svg=render)
+        pcb,
+        "_handler",
+        lambda _: SimpleNamespace(_render_view=render, _render_fab_svg=render),
     )
 
     def request(board=1, *, shown=None, flip=False):
         return asyncio.run(
             pcb.pcb_board_svg(
-                Request({"type": "http"}), str(board), shown=shown, flip=flip
+                Request({"type": "http"}), str(board), shown=shown, flip=flip, host=host
             )
         )
 

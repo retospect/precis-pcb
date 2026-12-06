@@ -11,11 +11,8 @@ This is form 1, first released in 0.2.0; `head.json`, `trace.json` and
 the field `frame` of a part are optional additions of 0.3.0. It is read
 and written by
 `precis_pcb.design_files` and
-`precis_pcb.docstore`, which import nothing of precis. The plugin still
-keeps its designs in the database: `precis pcb export-files` writes a stored
-design in this form, and `precis_pcb.design_ops` works on a design in this
-form without a database (see "Working on a design in files"). No command
-reads the form back into the database.
+`precis_pcb.docstore`, which import nothing of precis. The plugin stores designs in this form. `precis pcb export-files` copies
+current documents to a directory. `precis_pcb.design_ops` works directly on them.
 
 Form 1 changes in place: nothing was published with it. The form now
 carries catalogue facts in optional `parts.json` and stored generator output
@@ -363,7 +360,7 @@ dot are not documents.
 ```
 python -m precis_pcb.design_files from-script SCRIPT --root DIR [--slug NAME] [--title TEXT]
 python -m precis_pcb.design_files show [SLUG] --root DIR
-precis pcb export-files --root DIR [SLUG ...]
+precis pcb export-files ROOT --from SOURCE [--force] [SLUG ...]
 ```
 
 `from-script` runs a board script and writes its design: `board.json`,
@@ -372,13 +369,14 @@ beside it. The design goes through a store in memory first (`round_trip`). `show
 and says what the design holds and what is stale; without a slug it lists
 the designs. Neither needs precis.
 
-`export-files` is the plugin's (`precis_pcb.export_files`): it reads designs
-from the database and writes each in this form, every design or the named
-ones. A design that was deleted is written as its archive alone ("A retired
-design"). The session it reads through is read-only
-(`default_transaction_read_only`), so it cannot change the database. An
-earlier export of a design under the same root is replaced; files that are
-not of the form stay.
+`export-files` copies every current document of each selected design from
+the directory store SOURCE into ROOT, keeping its name. Without slugs it
+copies all designs, including archived designs. Use `--force` to replace
+an existing copy. Unrelated files in its directory stay in place.
+
+### Exports made by 0.2 and 0.3
+
+The earlier exporter mapped database rows to documents as follows.
 
 | In the database | In the files |
 |---|---|
@@ -592,19 +590,19 @@ unchanged, so putting it back still expands generators as a put always did.
 `label_spot`, `fixed_side` or `group_fixed`: they are keys of the part's
 row in `board.json` and are changed there.
 
-## A handler given a host
+## The PCB handler
 
-`PcbHandler(host=...)` reads and writes a design through the host
+`PcbHandler(host=...)` requires a host and reads and writes each design through it
 (`precis_pcb.host`): every view of one design, every operation of `put`,
-and the verbs `delete` and `link`. A write loads the design, applies the
-rules of the database path, and writes the documents and the head as one
+and the verbs `delete` and `link`. A write loads the design, validates the change, and writes the documents and the head as one
 unit, naming what it loaded. An unchanged batch or operation skips the
 document writes, including the head and change log. An applied proposal's
 `turn`, a recorded check and a note each count as a change even at the
 same design revision. The `place` job key uses the operation, the design
 number and the digest of the placement inputs and parameters. Repeating
-the request returns the existing job. A handler without a host works on
-the database as before.
+the request returns the existing job. A call without a host raises `BadInput`.
+
+The following differences are relative to 0.3.
 
 - An EasyEDA update compares the source with the loaded import, commits its parts, poses, rules, footprints and provenance in one `put`, and reports matched, merged and new nets and orphaned pads.
 - `board_batch(store, slug, host=host)` reads the batch, pins, footprint geometry, rules, environment and current planes into an annotated script batch.
@@ -652,14 +650,13 @@ the host's store. `pcb_argue` writes each answer to `notes.jsonl`. Both
 ask the host's model. `pcb_place` writes the poses and any slot assignment
 together, then the routing result in its own unit. Each write names the
 design the job loaded or last wrote. The job reports through its context.
-Jobs without a host still work on the database.
+Job dispatch requires a host on the context.
 
 A web app passes the same host to `precis_pcb.web.register(app, host=host)`
 and to the `PcbHandler(hub=hub, host=host)` in its dispatch runtime.
 Registration includes a fresh `make_router(host=host)`. The quest page
 calls `quest_board_panel(store, live_servers, host=host)` and
-`quest_board_declares_objectives(quest_meta)`. Callers that omit the host
-use the database.
+`quest_board_declares_objectives(quest_meta, host=host)`.
 
 A page loads the board by slug. The host gives it the design's number.
 The workbench, schematic, board picture, hover, downloads and board panel
@@ -693,7 +690,7 @@ The core can pass the host to the PCB kind hooks.
 - `checklist_bridge(*, host=None)` binds fingerprints, tool checks, anchor lookups and input revisions to the document reader. Part facts and selection decisions come from host records.
 - `auto_check_evaluators(*, host=None)` binds `placement_legal`, `route_complete` and `netlist_drc_clean` to the design named in the spec.
 - `quest_board_panel(store, live_servers, *, host=None)` reads the served designs from documents and their jobs, checklist and serving todos from host records.
-- `quest_board_declares_objectives(quest_meta)` reads only the quest's objectives.
+- `quest_board_declares_objectives(quest_meta, *, host=None)` reads only the quest's objectives.
 
 Differences for hooks on a migrated design include the following.
 

@@ -44,8 +44,6 @@ dependencies = [
     "scipy>=1.14",
     # Footprint fetch (EasyEDA), the JLCPCB order client, the upload door.
     "httpx>=0.27",
-    # The store operations and the snapshot/fork SQL.
-    "psycopg>=3.3.6",
 ]
 
 [project.optional-dependencies]
@@ -71,11 +69,6 @@ pcb = "precis_pcb.mcpd:Pcb"
 pcb_place = "precis_pcb.job_types.pcb_place:SPEC"
 pcb_argue = "precis_pcb.job_types.pcb_argue:SPEC"
 pcb_review = "precis_pcb.job_types.pcb_review:SPEC"
-
-# Ledger namespace `precis_pcb`. Empty today: the 15 sealed pcb migrations
-# stay in precis-mcp. New ones go in `precis_pcb/migrations/NNNN_name.sql`.
-[project.entry-points."precis.migrations"]
-precis_pcb = "precis_pcb.migrations"
 
 [project.entry-points."precis.skills"]
 precis_pcb = "precis_pcb.skills"
@@ -123,8 +116,7 @@ include = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# As precis-mcp: the suite is CPU-bound, each xdist worker gets its own
-# clone of the test database (precis.testing). `-n0` for a debugger.
+# Run CPU-bound tests on parallel workers. Use `-n0` for a debugger.
 addopts = "-n auto --max-worker-restart=0"
 faulthandler_timeout = 600
 timeout = 300
@@ -140,7 +132,6 @@ force-exclude = true
 extend-exclude = [
     "scripts/**/*.mjs",
     "scripts/ci",
-    "scripts/pcb-loop",
     "scripts/test",
 ]
 

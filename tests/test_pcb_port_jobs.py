@@ -1,28 +1,22 @@
-"""Case inventory and opt-in database recorder for the three job dispatches."""
+"""Compare job dispatches on the document host with their frozen answers."""
 
 import ast
 import hashlib
 import inspect
 import json
-import os
 import re
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
 from uuid import UUID
 
 import pytest
 
 from precis.workers.job_types import get_job_type
 from precis_pcb import resolved
-from precis_pcb.design_files import design_revision
 from precis_pcb.design_reader import RecordsRequired
-from precis_pcb.docstore import canonical_json
 from precis_pcb.job_types import _job_store, pcb_place
-from precis_pcb.session import content_hash
-from precis_pcb.session_store import load_snapshot
 from precis_pcb.topoplace.runstore import manifest_run_hash
 from tests.host_fixtures import job_recording_records as _records
 from tests.host_fixtures import memory_job as _memory_job
@@ -34,9 +28,6 @@ from tests.port_jobs import (
     JOB_OPEN,
     JOBS,
     LEFT_OUT,
-    dump_jobs,
-    job_before,
-    run_job,
 )
 from tests.port_reads import DESIGNS
 from tests.test_pcb_port_ops import _restore
@@ -153,20 +144,7 @@ def test_argument_and_review_cases_cover_answers_and_no_work():
     )
 
 
-_OUT = os.environ.get("PRECIS_PCB_JOBS_OUT")
-
-
-@pytest.mark.skipif(
-    not _OUT or not Path(_OUT).is_dir(),
-    reason="set PRECIS_PCB_JOBS_OUT to an output directory",
-)
-def test_the_jobs_are_recorded(store):
-    dump_jobs(store, Path(os.environ["PRECIS_PCB_JOBS_OUT"]))
-
-
-def _compare(
-    case, folder, records, meta, expected, after, *, board_id=None, recording=False
-):
+def _compare(case, folder, records, meta, expected, after, *, board_id=None):
     host = _host(meta, records)
     slug = meta["slug"]
     docs = host.documents()
@@ -193,7 +171,7 @@ def _compare(
             _clock(patch, "precis_pcb.design_jobs", note["at"])
         if "snapshot_time" in JOB_DIFFERS.get(case.name, ()):
             _clock(patch, "precis_pcb.design_jobs", after["snapshots/0001.json"]["at"])
-        actual = _memory_job(host, records, case, meta, persist=not recording)
+        actual = _memory_job(host, records, case, meta)
     got = _documents(docs, slug)
     assert got == after
     # Export heads describe fresh exports. Check the actual lineage from the
@@ -234,7 +212,7 @@ def _compare(
         manifest["board_hash"] = _graph_hash(graph)
         manifest["run_hash"] = manifest_run_hash(manifest)
         other_platform = False
-        if recording and case.name in JOB_OPEN:
+        if case.name in JOB_OPEN:
             rings = files["masks.json"]["via_prevent"]
             recorded = reference["masks.json"]["via_prevent"]
             if rings != recorded:
@@ -308,7 +286,6 @@ def test_documents_job_as_the_recording(case):
         board_id=meta["board_id"]
         if "board_number" in JOB_DIFFERS.get(case.name, ())
         else None,
-        recording=True,
     )
     if records is not None:
         assert not records.unexpected
@@ -331,155 +308,6 @@ def test_documents_job_as_the_recording(case):
         ] == inserts
 
 
-def _translate_job(expected, source, twin, snapshots, fixed_ids):
-    """Replace identities where the job prints them and in hashes that consume them."""
-    old, new = source["ref_id"], twin["ref_id"]
-    # Slugs occur in prompts and summary.txt as well as ordinary messages.
-    expected = json.loads(json.dumps(expected).replace(source["slug"], twin["slug"]))
-    for request in expected["requests"]:
-        assert request["ref_id"] == old
-        request["ref_id"] = new
-    for event in expected["events"]:
-        if event["call"] == "record_failure":
-            event["message"] = re.sub(
-                rf"\bref_id={old}\b", f"ref_id={new}", event["message"]
-            )
-        kwargs = event.get("kwargs", {})
-        if record := kwargs.get("run_record"):
-            assert record["params"] == source["params"]
-            for field, snapshot in zip(
-                ("input_digest", "result_digest"), snapshots, strict=True
-            ):
-                if record[field] is None:
-                    continue
-                state = snapshot.session_state()
-                assert record[field] == content_hash(
-                    snapshot.graph, source["params"], session_state=state
-                )
-                state["fixed_copper"] = [
-                    dict(r, fixed_id=fixed_ids[r["fixed_id"]])
-                    for r in state["fixed_copper"]
-                ]
-                record[field] = content_hash(
-                    snapshot.graph, twin["params"], session_state=state
-                )
-            record["params"] = twin["params"]
-            if "ripped_fixed_ids" in record:
-                record["ripped_fixed_ids"] = [
-                    fixed_ids[i] for i in record["ripped_fixed_ids"]
-                ]
-        if "topo_run" in kwargs:
-            manifest = kwargs["topo_run"]["files"]["manifest.json"]
-            assert manifest["job"] == f"jo{source['outside_before']['job']['id']}"
-            manifest["job"] = f"jo{twin['outside_before']['job']['id']}"
-    return expected
-
-
-def _translate_design(after, before, twin_before, source, twin, fixed_ids):
-    """Carry the twin's setup timestamps and row identities into the expected export."""
-    if not after:
-        return
-
-    def revision():
-        return design_revision(
-            after["board.json"], after["placement.json"], after.get("trace.json")
-        )
-
-    original_revision = revision()
-    board = after["board.json"]
-    if board["title"] == source["slug"]:
-        board["title"] = twin["slug"]
-    for row in after["placement.json"]["fixed_copper"]:
-        row["fixed_id"] = fixed_ids[row["fixed_id"]]
-    if "routes.json" in after:
-        assert after["routes.json"]["for"] == original_revision
-        after["routes.json"]["for"] = revision()
-    if "notes.jsonl" in after:
-        notes = [json.loads(line) for line in after["notes.jsonl"].splitlines()]
-        prior = before["notes.jsonl"].splitlines()
-        for i, (a, b) in enumerate(
-            zip(prior, twin_before["notes.jsonl"].splitlines(), strict=True)
-        ):
-            assert notes[i] == json.loads(a)
-            other = json.loads(b)
-            notes[i]["at"] = other["at"]
-            assert notes[i] == other
-        after["notes.jsonl"] = "".join(canonical_json(n) + "\n" for n in notes).encode()
-    prior_times = {}
-    for key in sorted(k for k in after if k.startswith("checks/")):
-        check = after[key]
-        if key in before:
-            prior_times[before[key]["at"]] = twin_before[key]["at"]
-            assert before[key]["run"] == check["run"]
-            check.update(at=twin_before[key]["at"], run=twin_before[key]["run"])
-            if check["findings"] == before[key]["findings"]:
-                # Left as it was. The twin's own findings can differ where
-                # the board draws its title, which is the slug.
-                check["findings"] = json.loads(json.dumps(twin_before[key]["findings"]))
-        for f in check["findings"]:
-            f["first_seen_at"] = prior_times.get(f["first_seen_at"], f["first_seen_at"])
-        if check["for"] is not None:
-            assert check["for"] == original_revision
-            check["for"] = revision()
-    for key in (k for k in after if k.startswith("snapshots/")):
-        assert after[key]["meta"]["job"] == source["outside_before"]["job"]["id"]
-        after[key]["meta"]["job"] = twin["outside_before"]["job"]["id"]
-
-
-@pytest.mark.parametrize("case", JOBS, ids=lambda c: c.name)
-def test_documents_job_as_the_database(store, tmp_path, case):
-    from precis.dispatch import Hub
-    from precis.jobs.checklist_sync import sync_all
-    from precis_pcb.checklists import checklists_dir
-    from precis_pcb.handler import PcbHandler
-    from tests.port_ops import _snapshot
-
-    assert sync_all(store, src_dir=checklists_dir())["status"] == "ok"
-    handler = PcbHandler(hub=Hub(store=store))
-    slug = "job-" + case.name
-    other = slug + "-twin"
-    _, source = job_before(handler, case, slug, tmp_path / "source")
-    _, twin = job_before(handler, case, other, tmp_path / "twin")
-    number = source["ref_id"]
-    before = _contents(tmp_path / "source/before" / slug)
-    twin_folder = tmp_path / "twin/before"
-    twin_before = _contents(twin_folder / other)
-
-    def fixed_by_geometry(contents):
-        return {
-            canonical_json({k: v for k, v in row.items() if k != "fixed_id"}): row[
-                "fixed_id"
-            ]
-            for row in contents.get("placement.json", {}).get("fixed_copper", [])
-        }
-
-    fixed = fixed_by_geometry(before)
-    twin_fixed = fixed_by_geometry(twin_before)
-    assert fixed.keys() == twin_fixed.keys()
-    fixed_ids = {number: twin_fixed[shape] for shape, number in fixed.items()}
-    start = load_snapshot(store, number) if case.job_type == "pcb_place" else None
-    board_id = None
-    if "board_number" in JOB_DIFFERS.get(case.name, ()):
-        original_graph = _topo_graph(store, number)
-        twin_graph = _topo_graph(store, twin["ref_id"])
-        board_id = twin_graph["board"]["board_id"]
-
-    expected = run_job(store, case, slug)
-    _snapshot(store, tmp_path / "after", [slug], {number: slug})
-    end = load_snapshot(store, number) if start else None
-    expected = _translate_job(expected, source, twin, (start, end), fixed_ids)
-    if board_id is not None:
-        manifest = _topo_files(expected)["manifest.json"]
-        assert manifest["board_hash"] == _graph_hash(original_graph)
-        assert manifest["run_hash"] == manifest_run_hash(manifest)
-        manifest["board_hash"] = _graph_hash(twin_graph)
-        manifest["run_hash"] = manifest_run_hash(manifest)
-
-    after = _contents(tmp_path / "after" / slug)
-    _translate_design(after, before, twin_before, source, twin, fixed_ids)
-    _compare(case, twin_folder, store, twin, expected, after, board_id=board_id)
-
-
 def test_job_reads_selection_decisions_as_the_reader_does():
     """A review's fingerprint of a part covers the decisions that selected
     it. They are links in the host's store, and the job reads them as the
@@ -490,18 +318,15 @@ def test_job_reads_selection_decisions_as_the_reader_does():
     assert JobEdit._decisions is ViewReader._decisions
 
 
-def test_job_without_host_uses_the_database():
-    store = Mock(spec=["get_ref"])
-    store.get_ref.return_value = None
-    ctx = SimpleNamespace(
-        store=store, meta={"params": {"pcb_ref_id": 73}}, record_failure=Mock()
-    )
-    spec = get_job_type("pcb_review")
-    spec.dispatch(ctx, spec)
-    store.get_ref.assert_called_once_with(kind="pcb", id=73)
-    ctx.record_failure.assert_called_once_with(
-        "pcb_review: no pcb design ref_id=73", failure_class="infra"
-    )
+def test_jobs_require_a_host():
+    from precis.errors import BadInput
+
+    for name in ("pcb_place", "pcb_argue", "pcb_review"):
+        spec = get_job_type(name)
+        with pytest.raises(
+            BadInput, match="pcb: this server gives the pcb kind no document store"
+        ):
+            spec.dispatch(SimpleNamespace(host=None), spec)
 
 
 def _standalone(case):

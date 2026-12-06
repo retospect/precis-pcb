@@ -13,8 +13,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    # The install step resolves precis-mcp and its dependencies; the tests
-    # that need no database take about two minutes on six workers.
+    # The full suite, slow tests included, is scripts/test.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -28,9 +27,6 @@ jobs:
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0
         with:
           version: "0.13.10"
-      # Each step below is a step of scripts/ci and nothing else, so the same
-      # checks run on a developer's machine. The full suite needs a database
-      # and precis-mcp's dev container (scripts/test); it does not run here.
       - name: Lint
         run: scripts/ci lint
       - name: Build the wheel and the sdist
@@ -41,5 +37,5 @@ jobs:
         run: scripts/ci install
       - name: Load the entry points
         run: scripts/ci entry-points
-      - name: The tests that need no database
+      - name: The tests that are not slow
         run: scripts/ci test

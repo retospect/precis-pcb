@@ -45,7 +45,7 @@ class _MissingBoard:
 
 
 def hook_store(store, host, number):
-    if host is None:
+    if isinstance(store, JobEdit) and store.ref_id == number:
         return store
     reader = JobEdit.for_number(host, store, number)
     return reader if reader is not None else _MissingBoard()

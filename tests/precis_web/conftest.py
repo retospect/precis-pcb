@@ -1647,7 +1647,27 @@ def runtime() -> FakeRuntime:
 
 
 @pytest.fixture
-def client(runtime: FakeRuntime, tmp_path) -> TestClient:
+def client(runtime: FakeRuntime, tmp_path, host, monkeypatch) -> TestClient:
+    from functools import partial
+
+    from precis import dispatch
+    from precis_pcb.web import register
+
+    monkeypatch.setattr(
+        "precis_web.plugins.load_web_plugins", lambda app: register(app, host=host)
+    )
+    lookup = dispatch.kind_hook
+
+    def bound_hook(kind, name):
+        hook = lookup(kind, name)
+        if kind == "pcb" and name in {
+            "quest_board_panel",
+            "quest_board_declares_objectives",
+        }:
+            return partial(hook, host=host)
+        return hook
+
+    monkeypatch.setattr(dispatch, "kind_hook", bound_hook)
     cfg = WebConfig(auth_required=False, corpus_dir=tmp_path)
     app = create_app(runtime=runtime, web_config=cfg)
     return TestClient(app)

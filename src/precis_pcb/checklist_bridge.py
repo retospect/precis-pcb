@@ -19,11 +19,11 @@ import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
-import precis_pcb.plugin  # noqa: F401  (attaches the pcb_* store operations)
 from precis.checklist.status import Fingerprint, ToolResult
 from precis_pcb.design_hooks import hook_store, verdict_reader
 from precis_pcb.design_reader import BoardGraphReader
 from precis_pcb.docstore import canonical_json
+from precis_pcb.host import require_host
 from precis_pcb.route_state import route_state
 
 #: How many offending names a tool result quotes before truncating.
@@ -243,11 +243,44 @@ def _current_input_revisions() -> dict[str, Any]:
     return {"margin:fixed-derating": _pcb_pkg.PASSIVE_MARGIN_REVISION}
 
 
+def checklist_statuses(store, *, items, verdicts, ref_id):
+    """Combine the host ledger with live tool verdicts on this design."""
+    from precis.checklist.status import ItemStatus, _ledger_status
+
+    bridge = PcbBridge(host=store.host)
+    statuses = []
+    for item in items:
+        verdict = verdicts.get(item["name"])
+        ledger = _ledger_status(
+            item,
+            verdict,
+            store=store,
+            ref_id=ref_id,
+            bridge=bridge,
+            caller_fingerprint=None,
+        )
+        tool = (
+            bridge.tool_check(store, ref_id, item["name"])
+            if item["decidability"] == "tool"
+            else None
+        )
+        if tool is None or ledger.status == "waived":
+            statuses.append(ledger)
+        else:
+            status = (
+                tool.verdict or f"not run ({tool.reason or 'checker could not fire'})"
+            )
+            statuses.append(
+                ItemStatus(item, verdict, status, "tool", dict(tool.evidence))
+            )
+    return statuses
+
+
 class PcbBridge:
     """:class:`precis.checklist.status.KindBridge` for ``pcb`` refs."""
 
     def __init__(self, *, host=None):
-        self.host = host
+        self.host = require_host(host)
 
     def fingerprint(
         self, store: Any, ref_id: int, anchors: Sequence[str]
@@ -313,11 +346,7 @@ class PcbBridge:
             from precis.vendor.datasheet_facts import facts_revision
 
             number = name[len("part:") :].strip().upper()
-            part_ref_id = (
-                store.part_ref_id(number)
-                if self.host is None
-                else self.host.catalog.record(number)
-            )
+            part_ref_id = self.host.catalog.record(number)
             return 0 if part_ref_id is None else facts_revision(store, part_ref_id)
         return _current_input_revisions().get(name)
 

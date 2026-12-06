@@ -62,6 +62,8 @@ RUN_RECORD_CODE_VERSION = 1
 #: A record is only consultable on a TERMINAL job — same tuple
 #: ``precis.workers._mint.JOB_TERMINAL_STATUSES`` keeps (duplicated here:
 #: ``precis_pcb`` may not reach up into ``precis.workers``).
+
+
 _TERMINAL = ("succeeded", "failed", "cancelled")
 
 
@@ -280,42 +282,6 @@ def _validate(
     return record
 
 
-def lookup(
-    store: Store, ref_id: int, op: str, digest: str, footprint: str
-) -> RunHit | None:
-    """The newest TERMINAL ``pcb_<op>`` job on ``ref_id`` whose run record
-    matches ``digest`` — on its idem key (the run's INPUT) or on the
-    record's ``result_digest`` (the run's OUTPUT) — AND whose part
-    identity still matches the resubmit's ``footprint`` digest
-    (:func:`footprint_fingerprint`). Unreadable records are skipped
-    newest-first, so a corrupt entry never shadows a good older one;
-    ``None`` = ordinary enqueue."""
-    idem_key = f"pcb_{op}:{ref_id}:{digest}"
-    with store.pool.connection() as conn:
-        rows = conn.execute(
-            "SELECT r.ref_id, r.meta->'run_record', "
-            "       (r.meta->>'idem_key' = %s) AS on_input "
-            "  FROM refs r "
-            " WHERE r.kind = 'job' AND r.retired_at IS NULL "
-            "   AND r.parent_id = %s "
-            "   AND r.meta ? 'run_record' "
-            "   AND (r.meta->>'idem_key' = %s "
-            "        OR r.meta->'run_record'->>'result_digest' = %s) "
-            "   AND EXISTS (SELECT 1 FROM ref_tags rt JOIN tags t USING (tag_id) "
-            "                WHERE rt.ref_id = r.ref_id "
-            "                  AND t.namespace = 'STATUS' "
-            "                  AND t.value = ANY(%s)) "
-            " ORDER BY r.ref_id DESC",
-            (idem_key, ref_id, idem_key, digest, list(_TERMINAL)),
-        ).fetchall()
-    for job_id, record, on_input in rows:
-        matched = "input" if on_input else "result"
-        valid = _validate(int(job_id), record, op, matched, footprint)
-        if valid is not None:
-            return RunHit(job_id=int(job_id), record=valid, matched=matched)
-    return None
-
-
 def poses_of(record: dict[str, Any]) -> dict[str, tuple[float, float, float]]:
     """The record's pose map as ``pcb_set_pose`` takes it — ``{refdes:
     (x, y, rot)}``; ``side`` rides :func:`sides_of` separately."""
@@ -387,7 +353,6 @@ __all__ = [
     "apply_record",
     "committed_record",
     "footprint_fingerprint",
-    "lookup",
     "placer_code_version",
     "poses_of",
     "refused_record",
