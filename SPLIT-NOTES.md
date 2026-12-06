@@ -735,6 +735,9 @@ sent to the coordinating session, and its first steps are 0.2.0, the branch
    the same reader; none does yet.
 
 The package still depends on precis-mcp and the plugin still keeps its
-designs in the database: 0.2.0 is not a file backend. Not started: the
-kind served from files (the release after 0.2.0) and the server on
-mcp-dispatch. No command reads the form back into the database.
+designs in the database: 0.2.0 is not a file backend, and neither is
+0.3.0, which moves the reads of a design onto documents for a handler that
+is given a host (none is given yet), adds `head.json` with `history` and
+`undo`, and completes the export (`trace.json`, the bindings of parts).
+Not finished: the kind served from documents (writes, jobs, web pages).
+Not started: the server on mcp-dispatch. No command reads the form back into the database.

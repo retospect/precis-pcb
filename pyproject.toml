@@ -4,9 +4,10 @@ build-backend = "hatchling.build"
 
 [project]
 name = "precis-pcb"
-# 0.2.0 is the branch `standalone`. CHANGELOG.md says what it is and what
-# it is not; 0.1.0 was the first release with code.
-version = "0.2.0"
+# 0.3.0 is the first part of the move of the kind onto documents: the
+# service still keeps its designs in the database. CHANGELOG.md says what
+# each release is and what it is not; 0.1.0 was the first with code.
+version = "0.3.0"
 description = "Printed circuit board design for an assistant: netlist, placement, routing, checks and fabrication output. The pcb kind of precis, as a plugin package."
 readme = "README.md"
 requires-python = ">=3.12"

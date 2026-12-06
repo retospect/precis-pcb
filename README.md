@@ -5,9 +5,9 @@ as a plugin package: an assistant authors a board as a netlist, places and
 routes it, checks it against a fabricator's rules and writes the fabrication
 files. The call surface is [mcp-dispatch](https://github.com/retospect/mcp-dispatch)'s.
 
-**Status: 0.2.0 (6 Dec 2026).** The code was moved out of precis-mcp on
-5 Dec 2026 and runs as a plugin of it. 0.2.0 needs precis-mcp 9.0.1 or
-later. 0.1.0 needs 9.0.0 or later, the first release that has the plugin
+**Status: 0.3.0 (6 Dec 2026).** The code was moved out of precis-mcp on
+5 Dec 2026 and runs as a plugin of it. 0.2.0 and 0.3.0 need precis-mcp
+9.0.1 or later. 0.1.0 needs 9.0.0 or later, the first release that has the plugin
 seams and no pcb kind of its own; beside an older precis-mcp the two write
 the same files.
 
@@ -15,7 +15,15 @@ the same files.
 (`precis pcb export-files`), the form of the files (`docs/design-files.md`)
 and work on them without a database (`precis_pcb.design_ops`). It is not a
 file backend: the kind that precis-mcp serves keeps its designs in the
-database, as in 0.1.0. The kind on files is the release after it.
+database, as in 0.1.0.
+
+0.3.0 is the first part of the move of the kind onto documents in a store
+that keeps earlier states: a design has a head document, `history` and
+`undo` read it, the export carries the trace of a board script and the
+bindings of its parts, and a handler that is given a host answers every
+view of a design from its documents. Nothing gives it a host yet, so the
+kind that precis-mcp serves still keeps its designs in the database.
+Writes, jobs and the web pages follow in later releases.
 `SPLIT-NOTES.md` has the details of the move.
 
 ## What is in it

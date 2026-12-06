@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.3.0 (6 Dec 2026)
+
+The first part of the move of the kind onto documents, and an export that
+carries all of a design. The kind `pcb` that precis-mcp serves reads and
+writes the database as in 0.2.0: nothing gives the handler a host yet, and
+without one it behaves as before. What is new for a service of today is
+the export: it now writes the trace of a board script (`trace.json`), the
+maker binding of a part and a `head.json`, so designs exported with 0.2.0
+are to be exported again before they are taken into a document store.
+
 - The construction trace of a board script is a document of the design,
   `trace.json`, and the export writes it: the trace the board's meta
   names, from the design's record or from the record of the job that ran

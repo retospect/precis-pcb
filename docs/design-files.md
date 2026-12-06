@@ -7,7 +7,9 @@ and `precis_pcb.design_files` reads and writes the form and checks every
 document against that schema. `examples/designs/blinky` is a worked design;
 `examples/designs/make.py` is how it was made.
 
-This is form 1, first released in 0.2.0. It is read and written by
+This is form 1, first released in 0.2.0; `head.json`, `trace.json` and
+the field `frame` of a part are optional additions of 0.3.0. It is read
+and written by
 `precis_pcb.design_files` and
 `precis_pcb.docstore`, which import nothing of precis. The plugin still
 keeps its designs in the database: `precis pcb export-files` writes a stored
