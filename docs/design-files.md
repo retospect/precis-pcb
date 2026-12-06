@@ -584,15 +584,55 @@ unchanged, so putting it back still expands generators as a put always did.
 `label_spot`, `fixed_side` or `group_fixed`: they are keys of the part's
 row in `board.json` and are changed there.
 
+## A handler given a host
+
+`PcbHandler(host=...)` reads and writes a design through the host
+(`precis_pcb.host`): every view of one design, every operation of `put`,
+and the verbs `delete` and `link`. A write loads the design, applies the
+rules of the database path, and writes the documents and the head as one
+unit, naming what it loaded. A handler without a host works on the
+database as before.
+
+What it does differently from the database:
+
+- A design's number is the host's. A design put under the slug of a
+  deleted one is a new thing with a new number, and no tag or link of the
+  old one comes back with the name.
+- `delete` removes the documents of the form. Their earlier versions and
+  the archive stay in the store. The host retires the thing when
+  `board.json` is gone; a reason goes to the host's store as the event
+  `agent/deleted`.
+- The search card is the host's, made from what `describe` gives. The
+  handler neither refreshes nor drops it.
+- `fork` copies the design and its outbound links and adds
+  `derived-from`. It does not copy the authors, the provider or the
+  ownership of the record, nor the creation time and the trust of a
+  copied link. The counts it reports leave out retired rows, older
+  snapshots and empty route rows.
+- `pin_remove` of a pin that was removed before the kept history answers
+  as for a pin that never was there.
+- A `move` that names a room by its database number is refused.
+- Copper is in the order of the documents (see above), so a check lists
+  the witnesses of one finding in that order.
+- Made anew on every run, and so never the database's: the run and the
+  times of a check, the time of a fork, the time an order went to the
+  cart, the number of a job, the numbers of fixed copper.
+- Tags, links, events, checklist items with their assignments and
+  verdicts, job records and part records are read and written in the
+  host's own store.
+
+The three job types and the web pages still work on the database.
+
 ## Not in form 1
 
 - Reading the form back into the database as a command. The batch of the
   documents goes to `put` as it is; the test of the export does so.
 - A meaning for what is under `archive/`: nothing reads it.
-- The other operations of `put(kind='pcb')` on files: the batch put with
-  its rules for extending a design, the pin and pad operations, `stackup`,
-  `footprint`, `part`, `corner_nuts`, `order`, `review`, `fork`, the
-  imports, the topo placer and every queued job, and the move of a part a
-  generator made.
+- The other operations of `put(kind='pcb')` from the command line on a
+  directory (`design_ops`): the batch put, the pin and pad operations,
+  `stackup`, `footprint`, `part`, `corner_nuts`, `order`, `review`, `fork`
+  and the imports run in a handler given a host (see above). The topo
+  placer, every queued job and the move of a part a generator made need
+  the database.
 - A lock held by an editor or by `git`. A writer that must not lose such a
   change passes the revision it read.

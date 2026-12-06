@@ -44,9 +44,11 @@ class Described:
     host's search reads, and the small facts a list of designs shows.
 
     An identity stays the same over the life of a design. The host keeps
-    it on the thing. None means the same design, as does a matching
-    identity, even when the thing was retired. A different string at the
-    same slug gives the design a new thing and leaves the old one retired.
+    it on the thing. For a live thing, None means the same design, as
+    does a matching identity. A retired thing is revived by a put only
+    for the same identity, and None is no identity: never revived by a
+    put. A different string at the same slug gives the design a new thing
+    and leaves the old one retired.
     """
 
     title: str
@@ -96,18 +98,22 @@ class Found(Protocol):
 class Things(Protocol):
     """The number of a design's thing, and the design of a number.
 
-    A slug is unique within this namespace. ``thing(slug)`` tells whether
-    it is taken. A thing gets its number when its design is first described.
-    Describing it again with the same identity or with None revives it if
-    retired, with its number, tags and links. If a described identity is
-    a string different from the one kept on the thing, the host retires
-    the old thing and gives the slug a new number. The old number still
+    A slug is unique among the live things of this namespace.
+    ``thing(slug)`` tells whether it is taken: a retired thing does not
+    take its slug. A thing gets its number when its design is first
+    described. A design described at the slug of a retired thing revives
+    it, with its number, tags and links, only when it gives the identity
+    kept on that thing. Identity None: never revived by a put. The design
+    is then a new thing with a new number, and no tag or link of the
+    retired one comes back with the name. If a described identity is a
+    string different from the one kept on a live thing, the host retires
+    the old thing and gives the slug a new number. A retired number still
     answers to ``slug_of``.
     """
 
     def thing(self, slug: str) -> int | None:
-        """The number of the thing of ``slug``, None when the slug never
-        had one."""
+        """The number of the live thing of ``slug``, None when the slug
+        has none."""
         ...
 
     def slug_of(self, number: int) -> str | None:
@@ -243,7 +249,7 @@ class _PcbNamespace:
     """The namespace of this kind. Every document ``<slug>/...`` is of the
     design ``<slug>``; a name of one segment is of no design. A design is
     there while it has its ``board.json``. Its identity is None, so a
-    design put under the slug of a removed design continues that thing."""
+    design put under the slug of a removed design is a new thing."""
 
     name = "pcb"
 

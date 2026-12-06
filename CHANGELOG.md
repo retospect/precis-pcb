@@ -8,7 +8,9 @@
   footprints, queues `datasheets` and `review` jobs through the host,
   records supplier orders in `order.json` and compares EasyEDA imports
   with stored boards. A fork starts its own history. Deleting a design
-  preserves its earlier document versions.
+  preserves its earlier document versions. A design put under the slug of
+  a deleted one is a new thing with a new number
+  (`docs/design-files.md`, "A handler given a host").
 
 - A host-backed `PcbHandler.put` creates and extends a design in one
   document write. It judges the batch before publishing it, keeps the

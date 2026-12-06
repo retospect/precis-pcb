@@ -68,11 +68,14 @@ def test_design_lifetime():
     documents.delete(board, expect=revision)
     assert host.retired(number)
     assert host.described(number) is None
-    assert documents.thing("blinky") == number and documents.slug_of(number) == "blinky"
+    assert documents.thing("blinky") is None and documents.slug_of(number) == "blinky"
+    # The identity of a design of this kind is None: a board written again
+    # under the slug is a new thing, and the retired one stays retired.
     documents.restore(board, revision, expect=None)
-    assert not host.retired(number)
-    assert documents.thing("blinky") == number and documents.slug_of(number) == "blinky"
-    assert host.described(number) == current
+    new = documents.thing("blinky")
+    assert new != number and host.retired(number) and not host.retired(new)
+    assert documents.slug_of(number) == documents.slug_of(new) == "blinky"
+    assert host.described(new) == current
 
 
 def test_names_and_absent_board():
@@ -119,21 +122,21 @@ class _TestNamespace:
 
 
 @pytest.mark.parametrize("retire_first", [False, True])
-@pytest.mark.parametrize("identity", ["original", None])
-def test_thing_keeps_its_identity(identity, retire_first):
+def test_thing_keeps_its_identity(retire_first):
     host = MemoryHost(_TestNamespace())
     docs = host.documents()
     board = "test/board.json"
-    original = {"title": "Original", "text": "", "identity": identity}
+    original = {"title": "Original", "text": "", "identity": "original"}
     docs.write_json(board, original, expect=None)
     old = docs.thing("test")
     assert old == 1
 
-    docs.delete(board, expect=ANY)
-    docs.write_json(board, {**original, "identity": None}, expect=None)
+    # Described with None while live: the same design.
+    docs.write_json(board, {**original, "identity": None}, expect=ANY)
     assert docs.thing("test") == old
-    assert not host.retired(old)
     docs.delete(board, expect=ANY)
+    assert docs.thing("test") is None and docs.slug_of(old) == "test"
+    # Described with the identity kept on the retired thing: revived.
     docs.write_json(board, original, expect=None)
     assert docs.thing("test") == old
     assert not host.retired(old)
@@ -143,6 +146,25 @@ def test_thing_keeps_its_identity(identity, retire_first):
     docs.write_json(board, {**original, "identity": "replacement"}, expect=ANY)
     new = docs.thing("test")
     assert new == 2 and not host.retired(new)
+    assert host.retired(old) and host.described(old) is None
+    assert docs.slug_of(old) == docs.slug_of(new) == "test"
+
+
+def test_identity_none_is_never_revived_by_a_put():
+    host = MemoryHost(_TestNamespace())
+    docs = host.documents()
+    board = "test/board.json"
+    plain = {"title": "Original", "text": "", "identity": None}
+    docs.write_json(board, plain, expect=None)
+    old = docs.thing("test")
+    docs.write_json(board, {**plain, "title": "Changed"}, expect=ANY)
+    assert docs.thing("test") == old
+
+    docs.delete(board, expect=ANY)
+    assert host.retired(old) and docs.thing("test") is None
+    docs.write_json(board, plain, expect=None)
+    new = docs.thing("test")
+    assert new is not None and new != old and not host.retired(new)
     assert host.retired(old) and host.described(old) is None
     assert docs.slug_of(old) == docs.slug_of(new) == "test"
 

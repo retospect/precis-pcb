@@ -250,13 +250,7 @@ def _compare(directory, case, records=None):
         live = set(list_designs(docs))
         assert live == {s for s in slugs if after[s]}
         for name in live:
-            number = identities[name][allocated[name]]
-            if "same_thing" in fields:
-                # The database gave the design put under a deleted slug a
-                # new record. The host keeps the thing of the slug.
-                assert allocated[name] and number != identities[name][0]
-                number = identities[name][0]
-            assert docs.thing(name) == number
+            assert docs.thing(name) == identities[name][allocated[name]]
         for name in before_slugs - live:
             allocated[name] += 1
         before_slugs = live
@@ -469,9 +463,10 @@ def test_recreated_slug_starts_a_new_history():
     number = docs.thing("pins")
     handler.delete(id="pins")
     handler.put(id="pins", title="Replacement")
-    # The identity of a design of this kind is None: the host revives the
-    # thing of the slug, with its number.
-    assert docs.thing("pins") == number
+    # The identity of a design of this kind is None: never revived by a
+    # put. The design is a new thing; the retired one keeps its number.
+    new = docs.thing("pins")
+    assert new is not None and new != number and host.retired(number)
     history = handler.get(id="pins", view="history").body.splitlines()
     assert len(history) == 1 and history[0].startswith("1 put ")
     assert docs.read(head.name, head.revision).data == head.data

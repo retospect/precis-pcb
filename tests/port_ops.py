@@ -642,9 +642,6 @@ OP_DIFFERS = {
     ("028-fork-edit", 1): {"fork_time"},
     ("028-fork-edit", 2): {"fork_time"},
     ("032-order-cart", 1): {"order_time"},
-    # The database gives a design put under a deleted slug a new record.
-    # On documents the host keeps the thing of the slug (identity None).
-    ("045-delete-recreate", 2): {"same_thing"},
     ("037-review-page", 1): {"job_id"},
     ("038-review-item", 1): {"job_id"},
 }

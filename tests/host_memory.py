@@ -50,7 +50,10 @@ class _Designs(MemoryStore):
 
     def thing(self, slug: str) -> int | None:
         with self._lock:
-            return self._numbers.get(slug)
+            number = self._numbers.get(slug)
+            if number is None or self._things[number].description is None:
+                return None
+            return number
 
     def slug_of(self, number: int) -> str | None:
         with self._lock:
@@ -111,10 +114,14 @@ class _Designs(MemoryStore):
                 number = self._numbers.get(slug)
                 if number is not None:
                     thing = self._things[number]
-                    if (
-                        description is None
-                        or description.identity is None
-                        or description.identity == thing.identity
+                    live = thing.description is not None
+                    # A live thing stays the design's while the identity
+                    # is None or the one kept. A retired thing is revived
+                    # only by the identity kept on it: None never is one.
+                    if description is None or (
+                        description.identity == thing.identity
+                        if description.identity is not None
+                        else live
                     ):
                         thing.description = description
                         continue
