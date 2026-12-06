@@ -78,12 +78,12 @@ from typing import TYPE_CHECKING, Any
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.responses import Response as RawResponse
+from mcp_dispatch_store import RevisionConflict
 
 from precis.errors import BadInput, NotFound
 from precis.utils.text import slugify
 from precis_pcb import argue
 from precis_pcb.design_web import ImportEdit, PageEdit
-from precis_pcb.docstore import RevisionConflict
 from precis_pcb.handler import EPRO_SHA_PREFIX, STALE_EDIT, PcbHandler
 from precis_pcb.host import require_host
 from precis_pcb.web import (

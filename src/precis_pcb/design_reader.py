@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
+from mcp_dispatch_store import canonical_json
+
 from precis_pcb import design_ops, generators, geom, local, route_state, rows
 from precis_pcb.capabilities import validate_class_voltage
 from precis_pcb.design_files import (
@@ -29,7 +31,6 @@ from precis_pcb.design_files import (
     write_design,
 )
 from precis_pcb.design_ops import _catalog, _current_routes, _kernel_batch
-from precis_pcb.docstore import canonical_json
 from precis_pcb.host import Catalog, Designs
 
 

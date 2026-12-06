@@ -6,6 +6,7 @@ import copy
 from typing import Any
 
 import pytest
+from mcp_dispatch_store import MemoryStore, canonical_json
 
 from precis_pcb import check_run, design_ops, generators
 from precis_pcb.design_files import (
@@ -16,7 +17,6 @@ from precis_pcb.design_files import (
     write_design,
 )
 from precis_pcb.design_reader import DesignReader
-from precis_pcb.docstore import MemoryStore, canonical_json
 
 from .test_pcb_declared_pins import _mini_design
 

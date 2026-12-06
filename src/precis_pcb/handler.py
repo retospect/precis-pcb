@@ -114,6 +114,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
+from mcp_dispatch_store import RevisionConflict
+
 from precis import batch_door, bom_nudge
 from precis.checklist.status import NOT_CHECKABLE
 from precis.config import load_config
@@ -218,7 +220,6 @@ from precis_pcb.design_reader import (
     RecordsRequired,
     ViewReader,
 )
-from precis_pcb.docstore import RevisionConflict
 from precis_pcb.footprint import fetch_footprint
 from precis_pcb.hooks import PcbKindHooks
 from precis_pcb.host import Designs, Host, require_host

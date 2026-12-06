@@ -81,7 +81,7 @@ class ArgumentEdit(OperationEdit):
         return self.design.routes
 
     def pcb_copper_replace(self, board_id, rows, *, conn):
-        from precis_pcb.docstore import canonical_json
+        from mcp_dispatch_store import canonical_json
 
         names = {i: name for name, i in self.pcb_net_ids(board_id).items()}
         self._route_result()["copper"] = sorted(

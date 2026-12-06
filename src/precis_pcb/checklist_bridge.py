@@ -19,10 +19,11 @@ import json
 from collections.abc import Callable, Sequence
 from typing import Any
 
+from mcp_dispatch_store import canonical_json
+
 from precis.checklist.status import Fingerprint, ToolResult
 from precis_pcb.design_hooks import hook_store, verdict_reader
 from precis_pcb.design_reader import BoardGraphReader
-from precis_pcb.docstore import canonical_json
 from precis_pcb.host import require_host
 from precis_pcb.route_state import route_state
 

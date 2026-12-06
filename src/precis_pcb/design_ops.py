@@ -1,6 +1,6 @@
 """Work on a pcb design that lives as files (``docs/design-files.md``).
 
-A design in a :class:`~precis_pcb.docstore.DocumentStore` is loaded, changed
+A design in a :class:`~mcp_dispatch_store.DocumentStore` is loaded, changed
 by one operation and written back, naming the revision it was read at: a
 design that was changed meanwhile is not overwritten. No database is read or
 written. Placing, routing and checking run in :mod:`precis_pcb.local`, the
@@ -43,6 +43,19 @@ from datetime import UTC, datetime
 from itertools import islice
 from typing import Any
 
+from mcp_dispatch_store import (
+    BadDocument,
+    Delete,
+    DirectoryStore,
+    Document,
+    DocumentMissing,
+    DocumentStore,
+    Restore,
+    RevisionConflict,
+    Write,
+    canonical_json,
+)
+
 from precis.errors import BadInput
 from precis.utils.units import parse_angle_deg
 from precis_pcb import drc as pcb_drc
@@ -73,18 +86,6 @@ from precis_pcb.design_files import (
     load_design,
     validate,
     write_design,
-)
-from precis_pcb.docstore import (
-    BadDocument,
-    Delete,
-    DirectoryStore,
-    Document,
-    DocumentMissing,
-    DocumentStore,
-    Restore,
-    RevisionConflict,
-    Write,
-    canonical_json,
 )
 from precis_pcb.rules import clearance_rule_problems
 
@@ -921,7 +922,7 @@ def run(
     """Load the design ``slug``, do one operation and write it back. The
     write names the revision the design was read at, so a design changed
     meanwhile is not overwritten
-    (:class:`~precis_pcb.docstore.RevisionConflict`). A store without history
+    (:class:`~mcp_dispatch_store.RevisionConflict`). A store without history
     records the operation in ``log.jsonl``. ``at`` gives its time (now by default)."""
     op = str(args.get("op") or "").strip()
     if op == "history":

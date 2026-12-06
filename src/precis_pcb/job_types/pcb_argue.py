@@ -61,6 +61,8 @@ from datetime import UTC, datetime
 from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
+from mcp_dispatch_store import RevisionConflict
+
 from precis.utils.notes import NoteSpec, open_questions
 from precis.workers.job_types import JobTypeSpec
 from precis.workers.registry import ServiceKind, ServiceSpec
@@ -72,7 +74,6 @@ from precis_pcb import resolved as pcb_resolved
 from precis_pcb import selectables as pcb_selectables
 from precis_pcb import session as pcb_session
 from precis_pcb.design_jobs import JobEdit, selectable_rows
-from precis_pcb.docstore import RevisionConflict
 from precis_pcb.host import require_host
 from precis_pcb.job_types import _changed, _job_store
 

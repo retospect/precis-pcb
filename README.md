@@ -26,7 +26,7 @@ copied independently with `precis pcb export-files ROOT --from SOURCE`.
 | `src/precis_pcb/data/` | Fabricator capabilities and profiles, the two review checklists, skill-eval cases, the schema of the design files. |
 | `src/precis_pcb/web/` | The pages under `/pcb`, their templates and scripts (served at `/ext/pcb/`). |
 | `examples/boards/` | Board scripts the tests build. |
-| `docs/design-files.md` | A pcb design as files: the documents, the revision rule, the store they are written through. `precis_pcb.design_files` and `precis_pcb.docstore` read and write the form and import nothing of precis; `precis pcb export-files` copies designs between directory stores; `precis_pcb.design_ops` moves, places, routes and checks a design in it without a database. |
+| `docs/design-files.md` | A pcb design as files: the documents, the revision rule, the store they are written through. `precis_pcb.design_files` and the package `mcp-dispatch-store` read and write the form and import nothing of precis; `precis pcb export-files` copies designs between directory stores; `precis_pcb.design_ops` moves, places, routes and checks a design in it without a database. |
 | `examples/designs/` | One worked design in that form (`blinky`) and the script that made it. |
 | `scripts/pcb-*` | Developer tools (batch to board script). |
 

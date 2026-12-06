@@ -1180,7 +1180,7 @@ def test_a_dry_run_update_reports_and_writes_nothing(
 def test_update_refuses_a_stale_import_edit(
     tiny_import, host, import_edit, host_snapshot
 ):
-    from precis_pcb.docstore import RevisionConflict
+    from mcp_dispatch_store import RevisionConflict
 
     slug = tiny_import.slug
     earlier = import_edit(slug)

@@ -11,7 +11,7 @@ This is form 1, first released in 0.2.0; `head.json`, `trace.json` and
 the field `frame` of a part are optional additions of 0.3.0. It is read
 and written by
 `precis_pcb.design_files` and
-`precis_pcb.docstore`, which import nothing of precis. The plugin stores designs in this form. `precis pcb export-files` copies
+the package `mcp-dispatch-store`, which import nothing of precis. The plugin stores designs in this form. `precis pcb export-files` copies
 current documents to a directory. `precis_pcb.design_ops` works directly on them.
 
 Form 1 changes in place: nothing was published with it. The form now
@@ -279,7 +279,7 @@ is left as it is.
 
 ## The store
 
-The form is written against an interface, `precis_pcb.docstore.DocumentStore`,
+The form is written against an interface, `mcp_dispatch_store.DocumentStore`,
 and not against a file system:
 
 - A document has a name: a relative path (`blinky/checks/0001.json`). A
@@ -326,7 +326,8 @@ and not against a file system:
 
 Two stores are written. `DirectoryStore` keeps each document as a file under
 a root and is not atomic: the files of a unit are replaced one after the
-other, under a lock. A file there whose path is not a legal name (a
+other, under a lock; a writer that waits more than 30 seconds for it gives up
+with `TimeoutError`. A file there whose path is not a legal name (a
 `README.md`, a file that starts with a dot) is not a document: it is not
 listed and it is left alone. A name that is a directory there cannot be
 written, whatever the directory holds. Its `history` is false. It lists
@@ -341,12 +342,11 @@ blob per record, the record's hash as the revision, a unit in one
 transaction) fits the interface and is not written here.
 
 The interface is meant to be the same in every package that keeps
-documents. `tests/docstore_contract.py` is its contract as one function,
-`check_store(make, api)`: `make()` gives a fresh, empty store and `api` is
-the module with `ANY`, `Write`, `Delete`, `Restore`, `Document`, `Version`
-and the four errors.
-It imports the standard library only and nothing of this package, so the
-file is copied as it is to where another store is built.
+documents; it is the package `mcp-dispatch-store` (MIT, standard library
+only), with a memory store, a directory store and the contract as one
+function, `mcp_dispatch_store.testing.check_store(make, api)`: `make()`
+gives a fresh, empty store and `api` is the module with `ANY`, `Write`,
+`Delete`, `Restore`, `Document`, `Version` and the four errors.
 
 On disk a JSON document is written with sorted keys, one member per line,
 and a list or an object on one line when it fits in 100 characters, so that

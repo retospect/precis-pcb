@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The document store is the package `mcp-dispatch-store` (0.1): the
+  interface, the memory and directory stores, canonical JSON and the
+  contract test `mcp_dispatch_store.testing.check_store`.
+  `precis_pcb.docstore` is gone; import from `mcp_dispatch_store`. One
+  behaviour differs: a directory store whose lock another writer holds
+  gives up with `TimeoutError` after 30 seconds, where the package's own
+  copy waited without limit.
+
 - PCB designs now live only in the host's document store. The database
   operations, migration entry point and database driver dependency are
   gone. The PCB command copies current documents with `export-files`.

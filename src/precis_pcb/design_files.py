@@ -3,7 +3,7 @@
 ``docs/design-files.md`` is the description for people;
 ``data/design-files.schema.json`` is the schema, and the loader and the
 writer here check every document against it. This module imports nothing of
-precis: it needs :mod:`precis_pcb.docstore` and, for one command only, the
+precis: it needs :mod:`mcp_dispatch_store` and, for one command only, the
 board-script API ``precis_geom.pcb``.
 
 The documents of the design ``<slug>``, all under the prefix ``<slug>/``:
@@ -66,7 +66,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
-from precis_pcb.docstore import (
+from mcp_dispatch_store import (
     ANY,
     BadDocument,
     Delete,
@@ -674,7 +674,7 @@ def write_design(
     ``expect`` says what the write replaces: :data:`ANY` whatever is there,
     None nothing (the design must not exist yet), or the design revision
     the stored design must be at. Otherwise
-    :class:`~precis_pcb.docstore.RevisionConflict`, and nothing is written.
+    :class:`~mcp_dispatch_store.RevisionConflict`, and nothing is written.
 
     With a revision expected, every document is also expected in the state
     it was read in. For a design that :func:`load_design` read from this
@@ -823,7 +823,7 @@ def remove_design(store: DocumentStore, slug: str, *, expect: Any) -> list[str]:
     that is not of the form (an ``out/gerbers.zip``).
 
     ``expect``: a loaded design (checks every loaded document version),
-    :data:`ANY`, or the design revision the stored design must be at (:class:`~precis_pcb.docstore.RevisionConflict` otherwise, and
+    :data:`ANY`, or the design revision the stored design must be at (:class:`~mcp_dispatch_store.RevisionConflict` otherwise, and
     nothing is removed).
 
     ``board.json`` goes first. A design is there when its ``board.json``
@@ -869,7 +869,7 @@ def write_archive(
 
     ``expect``: :data:`ANY` to replace whatever archive is there, None when
     there must be none yet
-    (:class:`~precis_pcb.docstore.RevisionConflict` otherwise). An archive
+    (:class:`~mcp_dispatch_store.RevisionConflict` otherwise). An archive
     has no revision of its own to expect.
 
     The archive holds what a design had where it lived before and what the

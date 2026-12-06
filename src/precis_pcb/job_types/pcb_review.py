@@ -32,6 +32,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
+from mcp_dispatch_store import RevisionConflict
+
 from precis.checklist.status import NOT_CHECKABLE
 from precis.errors import BadInput
 from precis.mcpd.verbcall import render_verb
@@ -39,7 +41,6 @@ from precis.workers.job_types import JobTypeSpec
 from precis.workers.registry import ServiceKind, ServiceSpec
 from precis_pcb import check_run, review
 from precis_pcb.checklist_bridge import MECH_ENV_CHECKLIST, MECH_ENV_INPUT, PcbBridge
-from precis_pcb.docstore import RevisionConflict
 from precis_pcb.host import require_host
 from precis_pcb.job_types import _changed, _job_store
 

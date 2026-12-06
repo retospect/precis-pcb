@@ -10,10 +10,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from mcp_dispatch_store import Delete, Write, canonical_json
 
 from precis.batch_door import BATCH_KEYS
 from precis_pcb.design_reader import RecordsRequired
-from precis_pcb.docstore import Delete, Write, canonical_json
 from tests.host_fixtures import recording_host as _host
 from tests.host_memory import MemoryHost
 from tests.port_data import recording

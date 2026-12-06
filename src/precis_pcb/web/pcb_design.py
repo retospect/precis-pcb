@@ -17,10 +17,11 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from mcp_dispatch_store import RevisionConflict
+
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis_pcb.design_web import PageEdit
-from precis_pcb.docstore import RevisionConflict
 from precis_pcb.handler import STALE_EDIT, PcbHandler
 
 VOLATILE = {"created_at", "updated_at", "generated_at", "fetched_at", "refreshed_at"}

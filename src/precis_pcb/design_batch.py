@@ -9,6 +9,8 @@ from contextlib import ExitStack, nullcontext
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from mcp_dispatch_store import canonical_json
+
 from precis.errors import BadInput
 from precis.utils.callform import render_verb
 from precis.utils.link_tag_ops import apply_tag_ops
@@ -38,7 +40,6 @@ from precis_pcb.design_files import (
     write_design,
 )
 from precis_pcb.design_reader import EditReader, RecordsRequired
-from precis_pcb.docstore import canonical_json
 
 
 def _pcb_environment_meta(meta: dict[str, Any] | None) -> dict[str, Any]:

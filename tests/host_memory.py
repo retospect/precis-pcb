@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from threading import RLock
 from typing import Any
 
-from precis_pcb.docstore import (
+from mcp_dispatch_store import (
     Delete,
     Document,
     DocumentMissing,
@@ -22,6 +22,7 @@ from precis_pcb.docstore import (
     Restore,
     Write,
 )
+
 from precis_pcb.host import NAMESPACE, Answer, Described, Found, Namespace
 
 

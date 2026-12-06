@@ -15,6 +15,17 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from mcp_dispatch_store import (
+    ANY,
+    Delete,
+    DirectoryStore,
+    Document,
+    DocumentStore,
+    MemoryStore,
+    RevisionConflict,
+    Write,
+    canonical_json,
+)
 
 from precis_pcb import design_files
 from precis_pcb.design_files import (
@@ -36,17 +47,6 @@ from precis_pcb.design_files import (
     validate,
     write_archive,
     write_design,
-)
-from precis_pcb.docstore import (
-    ANY,
-    Delete,
-    DirectoryStore,
-    Document,
-    DocumentStore,
-    MemoryStore,
-    RevisionConflict,
-    Write,
-    canonical_json,
 )
 from tests.workspaces._script import load_module
 
@@ -896,7 +896,7 @@ def test_the_two_modules_load_nothing_of_precis() -> None:
     probe = (
         "import sys, tempfile\n"
         "from precis_pcb.design_files import design_from_batch, load_design, write_design\n"
-        "from precis_pcb.docstore import DirectoryStore\n"
+        "from mcp_dispatch_store import DirectoryStore\n"
         "batch = {'components': [{'refdes': 'R1', 'x': 1.0, 'y': 2.0}], 'nets': [], 'connections': []}\n"
         "with tempfile.TemporaryDirectory() as root:\n"
         "    store = DirectoryStore(root)\n"
@@ -989,7 +989,7 @@ def test_the_worked_design_is_in_the_form() -> None:
 
 
 def _spelled(value: Any) -> str:
-    from precis_pcb.docstore import readable_json
+    from mcp_dispatch_store import readable_json
 
     return readable_json(value)
 

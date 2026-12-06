@@ -4,10 +4,11 @@ from contextlib import contextmanager, nullcontext
 from copy import copy, deepcopy
 from datetime import UTC, datetime
 
+from mcp_dispatch_store import BadName, check_name
+
 from precis_pcb.design_files import HEAD, LOG, Design
 from precis_pcb.design_jobs import ArgumentEdit, selectable_rows
 from precis_pcb.design_reader import EditReader
-from precis_pcb.docstore import BadName, check_name
 
 
 class PageEdit(ArgumentEdit):

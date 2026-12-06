@@ -10,12 +10,12 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+from mcp_dispatch_store import Delete, Write
 
 from precis.errors import BadInput
 from precis_pcb.design_files import design_revision, list_designs
 from precis_pcb.design_ops import OP_NAMES
 from precis_pcb.design_reader import RecordsRequired
-from precis_pcb.docstore import Delete, Write
 from tests.host_fixtures import MemoryHost
 from tests.host_fixtures import op_recording_records as _records
 from tests.host_fixtures import recording_host as _host

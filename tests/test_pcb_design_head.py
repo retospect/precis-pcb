@@ -3,6 +3,15 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from mcp_dispatch_store import (
+    ANY,
+    Delete,
+    DirectoryStore,
+    MemoryStore,
+    Restore,
+    RevisionConflict,
+    Write,
+)
 
 from precis.errors import BadInput
 from precis_pcb import design_ops
@@ -13,15 +22,6 @@ from precis_pcb.design_files import (
     round_trip,
     validate,
     write_design,
-)
-from precis_pcb.docstore import (
-    ANY,
-    Delete,
-    DirectoryStore,
-    MemoryStore,
-    Restore,
-    RevisionConflict,
-    Write,
 )
 from tests.test_pcb_design_ops import SLUG, _design
 

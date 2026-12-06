@@ -133,8 +133,9 @@ def test_a_put_judges_what_the_operations_would_have_judged(handler, host) -> No
 def test_copy_current_documents(tmp_path):
     import argparse
 
+    from mcp_dispatch_store import DirectoryStore
+
     from precis_pcb.cli import pcb
-    from precis_pcb.docstore import DirectoryStore
 
     parser = argparse.ArgumentParser()
     pcb.add_parser(parser.add_subparsers())

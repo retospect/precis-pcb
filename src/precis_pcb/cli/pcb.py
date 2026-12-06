@@ -6,8 +6,9 @@ import argparse
 import sys
 from pathlib import Path
 
+from mcp_dispatch_store import Delete, DirectoryStore, Write, check_name, is_json_name
+
 from precis_pcb.design_files import ARCHIVE, BOARD, _own
-from precis_pcb.docstore import Delete, DirectoryStore, Write, check_name, is_json_name
 
 
 def add_parser(sub: argparse._SubParsersAction) -> argparse.ArgumentParser:

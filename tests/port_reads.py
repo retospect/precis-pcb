@@ -9,8 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from mcp_dispatch_store import Write
+
 from precis.errors import PrecisError
-from precis_pcb.docstore import Write
 from precis_pcb.handler import PcbHandler
 from tests.host_memory import MemoryHost
 

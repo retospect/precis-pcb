@@ -25,6 +25,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from mcp_dispatch_store import ANY, DirectoryStore
+
 from precis_pcb import local
 from precis_pcb.design_files import (
     content_hash,
@@ -32,7 +34,6 @@ from precis_pcb.design_files import (
     load_design,
     write_design,
 )
-from precis_pcb.docstore import ANY, DirectoryStore
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE.parent / "boards" / "blinky_led" / "main.py"

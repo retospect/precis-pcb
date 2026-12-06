@@ -1,7 +1,7 @@
 """A design that lives as files is worked on without a database.
 
 ``precis_pcb.design_ops`` loads a design from a
-:class:`~precis_pcb.docstore.DocumentStore`, does one operation with the
+:class:`~mcp_dispatch_store.DocumentStore`, does one operation with the
 name and the argument keys of ``put(kind='pcb', op=...)``, and writes it
 back naming the revision it was read at. Placing, routing and checking run
 in the offline kernel. No test here opens a database.
@@ -19,6 +19,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from mcp_dispatch_store import (
+    DirectoryStore,
+    DocumentStore,
+    MemoryStore,
+    RevisionConflict,
+)
 
 import precis_geom.pcb as pcb
 from precis.errors import BadInput
@@ -29,12 +35,6 @@ from precis_pcb.design_files import (
     design_from_batch,
     load_design,
     write_design,
-)
-from precis_pcb.docstore import (
-    DirectoryStore,
-    DocumentStore,
-    MemoryStore,
-    RevisionConflict,
 )
 
 SLUG = "ops"

@@ -9,13 +9,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from mcp_dispatch_store import DirectoryStore
 
 from precis_geom import trace
 from precis_pcb import design_ops
 from precis_pcb import handler as pcb
 from precis_pcb.design_files import design_from_batch, write_design
 from precis_pcb.design_reader import RecordsRequired
-from precis_pcb.docstore import DirectoryStore
 from precis_pcb.handler import _VIEW_ALIASES
 from tests.host_memory import MemoryHost
 from tests.port_data import recording

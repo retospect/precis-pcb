@@ -3,11 +3,12 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import mcp_dispatch_store as docstore
 import pytest
+from mcp_dispatch_store import ANY, Delete, DirectoryStore, RevisionConflict, Write
+from mcp_dispatch_store.testing import check_store
 
-from precis_pcb import docstore
 from precis_pcb.design_files import load_design, write_design
-from precis_pcb.docstore import ANY, Delete, DirectoryStore, RevisionConflict, Write
 from precis_pcb.host import (
     NAMESPACE,
     Answer,
@@ -23,9 +24,6 @@ from precis_pcb.host import (
     Things,
 )
 from tests.host_memory import MemoryHost
-
-pytest.register_assert_rewrite("tests.docstore_contract")
-from tests.docstore_contract import check_store
 
 
 def test_document_contract():

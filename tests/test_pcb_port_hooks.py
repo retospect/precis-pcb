@@ -325,8 +325,9 @@ def test_recorded_routed_design_matches_both_document_hashes():
 
 
 def test_verdict_hashes_follow_document_content():
+    from mcp_dispatch_store import Write
+
     from precis_pcb.design_files import Design
-    from precis_pcb.docstore import Write
     from tests.host_fixtures import MemoryHost
 
     design = Design(

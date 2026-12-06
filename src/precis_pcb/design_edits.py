@@ -3,11 +3,12 @@
 from collections import Counter
 from typing import Any
 
+from mcp_dispatch_store import DocumentMissing
+
 from precis.errors import NotFound
 from precis_pcb import CAP_DIELECTRIC_RANK, PIN_CURRENT_ROLES, PIN_ETYPES, design_ops
 from precis_pcb import padplace as pcb_padplace
 from precis_pcb.design_batch import BatchEdit, apply_features
-from precis_pcb.docstore import DocumentMissing
 
 #: ``op='pins'`` (me692814 slice 2) — the
 #: pin-annotation dict's allowed keys. ``pad`` is deliberately absent:

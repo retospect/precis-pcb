@@ -1,6 +1,6 @@
 """What the kind asks of its host once a design is documents.
 
-A design is documents in a store (:mod:`precis_pcb.docstore`), each named
+A design is documents in a store (:mod:`mcp_dispatch_store`), each named
 ``<slug>/...``. Everything else the kind needs is the host's: the record of
 the design with its number, its tags, its links and the search, the parts
 catalogue, the queue of jobs, the language models. This module says what
@@ -35,8 +35,9 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+from mcp_dispatch_store import BadName, Document, DocumentStore, check_name
+
 import precis_pcb.design_files as files
-from precis_pcb.docstore import BadName, Document, DocumentStore, check_name
 
 
 @dataclass(frozen=True)
