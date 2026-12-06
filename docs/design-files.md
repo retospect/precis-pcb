@@ -620,6 +620,11 @@ What it does differently from the database:
 - Tags, links, events, checklist items with their assignments and
   verdicts, job records and part records are read and written in the
   host's own store.
+- The manifest of a topo run names its board by a hash over the graph
+  the job read. That graph has the number of the board row on the
+  database and the design's number on documents, so `board_hash` and the
+  `run_hash` over it differ between the two for the same design. A run
+  made on the database keeps the hashes it has.
 
 A job given a host finds its design by number and works on its documents.
 `pcb_review` writes a check under `checks/` and records its verdicts in
