@@ -1,6 +1,6 @@
 """Repeating the SAME ``put(kind='pcb', args={'op': ...})`` is a no-op
 (gr266041 follow-up): the enqueued ops collapse onto one job, and every
-inline op that writes state leaves the pcb tables and the design ref
+inline op that writes state leaves every design document and the head
 untouched on its second identical call.
 """
 
@@ -10,8 +10,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
-from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
 
 _DESIGN: dict[str, Any] = {
@@ -38,69 +36,31 @@ _STACKUP = [
 ]
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
+def test_enqueued_op_twice_is_one_job(
+    handler, seed_board, records, design, host_snapshot
+):
+    slug = "idem2-place"
+    number = seed_board(slug, _DESIGN)
+    before = design(slug)
+    first = handler.put(id=slug, args={"op": "place"})
+    assert design(slug).stored == before.stored
+    (job,) = records.recent_refs(["job"], parent_id=number, limit=None)
+    assert f"created job ref_id={job.id} " in first.body
+    after_first = host_snapshot()
+    second = handler.put(id=slug, args={"op": "place"})
+    assert f"existing job ref_id={job.id} " in second.body
+    assert host_snapshot() == after_first
 
-
-def _state(store: Any, ref_id: int) -> dict[str, Any]:
-    """Content of every ``pcb_*`` table (timestamps excluded -- a rewrite of
-    identical content is still a no-op for the design) plus the design
-    ref's row (its ``updated_at`` INCLUDED: a bumped ref is a new
-    revision) and the job-row count."""
-    out: dict[str, Any] = {}
-    with store.pool.connection() as conn:
-        tables = [
-            r[0]
-            for r in conn.execute(
-                "SELECT table_name FROM information_schema.tables "
-                "WHERE table_schema = current_schema() "
-                "AND table_name LIKE 'pcb\\_%' ORDER BY 1"
-            ).fetchall()
-        ]
-        for t in tables:
-            stamps = [
-                r[0]
-                for r in conn.execute(
-                    "SELECT column_name FROM information_schema.columns "
-                    "WHERE table_schema = current_schema() AND table_name = %s "
-                    "AND data_type LIKE 'timestamp%%'",
-                    (t,),
-                ).fetchall()
-            ]
-            row = conn.execute(
-                f"SELECT count(*), md5(coalesce(string_agg("
-                f"(to_jsonb(_t) - %s::text[])::text, '|' "
-                f"ORDER BY (to_jsonb(_t) - %s::text[])::text), '')) FROM {t} _t",
-                (stamps, stamps),
-            ).fetchone()
-            out[t] = tuple(row) if row else None
-        out["ref"] = conn.execute(
-            "SELECT title, meta::text, retired_at, updated_at FROM refs "
-            "WHERE ref_id = %s",
-            (ref_id,),
-        ).fetchone()
-        out["jobs"] = conn.execute(
-            "SELECT count(*) FROM refs WHERE kind = 'job' AND parent_id = %s",
-            (ref_id,),
-        ).fetchone()
-    return out
-
-
-@pytest.mark.parametrize("op", ["place"])
-@pytest.mark.db_only(
-    reason="repeated document operations publish another head revision"
-)
-def test_enqueued_op_twice_is_one_job(pcb, store, op):
-    slug = f"idem2-{op}"
-    pcb.put(id=slug, args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    pcb.put(id=slug, args={"op": op})
-    mid = _state(store, ref.id)
-    pcb.put(id=slug, args={"op": op})
-    assert _state(store, ref.id) == mid
-    assert mid["jobs"] == (1,)
+    # A title edit changes the design revision but leaves placement inputs alone.
+    handler.put(id=slug, title="New title")
+    assert design(slug).revision() != before.revision()
+    assert (
+        f"existing job ref_id={job.id} "
+        in handler.put(id=slug, args={"op": "place"}).body
+    )
+    changed = handler.put(id=slug, args={"op": "place", "seed": 42})
+    assert "created job ref_id=" in changed.body
+    assert len(records.recent_refs(["job"], parent_id=number, limit=None)) == 2
 
 
 _INLINE: list[tuple[str, dict[str, Any]]] = [
@@ -121,16 +81,27 @@ _INLINE: list[tuple[str, dict[str, Any]]] = [
 @pytest.mark.parametrize(
     ("op", "extra"), _INLINE, ids=[f"{o}-{i}" for i, (o, _) in enumerate(_INLINE)]
 )
-@pytest.mark.db_only(
-    reason="repeated document operations publish another head revision"
-)
-def test_inline_op_twice_changes_nothing(pcb, store, op, extra):
+def test_inline_op_twice_changes_nothing(handler, seed_board, host_snapshot, op, extra):
     slug = f"idem2-inline-{op}"
-    pcb.put(id=slug, args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
+    seed_board(slug, _DESIGN)
     args = {"op": op, **extra}
-    pcb.put(id=slug, args=args)
-    after_first = _state(store, ref.id)
-    pcb.put(id=slug, args=args)
-    assert _state(store, ref.id) == after_first
+    handler.put(id=slug, args=args)
+    after_first = host_snapshot()
+    handler.put(id=slug, args=args)
+    assert host_snapshot() == after_first
+
+
+def test_repeat_move_without_history_writes_nothing(
+    handler, host, seed_board, host_snapshot, monkeypatch
+):
+    docs = host.documents()
+    monkeypatch.setattr(docs, "history", False)
+    seed_board("no-history", _DESIGN)
+    move = {"op": "move", "refdes": "A", "fixed": "xy"}
+    handler.put(id="no-history", args=move)
+    after_first = host_snapshot()
+    monkeypatch.setattr(
+        docs, "apply", lambda changes: pytest.fail("unexpected document write")
+    )
+    handler.put(id="no-history", args=move)
+    assert host_snapshot() == after_first

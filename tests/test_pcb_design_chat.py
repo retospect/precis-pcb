@@ -155,9 +155,36 @@ def test_proposal_requires_explicit_canonical_apply_and_atomic_history(
         turn=turn.turn,
         shown=context["shown"]["snapshot"],
     )
-    assert not again.applied and "already applied" in (again.error or "")
+    assert not again.applied and again.error == "proposal already applied"
     assert page_edit(ref.slug).applied_turns() == {turn.turn: 1}
     assert document(ref.slug, "head.json") == applied_head
+
+
+@pytest.mark.parametrize("history", [True, False])
+def test_applied_turn_alone_is_a_change(
+    handler, host, page_edit, design, history, monkeypatch
+):
+    monkeypatch.setattr(host.documents(), "history", history)
+    hub, ref, context = _seed_page(handler, page_edit)
+    turn = proposal(hub, ref, context)
+    assert turn.valid
+    page = hub.store
+    before = page.design.revision()
+    page.commit(before, "move", turn=turn.turn)
+    saved = design(ref.slug)
+    assert saved.revision() == before
+    assert saved.head["turn"] == turn.turn
+    if not history:
+        assert saved.log[-1]["turn"] == turn.turn
+    again = design_turn.apply_proposal(
+        Hub(store=page_edit(ref.slug)),
+        kind="pcb",
+        slug=ref.slug,
+        turn=turn.turn,
+        shown=context["shown"]["snapshot"],
+    )
+    assert not again.applied and again.error == "proposal already applied"
+    assert design(ref.slug).stored == saved.stored
 
 
 @pytest.mark.parametrize(

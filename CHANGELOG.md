@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- With a host, repeating an unchanged PCB edit writes no documents, head or
+  log entry. Repeating `place` with the same inputs returns the same job.
+  `routes.json` keeps the optional per-net `note` so topo route summaries
+  count dangling nets separately.
+
 - With a host, `import_epro` commits an EasyEDA update in one `put` and
   reports its census. `board_batch` reads a design back for script emission
   with the refdes and net names in provenance comments.

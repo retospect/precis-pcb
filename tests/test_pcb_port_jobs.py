@@ -197,7 +197,7 @@ def _compare(
     got = _documents(docs, slug)
     assert got == after
     # Export heads describe fresh exports. Check the actual lineage from the
-    # loaded head, including separate writes with identical export content.
+    # loaded head for the units that changed documents.
     ops = []
     current = docs.revision(head)
     while current != previous:
@@ -206,14 +206,16 @@ def _compare(
         current = commit["previous"]
         assert current is not None or previous is None
     if case.job_type == "pcb_place":
-        if case.name == "001-place-groups-snap-align":
-            # Pose, align marks, and the two preferred-snap stamps.
-            units = ["place"] * 4
-        elif case.fails and case.name != "024-place-route-off-board":
+        if case.fails and case.name != "024-place-route-off-board":
             units = []
         else:
             units = ["place"]
-            if case.params.get("route") and not case.fails:
+            # A singleton produces neither copper nor failed route rows.
+            if (
+                case.params.get("route")
+                and not case.fails
+                and case.name != "025-place-route-singleton"
+            ):
                 units.append("route")
     elif case.job_type == "pcb_review":
         units = ["review"] if "new_run" in JOB_DIFFERS.get(case.name, ()) else []

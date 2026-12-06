@@ -199,6 +199,8 @@ class JobEdit(ArgumentEdit):
                         for k in ("tree", "topology", "layer_assign")
                     },
                 }
+                if row.get("note") is not None:
+                    routes[net]["note"] = row["note"]
                 written += 1
         return written
 

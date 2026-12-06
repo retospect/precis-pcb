@@ -185,6 +185,15 @@ def test_optional_trace_round_trips_and_changes_the_revision(
     assert path not in store.names()
 
 
+@pytest.mark.parametrize(
+    "row", [{"status": "realized", "note": "one pin"}, {"status": "realized"}]
+)
+def test_optional_route_note_round_trips(row):
+    design = _routed(_blinky())
+    design.routes["routes"]["LED_A"] = row
+    assert round_trip(design).routes["routes"]["LED_A"] == row
+
+
 def test_every_document_round_trips(store: DocumentStore) -> None:
     design = _blinky()
     design.script = "import precis_geom.pcb as pcb\n"

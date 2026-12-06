@@ -327,8 +327,8 @@ class OperationEdit(BatchEdit):
         self.committed = False
 
     def commit(self, before, op, *, turn=None):
-        # A queued operation publishes after validation and before its first
-        # job. The common dispatch exit also handles no-job and replay paths.
+        # Check the loaded state and publish any edits before the first job.
+        # The common dispatch exit also handles no-job and replay paths.
         if not self.committed:
             replaced = (
                 self.pending_footprints

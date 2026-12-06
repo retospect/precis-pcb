@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Iterable, Mapping
 from contextlib import nullcontext
+from dataclasses import fields
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -24,6 +25,7 @@ from precis_pcb.design_files import (
     content_hash,
     list_designs,
     load_design,
+    require_current_documents,
     write_design,
 )
 from precis_pcb.design_ops import _catalog, _current_routes, _kernel_batch
@@ -848,6 +850,17 @@ class ViewReader(BoardGraphReader):
 class EditReader(ViewReader):
     """The handler's edit surface over a private copy of one loaded design."""
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._loaded_content = self._content_hash()
+
+    def _content_hash(self):
+        # Design's comparable fields cover every document, including checks
+        # and notes outside the board revision. Compare their JSON values.
+        return content_hash(
+            {f.name: getattr(self.design, f.name) for f in fields(Design) if f.compare}
+        )
+
     def pcb_set_board_phase(self, ref_id, phase):
         self._one(ref_id)
         self.design.phase = phase
@@ -1001,6 +1014,15 @@ class EditReader(ViewReader):
                     lost[run] = stamp
             if stamp:
                 design_ops.project_check(check, stamp, revision, routed)
+        if (
+            turn is None
+            and not lost
+            and revision == before
+            and design.stored is not None
+            and self._content_hash() == self._loaded_content
+        ):
+            require_current_documents(self.documents, design)
+            return
         if lost or not self.documents.history:
             change = {
                 "op": op,
@@ -1014,6 +1036,7 @@ class EditReader(ViewReader):
                 change["turn"] = turn
             design.log.append(change)
         write_design(self.documents, design, expect=before, op=op, turn=turn)
+        self._loaded_content = self._content_hash()
 
 
 def _time(value: str | datetime | None) -> datetime | None:

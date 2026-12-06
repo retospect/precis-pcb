@@ -19,10 +19,7 @@ from typing import Any, cast
 
 import pytest
 
-from precis.dispatch import Hub
-from precis.store import Store
 from precis_pcb import DANGLING_NET_NOTE_PREFIX, check_run, drc
-from precis_pcb.handler import PcbHandler
 from precis_pcb.job_types import pcb_place
 from tests._pcb_outline import closed_outline
 from tests.host_fixtures import edit_design
@@ -485,61 +482,20 @@ _DANGLING: dict[str, Any] = {
 }
 
 
-class _FakeCtx:
-    def __init__(self, store: Store, *, params: dict[str, Any]) -> None:
-        self.store = store
-        ref = store.insert_ref(
-            kind="job",
-            slug=None,
-            title="pcb_place test",
-            meta={"executor": "job_inproc", "job_type": "pcb_place"},
-        )
-        self.ref_id = int(ref.id)
-        self.title = "pcb_place test"
-        self.meta: dict[str, Any] = {"params": params}
-        self.failures: list[tuple[str, str | None]] = []
-        self.summaries: list[tuple[str, str]] = []
-
-    def record_failure(self, reason: str, *, failure_class: str | None = None) -> None:
-        self.failures.append((reason, failure_class))
-
-    def append_chunk(self, kind: str, text: str) -> None:
-        self.summaries.append((kind, text))
-
-    def set_status(self, value: str) -> None:  # pragma: no cover — unused here
-        pass
-
-    def set_meta(self, **kw: Any) -> None:
-        self.meta.update(kw)
-
-    def is_cancel_requested(self) -> bool:  # pragma: no cover — unused here
-        return False
-
-
-def _seed(store: Store, slug: str, args: dict[str, Any]) -> int:
-    PcbHandler(hub=Hub(store=store)).put(id=slug, args=args)
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-    return int(ref.id)
-
-
-@pytest.mark.db_only(
-    reason="JobEdit.pcb_routes_write omits the dangling-net note needed for status and persisted tallies"
-)
 def test_topo_route_meta_counts_dangling_nets_apart(
-    store: Store, monkeypatch: pytest.MonkeyPatch
+    seed_board, place_context, board_reader, design, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """``realized`` counts routed nets only; the dangling net keeps its
     stored ``realized`` row but is tallied under ``dangling`` — in the
     job meta, the board's ``last_route`` and the summary line. A route
     that writes nothing reports the kept rows the same way."""
-    ref_id = _seed(store, "topo-dangling", _DANGLING)
-    ctx = _FakeCtx(store, params=_topo(ref_id, route=True, iters=200))
+    ref_id = seed_board("topo-dangling", _DANGLING)
+    ctx = place_context(_topo(ref_id, route=True, iters=200))
     _dispatch(ctx)
 
     assert not ctx.failures, ctx.failures
     route = ctx.meta["topo_run"]["route"]
-    status = {r["name"]: r for r in store.pcb_route_status(ref_id)}
+    status = {r["name"]: r for r in board_reader(ref_id).pcb_route_status(ref_id)}
     assert status["TP"]["status"] == "realized"
     assert status["TP"]["note"].startswith(DANGLING_NET_NOTE_PREFIX)
     routed = sum(1 for n in ("N1", "N2") if status[n]["status"] == "realized")
@@ -554,9 +510,7 @@ def test_topo_route_meta_counts_dangling_nets_apart(
         f"topo-route: 3 net(s) — {routed} realized, 1 dangling (nothing to "
         f"route), {failed} failed, "
     ) in _summary(ctx)
-    ref = store.get_ref(kind="pcb", id="topo-dangling")
-    assert ref is not None
-    last = ref.meta["last_route"]
+    last = design("topo-dangling").routes["last_route"]
     assert (last["realized"], last["dangling"], last["failed"]) == (routed, 1, failed)
 
     # An empty route result keeps the stored rows; the meta's `stored`
@@ -580,7 +534,7 @@ def test_topo_route_meta_counts_dangling_nets_apart(
         "route_design",
         lambda *a, **k: (empty, pcb_realize.RealizeResult((), (), ())),
     )
-    kept = _FakeCtx(store, params=_topo(ref_id, route=True, iters=200, seed=2))
+    kept = place_context(_topo(ref_id, route=True, iters=200, seed=2))
     _dispatch(kept)
     assert not kept.failures, kept.failures
     meta = kept.meta["topo_run"]["route"]

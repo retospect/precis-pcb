@@ -160,7 +160,9 @@ and which are allowed. In short:
 - **`routes.json`**: `form`, `for`, `routes` (per net: its status and what
   the router recorded; a net that is not listed is unrouted), `copper` (the
   copper rows the router produced), `planes` (the planes it assigned), and
-  optionally `last_route` (the summary of the run).
+  optionally `last_route` (the summary of the run). In form 1 each net may
+  also have a `note` with the router's reason for its status. Older records
+  can omit it. The topo route summary uses it to count dangling nets separately.
 - **`checks/<n>.json`**: `form`, `for`, `routes`, `run` (the run's name),
   `phase`, `scope`, `pads_only`, `at`, `findings` (a list of objects).
 - **`snapshots/<n>.json`**: `form`, `content_hash`, `pins`, `prior`, `meta`,
@@ -232,9 +234,9 @@ The export writes these:
 | `archive/ref.json` | `ref`: the design's row in `refs`, as the store gives it. The archived rows name it by `ref_id`. |
 | `archive/events.json` | Of a retired design only: `events`, the events precis recorded for it, oldest first, each as a line of `log.jsonl`. Absent when there is none. |
 
-So the archive has what the documents of the form leave out: retired rows,
-netlist snapshots before the latest, the note beside a net's route status,
-every id and every time. The rows of the live design are there a second
+The archive includes retired rows, netlist snapshots before the latest,
+every id and every time. The database export also keeps the route status
+notes there. The rows of the live design are there a second
 time.
 That is the price of a copy whose completeness is a list of columns and not
 an argument: `export_files.NOT_EXPORTED` names the columns of `pcb_` tables
@@ -596,8 +598,13 @@ row in `board.json` and are changed there.
 (`precis_pcb.host`): every view of one design, every operation of `put`,
 and the verbs `delete` and `link`. A write loads the design, applies the
 rules of the database path, and writes the documents and the head as one
-unit, naming what it loaded. A handler without a host works on the
-database as before.
+unit, naming what it loaded. An unchanged batch or operation skips the
+document writes, including the head and change log. An applied proposal's
+`turn`, a recorded check and a note each count as a change even at the
+same design revision. The `place` job key uses the operation, the design
+number and the digest of the placement inputs and parameters. Repeating
+the request returns the existing job. A handler without a host works on
+the database as before.
 
 - An EasyEDA update compares the source with the loaded import, commits its parts, poses, rules, footprints and provenance in one `put`, and reports matched, merged and new nets and orphaned pads.
 - `board_batch(store, slug, host=host)` reads the batch, pins, footprint geometry, rules, environment and current planes into an annotated script batch.
@@ -731,7 +738,7 @@ Differences for hooks on a migrated design include the following.
 - A gate message or tool result quotes the check's stored run ID. Export preserves it. An independently run check has its own ID.
 - A deleted design number gives the same answer as a number that never held a board. A surviving database check can report stale where documents report no run. Whole-board and mechanical hashes then describe an absent board.
 - Sandbox import keeps the trace in `trace.json`. The handler publishes the design and its head together. The host owns the search description and record identity. Import writes no trace chunk or search card.
-- Import at a retired slug receives a new thing number. Replaying a successful import publishes a new head even when the design content is identical.
+- Import at a retired slug receives a new thing number. Replaying a successful import with identical content writes nothing.
 
 ## Not in form 1
 

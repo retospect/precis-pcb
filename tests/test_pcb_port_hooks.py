@@ -284,7 +284,8 @@ def _compare_recording(case, folder):
             after = _contents(root)
             contents = _documents(docs, slug)
             assert contents == after
-            units = [] if case.refused else ["put"]
+            replayed = case.name == "050-import-new-replay" and i == 2
+            units = [] if case.refused or replayed else ["put"]
             if units:
                 assert docs.read(slug + "/head.json").json["previous"] == previous
                 assert docs.thing(slug) == meta["after_ref_id"]

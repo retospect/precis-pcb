@@ -577,8 +577,6 @@ def _compare(case, folder, meta, host, records, client):
             ("022-pin-schematic", 1): ["pin"],
             ("026-apply-move-picture", 3): ["move"],
             ("039-apply-twice", 2): ["move"],
-            ("034-op-place-picture", 1): ["place"],
-            ("035-op-review", 1): ["review"],
         }
         assert units == expected_units.get((case.name, index), [])
         if units:

@@ -440,20 +440,22 @@ def test_refused_link_constraint_keeps_the_head_and_edges():
 
 
 def test_stale_review_does_not_queue(monkeypatch):
+    from precis_pcb import review
+
     host = MemoryHost()
     case = next(c for c in OPS if c.name == "037-review-page")
     records = _records(case, {"catalog": {"availability": []}})
     handler = _handler(host, records)
     _pin_board(handler)
     docs = host.documents()
-    apply = docs.apply
+    queue = review.queue
 
-    def race(changes):
-        monkeypatch.setattr(docs, "apply", apply)
+    def race(*args, **kwargs):
+        pending = queue(*args, **kwargs)
         _handler(host).put(id="pins", title="Revised")
-        return apply(changes)
+        return pending
 
-    monkeypatch.setattr(docs, "apply", race)
+    monkeypatch.setattr(review, "queue", race)
     with pytest.raises(BadInput, match="shown snapshot changed; reload"):
         handler.put(id="pins", args={"op": "review"})
     assert not host.jobs.queued

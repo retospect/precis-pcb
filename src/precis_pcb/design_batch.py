@@ -772,6 +772,7 @@ class BatchEdit(EditReader):
             self._carry_title_checks()
             if self.before is None:
                 write_design(self.documents, self.design, expect=None, op="put")
+                self._loaded_content = self._content_hash()
             else:
                 self.commit(self.before, "put")
             self.ref_id = self.documents.thing(self.design.slug)

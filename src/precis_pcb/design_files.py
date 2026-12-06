@@ -801,6 +801,19 @@ def write_design(
     return revision
 
 
+def require_current_documents(store: DocumentStore, design: Design) -> list[str]:
+    """List the design's documents, refusing any change since it was loaded."""
+    assert design.stored is not None
+    prefix = _slug(design.slug) + "/"
+    there = _own(store, prefix)
+    for local in sorted(set(there) | design.stored.keys()):
+        expected = design.stored.get(local)
+        found = store.revision(prefix + local)
+        if found != expected:
+            raise RevisionConflict(prefix + local, expected, found)
+    return there
+
+
 def remove_design(store: DocumentStore, slug: str, *, expect: Any) -> list[str]:
     """Remove the design ``slug``: its documents of the form, as one unit
     of the store. Returns the names removed, none when the store has no
@@ -818,23 +831,21 @@ def remove_design(store: DocumentStore, slug: str, *, expect: Any) -> list[str]:
     leaves no design, and documents that belong to none; removing the
     design again removes those."""
     prefix = _slug(slug) + "/"
-    there = _own(store, prefix)
     expected: dict[str, Any] = {}
     if isinstance(expect, Design):
         if expect.slug != slug or expect.stored is None:
             raise ValueError("delete expects a design loaded from this slug")
         expected = expect.stored
-        for local in sorted(set(there) | set(expected)):
-            revision = store.revision(prefix + local)
-            if revision != expected.get(local):
-                raise RevisionConflict(prefix + local, expected.get(local), revision)
-    elif expect is not ANY:
-        if not isinstance(expect, str):
-            raise TypeError("expect= is a loaded design, a design revision or ANY")
-        at, found = _stored_revision(store, prefix)
-        if at != expect:
-            raise RevisionConflict(prefix + BOARD, expect, at)
-        expected = dict(found)
+        there = require_current_documents(store, expect)
+    else:
+        there = _own(store, prefix)
+        if expect is not ANY:
+            if not isinstance(expect, str):
+                raise TypeError("expect= is a loaded design, a design revision or ANY")
+            at, found = _stored_revision(store, prefix)
+            if at != expect:
+                raise RevisionConflict(prefix + BOARD, expect, at)
+            expected = dict(found)
     first = [local for local in (BOARD, PLACEMENT) if local in there]
     order = [*first, *(local for local in there if local not in first)]
     store.apply(
