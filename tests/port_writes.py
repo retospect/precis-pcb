@@ -150,18 +150,22 @@ WRITE_DIFFERS = {
 }
 
 
+def refusal_answer(exc: PrecisError) -> str:
+    lines = [f"REFUSED {type(exc).__name__}: {exc.cause}"]
+    nexts = [exc.next] if isinstance(exc.next, str) else exc.next or []
+    lines.extend(f"next: {hint}" for hint in nexts)
+    if exc.options:
+        lines.append("options: " + ", ".join(exc.options))
+    return "\n".join(lines)
+
+
 def write_answer(
     handler: PcbHandler, slug: str | None, call: dict[str, Any], *, verb: str = "put"
 ) -> str:
     try:
         return getattr(handler, verb)(id=slug, **call).body
     except PrecisError as exc:
-        lines = [f"REFUSED {type(exc).__name__}: {exc.cause}"]
-        nexts = [exc.next] if isinstance(exc.next, str) else exc.next or []
-        lines.extend(f"next: {hint}" for hint in nexts)
-        if exc.options:
-            lines.append("options: " + ", ".join(exc.options))
-        return "\n".join(lines)
+        return refusal_answer(exc)
 
 
 def dump_writes(store: Store, out: Path) -> None:
