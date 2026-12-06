@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A dispatch context with a host runs `pcb_review`, `pcb_argue` and
+  `pcb_place` on design documents. Checks, answer notes, placements,
+  slot assignments and routes are written against the head the job read.
+  The host supplies the model and keeps the checklist verdicts and job record.
+
 - A host-backed `PcbHandler` edits pins, parts, pads, mounting nuts and the
   stackup on design documents. It resolves title and tag edits, links and
   upload requests against those documents. It uses the host catalogue for

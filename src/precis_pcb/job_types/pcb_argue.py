@@ -71,6 +71,9 @@ from precis_pcb import profiles as pcb_profiles
 from precis_pcb import resolved as pcb_resolved
 from precis_pcb import selectables as pcb_selectables
 from precis_pcb import session as pcb_session
+from precis_pcb.design_jobs import JobEdit, selectable_rows
+from precis_pcb.docstore import RevisionConflict
+from precis_pcb.job_types import _changed, _job_store
 
 if TYPE_CHECKING:
     from precis.store import Store
@@ -223,10 +226,13 @@ def _catalogue(
             "pads": pads,
             "silkscreen": silk_draws,
         }
-        with store.pcb_view_tx() as conn:
-            from precis_pcb.snapshot import capture_raw
+        if isinstance(store, JobEdit):
+            tables = selectable_rows(design)
+        else:
+            with store.pcb_view_tx() as conn:
+                from precis_pcb.snapshot import capture_raw
 
-            tables = capture_raw(conn, slug)["tables"]
+                tables = capture_raw(conn, slug)["tables"]
     except Exception as exc:
         log.warning("pcb_argue: object catalogue failed for %s: %s", slug, exc)
         return {}
@@ -457,8 +463,8 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
     limit = int(params.get("limit") or _DEFAULT_LIMIT)
     only = str(params.get("question") or "").strip() or None
 
-    store = ctx.store
-    ref = store.get_ref(kind="pcb", id=pcb_ref_id)
+    store = _job_store(ctx, pcb_ref_id)
+    ref = store.get_ref(kind="pcb", id=pcb_ref_id) if store is not None else None
     if ref is None:
         ctx.record_failure(
             f"pcb_argue: no pcb design ref_id={pcb_ref_id}",
@@ -544,6 +550,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
                 vitals=vitals,
                 evidence=evidence,
                 ref_id=pcb_ref_id,
+                models=store.host.models if isinstance(store, JobEdit) else None,
             )
         except Exception as exc:
             # Same degrade as the web route: the question is on record,
@@ -556,15 +563,21 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
             continue
         a_name = argue.note_name("answer", answer, taken)
         taken.add(a_name)
-        store.pcb_note_insert(
-            pcb_ref_id,
-            name=a_name,
-            kind="answer",
-            body=answer,
-            re=q.name,
-            about=about,
-            origin="proposed",
-        )
+        try:
+            store.pcb_note_insert(
+                pcb_ref_id,
+                name=a_name,
+                kind="answer",
+                body=answer,
+                re=q.name,
+                about=about,
+                origin="proposed",
+            )
+        except RevisionConflict:
+            if not isinstance(store, JobEdit):
+                raise
+            _changed(ctx, store, "pcb_argue", "infra")
+            return
         answered += 1
 
     if not answered:

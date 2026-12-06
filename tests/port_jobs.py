@@ -6,6 +6,7 @@ import json
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -284,29 +285,34 @@ def _job(store, case, slug):
     return job
 
 
-def run_job(store, case: JobCase, slug: str) -> dict:
-    """Dispatch the prepared job synchronously and record the callback order."""
-    job = _job(store, case, slug)
+def job_context(store, job, case, *, host=None, persist=False):
+    """Record the callbacks in order. With a real job, also perform each callback."""
     events = []
     requests = []
     renewals = 0
 
     def append_chunk(kind, text):
         events.append({"call": "append_chunk", "kind": kind, "text": text})
-        _common.append_chunk(store, job.id, kind, text)
+        if persist:
+            _common.append_chunk(store, job.id, kind, text)
 
     def record_failure(message, **kwargs):
         events.append({"call": "record_failure", "message": message, "kwargs": kwargs})
-        _common.record_failure(store, job.id, message, gripe_rollback=None, **kwargs)
+        if persist:
+            _common.record_failure(
+                store, job.id, message, gripe_rollback=None, **kwargs
+            )
 
     def set_meta(**fields):
         events.append({"call": "set_meta", "kwargs": deepcopy(fields)})
-        with store.tx() as conn:
-            _common.set_meta(conn, job.id, **fields)
+        if persist:
+            with store.tx() as conn:
+                _common.set_meta(conn, job.id, **fields)
 
     def set_status(value):
         events.append({"call": "set_status", "value": value})
-        _common.set_status(store, job.id, value)
+        if persist:
+            _common.set_status(store, job.id, value)
 
     def renew():
         nonlocal renewals
@@ -314,7 +320,7 @@ def run_job(store, case: JobCase, slug: str) -> dict:
         events.append({"call": "renew_lease"})
         return True
 
-    ctx = DispatchContext(
+    fields = dict(
         store=store,
         ref_id=job.id,
         title=job.title,
@@ -341,17 +347,45 @@ def run_job(store, case: JobCase, slug: str) -> dict:
         assert case.model is not None, f"{case.name}: unexpected model call"
         return fake(req)
 
+    if host is None:
+        ctx = DispatchContext(**fields)
+    else:
+        ctx = SimpleNamespace(host=host, **fields)
+        ask = host.models.ask
+
+        def ask_host(**request):
+            events.append({"call": "model_request", "index": len(requests)})
+            requests.append(deepcopy(request))
+            assert case.model is not None, f"{case.name}: unexpected model call"
+            host.models.answers.append(fake(SimpleNamespace(**request)))
+            return ask(**request)
+
+        host.models.ask = ask_host
+
+    return (
+        ctx,
+        route,
+        lambda: dict(events=events, requests=requests, lease_renewals=renewals),
+    )
+
+
+def run_job(store, case: JobCase, slug: str) -> dict:
+    """Dispatch the prepared job synchronously and record the callback order."""
+    job = _job(store, case, slug)
+    ctx, route, result = job_context(store, job, case, persist=True)
     spec = get_job_type(case.job_type)
     assert spec is not None and spec.dispatch is not None
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr("precis.utils.llm.router.route", route)
         spec.dispatch(ctx, spec)
-    assert bool(requests) == (case.model is not None), case.name
+    recorded = result()
+    events = recorded["events"]
+    assert bool(recorded["requests"]) == (case.model is not None), case.name
     assert any(e["call"] == "record_failure" for e in events) == case.fails, (
         case.name,
         events,
     )
-    return {"events": events, "requests": requests, "lease_renewals": renewals}
+    return recorded
 
 
 def _outside(store, case, job):
@@ -434,7 +468,14 @@ def _json(path, value):
     )
 
 
-def _record(handler, case, slug, root):
+def _board_id(store, ref_id):
+    """The number of the design's board row. The topo manifest hashes it
+    with the graph, and documents have no such number."""
+    board = store.pcb_load(ref_id).get("board")
+    return None if board is None else int(board["board_id"])
+
+
+def job_before(handler, case, slug, root):
     # Each outer case owns a design. Save both dispatches of a sequence on
     # that identity, including the first verdict / flex-slot snapshot.
     previous_id = None
@@ -450,12 +491,19 @@ def _record(handler, case, slug, root):
     meta = {
         "slug": slug,
         "ref_id": ref_id,
+        "board_id": _board_id(store, ref_id),
         "params": job.meta["params"],
         "catalog": _catalog(store, parts=_part_numbers(store, ids, case.setup)),
         "outside_before": _outside(store, case, job),
     }
+    return job, meta
+
+
+def _record(handler, case, slug, root):
+    job, meta = job_before(handler, case, slug, root)
+    store = handler.store
     _json(root / "job.json", run_job(store, case, slug))
-    _snapshot(store, root / "after", [slug], ids)
+    _snapshot(store, root / "after", [slug], {meta["ref_id"]: slug})
     meta["outside"] = _outside(store, case, job)
     _json(root / "meta.json", meta)
     return job.id
@@ -467,3 +515,45 @@ def dump_jobs(store, out: Path) -> None:
         _record(
             PcbHandler(hub=Hub(store=store)), case, f"job-{case.name}", out / case.name
         )
+
+
+JOB_LIVE_ONLY = {
+    c.name: "The host owns the checklist, its assignment, items and verdicts."
+    for c in JOBS
+    if c.job_type == "pcb_review" and ("delete", {}) not in c.setup
+}
+JOB_OPEN = {
+    "004-place-route-after-slots": (
+        "Equal in the live comparison, where both paths run on one platform. "
+        "Against a recording made on another platform nine masks.json "
+        "via_prevent vertices differ in the last digit after the polygon "
+        "buffer, union and opening."
+    ),
+}
+
+JOB_DIFFERS = {
+    **{
+        c.name: {"new_run"}
+        for c in JOBS
+        if c.job_type == "pcb_review" and c.model is not None
+    },
+    **{
+        c.name: {"note_time"}
+        for c in JOBS
+        if c.job_type == "pcb_argue" and c.model and not c.fails
+    },
+    **{c.name: {"snapshot_time"} for c in JOBS if c == _SLOTS or c.previous == _SLOTS},
+}
+# The topo manifest hashes pcb_graph as the job read it, the number of the
+# board row with it. Documents have no board row: the reader gives the
+# design's number there. `board_hash` and the `run_hash` over it are
+# therefore never the database's. The comparison computes both for either
+# number (`meta.json` records the board row's) and holds the rest equal.
+for _name in (
+    "003-place-slots",
+    "004-place-route-after-slots",
+    "007-place-route-two-nets",
+    "024-place-route-off-board",
+    "025-place-route-singleton",
+):
+    JOB_DIFFERS.setdefault(_name, set()).add("board_number")

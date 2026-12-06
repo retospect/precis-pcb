@@ -296,20 +296,20 @@ def vitals(store: Any, ref_id: int) -> dict[str, Any]:
     }
 
 
-def _route_call(prompt_text: str, ref_id: int | None) -> str:
+def _route_call(prompt_text: str, ref_id: int | None, models=None) -> str:
     """One MEDIUM-tier call; the model's prose answer. Raises on transport
     failure or an empty reply — the caller degrades, this never does."""
-    from precis.utils.llm.router import LlmRequest, Tier, route
+    from precis.utils.llm.router import Tier
+    from precis_pcb.host import ask_model
 
-    res = route(
-        LlmRequest(
-            tier=Tier.MEDIUM,
-            source=LLM_SOURCE,
-            prompt=prompt_text,
-            max_usd=LLM_MAX_USD,
-            timeout_s=LLM_TIMEOUT_S,
-            ref_id=ref_id,
-        )
+    res = ask_model(
+        models,
+        tier=Tier.MEDIUM,
+        source=LLM_SOURCE,
+        prompt=prompt_text,
+        max_usd=LLM_MAX_USD,
+        timeout_s=LLM_TIMEOUT_S,
+        ref_id=ref_id,
     )
     if res.error:
         raise RuntimeError(res.error)
@@ -407,6 +407,7 @@ def act(
     vitals: dict[str, Any],
     evidence: list[str],
     ref_id: int | None = None,
+    models=None,
 ) -> str:
     """The job-side answer (``pcb_argue`` job): the gr335242 playbook
     prompt + the machinery's numbers, one MEDIUM-tier call."""
@@ -419,6 +420,7 @@ def act(
             evidence=evidence,
         ),
         ref_id,
+        models,
     )
 
 

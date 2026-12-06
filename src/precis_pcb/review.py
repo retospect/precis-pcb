@@ -379,20 +379,22 @@ def parse(text: str) -> Answer:
     )
 
 
-def ask(*, title: str, st: ItemStatus, evidence_text: str, ref_id: int) -> Answer:
+def ask(
+    *, title: str, st: ItemStatus, evidence_text: str, ref_id: int, models=None
+) -> Answer:
     """One fresh-context MEDIUM-tier call for one item. Raises on transport
     failure or an unparseable answer — the job counts it and moves on."""
-    from precis.utils.llm.router import LlmRequest, Tier, route
+    from precis.utils.llm.router import Tier
+    from precis_pcb.host import ask_model
 
-    res = route(
-        LlmRequest(
-            tier=Tier.MEDIUM,
-            source=LLM_SOURCE,
-            prompt=prompt(title=title, st=st, evidence_text=evidence_text),
-            max_usd=LLM_MAX_USD,
-            timeout_s=LLM_TIMEOUT_S,
-            ref_id=ref_id,
-        )
+    res = ask_model(
+        models,
+        tier=Tier.MEDIUM,
+        source=LLM_SOURCE,
+        prompt=prompt(title=title, st=st, evidence_text=evidence_text),
+        max_usd=LLM_MAX_USD,
+        timeout_s=LLM_TIMEOUT_S,
+        ref_id=ref_id,
     )
     if res.error:
         raise RuntimeError(res.error)

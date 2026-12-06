@@ -621,7 +621,13 @@ What it does differently from the database:
   verdicts, job records and part records are read and written in the
   host's own store.
 
-The three job types and the web pages still work on the database.
+A job given a host finds its design by number and works on its documents.
+`pcb_review` writes a check under `checks/` and records its verdicts in
+the host's store. `pcb_argue` writes each answer to `notes.jsonl`. Both
+ask the host's model. `pcb_place` writes the poses and any slot assignment
+together, then the routing result in its own unit. Each write names the
+design the job loaded or last wrote. The job reports through its context.
+Jobs without a host and the web pages still work on the database.
 
 ## Not in form 1
 

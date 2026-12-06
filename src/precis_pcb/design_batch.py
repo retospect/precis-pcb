@@ -894,7 +894,7 @@ class BatchEdit(EditReader):
         # A replay writes its poses and copper into this private batch.
         return nullcontext()
 
-    def pcb_set_pose(self, ref_id, poses, *, meta, conn):
+    def pcb_set_pose(self, ref_id, poses, *, meta=None, conn):
         present = {c["refdes"] for c in self.design.board["components"]}
         for rd in poses.keys() & present:
             x, y, rot = poses[rd]
@@ -902,7 +902,7 @@ class BatchEdit(EditReader):
             changes = {} if lock in ("both", "xy") else {"x": x, "y": y}
             if lock not in ("both", "rot"):
                 changes["rot"] = rot
-            self.pcb_move_instance(ref_id, rd, **changes)
+            self.pcb_move_instance(ref_id, rd, conn=conn, **changes)
         if meta is not None:
             self.design.last_place = meta["last_place"]
         return len(poses.keys() & present)

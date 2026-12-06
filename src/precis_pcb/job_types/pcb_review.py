@@ -39,6 +39,9 @@ from precis.workers.job_types import JobTypeSpec
 from precis.workers.registry import ServiceKind, ServiceSpec
 from precis_pcb import check_run, review
 from precis_pcb.checklist_bridge import MECH_ENV_CHECKLIST, MECH_ENV_INPUT, PcbBridge
+from precis_pcb.design_jobs import JobEdit
+from precis_pcb.docstore import RevisionConflict
+from precis_pcb.job_types import _changed, _job_store
 
 if TYPE_CHECKING:
     from precis.workers.executors._context import DispatchContext
@@ -78,8 +81,8 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
     limit = int(params.get("limit") or _DEFAULT_LIMIT)
     only = str(params.get("item") or "").strip() or None
 
-    store = ctx.store
-    ref = store.get_ref(kind="pcb", id=pcb_ref_id)
+    store = _job_store(ctx, pcb_ref_id)
+    ref = store.get_ref(kind="pcb", id=pcb_ref_id) if store is not None else None
     if ref is None:
         ctx.record_failure(
             f"pcb_review: no pcb design ref_id={pcb_ref_id}", failure_class="infra"
@@ -129,6 +132,11 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
             erc=True,
             record=True,
         )
+    except RevisionConflict:
+        if not isinstance(store, JobEdit):
+            raise
+        _changed(ctx, store, "pcb_review", "infra")
+        return
     except BadInput as exc:
         ctx.record_failure(f"pcb_review: {slug}: {exc}", failure_class="infra")
         return
@@ -150,7 +158,11 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
             return
         try:
             answer = review.ask(
-                title=title, st=st, evidence_text=evidence_text, ref_id=pcb_ref_id
+                title=title,
+                st=st,
+                evidence_text=evidence_text,
+                ref_id=pcb_ref_id,
+                models=store.host.models if isinstance(store, JobEdit) else None,
             )
             lines.append(
                 review.record(

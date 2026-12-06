@@ -20,3 +20,19 @@ import precis.workers.registry  # noqa: F401
 
 # The executors call the pcb_* store operations.
 import precis_pcb.plugin  # noqa: F401
+
+
+def _job_store(ctx, number):
+    host = getattr(ctx, "host", None)
+    if host is None:
+        return ctx.store
+    from precis_pcb.design_jobs import JobEdit
+
+    return JobEdit.for_number(host, ctx.store, number)
+
+
+def _changed(ctx, store, name, failure_class):
+    ctx.record_failure(
+        f"{name}: {store.design.slug} changed while the job ran; nothing written",
+        failure_class=failure_class,
+    )

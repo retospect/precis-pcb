@@ -54,6 +54,9 @@ from precis_pcb import resolved as pcb_resolved
 from precis_pcb import run_record as pcb_run_record
 from precis_pcb import session as pcb_session
 from precis_pcb import session_store as pcb_session_store
+from precis_pcb.design_jobs import JobEdit, write_unit
+from precis_pcb.docstore import RevisionConflict
+from precis_pcb.job_types import _changed, _job_store
 from precis_pcb.optimize import (
     PLACE_ITERS,
     PLACE_ONLY_SCHEDULE,
@@ -852,6 +855,7 @@ def _topo_route(
     pcb_ref_id: int,
     label_spots: dict[str, str] | None = None,
     out_files: dict[str, Any] | None = None,
+    store=None,
 ) -> tuple[str, dict[str, Any]]:
     """The topo route half of a ``placer='topo'`` run (slice-5 ruling:
     place and route are ONE job — the pose commits above, then the same
@@ -925,7 +929,9 @@ def _topo_route(
     layers = [str(layer.get("name")) for layer in ir.stackup]
     outline = pcb_session.outline_from_features(features or [])
     keepouts = pcb_session.keepouts_from_features(features or [])
-    loaded = ctx.store.pcb_load(pcb_ref_id)
+    if store is None:
+        store = _job_store(ctx, pcb_ref_id)
+    loaded = store.pcb_load(pcb_ref_id)
     net_rules = pcb_session.route_net_rules(loaded, capability)
     # gr524334: the siting walk's fallback dia/drill pair — the fab
     # minimum, tried when a net's rule via (the comfortable house
@@ -1248,7 +1254,7 @@ def _topo_route(
 
     # pcb_copper.net_id is a real FK — the IR-local net int resolves back
     # to the DB net_id by name (the deleted pcb_route's own join, verbatim).
-    db_net_ids = ctx.store.pcb_net_ids(pcb_ref_id)
+    db_net_ids = store.pcb_net_ids(pcb_ref_id)
     copper_rows: list[dict[str, Any]] = []
     for t in rres.tracks:
         db_id = db_net_ids.get(str(ir.net_name[t.net_id]))
@@ -1333,7 +1339,7 @@ def _topo_route(
     # the bench then counted as a clean 0). Non-failure rows stay put:
     # a 'sketched'/'realized' overwrite would contradict the kept copper.
     failed_rows = {k: r for k, r in rows.items() if r["status"] == "failed"}
-    with ctx.store.tx() as conn:
+    with write_unit(store, "route") as conn:
         # The kept shoved pose commits inside the copper transaction
         # (gr541685): a routes-write raise rolls the pose back with the
         # copper, and a no-copper run keeps the anneal pose the stored
@@ -1341,7 +1347,7 @@ def _topo_route(
         # written — ``pcb_set_pose``'s per-axis ``fixed`` guard applies
         # either way, but x/y is all the shove changed.
         n_pose = (
-            ctx.store.pcb_set_pose(
+            store.pcb_set_pose(
                 pcb_ref_id,
                 {
                     str(ir.instance_refdes[i]): (
@@ -1363,15 +1369,15 @@ def _topo_route(
             else 0
         )
         n_copper = (
-            ctx.store.pcb_copper_replace(int(board_id), copper_rows, conn=conn)
+            store.pcb_copper_replace(int(board_id), copper_rows, conn=conn)
             if copper_rows
             else 0
         )
         n_routes = (
-            ctx.store.pcb_routes_write(pcb_ref_id, int(board_id), rows, conn=conn)
+            store.pcb_routes_write(pcb_ref_id, int(board_id), rows, conn=conn)
             if copper_rows
             else (
-                ctx.store.pcb_routes_write(
+                store.pcb_routes_write(
                     pcb_ref_id, int(board_id), failed_rows, conn=conn
                 )
                 if failed_rows
@@ -1382,7 +1388,7 @@ def _topo_route(
         # stamping it over a run whose rows were skipped would make
         # route-status narrate a different run than its table shows.
         if copper_rows:
-            ctx.store.pcb_last_route_merge(
+            store.pcb_last_route_merge(
                 pcb_ref_id,
                 {
                     "realized": n_realized,
@@ -1570,14 +1576,14 @@ def _topo_route(
     if not copper_rows:
         stored = Counter(
             route_summary_status(r["status"], r.get("note"))
-            for r in ctx.store.pcb_route_status(pcb_ref_id)
+            for r in store.pcb_route_status(pcb_ref_id)
         )
         meta["stored"] = {
             "realized": stored["realized"],
             "dangling": stored[ROUTE_DANGLING],
             "tracks": sum(
                 1
-                for c in ctx.store.pcb_copper_list(int(board_id))
+                for c in store.pcb_copper_list(int(board_id))
                 if c.get("ctype") == "track" and not c.get("fixed")
             ),
         }
@@ -1619,6 +1625,7 @@ def _run_record_poses(ir: PcbIR) -> dict[str, dict[str, Any]]:
 
 def _stamp_committed_record(
     ctx: DispatchContext,
+    store,
     *,
     pcb_ref_id: int,
     placer: str,
@@ -1637,7 +1644,7 @@ def _stamp_committed_record(
     this run left behind hits on it (``run_record.lookup``).
     ``placement_only`` marks a run that had no route stage (gr512900
     fix 4) — replay says "placement replayed; route not replayed"."""
-    after = pcb_session_store.load_snapshot(ctx.store, pcb_ref_id)
+    after = pcb_session_store.load_snapshot(store, pcb_ref_id)
     result_digest = pcb_session.content_hash(
         after.graph, params, session_state=after.session_state()
     )
@@ -1661,6 +1668,16 @@ def _stamp_committed_record(
 def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
     params = dict(ctx.meta.get("params") or {})
     pcb_ref_id = int(params["pcb_ref_id"])
+    store = _job_store(ctx, pcb_ref_id)
+    try:
+        _place(ctx, store, params, pcb_ref_id)
+    except RevisionConflict:
+        if not isinstance(store, JobEdit):
+            raise
+        _changed(ctx, store, "pcb_place", "non-convergence")
+
+
+def _place(ctx, store, params, pcb_ref_id):
     placer = str(params.get("placer") or "")
     # ``iters`` is the placer's budget either way — for 'topo' it is the
     # spec's eval-count effort (its own default 20000, mirroring
@@ -1686,17 +1703,22 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
     # One read of the graph and every surface the idem key hashes
     # (`load_snapshot`, the same call `_enqueue_op` digests); the resolved
     # snapshot is job-written, not hashed, so it stays a separate read.
-    design = pcb_session_store.load_snapshot(ctx.store, pcb_ref_id)
-    pcb_session.require_layout_ready(
-        design.graph,
-        design.features or [],
-        board_id=pcb_ref_id,
-    )
-    netlist_snapshot = ctx.store.pcb_netlist_snapshot_latest(pcb_ref_id)
-    graph = pcb_resolved.apply(
-        design.graph,
-        _release_topo_slots(netlist_snapshot) if placer == "topo" else netlist_snapshot,
-    )
+    if store is None:
+        graph = {}
+    else:
+        design = pcb_session_store.load_snapshot(store, pcb_ref_id)
+        pcb_session.require_layout_ready(
+            design.graph,
+            design.features or [],
+            board_id=pcb_ref_id,
+        )
+        netlist_snapshot = store.pcb_netlist_snapshot_latest(pcb_ref_id)
+        graph = pcb_resolved.apply(
+            design.graph,
+            _release_topo_slots(netlist_snapshot)
+            if placer == "topo"
+            else netlist_snapshot,
+        )
     if not graph.get("instances"):
         ctx.record_failure(
             f"pcb_place: design (ref_id={pcb_ref_id}) has no instances to place",
@@ -1726,8 +1748,8 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
         # crossings, courtyard hulls) are all sub-instance geometry, so a
         # part placed against synthesized pin offsets is optimized against
         # a land pattern the board does not have.
-        footprints_by_lcsc=ctx.store.pcb_footprints_for(pcb_ref_id),
-        local_footprints_by_name=ctx.store.pcb_local_footprints_for(pcb_ref_id),
+        footprints_by_lcsc=store.pcb_footprints_for(pcb_ref_id),
+        local_footprints_by_name=store.pcb_local_footprints_for(pcb_ref_id),
         # Authored copper (a generator's plaza vias) the placer must keep
         # every solder land off — without it a part is free to land on a
         # via that existed before placement ran.
@@ -1800,8 +1822,8 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
         if gate_board_id is not None:
             footprints = pcb_session.footprints_by_refdes(
                 ir,
-                ctx.store.pcb_footprints_for(pcb_ref_id),
-                local_footprints_by_name=ctx.store.pcb_local_footprints_for(pcb_ref_id),
+                store.pcb_footprints_for(pcb_ref_id),
+                local_footprints_by_name=store.pcb_local_footprints_for(pcb_ref_id),
                 local_names_by_refdes=pcb_session.local_footprint_names_by_refdes(
                     graph
                 ),
@@ -1827,7 +1849,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
         floor_capability = None
     if floor_capability is not None:
         ir.net_clearance_floor_mm = pcb_session.net_clearance_floors(
-            ctx.store.pcb_load(pcb_ref_id), floor_capability
+            store.pcb_load(pcb_ref_id), floor_capability
         )
     # The "before" count is only a baseline when every part HAD a pose:
     # `placement_drc_findings` skips NaN-pose instances, so a never-placed
@@ -1854,7 +1876,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
             ir,
             footprints,
             pcb_session.rippable_fixed_copper(
-                fixed_rows, set(ctx.store.pcb_generators_for(pcb_ref_id))
+                fixed_rows, set(store.pcb_generators_for(pcb_ref_id))
             ),
         )
         if fixed_rows and footprints is not None
@@ -1903,13 +1925,13 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
                 graph=graph,
                 measures=design.measures,
                 features=features,
-                generators_rows=ctx.store.pcb_generators_for(pcb_ref_id),
+                generators_rows=store.pcb_generators_for(pcb_ref_id),
                 pads=pcb_realize.pads_for_ir(ir, layers, footprints),
                 copper=[
                     {**row, "net": row.get("net") or ""}
                     if row.get("fixed")
                     else {**row, "derived": True}
-                    for row in ctx.store.pcb_copper_list(int(gate_board_id))
+                    for row in store.pcb_copper_list(int(gate_board_id))
                     if row.get("fixed_id") not in gone
                 ],
                 layers=layers,
@@ -1938,7 +1960,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
     topo_result: Any = None
     result: Any = None
     if placer == "topo":
-        ref = ctx.store.get_ref(kind="pcb", id=pcb_ref_id)
+        ref = store.get_ref(kind="pcb", id=pcb_ref_id)
         # The stored board's sides, snapped before the first candidate
         # eval mutates ``ir`` — a candidate's side flips count toward
         # its moved set like the commit path's ``side_changes``.
@@ -2096,15 +2118,15 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
             "cost_after": round(result.cost_after, 4),
         }
     )
-    with ctx.store.tx() as conn:
-        moved = ctx.store.pcb_set_pose(
+    with write_unit(store, "place") as conn:
+        moved = store.pcb_set_pose(
             pcb_ref_id,
             pose,
             meta={"last_place": last_place},
             conn=conn,
         )
         for refdes, layer in side_changes.items():
-            ctx.store.pcb_move_instance(pcb_ref_id, refdes, layer=layer, conn=conn)
+            store.pcb_move_instance(pcb_ref_id, refdes, layer=layer, conn=conn)
         # The placer's label pins ride the same transaction: a pose write
         # without its pins would leave the silk pass honoring spots the
         # new placement never preserved (or stale pins from the previous
@@ -2114,15 +2136,15 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
         for inst in graph.get("instances") or []:
             refdes = str(inst.get("refdes") or "")
             if refdes:
-                ctx.store.pcb_move_instance(
+                store.pcb_move_instance(
                     pcb_ref_id, refdes, meta={"label_spot": None}, conn=conn
                 )
         for refdes, spot in label_spots.items():
-            ctx.store.pcb_move_instance(
+            store.pcb_move_instance(
                 pcb_ref_id, refdes, meta={"label_spot": spot}, conn=conn
             )
         n_ripped = (
-            ctx.store.pcb_fixed_copper_retire_ids(
+            store.pcb_fixed_copper_retire_ids(
                 int(gate_board_id), sorted(ripped), conn=conn
             )
             if ripped and gate_board_id is not None
@@ -2139,7 +2161,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
             and gate_board_id is not None
             and (slot_wiring or _has_topo_slots(netlist_snapshot))
         ):
-            ctx.store.pcb_netlist_snapshot_write(
+            store.pcb_netlist_snapshot_write(
                 int(gate_board_id),
                 content_hash=pcb_session.content_hash(design.graph, {}),
                 pins=_slot_snapshot_pins(ir, design.graph, slot_wiring),
@@ -2162,6 +2184,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
     if not (placer == "topo" and route):
         _stamp_committed_record(
             ctx,
+            store,
             pcb_ref_id=pcb_ref_id,
             placer=placer or "anneal",
             params=params,
@@ -2208,8 +2231,11 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
                     pcb_ref_id=pcb_ref_id,
                     label_spots=label_spots,
                     out_files=topo_files,
+                    store=store,
                 )
             except Exception as exc:
+                if isinstance(store, JobEdit) and isinstance(exc, RevisionConflict):
+                    raise
                 log.exception("pcb_place: topo route stage raised; placement kept")
                 route_error = f"{type(exc).__name__}: {exc}"
                 route_text = (
@@ -2231,6 +2257,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
         if route and not route_error:
             _stamp_committed_record(
                 ctx,
+                store,
                 pcb_ref_id=pcb_ref_id,
                 placer=placer or "anneal",
                 params=params,
@@ -2306,7 +2333,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
     # (`meta.snapped`, shown as `detail` by view='measures'); cleared for
     # every align the snap did not close this run.
     if any(spec.metric == "align" for spec in measures):
-        ctx.store.pcb_measures_mark_snapped(pcb_ref_id, result.snapped)
+        store.pcb_measures_mark_snapped(pcb_ref_id, result.snapped)
 
     # Preferred-number snap (op='place' snap=true): the pose write above
     # already persisted the snapped positions; this stamps WHY they moved
@@ -2314,7 +2341,7 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
     # an anneal landing. The stamp records the snapped pose — clearing it
     # is the author's call (`op='move'`), never this job's.
     for refdes, stamp in result.preferred_snapped.items():
-        ctx.store.pcb_move_instance(pcb_ref_id, refdes, meta={"preferred_snap": stamp})
+        store.pcb_move_instance(pcb_ref_id, refdes, meta={"preferred_snap": stamp})
 
     ctx.append_chunk(
         "job_summary",

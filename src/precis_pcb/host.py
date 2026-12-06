@@ -25,7 +25,8 @@ without it is unfinished.
 A handler given a host reads and writes a design through it: the
 documents, the catalogue and the queue of jobs. Tags, links, events and
 the records of other kinds it still takes from the host's own store. The
-job types and the web pages are not moved yet.
+web pages still use the database. A job given a host uses its documents
+and models and keeps its job record on the context.
 """
 
 from __future__ import annotations
@@ -297,3 +298,12 @@ def _rows(value: Any) -> list[dict[str, Any]]:
 
 
 NAMESPACE: Namespace = _PcbNamespace()
+
+
+def ask_model(models, **request):
+    """Send the same request to the supplied host or the database job's router."""
+    if models is not None:
+        return models.ask(**request)
+    from precis.utils.llm.router import LlmRequest, route
+
+    return route(LlmRequest(**request))
