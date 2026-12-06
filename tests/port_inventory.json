@@ -545,6 +545,7 @@
    "check_run.py",
    "checklist_bridge.py",
    "design_edits.py",
+   "design_web.py",
    "handler.py",
    "ingest/pcb_epro.py",
    "job_types/pcb_argue.py",

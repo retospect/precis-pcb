@@ -704,27 +704,6 @@ class MemoryRecords:
     def part_row(self, lcsc):
         return self._host.catalog.part(lcsc)
 
-    def component_role_categories(self):
-        # The resistor declaration installed by the host's migration 0205.
-        return {
-            "resistor": {
-                "category_id": "resistor",
-                "name": "Resistor",
-                "spec_roles": {
-                    "jlcparts": {
-                        "match": "Resistor",
-                        "identity": ["package"],
-                        "params": {
-                            "Resistance": {"free": True},
-                            "Power(Watts)": {"envelope": {"rule": "at_least"}},
-                            "Tolerance": {"envelope": {"rule": "at_most"}},
-                        },
-                        "tool": {"package": {"kind": "reflow"}},
-                    }
-                },
-            }
-        }
-
     def ensure_part_ref(
         self, lcsc, *, set_by="agent", uncatalogued_ok=False, conn=None
     ):
@@ -750,6 +729,27 @@ class MemoryRecords:
 
     def part_footprint_get(self, lcsc):
         return self._host.catalog.footprint(lcsc)
+
+    def component_role_categories(self):
+        # The resistor declaration installed by the host's migration 0205.
+        return {
+            "resistor": {
+                "category_id": "resistor",
+                "name": "Resistor",
+                "spec_roles": {
+                    "jlcparts": {
+                        "match": "Resistor",
+                        "identity": ["package"],
+                        "params": {
+                            "Resistance": {"free": True},
+                            "Power(Watts)": {"envelope": {"rule": "at_least"}},
+                            "Tolerance": {"envelope": {"rule": "at_most"}},
+                        },
+                        "tool": {"package": {"kind": "reflow"}},
+                    }
+                },
+            }
+        }
 
     def parts_import(self, rows):
         restocked = 0
@@ -1448,6 +1448,13 @@ def document(host):
         return doc.data if doc.data is not None else doc.json
 
     return read
+
+
+@pytest.fixture
+def read_board_batch(host, records):
+    from precis_pcb.board_script import board_batch
+
+    return lambda slug: board_batch(records, slug, host=host)
 
 
 @pytest.fixture

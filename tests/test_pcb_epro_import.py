@@ -1,4 +1,4 @@
-"""EasyEDA import on the document host and deferred database updates.
+"""EasyEDA import on the document host.
 
 Acceptance criterion 2 from the ``pcb-epro-import`` item (shipped; git history): after an
 import the instance and connection counts equal the source's, the derived
@@ -40,11 +40,6 @@ def _zip(board: bytes | None = None) -> bytes:
         zf.writestr("project2.json", (_FIXTURE / "project2.json").read_bytes())
         zf.writestr("board.epru", board or (_FIXTURE / "board.epru").read_bytes())
     return buf.getvalue()
-
-
-@pytest.fixture
-def imported(store):
-    return pcb_epro.import_epro(store, _zip(), slug="epro-import-1", title="Tiny")
 
 
 def test_by_default_only_source_locked_parts_are_locked(tiny_import, design) -> None:
@@ -354,58 +349,46 @@ def test_the_rule_table_lands_in_net_classes_and_meta(import_epro, design) -> No
     assert pours[0]["layer"] == "B.Cu" and len(pours[0]["polygon"]) >= 3
 
 
-def _forget_rules(store, ref_id: int, *, keep: dict[str, str] | None = None) -> None:
-    """Make an import look like one from before 8e4e7b614 (gr488912: taz15
-    and taz15-blank): no meta rule passthrough, no class on any net —
-    except the ``keep`` ``{net: class}`` set here by hand."""
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE refs SET meta = meta - 'epro_rules' - 'epro_board' "
-            "- 'epro_pours' WHERE ref_id = %s",
-            (ref_id,),
-        )
-        conn.execute(
-            "UPDATE pcb_nets SET net_class = NULL WHERE ref_id = %s", (ref_id,)
-        )
-        for net, cls in (keep or {}).items():
-            conn.execute(
-                "UPDATE pcb_nets SET net_class = %s WHERE ref_id = %s AND name = %s",
-                (cls, ref_id, net),
-            )
-        conn.commit()
+def _forget_rules(host, slug, *, keep=None):
+    with edit_design(host, slug) as loaded:
+        for key in ("epro_rules", "epro_board", "epro_pours"):
+            loaded.board["meta"].pop(key, None)
+        loaded.board.pop("net_classes", None)
+        for net in loaded.board["nets"]:
+            net.pop("class", None)
+            if net["name"] in (keep or {}):
+                net["class"] = keep[net["name"]]
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_update_brings_the_rule_table_to_an_import_that_predates_it(store) -> None:
+def test_update_brings_the_rule_table_to_an_import_that_predates_it(
+    import_epro, host, design
+) -> None:
     """gr488912: a re-import with --update keeps the ref id and gives the
     old import the table — meta passthrough, classes, and each unclassed
     net's class (without the last, the classes bind nothing)."""
-    first = pcb_epro.import_epro(store, _rules_stream(), slug="epro-rules-up")
-    _forget_rules(store, first.ref_id)
-    result = pcb_epro.import_epro(
-        store, _rules_stream(), slug="epro-rules-up", update=True
-    )
+    first = import_epro(_rules_stream(), slug="epro-rules-up")
+    _forget_rules(host, first.slug)
+    result = import_epro(_rules_stream(), slug="epro-rules-up", update=True)
     assert result.ref_id == first.ref_id
     plan = result.update
     assert plan is not None
     assert sorted(plan.classed) == ["CURVE", "GND", "SIG", "TEE"]
     assert "  classed 4 unclassed net(s) from the source's rule table" in plan.lines()
-    graph = store.pcb_graph(first.ref_id)
-    assert {n["name"]: n["net_class"] for n in graph["nets"]} == dict.fromkeys(
+    graph = design(first.slug).board
+    assert {n["name"]: n.get("class") for n in graph["nets"]} == dict.fromkeys(
         ["SIG", "GND", "CURVE", "TEE"], "Default"
     )
     assert set(graph["net_classes"]) == {"Default", "Wide"}
-    meta = store.get_ref(kind="pcb", id="epro-rules-up").meta or {}
+    meta = design(first.slug).board["meta"] or {}
     assert len(meta["epro_rules"]) == 5
     assert meta["epro_pours"]
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_update_keeps_a_net_class_set_on_the_board(store) -> None:
-    first = pcb_epro.import_epro(store, _rules_stream(), slug="epro-rules-kept")
-    _forget_rules(store, first.ref_id, keep={"GND": "Wide"})
-    result = pcb_epro.import_epro(
-        store, _rules_stream(), slug="epro-rules-kept", update=True, dry_run=True
+def test_update_keeps_a_net_class_set_on_the_board(import_epro, host, design) -> None:
+    first = import_epro(_rules_stream(), slug="epro-rules-kept")
+    _forget_rules(host, first.slug, keep={"GND": "Wide"})
+    result = import_epro(
+        _rules_stream(), slug="epro-rules-kept", update=True, dry_run=True
     )
     assert result.update is not None
     assert "GND" not in result.update.classed
@@ -414,10 +397,10 @@ def test_update_keeps_a_net_class_set_on_the_board(store) -> None:
         result.update.lines()
     )
     # a dry run writes nothing: SIG is still unclassed
-    nets = {n["name"]: n["net_class"] for n in store.pcb_graph(first.ref_id)["nets"]}
+    nets = {n["name"]: n.get("class") for n in design(first.slug).board["nets"]}
     assert nets["SIG"] is None
-    pcb_epro.import_epro(store, _rules_stream(), slug="epro-rules-kept", update=True)
-    nets = {n["name"]: n["net_class"] for n in store.pcb_graph(first.ref_id)["nets"]}
+    import_epro(_rules_stream(), slug="epro-rules-kept", update=True)
+    nets = {n["name"]: n.get("class") for n in design(first.slug).board["nets"]}
     assert nets == {
         "GND": "Wide",
         "SIG": "Default",
@@ -1078,27 +1061,25 @@ def _edited(*, move_r1: bool = False, add_r2: bool = False, drop_u1: bool = Fals
     return _zip(stream.encode("utf-8"))
 
 
-def _pose(store, ref_id: int) -> dict[str, tuple]:
+def _pose(design, slug):
     return {
-        i["refdes"]: (round(i["x"], 4), round(i["y"], 4), i["rot"], i["layer"])
-        for i in store.pcb_graph(ref_id)["instances"]
+        rd: (round(p["x"], 4), round(p["y"], 4), p["rot"], p["layer"])
+        for rd, p in design(slug).poses.items()
     }
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
 def test_update_moves_adds_and_reports_without_duplicating_features(
-    store, imported
+    import_epro, design, tiny_import
 ) -> None:
     """AC6: moving a part updates exactly that pose, a new part is added,
     a removed one is REPORTED and kept, and the outline and hole are not
     duplicated."""
-    before = _pose(store, imported.ref_id)
-    n_features = len(store.pcb_features_list(imported.ref_id))
+    before = _pose(design, tiny_import.slug)
+    n_features = len(design(tiny_import.slug).board["features"])
 
-    result = pcb_epro.import_epro(
-        store,
+    result = import_epro(
         _edited(move_r1=True, add_r2=True, drop_u1=True),
-        slug=imported.slug,
+        slug=tiny_import.slug,
         update=True,
     )
     plan = result.update
@@ -1107,81 +1088,77 @@ def test_update_moves_adds_and_reports_without_duplicating_features(
     assert plan.added == ["R2"]
     assert plan.removed == ["U1"]
 
-    after = _pose(store, imported.ref_id)
+    after = _pose(design, tiny_import.slug)
     assert after["U1"] == before["U1"], "a part missing from the source moved"
     assert after["R1"] != before["R1"]
     assert after["R1"][2] == 0.0
     assert set(after) == {"R1", "U1", "R2"}
-    assert len(store.pcb_features_list(imported.ref_id)) == n_features
+    assert len(design(tiny_import.slug).board["features"]) == n_features
     members = {
-        (m["refdes"], m["pin"]): n["name"]
-        for n in store.pcb_graph(imported.ref_id)["nets"]
-        for m in n["members"]
+        (m["refdes"], m["pin"]): m["net"]
+        for m in design(tiny_import.slug).board["connections"]
     }
     assert members[("R2", "1")] == "SIG"
     assert ("U1", "VDD") in members, "a removed part's connections were dropped"
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_an_unchanged_update_changes_nothing(store, imported) -> None:
-    before = _pose(store, imported.ref_id)
-    result = pcb_epro.import_epro(store, _zip(), slug=imported.slug, update=True)
+def test_an_unchanged_update_changes_nothing(import_epro, design, tiny_import) -> None:
+    before = _pose(design, tiny_import.slug)
+    result = import_epro(_zip(), slug=tiny_import.slug, update=True)
     plan = result.update
     assert plan is not None
     assert (plan.moved, plan.added, plan.removed, plan.rewired) == ([], [], [], [])
     assert (plan.features_added, plan.features_missing) == (0, 0)
-    # The stored footprints round-trip through JSONB unchanged, so a
+    # The stored footprints round-trip through JSON unchanged, so a
     # re-read of the same source refreshes none of them.
     assert (plan.footprints_refreshed, plan.footprints_differ) == ([], [])
-    assert _pose(store, imported.ref_id) == before
+    assert _pose(design, tiny_import.slug) == before
 
 
-def _set_stored_footprint(store, ref_id: int, name: str, column: str, value) -> None:
-    from psycopg.types.json import Jsonb
-
-    with store.pool.connection() as conn:
-        n = conn.execute(
-            f"UPDATE pcb_local_footprints SET {column} = %s "
-            "WHERE ref_id = %s AND name = %s",
-            (Jsonb(value), ref_id, name),
-        ).rowcount
-        conn.commit()
-    assert n == 1
+def _footprints(loaded):
+    return {f["name"]: f for f in loaded.board["footprints"]}
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_update_refreshes_a_footprint_whose_geometry_changed(store, imported) -> None:
+def _set_stored_footprint(host, slug, name, column, value):
+    with edit_design(host, slug) as loaded:
+        matches = [f for f in loaded.board["footprints"] if f["name"] == name]
+        assert len(matches) == 1
+        matches[0][column] = value
+
+
+def test_update_refreshes_a_footprint_whose_geometry_changed(
+    import_epro, host, design, tiny_import
+) -> None:
     """heater-base-test: C27-29 kept the pad-extent courtyard an older
     reader stored, because --update never rewrote an existing footprint."""
-    stored = store.pcb_local_footprints_for(imported.ref_id)
+    stored = _footprints(design(tiny_import.slug))
     name = sorted(stored)[0]
     fresh = stored[name]["courtyard"]
     _set_stored_footprint(
-        store, imported.ref_id, name, "courtyard", {"bbox": [-0.1, -0.1, 0.1, 0.1]}
+        host, tiny_import.slug, name, "courtyard", {"bbox": [-0.1, -0.1, 0.1, 0.1]}
     )
-    result = pcb_epro.import_epro(store, _zip(), slug=imported.slug, update=True)
+    result = import_epro(_zip(), slug=tiny_import.slug, update=True)
     assert result.update is not None
     assert result.update.footprints_refreshed == [name]
     assert f"  refreshed footprint {name}" in result.update.lines()
-    assert store.pcb_local_footprints_for(imported.ref_id)[name]["courtyard"] == fresh
+    assert _footprints(design(tiny_import.slug))[name]["courtyard"] == fresh
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
 def test_update_does_not_apply_a_footprint_whose_pin_map_changed(
-    store, imported
+    import_epro, host, design, tiny_import
 ) -> None:
-    stored = store.pcb_local_footprints_for(imported.ref_id)
+    stored = _footprints(design(tiny_import.slug))
     name = sorted(stored)[0]
     renamed = {
         pad: {**entry, "name": f"X{pad}"}
         for pad, entry in stored[name]["pin_map"].items()
     }
-    _set_stored_footprint(store, imported.ref_id, name, "pin_map", renamed)
-    result = pcb_epro.import_epro(store, _zip(), slug=imported.slug, update=True)
+    _set_stored_footprint(host, tiny_import.slug, name, "pin_map", renamed)
+    result = import_epro(_zip(), slug=tiny_import.slug, update=True)
     assert result.update is not None
     assert result.update.footprints_differ == [name]
     assert result.update.footprints_refreshed == []
-    assert store.pcb_local_footprints_for(imported.ref_id)[name]["pin_map"] == renamed
+    assert _footprints(design(tiny_import.slug))[name]["pin_map"] == renamed
 
 
 def test_a_dry_run_update_reports_and_writes_nothing(
@@ -1200,49 +1177,104 @@ def test_a_dry_run_update_reports_and_writes_nothing(
     assert design(tiny_import.slug).poses == before
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
+def test_update_refuses_a_stale_import_edit(
+    tiny_import, host, import_edit, host_snapshot
+):
+    from precis_pcb.docstore import RevisionConflict
+
+    slug = tiny_import.slug
+    earlier = import_edit(slug)
+    with edit_design(host, slug) as loaded:
+        loaded.notes.append(
+            {"name": "later", "kind": "note", "body": "edited after load"}
+        )
+    before = host_snapshot()
+    with pytest.raises(RevisionConflict):
+        pcb_epro.import_epro(earlier, _catalog_stream(), slug=slug, update=True)
+    assert host_snapshot() == before
+
+
+@pytest.mark.parametrize("old_user_matches", [True, False])
+def test_update_drops_only_a_shared_footprint_with_matching_live_users(
+    old_user_matches, host, import_epro, import_edit, design
+):
+    slug = "epro-update-dedup"
+    data = _catalog_stream()
+    host.catalog.put_footprint(
+        "C1525", {"pads": [{"number": "1", "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}]}
+    )
+    result = import_epro(data, slug=slug)
+    edit = import_edit(slug)
+    instances = {i["refdes"]: i for i in edit.pcb_graph(result.ref_id)["instances"]}
+    assert instances["R1"]["local_fp_lcsc"] == "differ"
+    assert instances["R1"]["local_fp_diff"] == "pad count 3 vs catalog 1"
+    assert instances["U1"]["local_fp_lcsc"] == "uncached"
+    name = instances["U1"]["footprint"]
+    host.catalog.put_footprint(
+        "C2892", edit.pcb_local_footprints_for(result.ref_id)[name]
+    )
+    if not old_user_matches:
+        with edit_design(host, slug) as loaded:
+            next(c for c in loaded.board["components"] if c["refdes"] == "U1").pop(
+                "part"
+            )
+    # The source renames U1 to U2. Update adds U2 and keeps U1, so both
+    # must resolve to matching catalogue pads before the local copy can go.
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        source = archive.read("board.epru").replace(b'"value":"U1"', b'"value":"U2"')
+    before = design(slug).head["n"]
+    result = import_epro(_zip(source), slug=slug, update=True)
+    loaded = design(slug)
+    assert loaded.head["op"] == "put" and loaded.head["n"] == before + 1
+    assert result.update.added == ["U2"]
+    assert (name not in _footprints(loaded)) == old_user_matches
+    assert (
+        next(c for c in loaded.board["components"] if c["refdes"] == "U2")[
+            "local_fp_lcsc"
+        ]
+        == "match"
+    )
+
+
 def test_update_keeps_the_first_import_date_and_stamps_the_update(
-    store, imported
+    import_epro, design, tiny_import
 ) -> None:
-    first = store.get_ref(kind="pcb", id=imported.slug).meta["epro"]
-    pcb_epro.import_epro(store, _zip(), slug=imported.slug, update=True)
-    meta = store.get_ref(kind="pcb", id=imported.slug).meta["epro"]
+    first = design(tiny_import.slug).board["meta"]["epro"]
+    import_epro(_zip(), slug=tiny_import.slug, update=True)
+    meta = design(tiny_import.slug).board["meta"]["epro"]
     assert meta["imported_at"] == first["imported_at"]
     assert meta["updated_at"]
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_update_backfills_a_null_part_lcsc(store) -> None:
+def test_update_backfills_a_null_part_lcsc(
+    import_epro, design, seed_parts, records
+) -> None:
     """gr519747: boards imported before a7863eda3 (heater-base-test,
     taz15-blank) dropped ``part_lcsc`` on purpose — every part is NULL.
     A re-import with --update fills the join column, ``label`` and
     ``part_meta`` from the source's ATTRs, on the SAME board, without
     moving a pose; a part that already has a number is never touched."""
-    first = pcb_epro.import_epro(store, _zip(), slug="epro-bf-1")
-    insts = {i["refdes"]: i for i in store.pcb_graph(first.ref_id)["instances"]}
-    assert insts["R1"]["part_lcsc"] is None  # the pre-a7863eda3 state
-    before = _pose(store, first.ref_id)
+    first = import_epro(_zip(), slug="epro-bf-1")
+    insts = {i["refdes"]: i for i in design(first.slug).board["components"]}
+    assert insts["R1"].get("part") is None  # the pre-a7863eda3 state
+    before = _pose(design, first.slug)
     # Catalog rows so _pcb_reconcile_part_edges can mint the part refs a
     # 'contains' edge needs; MPNs differ from the source's on purpose so
     # the claimed C-number wins and no lcsc_source is stamped.
-    store.parts_import(
+    seed_parts(
         [
             {"lcsc": "C1525", "mfr": "UNI-ROYAL", "mfr_part": "OTHER-1"},
             {"lcsc": "C2892", "mfr": "TI", "mfr_part": "OTHER-2"},
         ]
     )
 
-    dry = pcb_epro.import_epro(
-        store, _catalog_stream(), slug="epro-bf-1", update=True, dry_run=True
-    )
+    dry = import_epro(_catalog_stream(), slug="epro-bf-1", update=True, dry_run=True)
     assert dry.update is not None
     assert sorted(dry.update.parts_lcsc_filled) == ["R1", "U1"]
-    insts = {i["refdes"]: i for i in store.pcb_graph(first.ref_id)["instances"]}
-    assert insts["R1"]["part_lcsc"] is None, "a dry run wrote nothing"
+    insts = {i["refdes"]: i for i in design(first.slug).board["components"]}
+    assert insts["R1"].get("part") is None, "a dry run wrote nothing"
 
-    result = pcb_epro.import_epro(
-        store, _catalog_stream(), slug="epro-bf-1", update=True
-    )
+    result = import_epro(_catalog_stream(), slug="epro-bf-1", update=True)
     assert result.ref_id == first.ref_id  # no new board
     plan = result.update
     assert plan is not None
@@ -1253,38 +1285,33 @@ def test_update_backfills_a_null_part_lcsc(store) -> None:
         "0 name none; 2 label(s) and 2 part-meta blob(s) filled on the "
         "same rows" in plan.lines()
     )
-    assert _pose(store, first.ref_id) == before  # poses unchanged
-    insts = {i["refdes"]: i for i in store.pcb_graph(first.ref_id)["instances"]}
-    assert insts["R1"]["part_lcsc"] == "C1525"
+    assert _pose(design, first.slug) == before  # poses unchanged
+    insts = {i["refdes"]: i for i in design(first.slug).board["components"]}
+    assert insts["R1"].get("part") == "C1525"
     assert insts["R1"]["label"] == "10K"
-    assert insts["R1"]["part"] == {
+    assert insts["R1"]["part_meta"] == {
         "value": "10K",
         "mpn": "0402WGF1002TCE",
         "mfr": "UNI-ROYAL",
         "supplier": "LCSC",
         "supplier_part": "C1525",
     }
-    assert insts["U1"]["part_lcsc"] == "C2892"
+    assert insts["U1"].get("part") == "C2892"
     assert insts["U1"]["label"] == "NE555N"
     # The same apply pass saw the filled numbers: the board's contains
     # edges (and card) are current without a second apply.
-    with store.pool.connection() as conn:
-        edges = {
-            tuple(r[0]["refdes"]): int(r[1])
-            for r in conn.execute(
-                "SELECT l.meta, l.dst_ref_id FROM links l "
-                "JOIN refs r ON r.ref_id = l.dst_ref_id "
-                "WHERE l.src_ref_id = %s AND l.relation = 'contains' "
-                "AND r.kind = 'part'",
-                (first.ref_id,),
-            ).fetchall()
-        }
+    edges = {
+        tuple(edge.meta["refdes"]): edge.dst_ref_id
+        for edge in records.links_for(
+            first.ref_id, direction="out", relation="contains"
+        )
+        if records.get_ref(kind="part", id=edge.dst_ref_id)
+    }
     assert set(edges) == {("R1",), ("U1",)}
 
     # A non-NULL part_lcsc survives a re-update, even when the source now
     # claims a different number.
-    second = pcb_epro.import_epro(
-        store,
+    second = import_epro(
         _attr_stream(
             (500, "c1", "Supplier Part", "C999999"),
             (501, "c2", "Supplier Part", "C999998"),
@@ -1295,34 +1322,28 @@ def test_update_backfills_a_null_part_lcsc(store) -> None:
     assert second.update is not None
     assert second.update.parts_lcsc_kept == 2
     assert second.update.parts_lcsc_filled == []
-    insts = {i["refdes"]: i for i in store.pcb_graph(first.ref_id)["instances"]}
-    assert insts["R1"]["part_lcsc"] == "C1525"
-    assert insts["U1"]["part_lcsc"] == "C2892"
+    insts = {i["refdes"]: i for i in design(first.slug).board["components"]}
+    assert insts["R1"].get("part") == "C1525"
+    assert insts["U1"].get("part") == "C2892"
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_update_backfill_never_overwrites_authored_identity(store) -> None:
+def test_update_backfill_never_overwrites_authored_identity(
+    import_epro, host, design
+) -> None:
     """The fill applies the same never-overwrite rule as ``part_lcsc``:
     a label or ``meta.part`` already on the row is kept — only the
     refdes-fallback label and an absent ``meta.part`` take the source's.
     A part the source names no C-number for keeps NULL (``lcsc_source``
     resolution found nothing) and is counted as missing."""
-    first = pcb_epro.import_epro(store, _zip(), slug="epro-bf-2")
+    first = import_epro(_zip(), slug="epro-bf-2")
     # R1 carries a user-edited label and part blob on a still-NULL
     # part_lcsc — the state a hand-corrected stale board is in.
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE pcb_components SET label = 'hand-set', "
-            "meta = meta || %s::jsonb WHERE component_id = ("
-            "  SELECT component_id FROM pcb_instances "
-            "  WHERE ref_id = %s AND refdes = 'R1' AND retired_at IS NULL)",
-            (json.dumps({"part": {"note": "kept"}}), first.ref_id),
-        )
-        conn.commit()
+    with edit_design(host, first.slug) as loaded:
+        r1 = next(c for c in loaded.board["components"] if c["refdes"] == "R1")
+        r1.update(label="hand-set", part_meta={"note": "kept"})
     # R1's source ATTRs claim a C-number; U1's carry only an MPN that
     # resolves to nothing on this catalog — no lcsc anywhere.
-    result = pcb_epro.import_epro(
-        store,
+    result = import_epro(
         _attr_stream(
             (500, "c1", "Supplier Part", "C1525"),
             (501, "c1", "Resistance (Ohms)", "10k"),
@@ -1336,13 +1357,13 @@ def test_update_backfill_never_overwrites_authored_identity(store) -> None:
     assert plan.parts_lcsc_filled == ["R1"]
     assert plan.parts_lcsc_missing == ["U1"]
     assert plan.parts_lcsc_kept == 0
-    insts = {i["refdes"]: i for i in store.pcb_graph(first.ref_id)["instances"]}
-    assert insts["R1"]["part_lcsc"] == "C1525"  # the join column fills
+    insts = {i["refdes"]: i for i in design(first.slug).board["components"]}
+    assert insts["R1"].get("part") == "C1525"  # the join column fills
     assert insts["R1"]["label"] == "hand-set"  # user label kept
-    assert insts["R1"]["part"] == {"note": "kept"}  # user part blob kept
-    assert insts["U1"]["part_lcsc"] is None
+    assert insts["R1"]["part_meta"] == {"note": "kept"}  # user part blob kept
+    assert insts["U1"].get("part") is None
     assert insts["U1"]["label"] == "NE555N"  # fallback label fills
-    assert insts["U1"]["part"] == {"mpn": "NE555N"}  # absent part blob fills
+    assert insts["U1"]["part_meta"] == {"mpn": "NE555N"}  # absent part blob fills
 
 
 def test_update_onto_a_missing_slug_is_refused(import_epro) -> None:
@@ -1632,109 +1653,81 @@ def test_routed_intake_preserves_explicit_copper_only_net_names(import_epro, des
     assert "TEE" in {n["name"] for n in design(result.slug).board["nets"]}
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_update_retires_legacy_part_owned_hole_features(store, imported) -> None:
+def _seed_legacy_hole(host, slug):
+    _set_stored_footprint(host, slug, "R0603", "holes", [])
+    with edit_design(host, slug) as loaded:
+        loaded.board["features"].append(
+            {
+                "ftype": "mounting_hole",
+                "x": 1.0,
+                "y": 2.0,
+                "geom": {"diameter": 0.508, "part": "R1"},
+            }
+        )
+
+
+def test_update_retires_legacy_part_owned_hole_features(
+    import_epro, host, design, tiny_import
+) -> None:
     """A board imported before holes lived on the footprint has R1's hole as
     an absolute part-owned feature and no footprint holes. ``--update``
     restores the footprint holes and retires that feature so the hole is not
     doubled (and now follows R1)."""
-    ref_id = imported.ref_id
-    _set_stored_footprint(store, ref_id, "R0603", "holes", [])
-    store.pcb_apply(
-        slug=imported.slug,
-        title="Tiny",
-        components=[],
-        nets=[],
-        connections=[],
-        features=[
-            {
-                "ftype": "mounting_hole",
-                "x": 1.0,
-                "y": 2.0,
-                "geom": {"diameter": 0.508, "part": "R1"},
-            }
-        ],
-    )
+    slug = tiny_import.slug
+    _seed_legacy_hole(host, slug)
     assert any(
-        (f["geom"] or {}).get("part") == "R1" for f in store.pcb_features_list(ref_id)
+        (f["geom"] or {}).get("part") == "R1" for f in design(slug).board["features"]
     )
 
-    result = pcb_epro.import_epro(store, _zip(), slug=imported.slug, update=True)
+    result = import_epro(_zip(), slug=tiny_import.slug, update=True)
 
     assert result.update is not None
     assert len(result.update.legacy_hole_features) == 1
     assert not [
-        f for f in store.pcb_features_list(ref_id) if (f["geom"] or {}).get("part")
+        f for f in design(slug).board["features"] if (f["geom"] or {}).get("part")
     ]
-    assert store.pcb_local_footprints_for(ref_id)["R0603"]["holes"] == [
+    assert _footprints(design(slug))["R0603"]["holes"] == [
         pytest.approx({"x": 1.016, "y": -0.508, "dia_mm": 0.508})
     ]
-    again = pcb_epro.import_epro(store, _zip(), slug=imported.slug, update=True)
+    again = import_epro(_zip(), slug=tiny_import.slug, update=True)
     assert again.update is not None and again.update.legacy_hole_features == []
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_update_warns_about_measures_on_retired_hole_features(store, imported) -> None:
-    """An ``align`` measure naming a legacy hole by ``feature_id`` goes
-    unresolved when ``--update`` retires that feature: dry-run and real both
-    name the measure, feature and part; the measure itself is left alone."""
-    ref_id = imported.ref_id
-    _set_stored_footprint(store, ref_id, "R0603", "holes", [])
-    store.pcb_apply(
-        slug=imported.slug,
-        title="Tiny",
-        components=[],
-        nets=[],
-        connections=[],
-        features=[
-            {
-                "ftype": "mounting_hole",
-                "x": 1.0,
-                "y": 2.0,
-                "geom": {"diameter": 0.508, "part": "R1"},
-            }
-        ],
-    )
-    fid = next(
-        int(f["feature_id"])
-        for f in store.pcb_features_list(ref_id)
-        if (f["geom"] or {}).get("part") == "R1"
-    )
-    store.pcb_apply(
-        slug=imported.slug,
-        title="Tiny",
-        components=[],
-        nets=[],
-        connections=[],
-        features=[],
-        measures=[
+def test_update_warns_about_measures_on_retired_hole_features(
+    import_epro, host, design, tiny_import
+) -> None:
+    """Both dry-run and commit warn when a measure uses the retired hole's point."""
+    slug = tiny_import.slug
+    _seed_legacy_hole(host, slug)
+    # Export binds a feature operand to its point. A document has no
+    # measure or feature row number, and retirement leaves the point intact.
+    point = [1.0, 2.0]
+    with edit_design(host, slug) as loaded:
+        loaded.board["measures"] = [
             {
                 "metric": "proximity",
                 "strength": "hard",
                 "goal": 0,
-                "operands": [{"instance": "R1"}, {"feature_id": fid}],
+                "operands": [{"instance": "R1"}, {"point": point}],
             }
-        ],
-    )
-    before = store.pcb_measures_list(ref_id)
+        ]
+    before = design(slug).board["measures"]
     assert len(before) == 1
 
-    dry = pcb_epro.import_epro(
-        store, _zip(), slug=imported.slug, update=True, dry_run=True
-    )
+    dry = import_epro(_zip(), slug=tiny_import.slug, update=True, dry_run=True)
     assert dry.update is not None
     assert len(dry.update.legacy_hole_measures) == 1
     for text in (dry.update.legacy_hole_measures[0], "\n".join(dry.update.lines())):
-        assert f"measure #{before[0]['measure_id']}" in text
-        assert f"feature {fid}" in text
+        assert "measure proximity" in text
+        assert f"point {point}" in text
         assert "part R1" in text
-    assert store.pcb_measures_list(ref_id) == before
+    assert design(slug).board["measures"] == before
 
-    real = pcb_epro.import_epro(store, _zip(), slug=imported.slug, update=True)
+    real = import_epro(_zip(), slug=tiny_import.slug, update=True)
     assert real.update is not None
     assert len(real.update.legacy_hole_measures) == 1
     assert "redundant" in "\n".join(real.update.lines())
-    assert store.pcb_measures_list(ref_id) == before
+    assert design(slug).board["measures"] == before
 
 
 # ── through-hole drills end to end (taz15-blank, 2026-10-13) ────────────

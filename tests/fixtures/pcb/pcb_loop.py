@@ -163,6 +163,11 @@ def _widen_power_copper(store: Store, pcb: PcbHandler, ref: Any) -> dict[str, An
     ``pcb_copper_list`` back in, which would persist its unioned
     authored fixed copper into the derived table. DRC brackets the
     rewrite so the pre/post numbers land in the report."""
+    edit = None
+    if pcb.host is not None:
+        pcb, _ = pcb._read_target(ref.slug, edit=True)
+        edit = store = pcb.store
+        before = edit.design.revision()
     design = store.pcb_load(ref.id)
     board = design["board"]
     out: dict[str, Any] = {"changed": 0}
@@ -175,14 +180,21 @@ def _widen_power_copper(store: Store, pcb: PcbHandler, ref: Any) -> dict[str, An
     out["power_nets"] = sorted(power)
     if not power:
         return out
-    with store.pool.connection() as conn:
-        rows = conn.execute(
-            "SELECT c.ctype, c.layer, c.net_id, c.route_id, c.geom, n.name "
-            "FROM pcb_copper c JOIN pcb_nets n ON n.net_id = c.net_id "
-            "WHERE c.board_id = %s AND n.retired_at IS NULL",
-            (board_id,),
-        ).fetchall()
-    if not rows:
+    if edit is None:
+        copper = _derived_copper(store, board_id)
+        geometry = [
+            (row["ctype"], row["layer"], name, row["geom"]) for name, row in copper
+        ]
+    else:
+        routes = edit.design.routes
+        if routes is None or routes["for"] != before:
+            return out
+        # Work on copies so the opening DRC reads the original copper.
+        widened = [dict(row) for row in routes["copper"]]
+        geometry = [
+            (row["ctype"], row["layer"], row.get("net"), row) for row in widened
+        ]
+    if not geometry:
         return out
     caps = capability_for(process_for_stackup(board.get("stackup") or []))
     net_classes = design.get("net_classes") or {}
@@ -219,9 +231,7 @@ def _widen_power_copper(store: Store, pcb: PcbHandler, ref: Any) -> dict[str, An
     per_net: dict[str, dict[str, Any]] = collections.defaultdict(
         lambda: {"tracks": 0, "vias": 0, "mm": 0.0}
     )
-    new_rows: list[dict[str, Any]] = []
-    for ctype, layer, net_id, route_id, geom, net_name in rows:
-        g = dict(geom or {})
+    for ctype, layer, net_name, g in geometry:
         name = str(net_name)
         w_outer, w_inner, w_via = want.get(name, (0.0, 0.0, 0.0))
         if ctype == "track" and name in power:
@@ -234,15 +244,6 @@ def _widen_power_copper(store: Store, pcb: PcbHandler, ref: Any) -> dict[str, An
             if float(g.get("dia_mm") or 0.0) < w_via:
                 g["dia_mm"] = w_via
                 per_net[name]["vias"] += 1
-        new_rows.append(
-            {
-                "ctype": ctype,
-                "layer": layer,
-                "net_id": net_id,
-                "route_id": route_id,
-                "geom": g,
-            }
-        )
     changed = sum(v["tracks"] + v["vias"] for v in per_net.values())
     out.update(
         {"changed": changed, "per_net": {k: dict(v) for k, v in per_net.items()}}
@@ -251,9 +252,37 @@ def _widen_power_copper(store: Store, pcb: PcbHandler, ref: Any) -> dict[str, An
         # DRC brackets the wholesale rewrite: pre numbers read the
         # route's copper, post numbers read the widened one.
         out["drc_pre"] = _drc_errors(store, pcb, ref)
-        store.pcb_copper_replace(board_id, new_rows)
+        if edit is None:
+            store.pcb_copper_replace(board_id, [row for _name, row in copper])
+        else:
+            routes["copper"] = widened
         out["drc_post"] = _drc_errors(store, pcb, ref)
+        if edit is not None:
+            edit.commit(before, "route")
     return out
+
+
+def _derived_copper(store, board_id):
+    with store.pool.connection() as conn:
+        rows = conn.execute(
+            "SELECT c.ctype, c.layer, c.net_id, c.route_id, c.geom, n.name "
+            "FROM pcb_copper c JOIN pcb_nets n ON n.net_id = c.net_id "
+            "WHERE c.board_id = %s AND n.retired_at IS NULL",
+            (board_id,),
+        ).fetchall()
+    return [
+        (
+            name,
+            {
+                "ctype": ctype,
+                "layer": layer,
+                "net_id": net_id,
+                "route_id": route_id,
+                "geom": dict(geom or {}),
+            },
+        )
+        for ctype, layer, net_id, route_id, geom, name in rows
+    ]
 
 
 def _drc_errors(store: Store, pcb: PcbHandler, ref: Any) -> int:

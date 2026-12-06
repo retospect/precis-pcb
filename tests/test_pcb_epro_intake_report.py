@@ -14,10 +14,6 @@ import json
 import pathlib
 import zipfile
 
-import pytest
-
-from precis_pcb.ingest import pcb_epro
-
 _FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
 
 
@@ -257,11 +253,9 @@ def test_fresh_import_census(import_epro) -> None:
     assert len("\n".join(lines)) < 3000
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_update_census_marks_matched_and_added(store) -> None:
-    pcb_epro.import_epro(store, _zip(), slug="epro-rep-up", title="Tiny", report=True)
-    second = pcb_epro.import_epro(
-        store,
+def test_update_census_marks_matched_and_added(import_epro) -> None:
+    import_epro(_zip(), slug="epro-rep-up", title="Tiny", report=True)
+    second = import_epro(
         _zip(_board_added()),
         slug="epro-rep-up",
         title="Tiny",

@@ -20,11 +20,9 @@ import pytest
 from precis_geom.pcb import Board
 from precis_pcb.board_script import (
     BoardScriptError,
-    board_batch,
     classified_batch,
     emit,
 )
-from precis_pcb.ingest import pcb_epro
 from tests.workspaces._script import load_module
 
 _FIXTURE = Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
@@ -170,24 +168,18 @@ def test_tiny_batch_roundtrips_byte_equal() -> None:
     _roundtrip(_tiny_batch())
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_environment_meta_script_roundtrip_reaches_board(store) -> None:
+def test_environment_meta_script_roundtrip_reaches_board(
+    handler, design, read_board_batch
+) -> None:
     """gr524298: Board metadata survives script emission and the upload path."""
     meta = {"coating": "parylene", "enclosure": True, "environment": "wet"}
     batch = Board("environment-script", meta=meta).to_batch()
     text = _roundtrip(batch)
     rebuilt = _exec(text).build().to_batch()
-    ref, _, _ = store.pcb_apply(
-        slug="environment-script",
-        title="Environment script",
-        components=rebuilt.get("components", []),
-        nets=rebuilt.get("nets", []),
-        connections=rebuilt.get("connections", []),
-        meta=rebuilt["meta"],
-    )
-    stored = store.pcb_load(ref.id)["board"]["meta"]
+    handler.put(id="environment-script", title="Environment script", args=rebuilt)
+    stored = design("environment-script").board["meta"]
     assert all(stored[key] == value for key, value in meta.items())
-    readback, _ = board_batch(store, "environment-script")
+    readback, _ = read_board_batch("environment-script")
     assert all(readback["meta"][key] == value for key, value in meta.items())
     _roundtrip(readback)
 
@@ -549,28 +541,33 @@ def test_a_fanout_of_a_role_is_named_not_dropped() -> None:
     assert "b.role('drv', voltage=300.0)" in emit(batch, "t", "test")
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_readback_roundtrip_store(store) -> None:
-    """Slice 4's chain minus the epro front end: ``pcb_apply`` ->
-    ``board_batch`` -> ``emit`` -> ``to_batch`` equal."""
+def test_readback_roundtrip_store(import_edit, read_board_batch) -> None:
+    """An applied batch read back as a script rebuilds the same batch."""
     batch = _tiny_batch()
-    store.pcb_apply(
-        slug="bs-tiny",
-        title="Tiny",
-        components=batch["components"],
-        nets=batch["nets"],
-        connections=batch["connections"],
-        features=batch["features"],
-        footprints=batch["footprints"],
-        meta=batch["meta"],
-    )
-    got, _annotations = board_batch(store, "bs-tiny")
+    edit = import_edit("bs-tiny")
+    with edit.tx() as conn:
+        edit.pcb_apply(
+            slug="bs-tiny",
+            title="Tiny",
+            conn=conn,
+            **{
+                k: batch[k]
+                for k in (
+                    "components",
+                    "nets",
+                    "connections",
+                    "features",
+                    "footprints",
+                    "meta",
+                )
+            },
+        )
+    got, _annotations = read_board_batch("bs-tiny")
     text = emit(got, "bs-tiny", "store:bs-tiny")
     assert _exec(text).build().to_batch() == got
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_readback_epro_fixture(store) -> None:
+def test_readback_epro_fixture(import_epro, handler, read_board_batch) -> None:
     """``tests/test_pcb_epro_import.py::_zip`` -> import -> ``board_batch``
     -> ``emit`` -> ``to_batch`` byte-equal — footprint ``holes`` and pad
     ``rot``/``layer`` included (gr514214 closed the geom gap: pads emit
@@ -579,43 +576,49 @@ def test_readback_epro_fixture(store) -> None:
     with zipfile.ZipFile(buf, "w") as zf:
         zf.writestr("project2.json", (_FIXTURE / "project2.json").read_bytes())
         zf.writestr("board.epru", (_FIXTURE / "board.epru").read_bytes())
-    imported = pcb_epro.import_epro(store, buf.getvalue(), slug="epro-bs", title="Tiny")
+    imported = import_epro(buf.getvalue(), slug="epro-bs", title="Tiny")
     # gr520810: an imported board's pins arrive unclassified and the
     # emitted script's ``tie()`` refuses them — ``op='pins'`` is the
     # classify-first door for a legacy board.
-    store.pcb_patch_pins(
-        imported.ref_id,
-        "R1",
-        [
-            {
-                "name": "1",
-                "etype": "passive",
-                "fmax_hz": 0.0,
-                "assume": "epro import",
-            }
-        ],
+    handler.put(
+        id=imported.slug,
+        args={
+            "op": "pins",
+            "refdes": "R1",
+            "pins": [
+                {
+                    "name": "1",
+                    "etype": "passive",
+                    "fmax_hz": 0.0,
+                    "assume": "epro import",
+                }
+            ],
+        },
     )
-    store.pcb_patch_pins(
-        imported.ref_id,
-        "U1",
-        [
-            {
-                "name": "VDD",
-                "etype": "power_in",
-                "max_current_a": 0.1,
-                "max_voltage_v": 5.0,
-                "assume": "epro import",
-            },
-            {
-                "name": "GND",
-                "etype": "power_in",
-                "max_current_a": 0.1,
-                "max_voltage_v": 5.0,
-                "assume": "epro import",
-            },
-        ],
+    handler.put(
+        id=imported.slug,
+        args={
+            "op": "pins",
+            "refdes": "U1",
+            "pins": [
+                {
+                    "name": "VDD",
+                    "etype": "power_in",
+                    "max_current_a": 0.1,
+                    "max_voltage_v": 5.0,
+                    "assume": "epro import",
+                },
+                {
+                    "name": "GND",
+                    "etype": "power_in",
+                    "max_current_a": 0.1,
+                    "max_voltage_v": 5.0,
+                    "assume": "epro import",
+                },
+            ],
+        },
     )
-    batch, _annotations = board_batch(store, "epro-bs")
+    batch, _annotations = read_board_batch("epro-bs")
     assert _exec(emit(batch, "epro-bs", "epro")).build().to_batch() == classified_batch(
         batch
     )
@@ -679,53 +682,58 @@ def _rules_board() -> bytes:
     return buf.getvalue()
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_epro_rules_survive_script_roundtrip(store) -> None:
+def test_epro_rules_survive_script_roundtrip(
+    import_epro, handler, read_board_batch
+) -> None:
     """gr539992: the design rules a .epro2 carries — net classes with their
     widths/clearances, a board keepout, the derived stackup — used to be
     dropped between import and script, leaving the rebuild on defaults.
     The rules that still have no binding (RULE_SELECTOR assignments,
     unmapped categories, the passthrough board records) are reported as
     ``# not mapped:`` instead of silently dropped."""
-    imported = pcb_epro.import_epro(
-        store, _rules_board(), slug="epro-rules-bs", title="Rules"
-    )
+    imported = import_epro(_rules_board(), slug="epro-rules-bs", title="Rules")
     # gr520810: an imported board's pins arrive unclassified and the
     # emitted script's ``tie()`` refuses them — ``op='pins'`` is the
     # classify-first door for a legacy board.
-    store.pcb_patch_pins(
-        imported.ref_id,
-        "R1",
-        [
-            {
-                "name": "1",
-                "etype": "passive",
-                "fmax_hz": 0.0,
-                "assume": "epro import",
-            }
-        ],
+    handler.put(
+        id=imported.slug,
+        args={
+            "op": "pins",
+            "refdes": "R1",
+            "pins": [
+                {
+                    "name": "1",
+                    "etype": "passive",
+                    "fmax_hz": 0.0,
+                    "assume": "epro import",
+                }
+            ],
+        },
     )
-    store.pcb_patch_pins(
-        imported.ref_id,
-        "U1",
-        [
-            {
-                "name": "VDD",
-                "etype": "power_in",
-                "max_current_a": 0.1,
-                "max_voltage_v": 5.0,
-                "assume": "epro import",
-            },
-            {
-                "name": "GND",
-                "etype": "power_in",
-                "max_current_a": 0.1,
-                "max_voltage_v": 5.0,
-                "assume": "epro import",
-            },
-        ],
+    handler.put(
+        id=imported.slug,
+        args={
+            "op": "pins",
+            "refdes": "U1",
+            "pins": [
+                {
+                    "name": "VDD",
+                    "etype": "power_in",
+                    "max_current_a": 0.1,
+                    "max_voltage_v": 5.0,
+                    "assume": "epro import",
+                },
+                {
+                    "name": "GND",
+                    "etype": "power_in",
+                    "max_current_a": 0.1,
+                    "max_voltage_v": 5.0,
+                    "assume": "epro import",
+                },
+            ],
+        },
     )
-    batch, _annotations = board_batch(store, "epro-rules-bs")
+    batch, _annotations = read_board_batch("epro-rules-bs")
 
     assert batch["net_classes"]["Default"]["track_width_mm"] == pytest.approx(
         0.3, abs=1e-4
@@ -773,33 +781,34 @@ def test_epro_rules_survive_script_roundtrip(store) -> None:
     assert "not mapped" in text.split('"""')[1]
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_readback_carries_stackup_and_plane_assignments(store) -> None:
+def test_readback_carries_stackup_and_plane_assignments(
+    make_design, read_board_batch
+) -> None:
     """The stored stackup (board row) and pcb_planes rows reach the batch:
     an .epro2 import writes both outside ``meta``, so without reading them
     the script silently rebuilt on the default stackup and no planes."""
     batch = _tiny_batch()
-    store.pcb_apply(
-        slug="bs-rules",
-        title="Rules",
-        components=batch["components"],
-        nets=batch["nets"],
-        connections=batch["connections"],
-        features=batch["features"],
-        footprints=batch["footprints"],
+    make_design(
+        "bs-rules",
+        via_put=False,
+        batch={
+            **{
+                k: batch[k]
+                for k in ("components", "nets", "connections", "features", "footprints")
+            },
+            "meta": {
+                "stackup_layers": [
+                    {"name": "F.Cu", "role": "signal"},
+                    {"name": "B.Cu", "role": "signal", "pourable": False},
+                ]
+            },
+            "planes": [
+                {"layer": "B.Cu", "net": "GND"},
+                {"layer": "F.Cu", "net": "SIG", "priority": 2},
+            ],
+        },
     )
-    ref = store.get_ref(kind="pcb", id="bs-rules")
-    board_id = store.pcb_ensure_board(ref.id)
-    store.pcb_set_stackup(
-        board_id,
-        [
-            {"name": "F.Cu", "role": "signal"},
-            {"name": "B.Cu", "role": "signal", "pourable": False},
-        ],
-    )
-    store.pcb_assign_plane(ref.id, "B.Cu", "GND")
-    store.pcb_assign_plane(ref.id, "F.Cu", "SIG", priority=2)
-    got, _annotations = board_batch(store, "bs-rules")
+    got, _annotations = read_board_batch("bs-rules")
     assert got["meta"]["stackup_layers"] == [
         {"name": "F.Cu", "role": "signal"},
         {"name": "B.Cu", "role": "signal", "pourable": False},

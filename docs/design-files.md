@@ -599,8 +599,15 @@ rules of the database path, and writes the documents and the head as one
 unit, naming what it loaded. A handler without a host works on the
 database as before.
 
+- An EasyEDA update compares the source with the loaded import, commits its parts, poses, rules, footprints and provenance in one `put`, and reports matched, merged and new nets and orphaned pads.
+- `board_batch(store, slug, host=host)` reads the batch, pins, footprint geometry, rules, environment and current planes into an annotated script batch.
+- The `pcb_loop` widen stage publishes changed derived power copper in `routes.json` with its two DRC runs in one `route` unit. An already-wide route writes nothing.
+
 What it does differently from the database:
 
+- Only routes stamped for the loaded design revision are eligible for widening.
+- A legacy hole measure keeps its fixed point when the hole moves onto its footprint. The warning identifies the metric, point and part.
+- Script provenance uses `refdes='R1'` and `net='GND'` in the positions occupied by `instance_id=<row>` and `net_id=<row>` on the database. The board and catalogue part handles still come from their records.
 - A design's number is the host's. A design put under the slug of a
   deleted one is a new thing with a new number, and no tag or link of the
   old one comes back with the name.

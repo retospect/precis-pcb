@@ -206,6 +206,9 @@ class ImportEdit(PageEdit):
     @contextmanager
     def tx(self):
         yield self
+        # Each import transaction owns a put, even if the caller reuses
+        # this edit for another update to the same design.
+        self.committed = False
         self.publish(None, None)
         self.before = self.design.revision()
 
@@ -219,11 +222,82 @@ class ImportEdit(PageEdit):
             ignored={},
             applied={},
         )
+        # Record the same verdict as the table apply for the instances in
+        # this batch, while both the local and catalogue footprints are known.
+        from precis_pcb.store_ops import footprint_differ
+
+        local = self.pcb_local_footprints_for(self.ref_id)
+        applied = {c["refdes"] for c in batch["components"]}
+        for part in self.design.board["components"]:
+            if part["refdes"] not in applied or not part.get("part"):
+                continue
+            fp = local.get(part.get("footprint"))
+            if fp is not None:
+                cached = self.catalog.footprint(part["part"])
+                if cached is None:
+                    part["local_fp_lcsc"] = "uncached"
+                elif why := footprint_differ(fp, cached):
+                    part.update(local_fp_lcsc="differ", local_fp_diff=why)
+                else:
+                    part["local_fp_lcsc"] = "match"
         counts.update(
             instances=len(batch["components"]),
             pins=sum(len(c.get("pins", [])) for c in batch["components"]),
         )
         return ref, created, counts
+
+    def pcb_backfill_part_lcscs(self, ref_id, components, *, conn):
+        self._one(ref_id)
+        parts = {c["refdes"]: c for c in self.design.board["components"]}
+        count = 0
+        for source in components:
+            part = parts[source["refdes"]]
+            number = str(source.get("part_lcsc") or "").strip().upper()
+            label, meta = source.get("label"), source.get("part_meta")
+            if part.get("part") is not None or not (number or label or meta):
+                continue
+            if number:
+                part["part"] = number
+            if label and part.get("label") in (None, part["refdes"]):
+                part["label"] = label
+            if meta:
+                part.setdefault("part_meta", dict(meta))
+            count += 1
+        return count
+
+    def footprint_users(self, names):
+        return [
+            (p["footprint"], str(p.get("part") or "").strip().upper())
+            for p in self.design.board["components"]
+            if p.get("footprint") in names
+        ]
+
+    @staticmethod
+    def hole_measure_warnings(retired, features, measures):
+        # A migrated feature operand is the fixed point export bound it to.
+        holes = [
+            ([f["x"], f["y"]], f["geom"]["part"])
+            for f in features
+            if f["feature_id"] in retired
+            and f.get("x") is not None
+            and f.get("y") is not None
+        ]
+        warnings = []
+        for measure in measures:
+            for point, part in holes:
+                if {"point": point} in measure["operands"]:
+                    warnings.append(
+                        f"measure {measure['metric']} uses point {point}, the retired hole of "
+                        f"part {part}: the hole now rides the footprint; "
+                        "the measure keeps its fixed point and may be redundant"
+                    )
+        return warnings
+
+    def drop_local_footprints(self, names):
+        board = self.design.board
+        board["footprints"] = [f for f in board["footprints"] if f["name"] not in names]
+        if not board["footprints"]:
+            del board["footprints"]
 
     def pcb_ensure_board(self, ref_id, *, conn):
         return self.ref_id

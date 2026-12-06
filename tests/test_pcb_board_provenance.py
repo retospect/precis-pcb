@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import pytest
-
 from precis.provenance.refs import Annotation, find_annotations
-from precis_pcb.board_script import board_batch, emit
+from precis_pcb.board_script import emit
 from tests.test_pcb_board_script import _exec, _tiny_batch
 
 
@@ -117,31 +115,35 @@ def test_annotation_and_source_newlines_cannot_inject_code() -> None:
     assert "choice" in part.gloss
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_readback_annotations_use_existing_store_identities(store) -> None:
+def test_readback_annotations_use_existing_store_identities(
+    host, handler, read_board_batch, records, design
+) -> None:
     batch = _tiny_batch()
     slug = "board-provenance"
-    store.pcb_apply(
-        slug=slug,
+    handler.put(
+        id=slug,
         title="Provenance fixture",
-        components=batch["components"],
-        nets=batch["nets"],
-        connections=batch["connections"],
-        footprints=batch["footprints"],
+        args={k: batch[k] for k in ("components", "nets", "connections", "footprints")},
     )
-    ref = store.get_ref(kind="pcb", id=slug)
+    ref = records.get_ref(kind="pcb", id=slug)
     assert ref is not None
-    load = store.pcb_load(int(ref.id))
-    _batch, annotations = board_batch(store, slug)
+    load = design(slug).board
+    rebuilt, annotations = read_board_batch(slug)
     assert annotations["board"] == f"pb{ref.id}"
     assert annotations["board_slug"] == slug
-    assert annotations["instance_ids"] == {
-        instance["refdes"]: instance["instance_id"] for instance in load["instances"]
-    }
-    assert annotations["net_ids"] == {
-        net["name"]: net["net_id"] for net in load["nets"]
-    }
-    part_id = store.part_ref_id("C25804")
+    # Database comments include instance_id=<row> and net_id=<row>. Documents
+    # name each component and net by the identity the batch actually stores.
+    text = emit(rebuilt, slug, "fixture", annotations=annotations)
+    for c in load["components"]:
+        refdes = c["refdes"]
+        comment = _call_annotation(text, f"{refdes.lower()} = b.part(")
+        assert f"refdes={refdes!r}" in comment.gloss
+    for net in load["nets"]:
+        name = net["name"]
+        comment = _call_annotation(text, f"{name.lower()} = b.net(")
+        assert f"net={name!r}" in comment.gloss
+    assert "instance_id=" not in text and "net_id=" not in text
+    part_id = host.catalog.record("C25804")
     if part_id is None:
         assert "R1" not in annotations["parts"]
     else:

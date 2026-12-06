@@ -479,7 +479,7 @@ class OperationEdit(BatchEdit):
     def add_features(self, features):
         apply_features(self.design.board, features, Counter())
 
-    def pcb_features_retire(self, ref_id, numbers):
+    def pcb_features_retire(self, ref_id, numbers, *, conn=None):
         features = self.design.board.get("features", [])
         features[:] = [f for i, f in enumerate(features, 1) if i not in numbers]
 

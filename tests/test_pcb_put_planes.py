@@ -20,13 +20,12 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_geom import trace
 from precis_geom.pcb import write_manifest
-from precis_pcb.board_script import board_batch
 from precis_pcb.handler import PcbHandler
 from precis_pcb.workspace import run_batch
+from tests.host_fixtures import edit_design
 from tests.workspaces._script import load_script
 
 from .test_pcb_declared_pins import _mini_design
@@ -34,37 +33,24 @@ from .test_pcb_declared_pins import _mini_design
 _REGION = [[0.0, 0.0], [5.0, 0.0], [5.0, 5.0], [0.0, 5.0]]
 
 
-@pytest.fixture
-def pcb(store: Any) -> PcbHandler:
-    return PcbHandler(hub=Hub(store=store))
-
-
-def _ref_id(store: Any, slug: str) -> int:
-    return int(store.get_ref(kind="pcb", id=slug).id)
-
-
-def _planed(pcb: PcbHandler, store: Any, slug: str) -> int:
-    """A design with an authored plane (with a priority) and one a route
-    run derived (with a region)."""
-    pcb.put(id=slug, args=_mini_design())
-    ref_id = _ref_id(store, slug)
-    pcb.put(
-        id=slug,
+def test_a_batch_read_back_and_put_again_keeps_its_plane_assignments(
+    handler, host, plane_rows, read_board_batch
+) -> None:
+    handler.put(id="pp-src", args=_mini_design())
+    handler.put(
+        id="pp-src",
         args={"op": "plane_net", "layer": "In1.Cu", "net": "GND", "priority": 7},
     )
-    board_id = store.pcb_ensure_board(ref_id)
-    store.pcb_planes_replace_derived(
-        ref_id, board_id, {"VDD": {"layer": "In2.Cu", "region": _REGION, "priority": 3}}
-    )
-    return ref_id
-
-
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_a_batch_read_back_and_put_again_keeps_its_plane_assignments(
-    pcb: PcbHandler, store: Any
-) -> None:
-    ref_id = _planed(pcb, store, "pp-src")
-    stored = store.pcb_planes_list(ref_id)
+    with edit_design(host, "pp-src") as loaded:
+        loaded.routes = {
+            "for": loaded.revision(),
+            "copper": [],
+            "routes": {},
+            "planes": [
+                {"net": "VDD", "layer": "In2.Cu", "region": _REGION, "priority": 3}
+            ],
+        }
+    stored = plane_rows("pp-src")
     assert stored == [
         {
             "layer": "In1.Cu",
@@ -83,17 +69,17 @@ def test_a_batch_read_back_and_put_again_keeps_its_plane_assignments(
             "priority": 3,
         },
     ]
-    batch = board_batch(store, "pp-src")[0]
+    batch = read_board_batch("pp-src")[0]
     assert len(batch["planes"]) == 2
 
-    out = pcb.put(id="pp-copy", args=batch)
+    out = handler.put(id="pp-copy", args=batch)
 
     assert "+2 plane(s)" in out.body
-    assert store.pcb_planes_list(_ref_id(store, "pp-copy")) == stored
+    assert plane_rows("pp-copy") == stored
     # The same batch again changes nothing.
-    pcb.put(id="pp-copy", args=batch)
-    assert store.pcb_planes_list(_ref_id(store, "pp-copy")) == stored
-    assert board_batch(store, "pp-copy")[0]["planes"] == batch["planes"]
+    handler.put(id="pp-copy", args=batch)
+    assert plane_rows("pp-copy") == stored
+    assert read_board_batch("pp-copy")[0]["planes"] == batch["planes"]
 
 
 def test_a_plane_of_a_script_is_an_instruction(handler: PcbHandler, plane_rows) -> None:

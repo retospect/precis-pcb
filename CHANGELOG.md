@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- With a host, `import_epro` commits an EasyEDA update in one `put` and
+  reports its census. `board_batch` reads a design back for script emission
+  with the refdes and net names in provenance comments.
+  `pcb_loop` widens derived power copper in one `route` write.
+
 - With a host, `PcbBridge` computes the whole-board fingerprint and the
   `pcb:mech-env` input revision from design documents. Moving the same
   documents to another store or reordering feature and copper rows

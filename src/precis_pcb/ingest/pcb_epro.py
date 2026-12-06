@@ -1728,6 +1728,7 @@ def _update(
 ) -> ImportResult:
     """``--update``: apply the source's moves and new parts to an existing
     import of the same board, report the rest (:class:`UpdatePlan`)."""
+    edit = store if isinstance(store, ImportEdit) else None
     if existing is None:
         raise EproImportError(
             f"no pcb {slug!r} to update; import it without --update first"
@@ -1763,7 +1764,12 @@ def _update(
     )
     plan.features_missing -= len(plan.legacy_hole_features)
     if plan.legacy_hole_features:
-        plan.legacy_hole_measures = _legacy_hole_measure_warnings(
+        warn = (
+            edit.hole_measure_warnings
+            if edit is not None
+            else _legacy_hole_measure_warnings
+        )
+        plan.legacy_hole_measures = warn(
             plan.legacy_hole_features, features, store.pcb_measures_list(ref_id)
         )
     # gr519747: boards imported before a7863eda3 have part_lcsc NULL on
@@ -1881,14 +1887,17 @@ def _update(
                 # namer, or one whose C-number's cache row is absent or
                 # differs, keeps it (deleting would orphan its pads). A
                 # name with no live namer at all is dead weight: it goes.
-                live = conn.execute(
-                    "SELECT c.footprint, upper(btrim(c.part_lcsc)) "
-                    "FROM pcb_instances i "
-                    "JOIN pcb_components c ON c.component_id = i.component_id "
-                    "WHERE i.ref_id = %s AND i.retired_at IS NULL "
-                    "  AND c.footprint = ANY(%s)",
-                    (ref_id, sorted(dropped_fp)),
-                ).fetchall()
+                if edit is not None:
+                    live = edit.footprint_users(dropped_fp)
+                else:
+                    live = conn.execute(
+                        "SELECT c.footprint, upper(btrim(c.part_lcsc)) "
+                        "FROM pcb_instances i "
+                        "JOIN pcb_components c ON c.component_id = i.component_id "
+                        "WHERE i.ref_id = %s AND i.retired_at IS NULL "
+                        "  AND c.footprint = ANY(%s)",
+                        (ref_id, sorted(dropped_fp)),
+                    ).fetchall()
                 catalog = store.part_footprints_many({str(lc) for _n, lc in live if lc})
                 rows = store.pcb_local_footprints_for(ref_id)
                 deletable = [
@@ -1903,7 +1912,9 @@ def _update(
                         if n == name
                     )
                 ]
-                if deletable:
+                if deletable and edit is not None:
+                    edit.drop_local_footprints(deletable)
+                elif deletable:
                     conn.execute(
                         "DELETE FROM pcb_local_footprints "
                         "WHERE ref_id = %s AND name = ANY(%s)",
@@ -1922,7 +1933,11 @@ def _update(
                 )
         result.counts = dict(counts)
         try:
-            linked = datasheets.link_known(store, ref_id)
+            linked = (
+                edit.link_known()
+                if edit is not None
+                else datasheets.link_known(store, ref_id)
+            )
         except Exception:
             log.warning("epro update: datasheet linking failed", exc_info=True)
         else:

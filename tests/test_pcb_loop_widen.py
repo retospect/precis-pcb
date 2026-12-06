@@ -8,9 +8,8 @@ from __future__ import annotations
 
 import pytest
 
-from precis.dispatch import Hub
-from precis_pcb.handler import PcbHandler
 from tests.fixtures.pcb import pcb_loop
+from tests.host_fixtures import set_routes
 
 _DESIGN = {
     "components": [
@@ -48,65 +47,42 @@ _DESIGN = {
 }
 
 
-def _net_ids(store, ref_id: int) -> dict[str, int]:
-    with store.pool.connection() as conn:
-        return {
-            str(name): int(net_id)
-            for net_id, name in conn.execute(
-                "SELECT net_id, name FROM pcb_nets "
-                "WHERE ref_id = %s AND retired_at IS NULL",
-                (ref_id,),
-            ).fetchall()
-        }
-
-
-def _seed(store, pcb) -> tuple[object, int, dict[str, int]]:
-    pcb.put(id="widen-board", args=_DESIGN)
-    ref = store.get_ref(kind="pcb", id="widen-board")
+def _seed(host, records, handler):
+    slug = "widen-board"
+    handler.put(id=slug, args=_DESIGN)
+    ref = records.get_ref(kind="pcb", id=slug)
     assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    nids = _net_ids(store, ref.id)
-    store.pcb_copper_replace(
-        board_id,
-        [
+    set_routes(
+        host,
+        slug,
+        copper=[
             {
                 "ctype": "track",
-                "layer": "F.Cu",
-                "net_id": nids["GND"],
-                "geom": {
-                    "width_mm": 0.25,
-                    "segments": [{"shape": "line", "start": [1, 1], "end": [10, 1]}],
-                },
-            },
-            {
-                "ctype": "track",
-                "layer": "B.Cu",
-                "net_id": nids["SIG"],
-                "geom": {
-                    "width_mm": 0.25,
-                    "segments": [{"shape": "line", "start": [2, 2], "end": [11, 2]}],
-                },
-            },
+                "layer": layer,
+                "net": net,
+                "width_mm": 0.25,
+                "segments": [{"shape": "line", "start": [x, y], "end": [x + 9, y]}],
+            }
+            for layer, net, x, y in (("F.Cu", "GND", 1, 1), ("B.Cu", "SIG", 2, 2))
+        ]
+        + [
             {
                 "ctype": "via",
                 "layer": "F.Cu",
-                "net_id": nids["GND"],
-                "geom": {"dia_mm": 0.45, "drill_mm": 0.3, "x": 5.0, "y": 5.0},
-            },
+                "net": "GND",
+                "dia_mm": 0.45,
+                "drill_mm": 0.3,
+                "x": 5.0,
+                "y": 5.0,
+            }
         ],
     )
-    return ref, board_id, nids
+    return ref
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_widen_grows_power_copper_and_rewrites(store, pcb) -> None:
-    ref, board_id, _nids = _seed(store, pcb)
-    out = pcb_loop._widen_power_copper(store, pcb, ref)
+def test_widen_grows_power_copper_and_rewrites(host, records, handler, design) -> None:
+    ref = _seed(host, records, handler)
+    out = pcb_loop._widen_power_copper(records, handler, ref)
     assert out["power_nets"] == ["GND"]
     assert out["changed"] == 2  # the GND track and the GND via
     gnd = out["per_net"]["GND"]
@@ -114,7 +90,7 @@ def test_widen_grows_power_copper_and_rewrites(store, pcb) -> None:
     assert gnd["mm"] == pytest.approx(9.0)
     # the pre/post DRC bracket is in the report
     assert out["drc_pre"] is not None and out["drc_post"] is not None
-    items = store.pcb_copper_list(board_id)
+    items = design(ref.slug).routes["copper"]
     tracks = {str(i["net"]): i for i in items if i["ctype"] == "track"}
     assert tracks["GND"]["width_mm"] >= pcb_loop._WIDEN_TRACK_FLOOR_MM
     # a signal net's copper is not the widen stage's business
@@ -125,13 +101,18 @@ def test_widen_grows_power_copper_and_rewrites(store, pcb) -> None:
     assert via["drill_mm"] == pytest.approx(0.3)
 
 
-@pytest.mark.db_only(reason="built on documents in a later step")
-def test_widen_is_a_noop_when_copper_already_wide(store, pcb) -> None:
-    ref, board_id, _nids = _seed(store, pcb)
-    first = pcb_loop._widen_power_copper(store, pcb, ref)
+def test_widen_is_a_noop_when_copper_already_wide(
+    host, records, handler, design
+) -> None:
+    ref = _seed(host, records, handler)
+    before = design(ref.slug).head["n"]
+    first = pcb_loop._widen_power_copper(records, handler, ref)
     assert first["changed"] == 2
+    head = design(ref.slug).head
+    assert head["n"] == before + 1 and head["op"] == "route"
     # second pass: nothing left under target — no rewrite, no DRC
     # bracket in the report.
-    second = pcb_loop._widen_power_copper(store, pcb, ref)
+    second = pcb_loop._widen_power_copper(records, handler, ref)
     assert second["changed"] == 0
     assert "drc_pre" not in second
+    assert design(ref.slug).head == head
