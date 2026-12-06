@@ -26,10 +26,7 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
-from precis.store import Store
-from precis.workers.executors._common import TERMINAL, current_status
-from precis.workers.executors.job_inproc import run_job_inproc_pass
+from precis_pcb.check_run import ERC_RULES
 from precis_pcb.handler import PcbHandler
 from tests.fixtures.pcb import nano_usb_pd_testboard as fx
 
@@ -211,55 +208,6 @@ def _seeded_nano_ir(handler, records, seed: int):
     return ir
 
 
-def _drain_one_job(store: Store, parent_id: int) -> None:
-    """Drain the queued job most recently enqueued under ``parent_id`` —
-    the same discipline ``test_pcb_second_reference_end_to_end.py`` uses:
-    not "whatever's next in the queue" (a shared per-worker test DB can
-    carry an orphan)."""
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT ref_id FROM refs WHERE kind = 'job' AND parent_id = %s "
-            "ORDER BY ref_id DESC LIMIT 1",
-            (parent_id,),
-        ).fetchone()
-    assert row is not None, f"no job was ever queued for parent_id={parent_id}"
-    job_ref_id = row[0]
-
-    for _ in range(25):
-        with store.pool.connection() as conn:
-            status = current_status(conn, job_ref_id)
-        if status in TERMINAL:
-            assert status == "succeeded", (
-                f"job {job_ref_id} failed to drain cleanly: status={status!r}"
-            )
-            return
-        result = run_job_inproc_pass(store, limit=1)
-        assert result["claimed"] == 1, f"expected a queued job, got {result}"
-    raise AssertionError(f"job {job_ref_id} never reached a terminal status")
-
-
-def _place(store: Store, seed: int, slug: str = SLUG) -> tuple[PcbHandler, int]:
-    """Create the board as ``slug`` and place it at ``seed``; return the
-    handler and the board's ref id. (Was ``_place_and_route`` — routing
-    is retired, gr515107.)"""
-    # The catalog footprints are the fixture's cache — seeded into the
-    # test DB before the put so the catalog parts resolve to real pad
-    # geometry. Read-only lookups at apply; no JLC/LCSC calls.
-    for lcsc, fp in fx.CATALOG_FOOTPRINTS.items():
-        store.part_footprint_put(lcsc, fp)
-
-    pcb = PcbHandler(hub=Hub(store=store))
-    created = pcb.put(id=slug, args=dict(fx.DESIGN))
-    assert "created" in created.body
-    ref = store.get_ref(kind="pcb", id=slug)
-    assert ref is not None
-
-    place_resp = pcb.put(id=slug, args={"op": "place", "seed": seed})
-    assert "enqueued" in place_resp.body
-    _drain_one_job(store, ref.id)
-    return pcb, ref.id
-
-
 @pytest.mark.slow
 @pytest.mark.parametrize("seed", [1, 2])
 def test_nano_seed_covers_the_board(handler, records, seed: int) -> None:
@@ -330,23 +278,28 @@ def test_nano_board_places_cleanly_per_seed(
 
 @pytest.mark.slow
 @pytest.mark.timeout(1380)  # CI worst 550s x2.5 for runner variance (gr503084)
-@pytest.mark.db_only(
-    reason="document placement for the baseline seed raises a GEOS topology error during silk DRC"
-)
-def test_nano_board_place_drc_baseline(store: Store) -> None:
-    pcb, ref_id = _place(store, SEED)
+def test_nano_board_place_drc_baseline(
+    handler, records, run_queued_place, board_reader
+) -> None:
+    # On macOS (shapely's GEOS there) silk part outlines of this placement
+    # raise a TopologyException; on the Linux of the test container and CI
+    # the check runs through.
+    pcb, ref_id = _place_on_host(handler, records, run_queued_place, SEED)
 
     # --- DRC ------------------------------------------------------------
     # Record first, then read the view: view='drc' reuses a recorded run
     # whose design-revision stamp matches (gr496242), so the board pays
     # ONE DRC pass — the old order ran it twice (the view is read-only).
-    pcb._drc_run(ref_id, store.pcb_load(ref_id), record=True)
+    pcb.put(id=SLUG, args={"op": "check"})
     drc = pcb.get(id=SLUG, view="drc")
     match = _DRC_HEAD_RE.search(drc.body)
     assert match is not None, f"DRC view head didn't match: {drc.body!r}"
     n_errors, n_warns = int(match.group(1)), int(match.group(2))
 
-    _run_id, findings = store.pcb_drc_findings_latest(ref_id)
+    _run_id, findings = board_reader(ref_id).pcb_drc_findings_latest(ref_id)
+    # The recorded check is the superset with the ERC netlist rules; the
+    # baseline is the DRC part of it, the run `view='drc'` reads.
+    findings = [f for f in findings if f["rule"] not in ERC_RULES]
     errors_by_rule = collections.Counter(
         f["rule"] for f in findings if f["severity"] == "error"
     )
