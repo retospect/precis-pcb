@@ -2,18 +2,14 @@
 
 Pure exporter coverage (BOM grouping, CPL coordinate/rotation conversion,
 KiCad netlist, Specctra DSN structure, the mechanical 0041-bridge profile),
-plus the handler export views over a live store.
+plus the handler export views on a stored design.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-import pytest
-
-from precis.dispatch import Hub
 from precis_pcb import export
-from precis_pcb.handler import PcbHandler
 
 # ── a small placed board (centroid coords in mm) ─────────────────────
 _MODEL = {
@@ -369,10 +365,7 @@ def test_export_model_attaches_pins_and_filters_empty_nets():
     assert model["nets"][0]["width_mm"] == 0.3
 
 
-# ── handler views over a live store ──────────────────────────────────
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
+# ── handler views on a stored design ──────────────────────────────────
 
 
 _BOARD = {
@@ -412,12 +405,12 @@ _BOARD = {
 }
 
 
-def test_handler_bom_and_cpl_views(pcb, tmp_path):
-    pcb.put(id="sensor", args=_BOARD)
-    bom = pcb.get(id="sensor", view="bom", args={"dir": str(tmp_path)})
+def test_handler_bom_and_cpl_views(handler, tmp_path):
+    handler.put(id="sensor", args=_BOARD)
+    bom = handler.get(id="sensor", view="bom", args={"dir": str(tmp_path)})
     assert "exported sensor → BOM" in bom.body
     assert (tmp_path / "sensor-bom.csv").exists()
-    cpl = pcb.get(id="sensor", view="cpl", args={"dir": str(tmp_path)})
+    cpl = handler.get(id="sensor", view="cpl", args={"dir": str(tmp_path)})
     assert "Top,270" in (tmp_path / "sensor-cpl.csv").read_text(
         encoding="utf-8"
     )  # U1 rot 90 → 270
@@ -427,20 +420,20 @@ def test_handler_bom_and_cpl_views(pcb, tmp_path):
     assert "LCSC Part #" in (tmp_path / "sensor-bom.csv").read_text(encoding="utf-8")
 
 
-def test_handler_dsn_and_netlist_views(pcb, tmp_path):
-    pcb.put(id="sensor", args=_BOARD)
-    dsn = pcb.get(id="sensor", view="dsn", args={"dir": str(tmp_path)})
+def test_handler_dsn_and_netlist_views(handler, tmp_path):
+    handler.put(id="sensor", args=_BOARD)
+    dsn = handler.get(id="sensor", view="dsn", args={"dir": str(tmp_path)})
     body = (tmp_path / "sensor.dsn").read_text(encoding="utf-8")
     # outline feature drove the boundary (reserved 'pcb' layer id, 0.1µm units)
     assert "(boundary (path pcb 0 0 0 200000 0 200000 200000 0 200000))" in body
     assert "exported sensor → DSN" in dsn.body
-    pcb.get(id="sensor", view="netlist", args={"dir": str(tmp_path)})
+    handler.get(id="sensor", view="netlist", args={"dir": str(tmp_path)})
     assert (tmp_path / "sensor.net").exists()
 
 
-def test_handler_mechanical_view(pcb, tmp_path):
-    pcb.put(id="sensor", args=_BOARD)
-    pcb.get(id="sensor", view="mechanical", args={"dir": str(tmp_path)})
+def test_handler_mechanical_view(handler, tmp_path):
+    handler.put(id="sensor", args=_BOARD)
+    handler.get(id="sensor", view="mechanical", args={"dir": str(tmp_path)})
     import json
 
     prof = json.loads((tmp_path / "sensor.json").read_text(encoding="utf-8"))

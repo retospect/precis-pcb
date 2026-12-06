@@ -49,12 +49,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
-from precis.store import Store
-from precis.workers.executors._common import TERMINAL, current_status
-from precis.workers.executors.job_inproc import run_job_inproc_pass
-from precis_pcb.handler import PcbHandler
-
 pytestmark = pytest.mark.slow
 
 FIXTURE = Path(__file__).parent / "fixtures" / "pcb" / "esp32c3_reference.json"
@@ -118,66 +112,13 @@ _GROUP_RE = re.compile(
 )
 
 
-def _drain_one_job(store: Store, parent_id: int) -> None:
-    """Drain the queued job most recently enqueued under ``parent_id``.
-
-    Not just "whatever's next in the queue" (gr295496): the shared
-    per-worker test DB can carry an orphaned job left behind by an
-    unrelated test file, and ``run_job_inproc_pass(limit=1)`` claims
-    strict priority/age order, so a stray row — not this design's own
-    job — gets claimed first and its failure misreads as OUR drain
-    failing. Loop passes, tolerating whatever unrelated row lands along
-    the way, until THIS design's own job reaches a terminal status.
-    """
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT ref_id FROM refs WHERE kind = 'job' AND parent_id = %s "
-            "ORDER BY ref_id DESC LIMIT 1",
-            (parent_id,),
-        ).fetchone()
-    assert row is not None, f"no job was ever queued for parent_id={parent_id}"
-    job_ref_id = row[0]
-
-    for _ in range(25):
-        with store.pool.connection() as conn:
-            status = current_status(conn, job_ref_id)
-        if status in TERMINAL:
-            with store.pool.connection() as conn:
-                meta_row = conn.execute(
-                    "SELECT meta FROM refs WHERE ref_id=%s", (job_ref_id,)
-                ).fetchone()
-            assert meta_row is not None, f"job {job_ref_id} disappeared"
-            job_meta = meta_row[0]
-            evidence = {
-                "job_id": job_ref_id,
-                "status": status,
-                "meta": job_meta,
-                "routes": store.pcb_routes_get(parent_id),
-            }
-            path = Path(".scratch/r14-route-gate")
-            path.mkdir(parents=True, exist_ok=True)
-            seed = job_meta["params"].get("seed", 0)
-            job_type = job_meta["job_type"]
-            (path / f"fab-{job_type}-seed{seed}.json").write_text(
-                json.dumps(evidence, indent=2, default=str), encoding="utf-8"
-            )
-            assert status == "succeeded", (
-                f"job {job_ref_id} failed to drain cleanly: status={status!r}; "
-                f"error={job_meta.get('error')}"
-            )
-            return
-        result = run_job_inproc_pass(store, limit=1)
-        assert result["claimed"] == 1, f"expected a queued job, got {result}"
-    raise AssertionError(f"job {job_ref_id} never reached a terminal status")
-
-
 @pytest.mark.parametrize("seed", SEEDS)
 @pytest.mark.timeout(600)  # CI junit worst 139s x4 for CI variance (gr503084)
 @pytest.mark.nightly(
     reason="61 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
 def test_the_fab_svg_carries_every_film_including_the_declared_ground_planes(
-    store: Store, seed: int
+    handler, host, run_job, records, seed: int
 ) -> None:
     with FIXTURE.open(encoding="utf-8") as fh:
         design: dict[str, Any] = copy.deepcopy(json.load(fh))
@@ -196,71 +137,51 @@ def test_the_fab_svg_carries_every_film_including_the_declared_ground_planes(
         }
     ]
 
-    pcb = PcbHandler(hub=Hub(store=store))
-    assert "created" in pcb.put(id="fabrender", args=design).body
-
-    # The arrangement a human actually asks for on 4 layers: signals route
-    # on the inner pair with opposed preferred directions, and the outer
-    # pair carries traces AND a copper fill in the space between them —
-    # nothing realizes the fill on this unrouted fixture (module docstring),
-    # but the authored shape is what the topological realiser will read.
-    #
-    # Written straight to the board row because **there is no stackup
-    # authoring path** — `_pcb_ensure_board` always creates
-    # `DEFAULT_STACKUP` and no verb overrides it. That is a real gap in the
-    # tool surface (an agent cannot ask for this board at all today), filed
-    # rather than worked around; this test writes the row directly so the
-    # engine below it can be exercised meanwhile.
-    ref = store.get_ref(kind="pcb", id="fabrender")
-    assert ref is not None
-    board_id = store.pcb_ensure_board(ref.id)
-    with store.pool.connection() as conn:
-        conn.execute(
-            "UPDATE pcb_boards SET stackup = %s WHERE board_id = %s",
-            (
-                json.dumps(
-                    [
-                        {
-                            "name": "F.Cu",
-                            "role": "signal",
-                            "routable": True,
-                            "pourable": True,
-                        },
-                        {
-                            "name": "In1.Cu",
-                            "role": "signal",
-                            "routable": True,
-                            "pourable": False,
-                        },
-                        {
-                            "name": "In2.Cu",
-                            "role": "signal",
-                            "routable": True,
-                            "pourable": False,
-                        },
-                        {
-                            "name": "B.Cu",
-                            "role": "signal",
-                            "routable": True,
-                            "pourable": True,
-                        },
-                    ]
-                ),
-                board_id,
-            ),
+    design.setdefault("meta", {})["stackup_layers"] = [
+        {"name": name, "role": "signal", "routable": True, "pourable": outer}
+        for name, outer in (
+            ("F.Cu", True),
+            ("In1.Cu", False),
+            ("In2.Cu", False),
+            ("B.Cu", True),
         )
+    ]
+    assert "created" in handler.put(id="fabrender", args=design).body
 
     # Declared, not discovered — see the module docstring. Fill the two
     # OUTER layers; the inner pair stays clear for routing.
-    pcb.put(id="fabrender", args={"op": "plane_net", "layer": "F.Cu", "net": "GND"})
-    pcb.put(id="fabrender", args={"op": "plane_net", "layer": "B.Cu", "net": "VCC3V3"})
+    handler.put(id="fabrender", args={"op": "plane_net", "layer": "F.Cu", "net": "GND"})
+    handler.put(
+        id="fabrender", args={"op": "plane_net", "layer": "B.Cu", "net": "VCC3V3"}
+    )
 
     assert (
-        "enqueued" in pcb.put(id="fabrender", args={"op": "place", "seed": seed}).body
+        "enqueued"
+        in handler.put(id="fabrender", args={"op": "place", "seed": seed}).body
     )
-    _drain_one_job(store, ref.id)
+    (job,) = records.recent_refs(
+        ["job"], parent_id=host.documents().thing("fabrender"), limit=1
+    )
+    assert job.meta["job_type"] == "pcb_place" and job.meta["params"]["seed"] == seed
+    run_job("pcb_place", job.id)
+    job = records.get_ref(kind="job", id=job.id)
+    assert job is not None
+    (status,) = [t.value for t in records.tags_for(job.id) if t.prefix == "STATUS"]
+    target, ref = handler._read_target("fabrender")
+    evidence = {
+        "job_id": job.id,
+        "status": status,
+        "meta": job.meta,
+        "routes": target.store.pcb_routes_get(ref.id),
+    }
+    path = Path(".scratch/r14-route-gate")
+    path.mkdir(parents=True, exist_ok=True)
+    (path / f"fab-pcb_place-seed{seed}.json").write_text(
+        json.dumps(evidence, indent=2, default=str), encoding="utf-8"
+    )
+    assert status == "succeeded", job.meta.get("error")
 
-    svg = pcb.get(id="fabrender", view="svg", args={"level": "fab"}).body
+    svg = handler.get(id="fabrender", view="svg", args={"level": "fab"}).body
 
     out = os.environ.get("PRECIS_PCB_RENDER_OUT")
     if out and seed == _RENDER_SEED:
@@ -273,11 +194,11 @@ def test_the_fab_svg_carries_every_film_including_the_declared_ground_planes(
     # the module record above). Report the route status — every
     # fanout>=2 net reads 'unrouted', the expected state — instead of a
     # findings tally.
-    drc_view = pcb.get(id="fabrender", view="drc")
+    drc_view = handler.get(id="fabrender", view="drc")
     assert "no copper stored" in drc_view.body
     unrouted = sorted(
         row["name"]
-        for row in store.pcb_route_status(ref.id)
+        for row in target.store.pcb_route_status(ref.id)
         if row["status"] == "unrouted"
     )
     print(f"REPORT seed={seed} unrouted_nets={unrouted}")

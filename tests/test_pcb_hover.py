@@ -489,48 +489,36 @@ def build():
 
 
 def test_placed_scripts_names_the_maker_frames_script_line(
-    store: Any, tmp_path: Any
+    handler, page_edit, tmp_path: Any
 ) -> None:
     """gr520540: the trace's ``meta.frame`` stamps resolve to the deepest
     user frame — the script line that placed the part — never recomputed
     (same data ``view='frames'`` walks)."""
-    from precis.dispatch import Hub
-    from precis.store import Store
     from precis_geom import trace, trace_schema
-    from precis_pcb.handler import PcbHandler
-    from precis_pcb.web import pcb_design
+    from tests.host_fixtures import capture_page
     from tests.workspaces._script import load_script
 
-    assert isinstance(store, Store)
     mod = load_script(tmp_path, _E2E_SCRIPT)
     with trace.run(work_root=tmp_path) as tr:
         board = mod.build()
         doc = tr.dump()
     doc["run"]["workspace"] = "leaf-a"
-    h = PcbHandler(hub=Hub(store=store))
-    h.put(id="tb", args={**board.to_batch(), "trace": trace_schema.dumps(doc)})
-    ref = store.get_ref(kind="pcb", id="tb")
-    assert ref is not None
-    with store.pcb_view_tx() as conn:
-        view = pcb_design.capture_view(store, ref, conn=conn)
-        placed = pcb_hover.placed_scripts(store, view)
+    handler.put(id="tb", args={**board.to_batch(), "trace": trace_schema.dumps(doc)})
+    page = page_edit("tb")
+    assert page.exists
+    placed = pcb_hover.placed_scripts(page, capture_page(page))
     u1 = placed["U1"]
     assert u1 is not None
     assert u1["file"] == "main.py" and u1["line"] == 4
     assert u1["ws"] == "leaf-a"
 
 
-def test_placed_scripts_is_empty_without_a_bound_trace(store: Any) -> None:
+def test_placed_scripts_is_empty_without_a_bound_trace(handler, page_edit) -> None:
     """A board with no construction trace yields no script facts — the
     Selection box shows no link (gr520540's "when that is known")."""
-    from precis.dispatch import Hub
-    from precis.store import Store
-    from precis_pcb.handler import PcbHandler
-    from precis_pcb.web import pcb_design
+    from tests.host_fixtures import capture_page
 
-    assert isinstance(store, Store)
-    h = PcbHandler(hub=Hub(store=store))
-    h.put(
+    handler.put(
         id="plain",
         args={
             "components": [{"refdes": "R1", "pins": [{"name": "1"}]}],
@@ -538,11 +526,9 @@ def test_placed_scripts_is_empty_without_a_bound_trace(store: Any) -> None:
             "connections": [{"net": "VCC", "refdes": "R1", "pin": "1"}],
         },
     )
-    ref = store.get_ref(kind="pcb", id="plain")
-    assert ref is not None
-    with store.pcb_view_tx() as conn:
-        view = pcb_design.capture_view(store, ref, conn=conn)
-        assert pcb_hover.placed_scripts(store, view) == {}
+    page = page_edit("plain")
+    assert page.exists
+    assert pcb_hover.placed_scripts(page, capture_page(page)) == {}
 
 
 def test_oversized_pending_net_skips_component_extraction(

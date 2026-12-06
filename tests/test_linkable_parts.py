@@ -38,18 +38,6 @@ def seeded(store):
     return store
 
 
-def _part_ref_count(store, lcsc: str) -> int:
-    with store.pool.connection() as conn:
-        row = conn.execute(
-            "SELECT count(*) FROM refs r JOIN ref_identifiers ri "
-            "  ON ri.ref_id = r.ref_id AND ri.id_kind = 'lcsc' "
-            "WHERE r.kind = 'part' AND ri.id_value = %s",
-            (lcsc,),
-        ).fetchone()
-    assert row is not None
-    return int(row[0])
-
-
 # ── slice 2: board → part contains edges ─────────────────────────────
 
 _NO_CHANGE = {"mint": 0, "add": 0, "update": 0, "remove": 0, "uncatalogued": 0}
@@ -93,13 +81,31 @@ def test_board_gets_one_contains_edge_per_part_with_refdes_and_qty(seeded):
         )
 
 
-def test_an_uncatalogued_board_part_gets_no_edge_and_no_error(seeded):
-    board = _board(seeded, "b2", {"R1": "C99999999", "R2": None})
-    assert _part_edges(seeded, board) == {}
-    assert _part_ref_count(seeded, "C99999999") == 0
+def test_an_uncatalogued_board_part_gets_no_edge_and_no_error(
+    handler, host, records, seed_parts
+):
+    seed_parts(_catalog_rows(25804, 1525))
+    handler.put(
+        id="b2",
+        args={
+            "components": [
+                {"refdes": "R1", "part": "C99999999", "pins": [{"name": "1"}]},
+                {"refdes": "R2", "pins": [{"name": "1"}]},
+            ]
+        },
+    )
+    assert (
+        records.links_for(
+            host.documents().thing("b2"), direction="out", relation="contains"
+        )
+        == []
+    )
+    assert records.part_ref_id("C99999999") is None
 
 
-def test_a_regenerated_expansion_moves_and_drops_part_edges(seeded, monkeypatch):
+def test_a_regenerated_expansion_moves_and_drops_part_edges(
+    handler, host, records, seed_parts, monkeypatch
+):
     from precis_pcb.generators import GeneratorExpansion
 
     def _expand(generator: str, name: str, params: dict) -> GeneratorExpansion:
@@ -123,25 +129,34 @@ def test_a_regenerated_expansion_moves_and_drops_part_edges(seeded, monkeypatch)
 
     monkeypatch.setattr("precis_pcb.generators.expand", _expand)
 
-    def apply(v: int) -> int:
-        ref, _created, _counts = seeded.pcb_apply(
-            slug="b3",
-            title="b3",
-            components=[],
-            nets=[],
-            connections=[],
-            generators=[
-                {"name": "G", "generator": "fake_parts_gen", "params": {"v": v}}
-            ],
+    seed_parts(_catalog_rows(25804, 1525))
+
+    def apply(v: int):
+        handler.put(
+            id="b3",
+            args={
+                "generators": [
+                    {"name": "G", "generator": "fake_parts_gen", "params": {"v": v}}
+                ]
+            },
         )
-        return int(ref.id)
 
-    board = apply(1)
-    assert _part_edges(seeded, board) == {"C25804": {"refdes": ["G", "G_B"], "qty": 2}}
+    def edges():
+        board = host.documents().thing("b3")
+        return {
+            records.get_ref(kind="part", id=e.dst_ref_id).slug: e.meta
+            for e in records.links_for(board, relation="contains", direction="out")
+        }
+
+    apply(1)
+    assert edges() == {"C25804": {"refdes": ["G", "G_B"], "qty": 2}}
     apply(2)
-    assert _part_edges(seeded, board) == {"C1525": {"refdes": ["G"], "qty": 1}}
+    assert edges() == {"C1525": {"refdes": ["G"], "qty": 1}}
 
 
+@pytest.mark.db_only(
+    reason="the host fisheye renderer reads relation names and link metadata through SQL"
+)
 def test_board_and_part_fisheyes_list_each_other(seeded):
     from precis.utils.eye_render import render_eye
 

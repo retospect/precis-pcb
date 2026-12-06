@@ -701,6 +701,30 @@ class MemoryRecords:
     def count_web_users(self, *, enabled_only=True):
         return 0
 
+    def part_row(self, lcsc):
+        return self._host.catalog.part(lcsc)
+
+    def component_role_categories(self):
+        # The resistor declaration installed by the host's migration 0205.
+        return {
+            "resistor": {
+                "category_id": "resistor",
+                "name": "Resistor",
+                "spec_roles": {
+                    "jlcparts": {
+                        "match": "Resistor",
+                        "identity": ["package"],
+                        "params": {
+                            "Resistance": {"free": True},
+                            "Power(Watts)": {"envelope": {"rule": "at_least"}},
+                            "Tolerance": {"envelope": {"rule": "at_most"}},
+                        },
+                        "tool": {"package": {"kind": "reflow"}},
+                    }
+                },
+            }
+        }
+
     def ensure_part_ref(
         self, lcsc, *, set_by="agent", uncatalogued_ok=False, conn=None
     ):
@@ -726,9 +750,6 @@ class MemoryRecords:
 
     def part_footprint_get(self, lcsc):
         return self._host.catalog.footprint(lcsc)
-
-    def component_role_categories(self):
-        return {}
 
     def parts_import(self, rows):
         restocked = 0
@@ -1728,3 +1749,56 @@ def catalog(host, records):
         host.catalog.refreshes[number] = "hit"
     host.catalog.refreshes["C999999"] = "miss"
     return host.catalog
+
+
+@pytest.fixture
+def import_edit(host, records):
+    from precis_pcb.design_web import ImportEdit
+
+    return lambda slug: ImportEdit.open(host, records, slug)
+
+
+@pytest.fixture
+def import_epro(import_edit):
+    from precis_pcb.ingest import pcb_epro
+
+    def load(data, *, slug, **options):
+        return pcb_epro.import_epro(import_edit(slug), data, slug=slug, **options)
+
+    return load
+
+
+@pytest.fixture
+def seed_parts(host):
+    """Populate the host catalogue with normalized part rows."""
+
+    def seed(rows):
+        for row in rows:
+            host.catalog.parts[row["lcsc"]] = deepcopy(row)
+
+    return seed
+
+
+@pytest.fixture
+def pending_pulls(host, handler):
+    """Observe the C-numbers the datasheets op submits, including reused jobs."""
+
+    def read(slug, *, force=False):
+        with pytest.MonkeyPatch.context() as patch:
+            queue = Mock(wraps=host.jobs.queue)
+            patch.setattr(host.jobs, "queue", queue)
+            handler.put(id=slug, args={"op": "datasheets", "force": force})
+        return [
+            call.kwargs["params"]["lcsc"]
+            for call in queue.call_args_list
+            if call.kwargs["job_type"] == "datasheet_pull"
+        ]
+
+    return read
+
+
+@pytest.fixture
+def tiny_import(import_epro):
+    from tests.test_pcb_epro_import import _zip
+
+    return import_epro(_zip(), slug="epro-import-1", title="Tiny")

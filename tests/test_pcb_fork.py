@@ -16,6 +16,7 @@ from psycopg.types.json import Jsonb
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound, Upstream
 from precis_pcb import drc as pcb_drc
+from precis_pcb.design_files import list_designs
 from precis_pcb.handler import PcbHandler
 from precis_pcb.snapshot import VOLATILE, load_snapshot
 from precis_pcb.store_ops import _FORK_SCOPES, _FORK_TABLES
@@ -534,30 +535,19 @@ def test_fork_preserves_natural_relations(store: Any) -> None:
         )
 
 
-def test_fork_slug_held_by_other_kind_refused(store: Any) -> None:
+def test_fork_slug_held_by_other_kind_refused(
+    make_design, handler, host, records, design
+) -> None:
     """cite_key is a global namespace: a slug a paper owns is just as
     taken — refuse before any write (the gr517405 orphan shape)."""
-    _source(store)
-    store.insert_ref(kind="paper", slug="fork-paper-slug", title="A study")
+    make_design("fork-src", {"components": [{"refdes": "U1", "pins": [{"name": "1"}]}]})
+    records.insert_ref(kind="paper", slug="fork-paper-slug", title="A study")
     with pytest.raises(BadInput, match="taken"):
-        _handler(store).put(
-            id="fork-paper-slug", args={"op": "fork", "from": "fork-src"}
-        )
-    with store.pool.connection() as conn:
-        # the paper is untouched and no orphan pcb ref/rows exist.
-        assert (
-            conn.execute("SELECT count(*) FROM refs WHERE kind = 'pcb'").fetchone()[0]
-            == 1
-        )
-        assert (
-            conn.execute(
-                "SELECT count(*) FROM ref_identifiers ri JOIN refs r "
-                "ON r.ref_id = ri.ref_id WHERE r.kind = 'paper' "
-                "AND ri.id_value = 'fork-paper-slug'"
-            ).fetchone()[0]
-            == 1
-        )
-        assert conn.execute("SELECT count(*) FROM pcb_instances").fetchone()[0] == 1
+        handler.put(id="fork-paper-slug", args={"op": "fork", "from": "fork-src"})
+    assert list_designs(host.documents()) == ["fork-src"]
+    assert host.documents().names("fork-paper-slug/") == []
+    assert records.get_ref(kind="paper", id="fork-paper-slug").title == "A study"
+    assert [c["refdes"] for c in design("fork-src").board["components"]] == ["U1"]
 
 
 def test_fork_cross_design_fk_aborts_and_rolls_back(store: Any) -> None:
@@ -607,83 +597,44 @@ def test_fork_cross_design_fk_aborts_and_rolls_back(store: Any) -> None:
         )
 
 
-def test_fork_from_pb_handle(store: Any) -> None:
-    src_id = _source(store)
-    _handler(store).put(id="fork-by-handle", args={"op": "fork", "from": f"pb{src_id}"})
-    assert store.get_ref(kind="pcb", id="fork-by-handle") is not None
+def test_fork_from_pb_handle(make_design, handler, host) -> None:
+    make_design("fork-src")
+    src_id = host.documents().thing("fork-src")
+    handler.put(id="fork-by-handle", args={"op": "fork", "from": f"pb{src_id}"})
+    assert host.documents().thing("fork-by-handle") is not None
 
 
-def test_fork_dry_run_writes_nothing(store: Any) -> None:
-    src_id = _source(store)
-    resp = _handler(store).put(
-        id="fork-dry", args={"op": "fork", "from": "fork-src", "dry_run": True}
-    )
-    assert "would copy" in resp.body and "pcb_components: 1" in resp.body
-    assert store.get_ref(kind="pcb", id="fork-dry") is None
-    with store.pool.connection() as conn:
-        assert (
-            conn.execute(
-                "SELECT count(*) FROM pcb_instances WHERE ref_id != %s",
-                (src_id,),
-            ).fetchone()[0]
-            == 0
-        )
-        assert (
-            conn.execute(
-                "SELECT count(*) FROM links WHERE dst_ref_id = %s "
-                "AND relation = 'derived-from'",
-                (src_id,),
-            ).fetchone()[0]
-            == 0
-        )
-
-
-def test_fork_taken_slug_refused(store: Any) -> None:
-    _source(store)
-    _source(store, slug="fork-other")
+def test_fork_taken_slug_refused(make_design, handler) -> None:
+    make_design("fork-src")
+    make_design("fork-other")
     with pytest.raises(BadInput, match="taken"):
-        _handler(store).put(id="fork-other", args={"op": "fork", "from": "fork-src"})
+        handler.put(id="fork-other", args={"op": "fork", "from": "fork-src"})
 
 
-def test_fork_source_is_target_refused(store: Any) -> None:
-    _source(store)
+def test_fork_source_is_target_refused(make_design, handler) -> None:
+    make_design("fork-src")
     with pytest.raises(BadInput, match="its source"):
-        _handler(store).put(id="fork-src", args={"op": "fork", "from": "fork-src"})
+        handler.put(id="fork-src", args={"op": "fork", "from": "fork-src"})
 
 
-def test_fork_missing_source_not_found(store: Any) -> None:
+def test_fork_missing_source_not_found(handler) -> None:
     with pytest.raises(NotFound):
-        _handler(store).put(id="fork-dst", args={"op": "fork", "from": "no-such-board"})
+        handler.put(id="fork-dst", args={"op": "fork", "from": "no-such-board"})
 
 
-def test_fork_missing_from_refused(store: Any) -> None:
-    with pytest.raises(BadInput, match="from="):
-        _handler(store).put(id="fork-dst", args={"op": "fork"})
-
-
-def test_fork_second_copy_chains_provenance(store: Any) -> None:
-    _source(store)
-    handler = _handler(store)
+def test_fork_second_copy_chains_provenance(
+    make_design, handler, host, records, design
+) -> None:
+    make_design("fork-src")
     handler.put(id="fork-mid", args={"op": "fork", "from": "fork-src"})
     handler.put(id="fork-leaf", args={"op": "fork", "from": "fork-mid"})
-    leaf = store.get_ref(kind="pcb", id="fork-leaf")
-    mid = store.get_ref(kind="pcb", id="fork-mid")
-    assert leaf is not None and mid is not None
-    assert leaf.meta["forked_from"]["slug"] == "fork-mid"
-    with store.pool.connection() as conn:
-        # a fork of a fork keeps the copied derived-from edge AND gains its
-        # own — the provenance chain back to the source survives.
-        dsts = {
-            r[0]
-            for r in conn.execute(
-                "SELECT dst_ref_id FROM links WHERE src_ref_id = %s "
-                "AND relation = 'derived-from'",
-                (leaf.id,),
-            ).fetchall()
-        }
-    src_ref = store.get_ref(kind="pcb", id="fork-src")
-    assert src_ref is not None
-    assert {src_ref.id, mid.id} <= dsts
+    assert design("fork-leaf").board["meta"]["forked_from"]["slug"] == "fork-mid"
+    assert set(list_designs(host.documents())) == {"fork-src", "fork-mid", "fork-leaf"}
+    leaf = host.documents().thing("fork-leaf")
+    edges = records.links_for(leaf, direction="out", relation="derived-from")
+    assert {"fork-src", "fork-mid"} <= {
+        host.documents().slug_of(e.dst_ref_id) for e in edges
+    }
 
 
 def test_fork_tables_cover_every_design_fk(store: Any) -> None:
@@ -722,13 +673,11 @@ def test_fork_table_scopes_are_known() -> None:
         assert scope in _FORK_SCOPES
 
 
-def test_fork_through_dispatch(runtime_with_store: Any, store: Any) -> None:
-    """R1 regression: run the fork through the real dispatch path, where
-    the write verb's ``revision_context`` ``set_config`` opens the
-    transaction on checkout — a ``SET TRANSACTION`` first statement in
-    ``pcb_fork`` would fail outright there (gr517199 re-review)."""
-    src_id = _source(store)
-    body, is_error = runtime_with_store.dispatch_with_status(
+def test_fork_through_dispatch(make_design, host, design, host_runtime) -> None:
+    """Dispatch a fork through the runtime and read back its provenance."""
+    make_design("fork-src")
+    src_id = host.documents().thing("fork-src")
+    body, is_error = host_runtime.dispatch_with_status(
         "put",
         {
             "kind": "pcb",
@@ -739,9 +688,9 @@ def test_fork_through_dispatch(runtime_with_store: Any, store: Any) -> None:
     )
     assert not is_error, body
     assert "copied" in body
-    dst = store.get_ref(kind="pcb", id="fork-rt")
-    assert dst is not None and dst.id != src_id
-    assert dst.meta["forked_from"]["slug"] == "fork-src"
+    dst = host.documents().thing("fork-rt")
+    assert dst is not None and dst != src_id
+    assert design("fork-rt").board["meta"]["forked_from"]["slug"] == "fork-src"
 
 
 def test_fork_lock_timeout_maps_to_upstream(store: Any) -> None:

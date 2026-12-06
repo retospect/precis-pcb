@@ -693,9 +693,7 @@ def _left_out(rows: dict[str, list[dict[str, Any]]], name: str) -> list[Any]:
     return [row[column] for row in rows[table] if row[column] is not None]
 
 
-def _with_every_fact(pcb: PcbHandler, store: Any, slug: str) -> int:
-    """A design with what a put stores of a part, a net, a role and a
-    footprint, and what the operations write on a part afterwards."""
+def _every_fact_batch():
     batch = _mini_design()
     batch["footprints"][0] = {**batch["footprints"][0], "note": "from the drawing"}
     first, second = batch["components"]
@@ -728,6 +726,13 @@ def _with_every_fact(pcb: PcbHandler, store: Any, slug: str) -> int:
             "reason": "keep the two apart",
         }
     ]
+    return batch
+
+
+def _with_every_fact(pcb: PcbHandler, store: Any, slug: str) -> int:
+    """A design with what a put stores of a part, a net, a role and a
+    footprint, and what the operations write on a part afterwards."""
+    batch = _every_fact_batch()
     pcb.put(id=slug, args=batch)
     ref = store.get_ref(kind="pcb", id=slug)
     room = next(f for f in store.pcb_features_list(ref.id) if f["ftype"] == "room")
@@ -836,41 +841,63 @@ def test_a_design_put_back_from_its_export_has_the_same_rows(
 
 
 def test_the_exported_batch_put_again_names_nothing_of_a_part_as_ignored(
-    pcb: PcbHandler, store: Any
+    handler, design
 ) -> None:
     """A put on a part that is there keeps what the part has. The batch of
     the documents gives what the design has, so the reply names nothing as
     ignored and no row changes; a fact of a part that differs is named with
     the operation that writes it."""
-    ref_id = _with_every_fact(pcb, store, "exp-again")
-    documents = MemoryStore()
-    export_design(store, documents, "exp-again")
-    batch = load_design(documents, "exp-again").batch()
+    slug = "exp-again"
+    handler.put(id=slug, args=_every_fact_batch())
+    handler.put(
+        id=slug, args={"op": "pad", "refdes": "U1", "pad": "2", "dx": 0.1, "w": 0.5}
+    )
+    handler.put(
+        id=slug,
+        args={
+            "op": "pad",
+            "refdes": "U1",
+            "hole": "add",
+            "x": 0.5,
+            "y": 2.0,
+            "drill": 1.0,
+        },
+    )
+    handler.put(
+        id=slug,
+        args={
+            "op": "move",
+            "refdes": "U1",
+            "label_spot": "top-right",
+            "fixed_side": True,
+            "group_fixed": True,
+        },
+    )
+    handler.put(id=slug, args={"op": "plane_net", "layer": "F.Cu", "net": "GND"})
+    batch = design(slug).batch()
     # A feature and a measure have no key, and a put inserts each one it is
     # given: a batch that is put again goes without them.
     del batch["features"], batch["measures"]
-    before = _named_rows(store.pcb_archive_rows(ref_id))
+    before = design(slug).batch()
 
-    reply = pcb.put(id="exp-again", args=batch)
+    reply = handler.put(id=slug, args=batch)
 
     assert "ignored on re-put" not in reply.body
-    assert _named_rows(store.pcb_archive_rows(ref_id)) == before
+    assert design(slug).batch() == before
 
     first = next(c for c in batch["components"] if c["refdes"] == "U1")
     first.update(pad_overrides={"2": {"dx": 0.3}}, label_spot="left", fixed_side=False)
-    reply = pcb.put(id="exp-again", args=batch)
+    reply = handler.put(id=slug, args=batch)
 
     block = reply.body.split("## ignored on re-put", 1)[1]
     line = next(l for l in block.splitlines() if l.startswith("- U1:"))
     assert "pad_overrides" in line and "op='pad'" in line
     assert "label_spot" in line and "fixed_side" in line and "op='move'" in line
     assert "group_fixed" not in line
-    assert _named_rows(store.pcb_archive_rows(ref_id)) == before
+    assert design(slug).batch() == before
 
 
-def test_a_put_judges_what_the_operations_would_have_judged(
-    pcb: PcbHandler, store: Any
-) -> None:
+def test_a_put_judges_what_the_operations_would_have_judged(handler, host) -> None:
     """A batch may carry for a new part what ``op='move'`` and ``op='pad'``
     write. A put judges each by its shape and stores nothing of a batch it
     refuses."""
@@ -886,16 +913,16 @@ def test_a_put_judges_what_the_operations_would_have_judged(
         batch = _mini_design()
         batch["components"][0][key] = value
         with pytest.raises(BadInput, match=message):
-            pcb.put(id="exp-refused", args=batch)
-        assert store.get_ref(kind="pcb", id="exp-refused") is None
+            handler.put(id="exp-refused", args=batch)
+        assert host.documents().thing("exp-refused") is None
 
     batch = _mini_design()
     batch["roles"] = {"drv": {"name": "other", "voltage": 300}}
     with pytest.raises(BadInput, match="its name is given as 'other' too"):
-        pcb.put(id="exp-refused", args=batch)
+        handler.put(id="exp-refused", args=batch)
     batch["roles"] = {"drv": {"voltage": 300, "voltage_v": 5}}
     with pytest.raises(BadInput, match="two voltages"):
-        pcb.put(id="exp-refused", args=batch)
+        handler.put(id="exp-refused", args=batch)
 
 
 def test_a_design_with_a_generator_put_back_is_the_same_design(

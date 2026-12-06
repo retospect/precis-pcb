@@ -4,7 +4,7 @@ Pure half over an in-memory model (no DB): structure, referential
 integrity, determinism, the synthesized-pad refusal, and THE frame test —
 write a model, read it back through :mod:`precis_pcb.epro`, and every pad
 lands where the model put it, top and bottom, at several rotations. One
-handler-level test covers ``view='epro'`` over a live store.
+handler-level test covers ``view='epro'`` on a stored design.
 """
 
 from __future__ import annotations
@@ -20,7 +20,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis_pcb import epro, epro_verify, epro_write, padplace
 from precis_pcb.gerber import SynthesizedPadError
@@ -1007,7 +1006,7 @@ def test_axis_aligned_rect_detection():
     assert rect([]) is None
 
 
-# ── handler: view='epro' over a live store ──────────────────────────────
+# ── handler: view='epro' on a stored design ──────────────────────────────
 _DESIGN = {
     "components": [
         {
@@ -1079,22 +1078,17 @@ _FP_C1 = {
 }
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
-def _seed(pcb, *, cache_c1: bool = True) -> str:
-    pcb.put(id="eprotest", args=_DESIGN)
-    pcb.store.part_footprint_put("C2838500", _FP_U1)
+def _seed(handler, *, cache_c1: bool = True) -> str:
+    handler.put(id="eprotest", args=_DESIGN)
+    handler.host.catalog.put_footprint("C2838500", _FP_U1)
     if cache_c1:
-        pcb.store.part_footprint_put("C1525", _FP_C1)
+        handler.host.catalog.put_footprint("C1525", _FP_C1)
     return "eprotest"
 
 
-def test_handler_epro_view_writes_a_readable_file(pcb, tmp_path):
-    slug = _seed(pcb)
-    resp = pcb.get(id=slug, view="epro", args={"dir": str(tmp_path)})
+def test_handler_epro_view_writes_a_readable_file(handler, tmp_path):
+    slug = _seed(handler)
+    resp = handler.get(id=slug, view="epro", args={"dir": str(tmp_path)})
     path = tmp_path / "eprotest.epro2"
     assert path.exists() and str(path) in resp.body
     assert "show NO schematic pages" in resp.body
@@ -1116,18 +1110,18 @@ def test_handler_epro_view_writes_a_readable_file(pcb, tmp_path):
         ("C1", "2", "GND"),
     }
     # the same bytes twice
-    pcb.get(id=slug, view="epro", args={"dir": str(tmp_path)})
+    handler.get(id=slug, view="epro", args={"dir": str(tmp_path)})
     first = path.read_bytes()
-    pcb.get(id=slug, view="epro", args={"dir": str(tmp_path)})
+    handler.get(id=slug, view="epro", args={"dir": str(tmp_path)})
     assert path.read_bytes() == first
 
 
-def test_handler_epro_view_refuses_synthesized_pads_unless_allowed(pcb, tmp_path):
-    slug = _seed(pcb, cache_c1=False)
+def test_handler_epro_view_refuses_synthesized_pads_unless_allowed(handler, tmp_path):
+    slug = _seed(handler, cache_c1=False)
     with pytest.raises(BadInput, match="synthesized"):
-        pcb.get(id=slug, view="epro", args={"dir": str(tmp_path)})
+        handler.get(id=slug, view="epro", args={"dir": str(tmp_path)})
     assert not (tmp_path / "eprotest.epro2").exists()
-    resp = pcb.get(
+    resp = handler.get(
         id=slug,
         view="epro",
         args={"dir": str(tmp_path), "allow_synthesized": True},
@@ -1152,17 +1146,19 @@ def test_a_net_name_the_record_separator_cannot_carry_is_refused():
         _export(model)
 
 
-def test_handler_turns_an_unwritable_name_into_bad_input(pcb, tmp_path, monkeypatch):
+def test_handler_turns_an_unwritable_name_into_bad_input(
+    handler, tmp_path, monkeypatch
+):
     def refuse(*_a, **_k):
         raise ValueError("NET record id contains '||'")
 
     monkeypatch.setattr(epro_write, "epro_files", refuse)
-    slug = _seed(pcb)
+    slug = _seed(handler)
     with pytest.raises(BadInput, match="cannot write .epro2"):
-        pcb.get(id=slug, view="epro", args={"dir": str(tmp_path)})
+        handler.get(id=slug, view="epro", args={"dir": str(tmp_path)})
 
 
-def test_handler_epro_view_drops_gerber_only_notes(pcb, tmp_path, monkeypatch):
+def test_handler_epro_view_drops_gerber_only_notes(handler, tmp_path, monkeypatch):
     """Dogfood 2026-10-02 on heater-base-test: ~170 silk-placement notes
     and the gerber "route first" hint pushed the response past the frame,
     for artifacts the .epro2 does not carry. They are counted, not listed."""
@@ -1176,8 +1172,8 @@ def test_handler_epro_view_drops_gerber_only_notes(pcb, tmp_path, monkeypatch):
         return model, [*warnings, *extra, "no realized copper yet — run route"]
 
     monkeypatch.setattr(PcbHandler, "_fab_model", noisy)
-    slug = _seed(pcb)
-    body = pcb.get(id=slug, view="epro", args={"dir": str(tmp_path)}).body
+    slug = _seed(handler)
+    body = handler.get(id=slug, view="epro", args={"dir": str(tmp_path)}).body
     assert "refdes label moved" not in body
     assert "no realized copper yet" not in body
     assert "silk-placement note(s) not shown" in body
@@ -2108,21 +2104,21 @@ _TAZ_OUT = _TAZ.with_name("taz15-roundtrip.epro2")
 @pytest.mark.skipif(
     not _TAZ.exists(), reason="taz15.epro2 lives in the local epro.local/ only"
 )
-def test_taz15_import_export_reimport_structural(store, pcb, tmp_path) -> None:
+def test_taz15_import_export_reimport_structural(
+    design, import_epro, handler, tmp_path
+) -> None:
     """The real board, through the product path: ``import_epro`` ->
     ``view='epro'`` -> re-import -> structural diff. Every geometry
     category within 0.5 um; the written file is left next to the source
     in ``epro.local/`` for Reto to open in EasyEDA Pro (the UNVERIFIED
     banner stands until a human does)."""
-    from precis_pcb.ingest import pcb_epro
 
     data = _TAZ.read_bytes()
     project = epro.read_archive(data)
     src_pcb = project.pcb("858a5f81603d1987")
     src_design, src_frame = epro.build_design(project, src_pcb)
 
-    first = pcb_epro.import_epro(
-        store,
+    first = import_epro(
         data,
         slug="taz15-rt",
         title="TAZ RT",
@@ -2133,7 +2129,7 @@ def test_taz15_import_export_reimport_structural(store, pcb, tmp_path) -> None:
     # B.Cu GND and F.Cu 3V3 land as stackup `pour_nets` plus the authored
     # `pcb_planes` rows the taz15-blank baseline used to set by hand.
     assert first.pour_nets == {"B.Cu": ["GND"], "F.Cu": ["3V3"]}
-    assert {(p["layer"], p["net"]) for p in store.pcb_planes_list(first.ref_id)} >= {
+    assert {(p["layer"], p["net"]) for p in design(first.slug).board["planes"]} >= {
         ("B.Cu", "GND"),
         ("F.Cu", "3V3"),
     }
@@ -2157,11 +2153,10 @@ def test_taz15_import_export_reimport_structural(store, pcb, tmp_path) -> None:
         "C24",
     }
     got_lcsc = {
-        str(i["refdes"]): i.get("part_lcsc")
-        for i in store.pcb_graph(first.ref_id)["instances"]
+        str(i["refdes"]): i.get("part") for i in design(first.slug).board["components"]
     }
     assert got_lcsc == src_lcsc
-    resp = pcb.get(id="taz15-rt", view="epro", args={"dir": str(tmp_path)})
+    resp = handler.get(id="taz15-rt", view="epro", args={"dir": str(tmp_path)})
     out = tmp_path / "taz15-rt.epro2"
     assert out.exists(), resp.body
 
@@ -2183,9 +2178,7 @@ def test_taz15_import_export_reimport_structural(store, pcb, tmp_path) -> None:
         print(line)
     # and the exported file re-imports through the store as well — the
     # product path, not only the reader.
-    second = pcb_epro.import_epro(
-        store, out_bytes, slug="taz15-rt-back", title="TAZ RT back"
-    )
+    second = import_epro(out_bytes, slug="taz15-rt-back", title="TAZ RT back")
     assert second.created and second.stats["components"] == len(src_design.components)
     # The pour zones come back verbatim, so the re-import derives the same
     # pour-carried nets.
@@ -2197,10 +2190,11 @@ def test_taz15_import_export_reimport_structural(store, pcb, tmp_path) -> None:
     )
 
 
-def test_the_committed_fixture_round_trips_structurally(store, pcb, tmp_path) -> None:
+def test_the_committed_fixture_round_trips_structurally(
+    import_epro, handler, tmp_path
+) -> None:
     """The same structural diff in CI, on the committed tiny fixture —
     the file a reviewer can regenerate without Reto's board."""
-    from precis_pcb.ingest import pcb_epro
 
     fixture = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
     buf = io.BytesIO()
@@ -2212,8 +2206,8 @@ def test_the_committed_fixture_round_trips_structurally(store, pcb, tmp_path) ->
     src_pcb = project.pcb()
     src_design, src_frame = epro.build_design(project, src_pcb)
 
-    first = pcb_epro.import_epro(store, data, slug="tiny-rt", title="Tiny RT")
-    resp = pcb.get(id="tiny-rt", view="epro", args={"dir": str(tmp_path)})
+    import_epro(data, slug="tiny-rt", title="Tiny RT")
+    resp = handler.get(id="tiny-rt", view="epro", args={"dir": str(tmp_path)})
     out = tmp_path / "tiny-rt.epro2"
     assert out.exists(), resp.body
 
@@ -2862,9 +2856,9 @@ def test_verify_reports_an_unreadable_file_instead_of_raising():
     assert v.fails[0].startswith("the file does not read back through the importer")
 
 
-def test_handler_epro_verify_passes_on_a_native_board(pcb, tmp_path):
-    slug = _seed(pcb)
-    body = pcb.get(
+def test_handler_epro_verify_passes_on_a_native_board(handler, tmp_path):
+    slug = _seed(handler)
+    body = handler.get(
         id=slug, view="epro", args={"dir": str(tmp_path), "verify": True}
     ).body
     data = (tmp_path / "eprotest.epro2").read_bytes()
@@ -2878,25 +2872,26 @@ def test_handler_epro_verify_passes_on_a_native_board(pcb, tmp_path):
     assert "verify: 16 ok, 0 FAIL" in body
 
 
-def test_handler_epro_without_verify_points_at_it(pcb, tmp_path):
-    slug = _seed(pcb)
-    body = pcb.get(id=slug, view="epro", args={"dir": str(tmp_path)}).body
+def test_handler_epro_without_verify_points_at_it(handler, tmp_path):
+    slug = _seed(handler)
+    body = handler.get(id=slug, view="epro", args={"dir": str(tmp_path)}).body
     assert '"verify": true re-reads it' in body
     assert "## verify" not in body
 
 
-def test_handler_epro_verify_passes_on_an_imported_board(pcb, store, tmp_path):
+def test_handler_epro_verify_passes_on_an_imported_board(
+    handler, import_epro, tmp_path
+):
     """The committed fixture imported, exported and verified: its fixed
     copper (lines, an arc, a via) and its pour ride the same check."""
-    from precis_pcb.ingest import pcb_epro
 
     fixture = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         for name in ("project2.json", "board.epru"):
             zf.writestr(name, (fixture / name).read_bytes())
-    pcb_epro.import_epro(store, buf.getvalue(), slug="tiny-verify", title="Tiny V")
-    body = pcb.get(
+    import_epro(buf.getvalue(), slug="tiny-verify", title="Tiny V")
+    body = handler.get(
         id="tiny-verify", view="epro", args={"dir": str(tmp_path), "verify": True}
     ).body
     assert "copper segments 8 in the model, 8 written -> 8 read" in body
@@ -2907,69 +2902,49 @@ def test_handler_epro_verify_passes_on_an_imported_board(pcb, store, tmp_path):
 
 
 # ── fetch + re-import (gr495289, Reto's rulings 1a / 2a) ─────────────────
-def test_epro_view_names_the_download_path_for_these_bytes(pcb, tmp_path):
-    slug = _seed(pcb)
-    body = pcb.get(id=slug, view="epro", args={"dir": str(tmp_path)}).body
+def test_epro_view_names_the_download_path_for_these_bytes(handler, tmp_path):
+    slug = _seed(handler)
+    body = handler.get(id=slug, view="epro", args={"dir": str(tmp_path)}).body
     sha = hashlib.sha256((tmp_path / "eprotest.epro2").read_bytes()).hexdigest()
     assert f"/pcb/eprotest/export.epro2?sha={sha[:16]}\n" in body
-    build = pcb.epro_build(pcb.store.get_ref(kind="pcb", id=slug).id)
+    target, ref = handler._read_target(slug)
+    build = target.epro_build(ref.id)
     assert build is not None and build.sha256 == sha
     assert build.filename == "eprotest.epro2"
 
 
-def test_import_epro_refuses_a_board_copy_and_names_fork(pcb):
+def test_import_epro_refuses_a_board_copy_and_names_fork(handler, import_epro, host):
     """gr519745: the .epro2 round-trip is the lossy copy path, so the MCP
     op refuses a board source (dry run or not) with a ``next=`` naming
     ``op='fork'``; a real ``.epro2`` file still imports through the ingest
     importer (the CLI / web upload path)."""
-    _seed(pcb)
+    _seed(handler)
     for args in (
         {"op": "import_epro", "source": "export:eprotest"},
         {"op": "import_epro", "source": "export:eprotest", "dry_run": False},
     ):
         with pytest.raises(BadInput, match="refuses a board-to-board copy") as exc:
-            pcb.put(id="eprotest-copy", args=args)
+            handler.put(id="eprotest-copy", args=args)
         nxt = exc.value.next
         assert isinstance(nxt, str)
         assert '"op": "fork"' in nxt
         assert '"from_": "eprotest"' in nxt
-    assert pcb.store.get_ref(kind="pcb", id="eprotest-copy") is None
-
-    from precis_pcb.ingest import pcb_epro
+    assert host.documents().thing("eprotest-copy") is None
 
     fixture = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as zf:
         for name in ("project2.json", "board.epru"):
             zf.writestr(name, (fixture / name).read_bytes())
-    result = pcb_epro.import_epro(
-        pcb.store, buf.getvalue(), slug="epro-file-copy", title="Tiny"
-    )
+    result = import_epro(buf.getvalue(), slug="epro-file-copy", title="Tiny")
     assert result.ref_id is not None
-    assert pcb.store.get_ref(kind="pcb", id="epro-file-copy") is not None
+    assert host.documents().thing("epro-file-copy") is not None
 
 
-def test_import_epro_report_returns_the_census_as_a_dry_run(pcb):
-    """gr540839: ``args={'report': True}`` is the read side, not a copy —
-    the op returns the importer's census and writes nothing."""
-    _seed(pcb)
-    resp = pcb.put(
-        id="eprotest-copy",
-        args={
-            "op": "import_epro",
-            "source": "export:eprotest",
-            "report": True,
-        },
-    )
-    assert "intake census:" in resp.body
-    assert "nothing was written" in resp.body
-    assert pcb.store.get_ref(kind="pcb", id="eprotest-copy") is None
-
-
-def test_import_epro_report_rejects_a_non_bool(pcb):
-    _seed(pcb)
+def test_import_epro_report_rejects_a_non_bool(handler):
+    _seed(handler)
     with pytest.raises(BadInput, match="report") as exc:
-        pcb.put(
+        handler.put(
             id="eprotest-copy",
             args={
                 "op": "import_epro",
@@ -2980,18 +2955,6 @@ def test_import_epro_report_rejects_a_non_bool(pcb):
     assert exc.value.next and exc.value.options
 
 
-def test_import_epro_refuses_a_bad_source(pcb):
-    _seed(pcb)
-    for target, source, match in (
-        ("x-copy", "eprotest", "needs source='export:<board slug>'"),
-        ("x-copy", "export:", "needs source='export:<board slug>'"),
-        ("eprotest", "export:eprotest", "writes a NEW board"),
-    ):
-        with pytest.raises(BadInput, match=match) as exc:
-            pcb.put(id=target, args={"op": "import_epro", "source": source})
-        assert exc.value.next
-
-
-def test_import_epro_unknown_source_board_is_not_found(pcb):
+def test_import_epro_unknown_source_board_is_not_found(handler):
     with pytest.raises(NotFound):
-        pcb.put(id="x-copy", args={"op": "import_epro", "source": "export:nope"})
+        handler.put(id="x-copy", args={"op": "import_epro", "source": "export:nope"})

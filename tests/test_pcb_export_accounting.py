@@ -17,16 +17,9 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis_pcb import export
-from precis_pcb.handler import PcbHandler
 
 _FIXTURES = Path(__file__).parent / "fixtures" / "pcb"
-
-
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
 
 
 def _dogfood_shaped() -> dict[str, Any]:
@@ -76,13 +69,13 @@ def _refdes_column(path: Path, *, joined: bool) -> list[str]:
     "name",
     ["dogfood_shaped", "esp32c3_reference", "motor_power_reference", "nano_oc_switch"],
 )
-def test_bom_and_cpl_account_for_every_part(pcb, tmp_path, name):
+def test_bom_and_cpl_account_for_every_part(handler, tmp_path, name):
     board = _board(name)
-    pcb.put(id=name, args=board)
+    handler.put(id=name, args=board)
     all_refs = {c["refdes"] for c in board["components"]}
     args = {"dir": str(tmp_path)}
-    bom_resp = pcb.get(id=name, view="bom", args=args).body
-    cpl_resp = pcb.get(id=name, view="cpl", args=args).body
+    bom_resp = handler.get(id=name, view="bom", args=args).body
+    cpl_resp = handler.get(id=name, view="cpl", args=args).body
 
     bom = _refdes_column(tmp_path / f"{name}-bom.csv", joined=True)
     assert len(bom) == len(set(bom))
@@ -111,7 +104,7 @@ def test_bom_and_cpl_account_for_every_part(pcb, tmp_path, name):
         assert shown == file_lines or shown[-1].startswith("… ")
 
 
-def test_a_board_feature_is_named_in_the_export_warning(pcb, tmp_path):
+def test_a_board_feature_is_named_in_the_export_warning(handler, tmp_path):
     """The exclusion is visible: the model's feature set comes out as a
     named warning rather than a silent absence."""
     model = {
@@ -123,7 +116,7 @@ def test_a_board_feature_is_named_in_the_export_warning(pcb, tmp_path):
         "board_features": {"ARR1"},
     }
     assert export.excluded_features(model) == ["ARR1"]
-    warns = pcb._export_warnings(model, "bom")
+    warns = handler._export_warnings(model, "bom")
     assert any("ARR1" in w and "excluded" in w for w in warns)
 
 

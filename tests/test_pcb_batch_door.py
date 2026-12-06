@@ -19,7 +19,6 @@ from typing import Any
 import pytest
 
 from precis import batch_door, file_links
-from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis.ingest import pdf_upload
 from precis_pcb.cli import door
@@ -85,7 +84,7 @@ def test_batch_keys_are_declared_put_args() -> None:
     assert "batch_ref" in PcbHandler.ARGS_KEYS["put"]
 
 
-# -- the handler: link op and batch_ref put (DB) ---------------------------
+# -- the handler: link op and batch_ref put ---------------------------
 
 
 @pytest.fixture
@@ -104,58 +103,24 @@ def staging(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     return staging
 
 
-@pytest.fixture
-def pcb(store) -> PcbHandler:
-    return PcbHandler(hub=Hub(store=store))
-
-
-def _ref_id(pcb: PcbHandler, slug: str) -> int:
-    from precis.handlers._slug_ref_shared import resolve_live_slug_ref
-
-    return int(resolve_live_slug_ref(pcb.store, kind="pcb", id=slug).id)
-
-
 def _stage(staging: Path, ref_id: int, data: bytes) -> str:
     sha = _sha(data)
     (staging / pdf_upload.staged_batch_name(ref_id, sha)).write_bytes(data)
     return sha
 
 
-def _normalised(pcb: PcbHandler, slug: str) -> dict[str, Any]:
-    """The stored design with row ids dropped — what must match between
-    the door put and the inline put of the same batch."""
-
-    def strip(v: Any) -> Any:
-        if isinstance(v, dict):
-            return {
-                k: strip(x)
-                for k, x in v.items()
-                if k != "id" and not k.endswith("_id") and k != "board"
-            }
-        if isinstance(v, list):
-            return [strip(x) for x in v]
-        return v
-
-    ref_id = _ref_id(pcb, slug)
-    return strip(
-        {
-            "graph": pcb.store.pcb_graph(ref_id),
-            "measures": pcb.store.pcb_measures_list(ref_id),
-            "features": pcb.store.pcb_features_list(ref_id),
-        }
-    )
-
-
-def test_link_needs_an_existing_design(pcb, link_key, staging) -> None:
+def test_link_needs_an_existing_design(handler, link_key, staging) -> None:
     with pytest.raises(NotFound) as exc:
-        pcb.put(id="door-new", args={"op": batch_door.LINK_OP})
+        handler.put(id="door-new", args={"op": batch_door.LINK_OP})
     assert '"title": ' in str(exc.value.next)
 
 
-def test_link_mints_a_ref_bound_single_use_url(pcb, link_key, staging) -> None:
-    pcb.put(id="door-a", title="door a")
-    resp = pcb.put(id="door-a", args={"op": batch_door.LINK_OP})
-    ref_id = _ref_id(pcb, "door-a")
+def test_link_mints_a_ref_bound_single_use_url(
+    host, handler, link_key, staging
+) -> None:
+    handler.put(id="door-a", title="door a")
+    resp = handler.put(id="door-a", args={"op": batch_door.LINK_OP})
+    ref_id = host.documents().thing("door-a")
     line = next(ln for ln in resp.body.splitlines() if ln.startswith("url: "))
     assert f"/files/upload_batch/{ref_id}?t=" in line
     token = line.split("?t=", 1)[1]
@@ -165,84 +130,94 @@ def test_link_mints_a_ref_bound_single_use_url(pcb, link_key, staging) -> None:
     assert batch_door.put_call("door-a") in resp.body
 
 
-def test_link_refuses_other_args_and_title(pcb, link_key, staging) -> None:
-    pcb.put(id="door-b", title="door b")
+def test_link_refuses_other_args_and_title(handler, link_key, staging) -> None:
+    handler.put(id="door-b", title="door b")
     with pytest.raises(BadInput, match="takes no other args"):
-        pcb.put(id="door-b", args={"op": batch_door.LINK_OP, "components": []})
+        handler.put(id="door-b", args={"op": batch_door.LINK_OP, "components": []})
     with pytest.raises(BadInput, match="writes nothing"):
-        pcb.put(id="door-b", title="t", args={"op": batch_door.LINK_OP})
+        handler.put(id="door-b", title="t", args={"op": batch_door.LINK_OP})
 
 
-def test_batch_ref_put_stores_what_inline_stores(pcb, link_key, staging) -> None:
+def test_batch_ref_put_stores_what_inline_stores(
+    host, design, handler, link_key, staging
+) -> None:
     """The exit criterion: a door put and an inline put of one batch store
-    identical rows (modulo slug and row ids)."""
-    pcb.put(id="door-inline", title="t", args=json.loads(_bytes(_BATCH)))
-    pcb.put(id="door-staged", title="t")
-    sha = _stage(staging, _ref_id(pcb, "door-staged"), _bytes(_BATCH))
-    pcb.put(id="door-staged", args={"batch_ref": sha})
-    assert _normalised(pcb, "door-staged") == _normalised(pcb, "door-inline")
+    identical design batches."""
+    handler.put(id="door-inline", title="t", args=json.loads(_bytes(_BATCH)))
+    handler.put(id="door-staged", title="t")
+    sha = _stage(staging, host.documents().thing("door-staged"), _bytes(_BATCH))
+    handler.put(id="door-staged", args={"batch_ref": sha})
+    assert design("door-staged").batch() == design("door-inline").batch()
     # A staging is read, never moved: the same sha can be put again.
-    assert pdf_upload.staged_batch_path(sha, ref_id=_ref_id(pcb, "door-staged"))
+    assert pdf_upload.staged_batch_path(
+        sha, ref_id=host.documents().thing("door-staged")
+    )
 
 
-def test_batch_ref_bound_to_another_design_refuses(pcb, link_key, staging) -> None:
-    pcb.put(id="door-c", title="c")
-    pcb.put(id="door-d", title="d")
-    sha = _stage(staging, _ref_id(pcb, "door-c"), _bytes(_BATCH))
+def test_batch_ref_bound_to_another_design_refuses(
+    host, handler, link_key, staging
+) -> None:
+    handler.put(id="door-c", title="c")
+    handler.put(id="door-d", title="d")
+    sha = _stage(staging, host.documents().thing("door-c"), _bytes(_BATCH))
     with pytest.raises(BadInput, match="no staged batch") as exc:
-        pcb.put(id="door-d", args={"batch_ref": sha})
+        handler.put(id="door-d", args={"batch_ref": sha})
     assert batch_door.LINK_OP in str(exc.value.next)
 
 
-def test_batch_ref_tampered_staging_refuses(pcb, link_key, staging) -> None:
-    pcb.put(id="door-e", title="e")
-    ref_id = _ref_id(pcb, "door-e")
+def test_batch_ref_tampered_staging_refuses(host, handler, link_key, staging) -> None:
+    handler.put(id="door-e", title="e")
+    ref_id = host.documents().thing("door-e")
     sha = _stage(staging, ref_id, _bytes(_BATCH))
     (staging / pdf_upload.staged_batch_name(ref_id, sha)).write_bytes(b"{}")
     with pytest.raises(BadInput, match="now hashes to"):
-        pcb.put(id="door-e", args={"batch_ref": sha})
+        handler.put(id="door-e", args={"batch_ref": sha})
 
 
 def test_batch_ref_rides_alone_and_takes_batch_keys_only(
-    pcb, link_key, staging
+    host, handler, link_key, staging
 ) -> None:
-    pcb.put(id="door-f", title="f")
-    ref_id = _ref_id(pcb, "door-f")
+    handler.put(id="door-f", title="f")
+    ref_id = host.documents().thing("door-f")
     sha = _stage(staging, ref_id, _bytes(_BATCH))
     with pytest.raises(BadInput, match="rides alone"):
-        pcb.put(id="door-f", args={"batch_ref": sha, "nets": []})
+        handler.put(id="door-f", args={"batch_ref": sha, "nets": []})
     tagged = _stage(staging, ref_id, _bytes({**_BATCH, "tags": ["x"]}))
     with pytest.raises(BadInput, match="does not take.*tags") as exc:
-        pcb.put(id="door-f", args={"batch_ref": tagged})
+        handler.put(id="door-f", args={"batch_ref": tagged})
     assert "ride their own call" in str(exc.value.next)
     with pytest.raises(BadInput, match="sha256 the batch upload answered"):
-        pcb.put(id="door-f", args={"batch_ref": "not-a-sha"})
+        handler.put(id="door-f", args={"batch_ref": "not-a-sha"})
 
 
-def test_batch_ref_takes_the_planes_of_a_batch(pcb, link_key, staging) -> None:
+def test_batch_ref_takes_the_planes_of_a_batch(
+    host, plane_rows, design, handler, link_key, staging
+) -> None:
     """``planes`` is a key of a batch (precis-mcp 9.0.1; 9.0.0 refused it at
     the door): a door put stores the assignments an inline put stores, and
     a plane the design cannot carry refuses the put as it does inline."""
     batch = {**_BATCH, "planes": [{"net": "A", "layer": "In1.Cu"}]}
-    pcb.put(id="door-p-inline", title="t", args=json.loads(_bytes(batch)))
-    pcb.put(id="door-p", title="t")
-    ref_id = _ref_id(pcb, "door-p")
+    handler.put(id="door-p-inline", title="t", args=json.loads(_bytes(batch)))
+    handler.put(id="door-p", title="t")
+    ref_id = host.documents().thing("door-p")
     sha = _stage(staging, ref_id, _bytes(batch))
-    pcb.put(id="door-p", args={"batch_ref": sha})
-    stored = pcb.store.pcb_planes_list(ref_id)
+    handler.put(id="door-p", args={"batch_ref": sha})
+    stored = plane_rows("door-p")
     assert [(row["net"], row["layer"], row["source"]) for row in stored] == [
         ("A", "In1.Cu", "authored")
     ]
-    assert stored == pcb.store.pcb_planes_list(_ref_id(pcb, "door-p-inline"))
-    assert _normalised(pcb, "door-p") == _normalised(pcb, "door-p-inline")
+    assert stored == plane_rows("door-p-inline")
+    assert design("door-p").batch() == design("door-p-inline").batch()
 
-    pcb.put(id="door-q", title="t")
-    ref_q = _ref_id(pcb, "door-q")
+    handler.put(id="door-q", title="t")
+    ref_q = host.documents().thing("door-q")
     absent = {**_BATCH, "planes": [{"net": "NOPE", "layer": "In1.Cu"}]}
     with pytest.raises(BadInput, match="NOPE"):
-        pcb.put(id="door-q", args={"batch_ref": _stage(staging, ref_q, _bytes(absent))})
-    assert pcb.store.pcb_planes_list(ref_q) == []
-    assert pcb.store.pcb_graph(ref_q)["instances"] == []
+        handler.put(
+            id="door-q", args={"batch_ref": _stage(staging, ref_q, _bytes(absent))}
+        )
+    assert plane_rows("door-q") == []
+    assert design("door-q").board["components"] == []
 
 
 # -- precis door pcb (no network: the POST is stubbed) ---------------------

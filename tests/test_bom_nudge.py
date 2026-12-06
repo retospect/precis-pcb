@@ -9,20 +9,13 @@ patch lands.
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 import pytest
 
 from precis import bom_nudge
 from precis.bom_nudge import MergeVerdict
-from precis.dispatch import Hub
 from precis_pcb.handler import PcbHandler
-
-
-@pytest.fixture
-def pcb(store: Any) -> PcbHandler:
-    return PcbHandler(hub=Hub(store=store))
 
 
 @pytest.fixture(autouse=True)
@@ -41,33 +34,31 @@ def _stub_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
 # ── the pcb bom footer ───────────────────────────────────────────────
 
 
-def _seed_parts(store: Any) -> None:
+def _seed_parts(seed_parts) -> None:
     rows = [
         ("C101", "10kΩ"),
         ("C102", "12kΩ"),
         ("C103", "8.2kΩ"),
     ]
-    with store.pool.connection() as conn:
-        for lcsc, res in rows:
-            conn.execute(
-                "INSERT INTO parts (lcsc, package, params, description) "
-                "VALUES (%s, '0603', %s::jsonb, %s)",
-                (
-                    lcsc,
-                    json.dumps(
-                        {
-                            "_category": "Resistors / Chip Resistor - Surface Mount",
-                            "Resistance": res,
-                            "Power(Watts)": "0.1W",
-                            "Tolerance": "±1%",
-                        }
-                    ),
-                    f"chip resistor {res} 0603",
-                ),
-            )
+    seed_parts(
+        [
+            {
+                "lcsc": lcsc,
+                "package": "0603",
+                "params": {
+                    "_category": "Resistors / Chip Resistor - Surface Mount",
+                    "Resistance": res,
+                    "Power(Watts)": "0.1W",
+                    "Tolerance": "±1%",
+                },
+                "description": f"chip resistor {res} 0603",
+            }
+            for lcsc, res in rows
+        ]
+    )
 
 
-def _pcb_resistor_board(pcb: PcbHandler, slug: str = "sensor") -> None:
+def _pcb_resistor_board(handler: PcbHandler, slug: str = "sensor") -> None:
     comps = []
     for i in range(4):
         comps.append(
@@ -89,16 +80,16 @@ def _pcb_resistor_board(pcb: PcbHandler, slug: str = "sensor") -> None:
                 "pins": [{"name": "1"}, {"name": "2"}],
             }
         )
-    pcb.put(id=slug, args={"components": comps})
+    handler.put(id=slug, args={"components": comps})
 
 
 class TestPcbBom:
     def test_pcb_bom_groups_by_jlcparts_class(
-        self, store: Any, pcb: PcbHandler, tmp_path: Any
+        self, seed_parts, handler: PcbHandler, tmp_path: Any
     ) -> None:
-        _seed_parts(store)
-        _pcb_resistor_board(pcb)
-        resp = pcb.get(id="sensor", view="bom", args={"dir": str(tmp_path)})
+        _seed_parts(seed_parts)
+        _pcb_resistor_board(handler)
+        resp = handler.get(id="sensor", view="bom", args={"dir": str(tmp_path)})
         assert "## Consolidation" in resp.body
         line = next(ln for ln in resp.body.splitlines() if "resistors" in ln)
         assert "10k x4" in line and "12k x2" in line
@@ -109,10 +100,10 @@ class TestPcbBom:
         assert "10k" in csv
 
     def test_pcb_cross_design_usage(
-        self, store: Any, pcb: PcbHandler, tmp_path: Any
+        self, seed_parts, handler: PcbHandler, tmp_path: Any
     ) -> None:
-        _seed_parts(store)
-        _pcb_resistor_board(pcb, "sensor-a")
-        _pcb_resistor_board(pcb, "sensor-b")
-        resp = pcb.get(id="sensor-a", view="bom", args={"dir": str(tmp_path)})
+        _seed_parts(seed_parts)
+        _pcb_resistor_board(handler, "sensor-a")
+        _pcb_resistor_board(handler, "sensor-b")
+        resp = handler.get(id="sensor-a", view="bom", args={"dir": str(tmp_path)})
         assert "used in 1 other design" in resp.body

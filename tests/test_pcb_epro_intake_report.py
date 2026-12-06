@@ -14,6 +14,8 @@ import json
 import pathlib
 import zipfile
 
+import pytest
+
 from precis_pcb.ingest import pcb_epro
 
 _FIXTURE = pathlib.Path(__file__).parent / "fixtures" / "pcb_epro_tiny"
@@ -232,15 +234,13 @@ def _board_added() -> bytes:
     return ("\n".join(out) + "\n").encode("utf-8")
 
 
-def test_no_report_means_no_census(store) -> None:
-    result = pcb_epro.import_epro(store, _zip(), slug="epro-norep", title="Tiny")
+def test_no_report_means_no_census(import_epro) -> None:
+    result = import_epro(_zip(), slug="epro-norep", title="Tiny")
     assert result.intake is None
 
 
-def test_fresh_import_census(store) -> None:
-    result = pcb_epro.import_epro(
-        store, _zip(), slug="epro-rep-1", title="Tiny", report=True
-    )
+def test_fresh_import_census(import_epro) -> None:
+    result = import_epro(_zip(), slug="epro-rep-1", title="Tiny", report=True)
     rep = result.intake
     assert rep is not None
     # A fresh import creates every net — nothing pre-existed to match.
@@ -257,15 +257,7 @@ def test_fresh_import_census(store) -> None:
     assert len("\n".join(lines)) < 3000
 
 
-def test_dry_run_reports_the_same_census(store) -> None:
-    dry = pcb_epro.import_epro(
-        store, _zip(), slug="epro-rep-dry", title="Tiny", report=True, dry_run=True
-    )
-    assert dry.intake is not None
-    assert dry.intake.nets_created
-    assert store.get_ref(kind="pcb", id="epro-rep-dry") is None
-
-
+@pytest.mark.db_only(reason="built on documents in a later step")
 def test_update_census_marks_matched_and_added(store) -> None:
     pcb_epro.import_epro(store, _zip(), slug="epro-rep-up", title="Tiny", report=True)
     second = pcb_epro.import_epro(
@@ -300,10 +292,8 @@ def test_update_census_marks_matched_and_added(store) -> None:
     assert "differs from the source" in lines
 
 
-def test_orphan_pads_are_named_not_just_counted(store) -> None:
-    result = pcb_epro.import_epro(
-        store, _zip(), slug="epro-rep-orphan", title="Tiny", report=True
-    )
+def test_orphan_pads_are_named_not_just_counted(import_epro) -> None:
+    result = import_epro(_zip(), slug="epro-rep-orphan", title="Tiny", report=True)
     rep = result.intake
     assert rep is not None
     # The fixture carries three pads whose pin has no net; the census

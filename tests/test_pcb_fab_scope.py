@@ -14,7 +14,6 @@ from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis_pcb import gerber, gerber_view
 from precis_pcb.handler import PcbHandler
@@ -216,11 +215,10 @@ def test_empty_scope_clips_nothing() -> None:
     assert "pad 1 of R2" in scoped
 
 
-def _seed_board(store: Any, n: int = 60) -> tuple[Hub, Any]:
+def _seed_board(handler, n: int = 60) -> str:
     """A board with ``n`` parts strung far apart plus two nets — enough
     silk and pads that a one-part scope is well under 10% of the bytes."""
-    hub = Hub(store=store)
-    PcbHandler(hub=hub).put(
+    handler.put(
         id="scope_fixture",
         args={
             "components": [
@@ -259,19 +257,18 @@ def _seed_board(store: Any, n: int = 60) -> tuple[Hub, Any]:
             ],
         },
     )
-    ref = store.get_ref(kind="pcb", id="scope_fixture")
-    return hub, ref
+    return "scope_fixture"
 
 
-def test_handler_scoped_render_small_and_unscoped_unchanged(store) -> None:
-    hub, ref = _seed_board(store)
-    pcb = PcbHandler(hub=hub)
-    full = pcb._render_fab_svg(ref.id, ref.slug).body
-    again = pcb._render_fab_svg(ref.id, ref.slug).body
+def test_handler_scoped_render_small_and_unscoped_unchanged(handler) -> None:
+    slug = _seed_board(handler)
+    target, ref = handler._read_target(slug)
+    full = target._render_fab_svg(ref.id, slug).body
+    again = target._render_fab_svg(ref.id, slug).body
     assert full == again
 
-    scoped = pcb.get(
-        id=ref.slug,
+    scoped = handler.get(
+        id=slug,
         view="svg",
         args={"level": "fab", "refdes": ["R1"]},
     ).body
@@ -281,57 +278,50 @@ def test_handler_scoped_render_small_and_unscoped_unchanged(store) -> None:
     # The clip box is stamped on the root for an agent to read back.
     assert 'data-scope="' in scoped
     # Byte-identical unscoped render afterwards too — scoping mutates nothing.
-    assert pcb._render_fab_svg(ref.id, ref.slug).body == full
+    assert target._render_fab_svg(ref.id, slug).body == full
 
 
-def test_handler_net_scope_highlights_and_unknown_name_names_nearest(store) -> None:
-    hub, ref = _seed_board(store)
-    pcb = PcbHandler(hub=hub)
-    scoped = pcb.get(
-        id=ref.slug, view="svg", args={"level": "fab", "nets": ["GND"]}
+def test_handler_net_scope_highlights_and_unknown_name_names_nearest(handler) -> None:
+    slug = _seed_board(handler)
+    scoped = handler.get(
+        id=slug, view="svg", args={"level": "fab", "nets": ["GND"]}
     ).body
     assert 'class="pcb-hl"' in scoped
     assert "pad 1 of R1 ·" not in scoped  # SIG-only pad far from the GND union
     with pytest.raises(BadInput, match="nearest"):
-        pcb.get(id=ref.slug, view="svg", args={"level": "fab", "refdes": ["R999"]})
+        handler.get(id=slug, view="svg", args={"level": "fab", "refdes": ["R999"]})
     with pytest.raises(BadInput):
-        pcb.get(
-            id=ref.slug,
+        handler.get(
+            id=slug,
             view="svg",
             args={"level": "fab", "bbox": [0, 0, 10, 10], "refdes": ["R1"]},
         )
     with pytest.raises(BadInput):
-        pcb.get(id=ref.slug, view="svg", args={"level": "fab", "bbox": [10, 0, 0, 10]})
+        handler.get(id=slug, view="svg", args={"level": "fab", "bbox": [10, 0, 0, 10]})
 
 
-def test_scope_error_with_empty_roster_keeps_options(store, monkeypatch) -> None:
+def test_scope_error_with_empty_roster_keeps_options(handler, monkeypatch) -> None:
     """An unknown refdes on a render with NO attributed objects keeps a
     useful refusal: no dangling "nearest:" clause, and options= names the
     scope arg forms instead of an empty list."""
-    hub, ref = _seed_board(store)
+    slug = _seed_board(handler)
     monkeypatch.setattr(gerber_view, "_identity_boxes", lambda arts: ({}, {}))
     with pytest.raises(BadInput) as ei:
-        PcbHandler(hub=hub).get(
-            id=ref.slug, view="svg", args={"level": "fab", "refdes": ["R9"]}
-        )
+        handler.get(id=slug, view="svg", args={"level": "fab", "refdes": ["R9"]})
     assert "nearest" not in str(ei.value)
     assert ei.value.options
     assert "bbox=[x0,y0,x1,y1]" in ei.value.options
 
 
-def test_scoped_svg_is_well_formed_xml(store) -> None:
+def test_scoped_svg_is_well_formed_xml(handler) -> None:
     import xml.etree.ElementTree as ET
 
-    hub, ref = _seed_board(store)
-    scoped = (
-        PcbHandler(hub=hub)
-        .get(
-            id=ref.slug,
-            view="svg",
-            args={"level": "fab", "refdes": ["R1"], "nets": ["GND"]},
-        )
-        .body
-    )
+    slug = _seed_board(handler)
+    scoped = handler.get(
+        id=slug,
+        view="svg",
+        args={"level": "fab", "refdes": ["R1"], "nets": ["GND"]},
+    ).body
     ET.fromstring(scoped)
     m = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', scoped)
     assert m is not None

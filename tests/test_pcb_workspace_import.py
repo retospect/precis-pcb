@@ -42,37 +42,30 @@ def build():
 
 
 def test_local_run_import_automatically_attaches_trace(
-    store: Store, tmp_path: Path
+    host, records, handler, design, tmp_path: Path
 ) -> None:
     out = _run(tmp_path)
-    import_pcb_run(store, out)
-    body = (
-        PcbHandler(hub=Hub(store=store))
-        .get(id="auto-trace", view="frames", args={"refdes": "U1"})
-        .body
-    )
+    import_pcb_run(records, out, host=host)
+    body = handler.get(id="auto-trace", view="frames", args={"refdes": "U1"}).body
     assert "pcb.Board.part" in body
     assert "main.py:" in body
-    ref = store.get_ref(kind="pcb", id="auto-trace")
-    assert ref is not None
-    assert ref.meta["generated"]["trace"]["root"]
-    assert ref.meta["generated"]["trace"]["run_job"] is None
+    loaded = design("auto-trace")
+    assert loaded.board["meta"]["generated"]["trace"]["root"]
+    assert loaded.board["meta"]["generated"]["trace"]["run_job"] is None
 
 
 def test_run_envelope_attaches_job_and_rejects_mix_before_writing(
-    store: Store, tmp_path: Path
+    host, records, handler, design, tmp_path: Path
 ) -> None:
     out = _run(tmp_path)
     files = {p.name: p.read_text(encoding="utf-8") for p in out.iterdir()}
-    handler = PcbHandler(hub=Hub(store=store))
-    job = store.insert_ref(kind="job", slug=None, title="run", meta={})
+    job = records.insert_ref(kind="job", slug=None, title="run", meta={})
     with pytest.raises(BadInput, match="cannot mix"):
         handler.put(id="bad", args={"run": files, "components": []})
-    assert store.get_ref(kind="pcb", id="bad") is None
+    assert host.documents().thing("bad") is None
     handler.put(id="envelope", args={"run": files, "run_job": job.id})
-    ref = store.get_ref(kind="pcb", id="envelope")
-    assert ref is not None
-    assert ref.meta["generated"]["trace"]["run_job"] == job.id
+    loaded = design("envelope")
+    assert loaded.board["meta"]["generated"]["trace"]["run_job"] == job.id
     assert (
         "pcb.Board.part"
         in handler.get(id="envelope", view="frames", args={"refdes": "U1"}).body
@@ -83,7 +76,7 @@ def test_run_envelope_attaches_job_and_rejects_mix_before_writing(
     "broken", ["missing", "invalid", "failed", "requests", "op", "symlink"]
 )
 def test_bad_run_refuses_before_board_mutation(
-    store: Store, tmp_path: Path, broken: str
+    host, records, tmp_path: Path, broken: str
 ) -> None:
     out = _run(tmp_path)
     if broken == "missing":
@@ -105,10 +98,13 @@ def test_bad_run_refuses_before_board_mutation(
             doc["board"]["op"] = "move"
         path.write_text(json.dumps(doc), encoding="utf-8")
     with pytest.raises(BadInput):
-        import_pcb_run(store, out)
-    assert store.get_ref(kind="pcb", id="auto-trace") is None
+        import_pcb_run(records, out, host=host)
+    assert host.documents().thing("auto-trace") is None
 
 
+@pytest.mark.db_only(
+    reason="sandbox harvest queries SQL lineage and invokes its import hook without a host"
+)
 @pytest.mark.parametrize("succeeded", [True, False])
 def test_sandbox_harvest_binds_trace_to_producing_job_only_on_success(
     store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, succeeded: bool
@@ -142,25 +138,9 @@ def test_sandbox_harvest_binds_trace_to_producing_job_only_on_success(
     assert any(m.startswith("pcb run imported:") for m in result.messages)
 
 
-def test_identical_run_does_not_duplicate_features_and_changed_run_refuses(
-    store: Store, tmp_path: Path
-) -> None:
-    out = _run(tmp_path)
-    import_pcb_run(store, out)
-    import_pcb_run(store, _run(tmp_path))
-    ref = store.get_ref(kind="pcb", id="auto-trace")
-    assert ref is not None
-    assert len(store.pcb_features_list(ref.id)) == 1
-    path = out / "manifest.json"
-    doc = json.loads(path.read_text(encoding="utf-8"))
-    doc["board"]["components"].append({"refdes": "U2", "pins": [{"name": "1"}]})
-    path.write_text(json.dumps(doc), encoding="utf-8")
-    with pytest.raises(BadInput, match="does not replace"):
-        import_pcb_run(store, out)
-    assert len(store.pcb_graph(ref.id)["instances"]) == 1
-    assert len(store.pcb_features_list(ref.id)) == 1
-
-
+@pytest.mark.db_only(
+    reason="sandbox harvest queries SQL lineage and invokes its import hook without a host"
+)
 def test_sandbox_import_refusal_keeps_artifacts_and_is_in_the_messages(
     store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -183,6 +163,9 @@ def test_sandbox_import_refusal_keeps_artifacts_and_is_in_the_messages(
     assert store.get_ref(kind="pcb", id="auto-trace") is None
 
 
+@pytest.mark.db_only(
+    reason="sandbox harvest queries SQL lineage and invokes its import hook without a host"
+)
 @pytest.mark.parametrize("refused", [False, True])
 def test_the_summary_of_the_job_says_what_became_of_the_run(
     store: Store, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refused: bool

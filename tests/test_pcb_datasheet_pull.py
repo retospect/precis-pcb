@@ -1,29 +1,14 @@
-"""Datasheet auto-pull: the trigger in ``put(kind='pcb')``, the
-``datasheet_pull`` job, and the read side on ``get(kind='part')``.
-
-Network is faked at two seams: ``datasheet_pull._jlc_client`` (the JLC API)
-and ``datasheet_pull.safe_stream`` (the download). The one test that does NOT
-fake the download — the private-address refusal — never leaves the process:
-the SSRF backend refuses the loopback address before any connect. The Marker
-ingest is faked (``datasheet_pull._ingest``); the real one is the inbox path's
-``precis_add``.
-"""
+"""Datasheet pull requests, retry decisions and linked sheets on a PCB."""
 
 from __future__ import annotations
 
-import hashlib
-from contextlib import contextmanager
 from typing import Any
 
 import pytest
 
-from precis.dispatch import Hub
 from precis.vendor import catalog
 from precis.vendor import datasheets as pcb_datasheets
 from precis.workers.job_types import datasheet_pull as dp
-from precis_pcb.handler import PcbHandler
-
-_PDF = b"%PDF-1.7\n" + b"datasheet body " * 50
 
 
 @pytest.fixture(autouse=True)
@@ -78,23 +63,6 @@ def _design(*parts: str | None) -> dict[str, Any]:
     }
 
 
-@pytest.fixture
-def pcb(store):
-    return PcbHandler(hub=Hub(store=store))
-
-
-def _jobs(store, job_type: str = "datasheet_pull") -> list[tuple[str, str]]:
-    with store.pool.connection() as conn:
-        return [
-            (r[0], r[1])
-            for r in conn.execute(
-                "SELECT meta->'params'->>'lcsc', meta->>'idem_key' FROM refs "
-                "WHERE kind = 'job' AND meta->>'job_type' = %s ORDER BY ref_id",
-                (job_type,),
-            ).fetchall()
-        ]
-
-
 def _catalog_row(n: int, url: str | None) -> dict[str, Any]:
     row = catalog.normalize_jlcparts_row(
         {
@@ -135,184 +103,125 @@ def no_jlc(monkeypatch):
     return fake
 
 
-class _FakeResp:
-    def __init__(
-        self, body: bytes, status: int = 200, url: str = "https://x.test/a.pdf"
-    ):
-        self.status_code = status
-        self.headers: dict[str, str] = {}
-        self.url = url
-        self._body = body
-
-    def iter_bytes(self, chunk_size: int = 0):
-        for i in range(0, len(self._body), 1000):
-            yield self._body[i : i + 1000]
-
-
-@pytest.fixture
-def serve(monkeypatch):
-    """Make the download return ``body`` (and record the URLs asked for)."""
-    asked: list[str] = []
-    state: dict[str, Any] = {"body": _PDF, "status": 200}
-
-    @contextmanager
-    def fake_stream(client, method, url, /, **kw):
-        asked.append(url)
-        resp = _FakeResp(state["body"], state["status"], url)
-        if state.get("ctype"):
-            resp.headers["Content-Type"] = state["ctype"]
-        yield resp
-
-    monkeypatch.setattr(dp, "safe_stream", fake_stream)
-    state["asked"] = asked
-    return state
-
-
-@pytest.fixture
-def fake_ingest(monkeypatch, store, request):
-    """Stand-in for the Marker ingest: mints a datasheet ref carrying the
-    one ``pdf_sha256`` identifier the real ingest writes."""
-    calls: list[str] = []
-    write_chunks = not getattr(request, "param", False)
-
-    def _ingest(st, path, *, slug_hint=None):
-        sha = hashlib.sha256(path.read_bytes()).hexdigest()
-        calls.append(sha)
-        ref = st.insert_ref(kind="datasheet", slug=f"ds-{sha[:8]}", title="A datasheet")
-        with st.pool.connection() as conn:
-            conn.execute(
-                "INSERT INTO ref_identifiers (id_kind, id_value, ref_id, source) "
-                "VALUES ('pdf_sha256', %s, %s, 'test')",
-                (sha, ref.id),
-            )
-            if write_chunks:
-                conn.execute(
-                    "INSERT INTO chunks (ref_id, ord, chunk_kind, text, meta) "
-                    "VALUES (%s, 0, 'paragraph', 'body', '{}'::jsonb)",
-                    (ref.id,),
-                )
-            conn.commit()
-        return ref.id, True
-
-    monkeypatch.setattr(dp, "_ingest", _ingest)
-    return calls
+def _jobs(host):
+    return [
+        (job["params"]["lcsc"], job["idem_key"])
+        for job in host.jobs.queued
+        if job["job_type"] == "datasheet_pull"
+    ]
 
 
 # ── trigger ──────────────────────────────────────────────────────────
 
 
-def test_put_enqueues_one_pull_per_c_number_and_a_reput_none(pcb, store):
-    resp = pcb.put(id="b1", args=_design("C25900", "C1525", "C25900"))
+def test_put_enqueues_one_pull_per_c_number_and_a_reput_none(handler, host):
+    resp = handler.put(id="b1", args=_design("C25900", "C1525", "C25900"))
     assert "2 datasheet pull(s) queued" in resp.body
-    assert _jobs(store) == [
+    assert _jobs(host) == [
         ("C1525", "datasheet_pull:C1525"),
         ("C25900", "datasheet_pull:C25900"),
     ]
-    again = pcb.put(id="b1", args=_design("C25900", "C1525", "C25900"))
+    again = handler.put(id="b1", args=_design("C25900", "C1525", "C25900"))
     assert "datasheet pull" not in again.body
-    assert len(_jobs(store)) == 2
+    assert len(_jobs(host)) == 2
 
 
-def test_component_without_c_number_enqueues_nothing(pcb, store):
-    resp = pcb.put(id="b2", args=_design(None, None))
+def test_component_without_c_number_enqueues_nothing(handler, host):
+    resp = handler.put(id="b2", args=_design(None, None))
     assert "datasheet pull" not in resp.body
-    assert _jobs(store) == []
+    assert _jobs(host) == []
 
 
 def test_recorded_attempt_or_linked_datasheet_is_not_pending(
-    pcb, store, no_jlc, fake_ingest, serve
+    handler, records, no_jlc, pending_pulls
 ):
-    resp = pcb.put(id="b3", args=_design("C25900"))
+    resp = handler.put(id="b3", args=_design("C25900"))
     assert "1 datasheet pull(s) queued" in resp.body
-    ref = store.get_ref(kind="pcb", id="b3")
-    assert pcb_datasheets.pending_lcscs(store, ref.id) == ["C25900"]
-    dp.pull(store, "C25900")  # no creds, no row: recorded no_url
-    assert pcb_datasheets.pending_lcscs(store, ref.id) == []
+    assert pending_pulls("b3") == ["C25900"]
+    dp.pull(records, "C25900")  # no creds, no row: recorded no_url
+    assert pending_pulls("b3") == []
     # force re-queues a FAILED pull only
-    assert pcb_datasheets.pending_lcscs(store, ref.id, force=True) == ["C25900"]
+    assert pending_pulls("b3", force=True) == ["C25900"]
 
 
-def test_link_known_links_a_sheet_the_store_already_has(pcb, store):
+def test_link_known_links_a_sheet_the_store_already_has(
+    handler, records, seed_parts, import_edit, pending_pulls
+):
     """``link_known`` (the import-time half of family sharing — the epro
     importer calls it): an existing datasheet ref — matched by
     ``meta.part_lcsc`` or by the catalog part's own ``datasheet_url`` —
     gains a ``datasheet-of`` link per C-number with NO fetch and NO
     ingest, so an imported board whose sheet was already pulled once is
     covered without a second copy."""
-    store.parts_import([_catalog_row(25900, "https://x.test/fam.pdf")])
-    pcb.put(id="b5", args=_design("C25900"))
-    ref = store.get_ref(kind="pcb", id="b5")
-    assert ref is not None
+    seed_parts([_catalog_row(25900, "https://x.test/fam.pdf")])
+    handler.put(id="b5", args=_design("C25900"))
     # the family sheet exists only as the pulled ref — no second fetch
-    ds = store.insert_ref(kind="datasheet", slug="ds-fam", title="fam")
-    store.update_ref(ds.id, meta_patch={"source_url": "https://x.test/fam.pdf"})
-    assert pcb_datasheets.link_known(store, ref.id) == 1
-    assert pcb_datasheets.datasheet_state(store, "C25900")["datasheet"] == (
+    ds = records.insert_ref(kind="datasheet", slug="ds-fam", title="fam")
+    records.update_ref(ds.id, meta_patch={"source_url": "https://x.test/fam.pdf"})
+    assert import_edit("b5").link_known() == 1
+    assert import_edit("b5").part_datasheet_states(["C25900"])["C25900"][
+        "datasheet"
+    ] == (
         ds.id,
         "ds-fam",
     )
-    assert pcb_datasheets.pending_lcscs(store, ref.id) == []
+    assert pending_pulls("b5") == []
     # idempotent — a second link_known adds nothing
-    assert pcb_datasheets.link_known(store, ref.id) == 0
+    assert import_edit("b5").link_known() == 0
     # … and the meta.part_lcsc path covers a sheet pulled under this C-no
-    ds2 = store.insert_ref(kind="datasheet", slug="ds-own", title="own")
-    store.update_ref(ds2.id, meta_patch={"part_lcsc": "C25900"})
-    assert pcb_datasheets.link_known(store, ref.id) == 0  # already linked
+    ds2 = records.insert_ref(kind="datasheet", slug="ds-own", title="own")
+    records.update_ref(ds2.id, meta_patch={"part_lcsc": "C25900"})
+    assert import_edit("b5").link_known() == 0  # already linked
     # a NEW part on the board with only meta.part_lcsc coverage
-    store.parts_import([_catalog_row(1525, None)])
-    pcb.put(id="b5", args=_design("C25900", "C1525"))
-    ds3 = store.insert_ref(kind="datasheet", slug="ds-1525", title="1525")
-    store.update_ref(ds3.id, meta_patch={"part_lcsc": "C1525"})
-    assert pcb_datasheets.link_known(store, ref.id) == 1
-    assert pcb_datasheets.datasheet_state(store, "C1525")["datasheet"] == (
+    seed_parts([_catalog_row(1525, None)])
+    handler.put(id="b5", args=_design("C25900", "C1525"))
+    ds3 = records.insert_ref(kind="datasheet", slug="ds-1525", title="1525")
+    records.update_ref(ds3.id, meta_patch={"part_lcsc": "C1525"})
+    assert import_edit("b5").link_known() == 1
+    assert import_edit("b5").part_datasheet_states(["C1525"])["C1525"]["datasheet"] == (
         ds3.id,
         "ds-1525",
     )
 
 
-def test_op_datasheets_force_requeues_failed_pull(pcb, store, no_jlc):
-    pcb.put(id="b4", args=_design("C25900"))
-    dp.pull(store, "C25900")
-    with store.pool.connection() as conn:  # the first job is terminal now
-        conn.execute(
-            'UPDATE refs SET meta = meta || \'{"idem_key": "done"}\' '
-            "WHERE kind = 'job' AND meta->>'idem_key' = 'datasheet_pull:C25900'"
-        )
-        conn.commit()
-    plain = pcb.put(id="b4", args={"op": "datasheets"})
+def test_op_datasheets_force_requeues_failed_pull(handler, records, no_jlc):
+    dp.pull(records, "C25900")  # a failed attempt predates this design
+    handler.put(id="b4", args=_design("C25900"))
+    plain = handler.put(id="b4", args={"op": "datasheets"})
     assert "0 datasheet pull(s) queued" in plain.body
-    forced = pcb.put(id="b4", args={"op": "datasheets", "force": True})
+    forced = handler.put(id="b4", args={"op": "datasheets", "force": True})
     assert "1 datasheet pull(s) queued" in forced.body
 
 
-def test_bom_export_lists_datasheet_state(pcb, store, no_jlc, tmp_path):
-    pcb.put(id="b5", args=_design("C25900"))
-    out = pcb.get(id="b5", view="bom", args={"dir": str(tmp_path)})
+def test_bom_export_lists_datasheet_state(handler, tmp_path):
+    handler.put(id="b5", args=_design("C25900"))
+    out = handler.get(id="b5", view="bom", args={"dir": str(tmp_path)})
     assert "C25900: queued" in out.body
 
 
-def test_transient_failures_retry_after_a_day_permanent_ones_do_not(pcb, store):
+def test_transient_failures_retry_after_a_day_permanent_ones_do_not(
+    handler, records, seed_parts, pending_pulls
+):
     from datetime import UTC, datetime, timedelta
 
-    pcb.put(id="b6", args=_design("C1111", "C2222", "C3333"))
-    ref = store.get_ref(kind="pcb", id="b6")
+    handler.put(id="b6", args=_design("C1111", "C2222", "C3333"))
     old = (datetime.now(UTC) - timedelta(hours=25)).strftime("%Y-%m-%dT%H:%M:%SZ")
     fresh = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    store.parts_import([_catalog_row(n, None) for n in (1111, 2222, 3333)])
+    seed_parts([_catalog_row(n, None) for n in (1111, 2222, 3333)])
     for lcsc, reason, at in (
         ("C1111", "http_503", old),
         ("C2222", "not_pdf", old),
         ("C3333", "jlc_api_error:500", fresh),
     ):
-        pid = store.ensure_part_ref(lcsc)
-        store.update_ref(
+        pid = records.ensure_part_ref(lcsc)
+        records.update_ref(
             pid,
             meta_patch={
                 "datasheet_pull": {"status": "failed", "reason": reason, "at": at}
             },
         )
-    assert pcb_datasheets.pending_lcscs(store, ref.id) == ["C1111"]
-    assert pcb_datasheets.pending_lcscs(store, ref.id, force=True) == [
+    assert pending_pulls("b6") == ["C1111"]
+    assert pending_pulls("b6", force=True) == [
         "C1111",
         "C2222",
         "C3333",
