@@ -32,9 +32,8 @@ from tests.test_pcb_handler import (
 from tests.workspaces._script import load_script
 
 
-def _unplaced(handler: PcbHandler) -> str:
+def _unplaced(handler: PcbHandler, slug: str = "judge-unplaced") -> str:
     # test_pcb_footprint_cache's two unplaced parts, one cache hit and one miss.
-    slug = "judge-unplaced"
     batch = _batch()
     # Fresh catalogue rows, as in test_pcb_part_live, keep the availability
     # read local and give the judge the same catalogue that goes into meta.json.
@@ -46,10 +45,9 @@ def _unplaced(handler: PcbHandler) -> str:
     return slug
 
 
-def _placed(handler: PcbHandler) -> str:
+def _placed(handler: PcbHandler, slug: str = "judge-placed") -> str:
     # The MINI8 pair and outline from test_pcb_declared_pins, with the
     # inspectable polygon from test_pcb_pinout and measure from test_pcb_export_files.
-    slug = "judge-placed"
     batch = _mini_design()
     batch["footprints"] = [
         {
@@ -96,10 +94,9 @@ def _placed(handler: PcbHandler) -> str:
     return slug
 
 
-def _routed(handler: PcbHandler) -> str:
+def _routed(handler: PcbHandler, slug: str = "judge-routed") -> str:
     # The realized SIG row and the two B.Cu tracks from test_pcb_export_files._full.
     # This is the router's stored output, so no worker or solver is needed.
-    slug = "judge-routed"
     handler.put(id=slug, args=_mini_design())
     store = handler.store
     ref = store.get_ref(kind="pcb", id=slug)
@@ -129,32 +126,28 @@ def _routed(handler: PcbHandler) -> str:
     return slug
 
 
-def _generated(handler: PcbHandler) -> str:
+def _generated(handler: PcbHandler, slug: str = "judge-generated") -> str:
     # test_pcb_ewod_capability_map's single 3x3 EWOD array.
-    slug = "judge-generated"
     handler.put(id=slug, args=_array_args(grid=[3, 3]))
     return slug
 
 
-def _crossed(handler: PcbHandler) -> str:
+def _crossed(handler: PcbHandler, slug: str = "judge-crossed") -> str:
     # test_pcb_handler's crossing airwires and its stored topo-job fixture.
-    slug = "judge-crossed"
     handler.put(id=slug, args=_CROSSED)
     ref = handler.store.get_ref(kind="pcb", id=slug)
     _topo_job(handler.store, ref.id, _topo_files(crossings=0))
     return slug
 
 
-def _channels(handler: PcbHandler) -> str:
+def _channels(handler: PcbHandler, slug: str = "judge-channels") -> str:
     # test_pcb_handler.test_route_status_client_states has all three client states.
-    slug = "judge-channels"
     handler.put(id=slug, args=_client_state_design(with_unmatched=True))
     return slug
 
 
-def _script(handler: PcbHandler) -> str:
+def _script(handler: PcbHandler, slug: str = "judge-script") -> str:
     # test_pcb_frames_view.test_put_trace_binds_the_run_end_to_end.
-    slug = "judge-script"
     with tempfile.TemporaryDirectory() as work:
         script = load_script(Path(work), _E2E_SCRIPT)
         with trace.run(work_root=Path(work)) as run:
