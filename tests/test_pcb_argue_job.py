@@ -1,19 +1,14 @@
-"""``pcb_argue`` job — the LLM acts on a design's open argument notes
-(docs/backlog/pcb-argue-with-design.md slice 2).
-
-The worker uses the memory host for its model requests, design, and job.
-"""
+"""Evidence and note writes for open PCB questions."""
 
 from __future__ import annotations
 
 from typing import Any
 
-from precis.utils.llm.router import LlmResult, Tier
-from precis.utils.notes import open_questions
-from precis.workers.job_types import get_job_type, known_job_types
-from precis.workers.registry import SERVICES_BY_NAME, ServiceKind
+import pytest
+
+from precis.errors import BadInput
 from precis_pcb import argue
-from precis_pcb.job_types import pcb_argue as pa
+from precis_pcb import argument_evidence as pa
 
 
 def _design(*, outline: bool = False) -> dict[str, Any]:
@@ -63,23 +58,6 @@ def _design(*, outline: bool = False) -> dict[str, Any]:
     return args
 
 
-def _specs(notes):
-    from precis.utils.notes import NoteSpec
-
-    return [
-        NoteSpec(
-            name=n["name"],
-            kind=n["kind"],
-            body=n["body"],
-            re=n["re"],
-            about=list(n["about"]),
-            origin=n["origin"],
-            created_at=n["created_at"],
-        )
-        for n in notes
-    ]
-
-
 def _document_seed(seed_board, records, slug="argue-board", *, outline=False):
     batch = _design(outline=outline)
     for part in batch["components"]:
@@ -94,39 +72,7 @@ def _ref(store, slug):
     return ref
 
 
-def _result(text: str | None, error: str | None = None) -> LlmResult:
-    return LlmResult(
-        text=text or "",
-        cost_usd=0.0,
-        turns_used=1,
-        model="fake",
-        tier=Tier.MEDIUM,
-        error=error,
-    )
-
-
-def _fake_route(answer: str = "R1 sits 10.0mm from R2; no clearance finding."):
-    def route(req):
-        return _result(answer)
-
-    return route
-
-
-def _failing_route(req):
-    return _result(None, error="backend down")
-
-
 # ── registration ──────────────────────────────────────────────────────
-
-
-def test_registered_as_inproc_bounded_job_type():
-    spec = get_job_type("pcb_argue")
-    assert spec is not None
-    assert spec.compatible_executors == frozenset({"job_inproc"})
-    assert "pcb_argue" in known_job_types()
-    svc = SERVICES_BY_NAME["pcb_argue"]
-    assert svc.kind is ServiceKind.JOB
-    assert svc.uses_model
 
 
 # ── _finding_touches ──────────────────────────────────────────────────
@@ -232,46 +178,6 @@ def test_evidence_whole_design_argument_gets_error_findings():
 # ── dispatch ──────────────────────────────────────────────────────────
 
 
-def test_dispatch_model_failure_leaves_the_question_open(
-    seed_board, records, host, run_job, job_reader, design
-):
-    ref = _document_seed(seed_board, records)
-    job_reader(ref.id).pcb_note_insert(
-        ref.id, name="q-why", kind="question", body="why is R1 here?", about=["R1"]
-    )
-    host.models.answers.append(_failing_route(None))
-    result = run_job("pcb_argue", ref.id)
-    # Every call failed -> the job itself fails, the question stays open
-    # ("recorded, unanswered", never a fabricated answer).
-    assert any(e["call"] == "record_failure" for e in result["events"])
-    notes = design(ref.slug).notes
-    assert [n["kind"] for n in notes] == ["question"]
-    assert [
-        q.name
-        for q in open_questions(_specs(job_reader(ref.id).pcb_notes_list(ref.id)))
-    ] == ["q-why"]
-
-
-def test_dispatch_handles_typed_in_body_are_resolved(
-    seed_board, records, host, run_job, job_reader, design
-):
-    ref = _document_seed(seed_board, records)
-    job_reader(ref.id).pcb_note_insert(
-        ref.id,
-        name="q-net",
-        kind="question",
-        body="is net:SIG too close to R2?",
-        about=[],
-    )
-    host.models.answers.append(_fake_route()(None))
-    run_job("pcb_argue", ref.id)
-    notes = design(ref.slug).notes
-    (answer,) = [n for n in notes if n["kind"] == "answer"]
-    # Typed-but-unclicked handles resolve too (the grammar's own rule).
-    assert "net:SIG" in answer["about"]
-    assert "R2" in answer["about"]
-
-
 # ── feature:outline on the Edge_Cuts group ────────────────────────────
 
 
@@ -289,3 +195,44 @@ def test_fab_svg_stamps_feature_outline_only_when_a_features_row(
     bare = _document_seed(seed_board, records, slug="argue-board-bare", outline=False)
     body = handler.get(id=bare.slug, view="svg", args={"level": "fab"}).body
     assert 'data-handle="feature:outline"' not in body
+
+
+def test_note_and_argue_resolve_an_open_question(seed_board, handler, records, design):
+    slug = _document_seed(seed_board, records).slug
+
+    def evidence(name):
+        return handler.get(id=slug, view="argue", args={"question": name}).body
+
+    with pytest.raises(BadInput, match="no open question named 'unknown'"):
+        evidence("unknown")
+    handles = ["R1", "R2"]
+    question = handler.put(
+        id=slug,
+        args={
+            "op": "note",
+            "kind": "question",
+            "body": "How far apart on net:SIG?",
+            "about": handles,
+        },
+    ).body
+    text = evidence(question)
+    assert "- R1 (part)" in text and "- net:SIG (net)" in text
+    assert "R1<->R2: 10.000mm" in text
+    answer = handler.put(
+        id=slug,
+        args={
+            "op": "note",
+            "kind": "answer",
+            "body": "10 mm apart.",
+            "re": question,
+            "about": handles,
+        },
+    ).body
+    notes = design(slug).notes
+    assert [(n["name"], n["kind"], n["re"], n["about"]) for n in notes] == [
+        (question, "question", None, handles),
+        (answer, "answer", question, handles),
+    ]
+    assert [r["op"] for r in design(slug).log][-2:] == ["note", "note"]
+    with pytest.raises(BadInput, match=question):
+        evidence(question)

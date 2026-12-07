@@ -1,44 +1,39 @@
 ---
 id: precis-pcb-review-help
 family: pcb
-title: precis — the pcb review pass (op='review', the pcb_review job, pcb-tapeout verdicts)
-summary: create {"path": "pcb/put", "op": "review"} queues a pcb_review job that runs the check surface fresh, then works the not-checked and stale pcb-tapeout judgment items, one fresh-context model call each; verdicts are machine-origin, anchored to refdes/nets, quote the decisive line and record the part-fact and margin revisions they read; missing datasheet facts read 'not checkable', never pass; a re-run on an unchanged design makes no model call
+title: PCB checklist evidence and verdicts
+summary: Read open PCB judgments with review_items and record one verdict per item using the revisions that came with its evidence.
 answers:
   - how do I review a pcb design against the tapeout checklist?
   - what does the Review button on the quest board do?
   - why does an item say not checkable, and how do I make it checkable?
   - when does a review verdict go stale?
   - how do I re-run the review for one item?
-applies-to: pcb/put, job/put
+applies-to: pcb/get, pcb/put
 status: active
 tags: [design]
-kinds: [pcb, checklist, job]
+kinds: [pcb, checklist]
 ---
 
 # precis-pcb-review-help — the review pass
 
-`create {"path": "pcb/put", "id": "<slug>", "op": "review"}` queues one
-`pcb_review` job over the `pcb-tapeout` and applicable `pcb-mech-env`
-**judgment** items whose status is
-`not checked` or `stale (…)`. When nothing is queued it says so and mints
-no job (and no check run is written).
+`get {"path":"pcb/get","id":"<slug>","view":"review_items"}` returns one
+entry per unchecked or stale judgment on the applicable checklists. Give
+each item a fresh context. The reviewer is not the context that designed
+the board. The evidence includes a fresh read-only DRC/ERC check.
 
-The job itself starts by running the check surface fresh — the same
-persisted run `view='check'` makes (geometric DRC + ERC, at the design's
-phase) — and its summary names it (`check run <id>: N finding(s)`). The put
-runs no check.
-
-`item="<name>"` reviews one item; `page_size=N` (1–60, default
-15; `limit` the deprecated alias)
-caps the items one job works, and a re-run continues with the rest. The
-quest board's **Review** button sends the same `pcb/put`.
+Return the item's name and its `revisions` object unchanged with
+`create {"path":"pcb/put","id":"<slug>","op":"verdict","item":"<name>","revisions":{},"answer":{"verdict":"pass","quote":"...","reason":"...","anchors":["U1"],"inputs":[]}}`.
+Replace the empty revisions in this example with those from the item.
+If the design or evidence has moved, read the item again.
+`op='review'` shows the two calls.
 
 ## The walk (what each item's reviewer sees)
 
 Each item gets one fresh-context call: the reviewer did not design the
 board or extract its facts. Its evidence block:
 
-- the check run it just recorded (by id) — fix `netlist` ERC findings
+- the current design's DRC/ERC findings — fix `netlist` ERC findings
   first (`"view": "check", "phase": "netlist"` shows them), since the
   review reads them;
 - every part with its datasheet facts (`get {"path": "part/get", "id": "C…", "view": "facts"}`): per pin domain, levels and current, required
@@ -53,14 +48,14 @@ anchored to the refdes/nets it is about.
 
 - **pass / fail / n/a** — a `machine`-origin verdict, `checked_by=
   'pcb_review'`, anchors narrowed to the named refdes/nets, `evidence`
-  `{reason, quote, job}`. A `fail` also records `correction` — the
+  `{reason, quote, revisions}`. A `fail` also records `correction` — the
   smallest change that would make the item pass, which the checklist row
-  shows as `fix: …` and the job summary echoes after the verdict; a fail
+  shows as `fix: …` and the verdict response echoes; a fail
   answer without one is refused and retried. `inputs` records `part:<C#>` (datasheet-facts
   rev) for each anchored part — every part for a whole-board verdict —
   and `margin:fixed-derating` when the reviewer used the margin policy.
 - **not checkable** — a `machine`-origin verdict `not checkable` with
-  `evidence` `{reason: <what is missing>, job}`, the same anchors and
+  `evidence` with the reason and revisions, the same anchors and
   `inputs` as a pass/fail. It is never a pass: the status line reads
   `not checkable`, evidence `missing: <reason>`, and a blocking item
   holding one keeps tape-out open (INCOMPLETE). It is a current record,
@@ -94,9 +89,7 @@ support, coverlay openings ≥ pad + 0.1 mm and ≥ 0.15 mm from the next trace,
 coating keep-off, test/programming access after coating, mounting and strain
 relief, every part's operating temperature, and condensation/ingress.
 
-The same `op='review'` works both ledgers; use `page_size:60` or re-run to
-continue beyond the default 15 items. `item` can name either checklist's
-item. Read `get {"path": "checklist/get", "id": "pcb-mech-env", "target": "pcb:<slug>"}`.
+`review_items` lists both ledgers. Read `get {"path": "checklist/get", "id": "pcb-mech-env", "target": "pcb:<slug>"}`.
 The reviewer also receives board declarations, fab features, stored copper,
 footprints and instance poses.
 Missing geometry records `not checkable` with reason
@@ -139,5 +132,5 @@ convention as every other precis-sourced number. Full convention:
 ## Not here
 
 The review proposes, it does not edit the board — argue changes with
-`pcb_argue` (precis-pcb-help). Part-fact extraction is
+`view='argue'` (precis-pcb-help). Part-fact extraction is
 precis-datasheet-help.

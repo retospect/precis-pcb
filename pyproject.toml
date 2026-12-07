@@ -70,8 +70,6 @@ pcb = "precis_pcb.mcpd:Pcb"
 
 [project.entry-points."precis.job_types"]
 pcb_place = "precis_pcb.job_types.pcb_place:SPEC"
-pcb_argue = "precis_pcb.job_types.pcb_argue:SPEC"
-pcb_review = "precis_pcb.job_types.pcb_review:SPEC"
 
 [project.entry-points."precis.skills"]
 precis_pcb = "precis_pcb.skills"

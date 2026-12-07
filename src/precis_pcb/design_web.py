@@ -1,8 +1,6 @@
 """One page's private copy of a design and its selection rows."""
 
 from contextlib import contextmanager, nullcontext
-from copy import copy, deepcopy
-from datetime import UTC, datetime
 
 from mcp_dispatch_store import BadName, check_name
 
@@ -13,8 +11,6 @@ from precis_pcb.design_reader import EditReader
 
 
 class PageEdit(ArgumentEdit):
-    _chat_history: tuple[str | None, dict[str, int]] | None = None
-
     @classmethod
     def open(cls, host, records, slug):
         try:
@@ -32,24 +28,6 @@ class PageEdit(ArgumentEdit):
             )
         return super().open(host, records, slug)
 
-    @property
-    def chunks(self):
-        return self.records.chunks
-
-    def applied_turns(self) -> dict[str, int]:
-        """Number applied proposals in order, through the change this page loaded."""
-        loaded = (self.design.stored or {}).get(LOG)
-        if self._chat_history is not None and self._chat_history[0] == loaded:
-            return self._chat_history[1]
-        turns = [
-            line["turn"]
-            for line in self.design.log
-            if isinstance(line.get("turn"), str)
-        ]
-        applied = {turn: number for number, turn in enumerate(turns, 1)}
-        self._chat_history = loaded, applied
-        return applied
-
     def require_current(
         self, message="shown PCB snapshot changed; reload and select again"
     ):
@@ -62,45 +40,6 @@ class PageEdit(ArgumentEdit):
         if kind == "pcb":
             return super().get_ref(kind=kind, id=id)
         return self.records.get_ref(kind=kind, id=id, conn=conn, **options)
-
-    def related_targets(self, number):
-        return sorted(
-            (edge.dst_ref_id,)
-            for edge in self.records.links_for(
-                number, direction="out", relation="related-to"
-            )
-            if edge.src_ref_id == number and edge.relation == "related-to"
-        )
-
-    def trial(self):
-        reader = copy(self)
-        reader.design = deepcopy(self.design)
-        return reader
-
-    @contextmanager
-    def guard_move(self, op):
-        # The authorized change is one pose. Apply just that edit on a
-        # second copy, including the usual pose defaults and route stamp.
-        expected = self.trial()
-        EditReader.pcb_move_instance(
-            expected,
-            self.ref_id,
-            op["refdes"],
-            **{k: op[k] for k in ("x", "y", "rot", "fixed") if k in op},
-        )
-        expected.carry_routes()
-        yield
-        if self.design != expected.design:
-            raise ValueError(
-                "move changes collateral/group/router/annotation state; refused"
-            )
-
-    def pcb_note_insert(self, ref_id, *, re=None, origin="user", **note):
-        self._one(ref_id)
-        self.design.notes.append(
-            dict(note, re=re, origin=origin, at=datetime.now(UTC).isoformat())
-        )
-        EditReader.commit(self, self.before, "note")
 
     def pcb_view_tx(self):
         return nullcontext()

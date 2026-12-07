@@ -128,10 +128,7 @@ def test_pcb_pipeline_shape(seed_board, records) -> None:
         "type": "pcb_place",
         "params": {"pcb_ref_id": pcb, "placer": "topo", "route": True},
     }
-    assert _meta(records, mint.ids["drc"])["op"] == {
-        "type": "pcb_review",
-        "params": {"pcb_ref_id": pcb},
-    }
+    assert _body(records, mint.ids["drc"]) == f"Run PCB op='check' on pb{pcb}."
     loop = _meta(records, mint.ids["loop"])["loop"]
     assert loop["until"] == {"kind": "drc-clean", "args": {"board": f"pb{pcb}"}}
     assert loop["body"] == "pcb-fix"
@@ -149,12 +146,11 @@ def test_pcb_pipeline_op_params_pass_the_job_schemas(seed_board, records) -> Non
     from precis.workers.job_types import get_job_type
 
     mint = TEMPLATES["pcb-pipeline"].mint(records, None, board=f"pb{_pcb(seed_board)}")
-    for key in ("place", "drc"):
-        op = _meta(records, mint.ids[key])["op"]
-        spec = get_job_type(op["type"])
-        assert spec is not None
-        assert pd._params_problem(spec.params_schema, op["params"]) is None
-        assert isinstance(op["params"]["pcb_ref_id"], int)
+    op = _meta(records, mint.ids["place"])["op"]
+    spec = get_job_type(op["type"])
+    assert spec is not None
+    assert pd._params_problem(spec.params_schema, op["params"]) is None
+    assert isinstance(op["params"]["pcb_ref_id"], int)
 
 
 @pytest.mark.parametrize(
@@ -202,10 +198,7 @@ def test_pcb_fix_body_reads_the_board_from_until(seed_board, records) -> None:
     mint = TEMPLATES["pcb-pipeline"].mint(records, None, board="pcb:amp")
     body = BODIES["pcb-fix"](records, mint.ids["loop"])
     assert set(body.ids) == {"fix", "drc", "review"}
-    assert _meta(records, body.ids["drc"])["op"] == {
-        "type": "pcb_review",
-        "params": {"pcb_ref_id": pcb},
-    }
+    assert _body(records, body.ids["drc"]) == f"Run PCB op='check' on pb{pcb}."
     assert _meta(records, body.ids["review"])["generate"] == {
         "role": "triage",
         "from": f"pb{pcb}",
@@ -231,7 +224,7 @@ def test_pcb_fix_body_reads_a_legacy_tests_green_until(seed_board, records) -> N
 
     loop = T._run(records, None, build).ids["loop"]
     body = BODIES["pcb-fix"](records, loop)
-    assert _meta(records, body.ids["drc"])["op"]["params"] == {"pcb_ref_id": pcb}
+    assert _body(records, body.ids["drc"]) == f"Run PCB op='check' on pb{pcb}."
 
 
 def test_pcb_fix_body_refuses_a_loop_naming_no_board(records) -> None:

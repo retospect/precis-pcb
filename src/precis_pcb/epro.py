@@ -2333,7 +2333,7 @@ def extract_components(
     footprint FIRST whenever the instance names one (Reto 2026-10-14:
     "import the numbers, then keep the board's own footprint where it
     really differs"), so carrying the C-number is safe — and it is what
-    queues datasheet pulls, mints board→part edges and fills the BOM.
+    identifies missing datasheets, mints board→part edges and fills the BOM.
 
     Pins carry the symbol's electrical type (``Pin Type`` -> ``etype``)
     and the schematic's ``NO_CONNECT`` markers (``nc``) — the ERC half

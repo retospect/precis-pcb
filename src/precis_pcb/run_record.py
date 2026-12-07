@@ -1,42 +1,7 @@
-"""D1 run records for ``pcb_<op>`` jobs (design-rerun-pull S1, gr512900).
+"""Placement run records stored on terminal job refs.
 
-Every terminal ``pcb_place`` run — committed OR gate-refused — leaves a
-``meta.run_record`` on its job ref: schema + code-version tags, the input
-digest it was enqueued under (the idem key's ``content_hash`` tail), the
-post-commit result digest, the outcome, and the payload (pose map +
-scores, or the refusal verdict). The carrier is the terminal job ref
-itself — the 2026-10-26 ruling picked "a query convention over job refs"
-over a new table, so the archive is this one meta key and the lookups
-below; no DDL.
-
-Two digest match arms, because ``content_hash`` covers poses:
-
-* **input** — the resubmit digests to what the run READ (a board stored
-  and recovered to its pre-run state). Replay writes the recorded poses,
-  side flips and fixed-copper rip-ups verbatim: bit-identical by
-  construction, never by re-execution luck.
-* **result** — the resubmit digests to what the run WROTE (the common
-  "re-run an unchanged board" case). The stored poses are already the
-  board's; replay applies them idempotently and names the source run.
-
-A record whose ``schema``/``code_version`` this build cannot read — or
-whose ``placer_code_version`` (the placer's OWN version, not the record
-format's) differs from this build's — is skipped with a logged reason:
-code changes cost the cache, never the run (the research's layer-1
-caveat). A ``refused`` record replays as a refusal, never as a result.
-
-Retention: ``meta.run_record`` is deliberately OUTSIDE the meta-key
-families the sweeper's ``_gc_transcripts`` strips (transcript*,
-assembled_context*) — those reaping passes must never touch the archive —
-and :meth:`precis.handlers.job.JobHandler._delete` refuses a job carrying
-one, so "job GC" cannot reap a record.
-
-``apply_record`` is the one write path both consumers share:
-``PcbHandler._enqueue_op`` today, the pcb workspace importer's
-request-cache door (pcb-workspace-code §3) when it lands.
-
-This module is store-side only — excluded from the precis-geom wheel
-exactly like ``session_store.py`` (``packaging/geom/pyproject.toml``).
+Each record carries the schema and placer versions, input and result
+digests, outcome and placement payload or refusal.
 """
 
 from __future__ import annotations
@@ -44,11 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:
-    from precis.store.store import Store
+from typing import Any
 
 log = logging.getLogger(__name__)
 
@@ -58,13 +19,6 @@ RUN_RECORD_SCHEMA = "precis_pcb-run/1"
 #: record's meaning changes; older records are SKIPPED, never migrated
 #: (the event store refits, it does not pickle).
 RUN_RECORD_CODE_VERSION = 1
-
-#: A record is only consultable on a TERMINAL job — same tuple
-#: ``precis.workers._mint.JOB_TERMINAL_STATUSES`` keeps (duplicated here:
-#: ``precis_pcb`` may not reach up into ``precis.workers``).
-
-
-_TERMINAL = ("succeeded", "failed", "cancelled")
 
 
 def placer_code_version(placer: str) -> int | None:
@@ -121,18 +75,6 @@ def footprint_fingerprint(graph: dict[str, Any]) -> str:
     return hashlib.blake2b(
         json.dumps(rows, default=str).encode("utf-8"), digest_size=12
     ).hexdigest()
-
-
-@dataclass(frozen=True)
-class RunHit:
-    """A readable stored run matching a resubmit's digest."""
-
-    job_id: int
-    record: dict[str, Any]
-    #: ``"input"`` — the resubmit equals the run's read state (replay
-    #: writes the stored result); ``"result"`` — it equals the run's
-    #: post-commit state (the result is already on the board).
-    matched: str
 
 
 def committed_record(
@@ -282,79 +224,11 @@ def _validate(
     return record
 
 
-def poses_of(record: dict[str, Any]) -> dict[str, tuple[float, float, float]]:
-    """The record's pose map as ``pcb_set_pose`` takes it — ``{refdes:
-    (x, y, rot)}``; ``side`` rides :func:`sides_of` separately."""
-    return {
-        str(refdes): (float(p["x"]), float(p["y"]), float(p.get("rot") or 0.0))
-        for refdes, p in (record.get("poses") or {}).items()
-    }
-
-
-def sides_of(record: dict[str, Any]) -> dict[str, str]:
-    """``{refdes: 'top'|'bottom'}`` for entries whose pose carries a side."""
-    return {
-        str(refdes): str(p["side"])
-        for refdes, p in (record.get("poses") or {}).items()
-        if isinstance(p, dict) and p.get("side") in ("top", "bottom")
-    }
-
-
-def apply_record(
-    store: Store,
-    ref_id: int,
-    record: dict[str, Any],
-    *,
-    board_id: int | None,
-    current_layers: dict[str, str] | None = None,
-) -> tuple[int, int, int]:
-    """Write a committed record's result onto the design — ``(poses
-    written, side flips applied, fixed-copper rows retired)``.
-
-    The same write-back calls the job itself used: ``pcb_set_pose``
-    (fixed-respecting) for ``(x, y, rot)`` plus the recorded
-    ``meta.last_place`` verbatim, ``pcb_move_instance(layer=)`` for the
-    side flips (skipped where the stored layer already agrees), and
-    ``pcb_fixed_copper_retire_ids`` for the rip-up. One transaction — a
-    pose write without its rip-up is the half-state the job's own commit
-    guards against. Idempotent by construction: on a ``result``-digest
-    hit every write lands the value already stored.
-    """
-    poses = poses_of(record)
-    sides = sides_of(record)
-    current_layers = current_layers or {}
-    ripped = [int(i) for i in record.get("ripped_fixed_ids") or []]
-    scores = record.get("scores")
-    with store.tx() as conn:
-        moved = store.pcb_set_pose(
-            ref_id,
-            poses,
-            meta={"last_place": scores} if isinstance(scores, dict) else None,
-            conn=conn,
-        )
-        flips = 0
-        for refdes, side in sides.items():
-            if current_layers.get(refdes) == side:
-                continue
-            store.pcb_move_instance(ref_id, refdes, layer=side, conn=conn)
-            flips += 1
-        n_ripped = (
-            store.pcb_fixed_copper_retire_ids(int(board_id), ripped, conn=conn)
-            if ripped and board_id is not None
-            else 0
-        )
-    return moved, flips, n_ripped
-
-
 __all__ = [
     "RUN_RECORD_CODE_VERSION",
     "RUN_RECORD_SCHEMA",
-    "RunHit",
-    "apply_record",
     "committed_record",
     "footprint_fingerprint",
     "placer_code_version",
-    "poses_of",
     "refused_record",
-    "sides_of",
 ]

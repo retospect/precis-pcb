@@ -121,8 +121,8 @@ def test_esp32c3_reference_place_reads_back_retired_route_state(
     # representative of what put(op='place') actually does for an agent,
     # for no speed win worth taking.
     place_resp = handler.put(id="esp32c3-ref", args={"op": "place", "seed": seed})
-    assert "enqueued" in place_resp.body
-    reference_place(ref.id)
+    assert "pcb_place" in place_resp.body
+    reference_place(place_resp)
 
     # --- the unrouted state is the expected one ----------------------
     # No route ran: every fanout>=2 net stays stored 'unrouted'.

@@ -1,9 +1,4 @@
-"""The job types of the pcb kind: ``pcb_place``, ``pcb_argue``, ``pcb_review``.
-
-Each module's ``SPEC`` is registered through the ``precis.job_types``
-entry-point group. Without this package installed precis leaves queued rows
-of these types unclaimed.
-"""
+"""Registration and document access for the pcb_place operation."""
 
 # A precis-mcp that discovers the job types while its service table
 # (``precis.workers.registry``) is being imported loads a module of this

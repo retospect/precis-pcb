@@ -118,7 +118,7 @@ _GROUP_RE = re.compile(
     reason="61 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
 def test_the_fab_svg_carries_every_film_including_the_declared_ground_planes(
-    handler, host, run_job, records, seed: int
+    handler, host, run_place_work, records, seed: int
 ) -> None:
     with FIXTURE.open(encoding="utf-8") as fh:
         design: dict[str, Any] = copy.deepcopy(json.load(fh))
@@ -155,15 +155,8 @@ def test_the_fab_svg_carries_every_film_including_the_declared_ground_planes(
         id="fabrender", args={"op": "plane_net", "layer": "B.Cu", "net": "VCC3V3"}
     )
 
-    assert (
-        "enqueued"
-        in handler.put(id="fabrender", args={"op": "place", "seed": seed}).body
-    )
-    (job,) = records.recent_refs(
-        ["job"], parent_id=host.documents().thing("fabrender"), limit=1
-    )
-    assert job.meta["job_type"] == "pcb_place" and job.meta["params"]["seed"] == seed
-    run_job("pcb_place", job.id)
+    response = handler.put(id="fabrender", args={"op": "place", "seed": seed})
+    job = run_place_work(response)
     job = records.get_ref(kind="job", id=job.id)
     assert job is not None
     (status,) = [t.value for t in records.tags_for(job.id) if t.prefix == "STATUS"]

@@ -1,6 +1,5 @@
 {% extends "base.html.j2" %}
 {% from "_drive_back.html.j2" import drive_back %}
-{% from "_design_chat.html.j2" import design_chat %}
 {% block title %}{{ title }} — PCB{% endblock %}
 {% block main_class %}px-4 py-6{% endblock %}
 {% block content %}
@@ -189,7 +188,7 @@
     <li><b>Layers</b> — the legend box in the board's left gutter toggles each layer and shows the cursor's board x/y; <i>hide layers</i> collapses it, <i>bottom view</i> mirrors the board.</li>
     <li><b>Ratsnest</b> — the red dashed airwires are the unrouted nets; they fade as the count grows and sit under realized copper. <i>ratsnest: on/off</i> hides them all; hovering a net's wire, pad or track lights its airwires and dims the rest, and selecting a net pins that isolate until you deselect.</li>
     <li><b>Keys</b> — <kbd>+</kbd>/<kbd>−</kbd> zoom, <kbd>f</kbd> fit, <kbd>0</kbd> reset, <kbd>Esc</kbd> deselect or leave focus.</li>
-    <li><b>Design chat</b> — Ask answers without changing anything; Propose suggests an edit and always needs explicit Apply.</li>
+    <li>Click a handle to attach it to a question in the notes ledger.</li>
   </ul>
 </details>
 {# gr520537: ONE selection display. The panel shows the clicked object and
@@ -227,24 +226,11 @@
           class="rounded border border-line px-2 py-0.5 text-xs text-fg-secondary disabled:opacity-50 disabled:cursor-not-allowed">Deselect</button>
 </div>
 
-{# ONE chat box (workbench spec slice 3): Ask posts to /note (question
-   notes, no edits), Propose posts the shared design-chat form (proposal,
-   explicit Apply). Clicked handles show as removable chips; layout-only
-   objects carry the L: prefix. The transcript + Apply stay in the
-   design-chat macro below; its own input form is hidden for pcb —
-   this box drives it. #}
 <div class="mb-6 rounded border border-line bg-surface p-2"
      id="pcb-argue" data-note-url="/pcb/{{ slug }}/note">
-  <h2 class="mb-1 px-1 text-sm font-semibold text-fg-secondary">Design chat
+  <h2 class="mb-1 px-1 text-sm font-semibold text-fg-secondary">Add a question
     <span class="font-normal text-xs text-fg-faint">handles: <code>U1</code> part · <code>U1.3</code> pad · <code>net:GND</code> net · <code>L:</code> layout objects</span>
   </h2>
-  <div class="mb-1 flex items-center gap-2 px-1 text-xs" role="group" aria-label="chat mode">
-    <button type="button" id="pcb-mode-ask" aria-pressed="true"
-            class="rounded border border-line px-2 py-0.5 font-semibold">Ask</button>
-    <button type="button" id="pcb-mode-propose" aria-pressed="false"
-            class="rounded border border-line px-2 py-0.5">Propose</button>
-    <span class="text-fg-faint">Ask answers a question, changes nothing · Propose suggests an edit, always needs explicit Apply</span>
-  </div>
   <div id="pcb-argue-chips" class="flex flex-wrap gap-1 px-1 pb-1 text-[10px] text-fg-subtle"></div>
   <textarea id="pcb-argue-text" rows="3"
             class="w-full rounded border border-line-strong p-2 font-mono text-sm"
@@ -271,5 +257,4 @@
 <script src="/ext/pcb/pcb-selection.js" defer></script>
 <script src="/ext/pcb/pcb-crossprobe.js" defer></script>
 {% endif %}
-{{ design_chat(chat, rev, rev_current) }}
 {% endblock %}

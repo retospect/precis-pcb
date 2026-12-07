@@ -11,7 +11,7 @@ from typing import Any
 from zipfile import ZipFile
 
 from precis_pcb.epro_write import zip_epro
-from precis_pcb.web import design_turn, pcb_design
+from precis_pcb.web import pcb_design
 from tests.port_jobs import _GROUPED, _batch
 from tests.port_ops import Call, _op
 from tests.test_pcb_datasheet_pull import _design as resistor_design
@@ -26,7 +26,6 @@ class WebCase:
     design: str | None
     setup: tuple[Call, ...]
     requests: tuple[Request, ...]
-    model: str | None = None
     refused: bool = False
 
 
@@ -38,10 +37,8 @@ def _post(path, **kwargs) -> Request:
     return "POST", path, kwargs
 
 
-def _case(name, design, first, *rest, route=None, setup=(), model=None, refused=False):
-    return WebCase(
-        name, route or first[1], design, setup, (first, *rest), model, refused
-    )
+def _case(name, design, first, *rest, route=None, setup=(), refused=False):
+    return WebCase(name, route or first[1], design, setup, (first, *rest), refused)
 
 
 _BOARD = "/pcb/{slug}"
@@ -52,24 +49,12 @@ _VIEW = _BOARD + "/view/{name}"
 _NOTE = _BOARD + "/note"
 _PIN = _BOARD + "/pin"
 _OP = _BOARD + "/op"
-_CHAT = _BOARD + "/chat"
-_APPLY = _CHAT + "/apply"
 _QUEST = "/refs/quest/{quest}"
 _PANEL = "quest_board.board_panel"
 _OBJECTIVES = "quest_board.declares_objectives"
 _FIXTURE = "tests/fixtures/pcb_epro_tiny/board.epru"
 _PART = "C246810"
 
-_CHAT_POST = _post(
-    _CHAT, data={"message": "Move U1 up two millimetres.", "context": "{selection}"}
-)
-_APPLY_POST = _post(_APPLY, data={"turn": "{turn}", "shown": "{shown}"})
-_MOVE = json.dumps(
-    {
-        "ops": [{"op": "move", "refdes": "U1", "y": 2.0}],
-        "rationale": "Move the selected part.",
-    }
-)
 _PLACE = _post(_OP, data={"op": "place", "groups": "1"})
 # A place is refused while a net has no current or the outline lies below
 # zero, so the place cases take the board the job recorder places.
@@ -119,7 +104,6 @@ WEB = [
             _NOTE, json={"text": "Why is U1 on this net?", "handles": ["U1", "net:SIG"]}
         ),
         _get(_BOARD),
-        model="U1.SIG connects to net:SIG.",
     ),
     _case(
         "010-note-bad-handles",
@@ -173,37 +157,6 @@ WEB = [
         _post(_PIN, data={"refdes": "absent", "pinned": "1"}),
         refused=True,
     ),
-    _case("024-chat-proposal", "placed", _CHAT_POST, _get(_BOARD), model=_MOVE),
-    _case("025-chat-empty", "placed", _post(_CHAT, data={"message": ""}), refused=True),
-    _case(
-        "026-apply-move-picture",
-        "placed",
-        _get(_SVG),
-        _CHAT_POST,
-        _APPLY_POST,
-        _get(_SVG),
-        route=_APPLY,
-        model=_MOVE,
-    ),
-    # The chat panel after an Apply offers nothing, and a second Apply of the
-    # same proposal with a fresh shown token is refused as already applied.
-    _case(
-        "039-apply-twice",
-        "placed",
-        _CHAT_POST,
-        _APPLY_POST,
-        _get(_BOARD),
-        _post(_APPLY, data={"turn": "{applied_turn}", "shown": "{shown}"}),
-        route=_APPLY,
-        model=_MOVE,
-        refused=True,
-    ),
-    _case(
-        "027-apply-client-ops",
-        "placed",
-        _post(_APPLY, data={"ops": "[]"}),
-        refused=True,
-    ),
     *[
         _case(name, "routed", _get(_BOARD + "/view/" + view), route=_VIEW)
         for name, view in (
@@ -222,7 +175,6 @@ WEB = [
         refused=True,
     ),
     _case("034-op-place-picture", None, _PLACE, _get(_SVG), setup=(_PLACEABLE,)),
-    _case("035-op-review", "routed", _post(_OP, data={"op": "review"})),
     _case(
         "036-op-move-refused",
         "placed",
@@ -279,19 +231,6 @@ def _sent(client, slug, request: Request) -> Request:
             if fields.get("context") == "{selection}":
                 selected = next(i for i in view.instances if i["refdes"] == "U1")
                 fields["context"] = json.dumps({**view.context, "selected": [selected]})
-        if fields.get("turn") == "{applied_turn}":
-            # The proposal the case applied, as a page shown before still
-            # names it.
-            turns = design_turn.transcript(client.app.state.runtime.store, slug)
-            last = next(t for t in reversed(turns) if not (t.rejected or t.noop))
-            assert last.proposal, (slug, last)
-            fields["turn"] = last.handle
-        if fields.get("turn") == "{turn}":
-            turn = design_turn.pending_proposal(
-                client.app.state.runtime.store, slug=slug
-            )
-            assert turn is not None and turn.valid, (slug, turn)
-            fields["turn"] = turn.handle
     return method, path, options
 
 
@@ -352,8 +291,6 @@ WEB_OPEN = {
     "012-board-svg-routed": "The B.Cu tracks at y=9 and y=8 exchange paint order. The export does not retain copper_id.",
     "016-fab-download": "The nested Gerber ZIP hashes its wall-clock member timestamps and the B.Cu film in copper_id order. The recording retains only the member hash.",
     "018-thumb-cache": "update_ref stamps the part record updated_at when filling meta.thumb. The database UPDATE sets only meta.",
-    "024-chat-proposal": "links_for reads the conversation ownership edges without the database query's FOR UPDATE lock.",
-    "026-apply-move-picture": "The document head has no relational checkpoint. links_for and chunk reads cannot lock the latest proposal against concurrent append.",
 }
 
 WEB_DIFFERS = {
@@ -363,12 +300,8 @@ WEB_DIFFERS = {
     "009-note-open": ("note_time", "note_age", "shown_token", "instance_number"),
     "011-board-hover": ("shown_token", "instance_number", "pin_number", "net_number"),
     "016-fab-download": ("zip_time",),
-    "024-chat-proposal": ("shown_token", "instance_number", "note_age", "turn_age"),
-    "026-apply-move-picture": ("shown_token", "instance_number"),
-    "039-apply-twice": ("shown_token", "instance_number", "turn_age"),
     "031-view-drc": ("check_age",),
     "034-op-place-picture": ("job_number",),
-    "035-op-review": ("job_number",),
     "037-quest-board": ("review_dict_address", "record_age"),
     "038-quest-objectives": ("review_dict_address", "record_age"),
 }

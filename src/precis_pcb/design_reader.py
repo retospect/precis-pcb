@@ -32,7 +32,7 @@ from precis_pcb.design_files import (
     write_design,
 )
 from precis_pcb.design_ops import _catalog, _current_routes, _kernel_batch
-from precis_pcb.host import Catalog, Designs
+from precis_pcb.host import Designs
 
 
 class DesignReader:
@@ -456,13 +456,11 @@ class ViewReader(BoardGraphReader):
         self,
         design: Design,
         ref_id: int,
-        catalog: Catalog,
         records: Any,
         documents: Designs,
     ):
         super().__init__(design)
         self.ref_id = ref_id
-        self.catalog = catalog
         self.records = records
         self.documents = documents
 
@@ -562,7 +560,7 @@ class ViewReader(BoardGraphReader):
         for pin in pins:
             pin.setdefault("pad", None)
         number = inst.get("part_lcsc")
-        part_ref = self.catalog.record(number) if number else None
+        part_ref = self.part_ref_id(number) if number else None
         return {
             **inst,
             "pins": sorted(pins, key=lambda p: p["pin"]),
@@ -662,7 +660,7 @@ class ViewReader(BoardGraphReader):
         return pcb_catalog.footprint(self.documents, number)
 
     def part_ref_id(self, number: str) -> int | None:
-        return self.catalog.record(number)
+        return self._records("part_ref_id")(number)
 
     def parts_by_mpns(self, mpns: Iterable[str]) -> dict[str, list[tuple[str, str]]]:
         return {
@@ -990,7 +988,6 @@ class EditReader(ViewReader):
         op: str,
         *,
         footprint_replaced: bool = False,
-        turn: str | None = None,
     ) -> None:
         design = self.design
         revision = design.revision()
@@ -1023,8 +1020,7 @@ class EditReader(ViewReader):
             if stamp:
                 design_ops.project_check(check, stamp, revision, routed)
         if (
-            turn is None
-            and not lost
+            not lost
             and revision == before
             and design.stored is not None
             and self._content_hash() == self._loaded_content
@@ -1036,7 +1032,6 @@ class EditReader(ViewReader):
             design,
             expect=before,
             op=op,
-            turn=turn,
             at=datetime.now(UTC).isoformat(),
             check_stamps=lost,
         )

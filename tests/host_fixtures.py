@@ -6,7 +6,7 @@ import copy
 import json
 import sys
 from collections import defaultdict
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -90,30 +90,8 @@ def job_context(host, store, job, case):
         is_cancel_requested=lambda: False,
         renew_lease=renew,
     )
-    if case is not None:
-        from tests.test_pcb_argue_job import _fake_route
-        from tests.test_pcb_review_job import _Model
-
-        fake = (
-            _Model(case.model)
-            if case.job_type == "pcb_review"
-            else _fake_route(case.model)
-        )
-
-    def record_ask(ask):
-        def ask_host(**request):
-            events.append({"call": "model_request", "index": len(requests)})
-            requests.append(deepcopy(request))
-            if case is not None:
-                assert case.model is not None, f"{case.name}: unexpected model call"
-                host.models.answers.append(fake(SimpleNamespace(**request)))
-            return ask(**request)
-
-        return ask_host
-
     return (
         SimpleNamespace(host=host, **fields),
-        record_ask,
         lambda: dict(events=events, requests=requests, lease_renewals=renewals),
     )
 
@@ -124,17 +102,10 @@ def memory_job(host, records, case, meta):
 
 
 def dispatch_host_job(host, records, job, job_type, *, case=None):
-    first_request = len(host.models.requests)
-    ask = host.models.ask
-    try:
-        ctx, record_ask, result = job_context(host, records, job, case)
-        host.models.ask = record_ask(ask)
-        spec = get_job_type(job_type)
-        spec.dispatch(ctx, spec)
-    finally:
-        host.models.ask = ask
-    output = result()
-    assert host.models.requests[first_request:] == output["requests"]
+    ctx, observations = job_context(host, records, job, case)
+    spec = get_job_type(job_type)
+    spec.dispatch(ctx, spec)
+    output = observations()
     return json.loads(json.dumps(output, allow_nan=False))
 
 
@@ -156,30 +127,17 @@ def run_job(host, records):
     def run(job_type, number, **params):
         job = records.get_ref(kind="job", id=number)
         if job is None:
-            fields = {"pcb_ref_id": number, **params}
-            job = next(
-                (
-                    j
-                    for j in records.recent_refs(["job"], parent_id=number, limit=None)
-                    if j.meta["job_type"] == job_type
-                    and all(j.meta["params"].get(k) == v for k, v in fields.items())
-                    and Tag.closed("STATUS", "queued") in records.tags_for(j.id)
-                ),
-                None,
+            job = records.insert_ref(
+                kind="job",
+                slug=None,
+                title=job_type,
+                parent_id=number,
+                meta={
+                    "job_type": job_type,
+                    "executor": "job_inproc",
+                    "params": {"pcb_ref_id": number, **params},
+                },
             )
-            if job is None:
-                queued = host.jobs.queue(
-                    job_type=job_type,
-                    executor=sorted(get_job_type(job_type).compatible_executors)[0],
-                    parent_id=number,
-                    params=fields,
-                    idem_key=f"test:{job_type}:{number}:{len(host.jobs.queued)}",
-                )
-                job = records.get_ref(kind="job", id=queued.ref_id)
-        elif job.meta["job_type"] != job_type or (
-            params and any(job.meta["params"].get(k) != v for k, v in params.items())
-        ):
-            raise ValueError("job type or parameters disagree with the queued record")
         records.add_tag(job.id, Tag.closed("STATUS", "running"), replace_prefix=True)
         try:
             result = dispatch_host_job(host, records, job, job_type)
@@ -242,7 +200,7 @@ def place_context(host, records):
             parent_id=params["pcb_ref_id"],
             meta={"executor": "job_inproc", "job_type": "pcb_place", "params": params},
         )
-        ctx, _, observations = job_context(host, records, job, None)
+        ctx, observations = job_context(host, records, job, None)
         fields = dict(vars(ctx))
         del fields["meta"]  # Read back the metadata persisted by the worker.
         return _PlaceContext(observations=observations, **fields)
@@ -270,29 +228,31 @@ def board_reader(handler):
 
 
 @pytest.fixture
-def run_queued_place(records, run_job):
-    """Run the place job queued by the put and require it to finish successfully."""
-
-    def run(parent):
-        (job,) = (
-            job
-            for job in records.recent_refs(["job"], parent_id=parent, limit=None)
-            if job.meta["job_type"] == "pcb_place"
-            and Tag.closed("STATUS", "queued") in records.tags_for(job.id)
-        )
-        run_job("pcb_place", job.id)
+def run_place_work(records, run_job):
+    def run(response):
+        work = placement_work(response)
+        params = dict(work["params"])
+        parent = params.pop("pcb_ref_id")
+        run_job(work["operation"], parent, **params)
+        job = records.recent_refs(["job"], parent_id=parent, limit=1)[0]
         assert Tag.closed("STATUS", "succeeded") in records.tags_for(job.id)
+        return job
 
     return run
 
 
+def placement_work(response):
+    return json.loads(response.body.split("```json\n")[1].split("\n```")[0])
+
+
 @pytest.fixture
-def reference_place(run_queued_place, records, board_reader):
+def reference_place(run_place_work, records, board_reader):
     """Keep the per-seed diagnostic written by the reference-board tests."""
 
-    def run(parent):
+    def run(response):
+        parent = placement_work(response)["params"]["pcb_ref_id"]
         try:
-            run_queued_place(parent)
+            run_place_work(response)
         finally:
             (job,) = records.recent_refs(["job"], parent_id=parent, limit=None)
             (status,) = [
@@ -406,6 +366,9 @@ class WebRecordingRecords:
         self.part = SimpleNamespace(id=1, meta={})
         self.forbidden = []
 
+    def part_ref_id(self, lcsc):
+        return None
+
     def ensure_part_ref(self, lcsc, *, uncatalogued_ok=False):
         return self.part.id
 
@@ -446,31 +409,6 @@ class WebRecordingRecords:
         raise AttributeError(key)
 
 
-class ConversationRecordingRecords(WebRecordingRecords):
-    """The host's serialized append boundary, backed by an in-memory conversation."""
-
-    def __init__(self, ref, block):
-        super().__init__()
-        self.number = ref["id"]
-        at = datetime.fromisoformat(block["created_at"])
-        self.rows = MemoryRecords(
-            MemoryHost(allocate=count(self.number).__next__), clock=lambda: at
-        )
-        self.chunks = self.rows.chunks
-
-    def get_ref(self, *, kind, id, **kw):
-        if kind == "conv":
-            return self.rows.get_ref(kind=kind, id=id, **kw)
-        return super().get_ref(kind=kind, id=id, **kw)
-
-    def links_for(self, number, *, relation, direction):
-        assert (number, relation, direction) == (self.number, "related-to", "out")
-        return self.rows.links_for(number, relation=relation, direction=direction)
-
-    def atomic(self):
-        return self.rows.atomic()
-
-
 def op_recording_records(case, meta):
     """The same host-side inputs that _prepare supplied the recorder."""
     methods = [
@@ -500,15 +438,7 @@ def op_recording_records(case, meta):
     for number, row in enumerate(meta["catalog"]["availability"], 1000):
         if row["basic"] is not None:
             lcsc = row["part_lcsc"]
-            part_meta = {}
-            if case.name == "041-datasheets-force":
-                part_meta["datasheet_pull"] = {
-                    "status": "failed",
-                    "reason": "no_url",
-                    "at": "2000-01-01T00:00:00Z",
-                }
-            state._refs[number] = state._ref(number, "part", lcsc, lcsc, part_meta)
-            state._host.catalog.records[lcsc] = number
+            state._refs[number] = state._ref(number, "part", lcsc, lcsc, {})
     if case.op == "link":
         number = int(meta["calls"][0][1]["target"].split(":")[1])
         state._refs[number] = state._ref(number, "quest", None, "Quest", {})
@@ -540,7 +470,6 @@ class MemoryRecords:
         self._verdicts = []
         self._notes = []
         host.documents().on_change = self._design_changed
-        host.jobs.on_queue = self._queued
         for path in sorted(checklists_dir().glob("*.yaml")):
             file = load_checklist_file(path)
             row = self.checklist_create(
@@ -594,8 +523,6 @@ class MemoryRecords:
                         "assigned_numbers",
                     ),
                 ),
-                (self._host.jobs, ("queued", "_answers", "assigned_numbers")),
-                (self._host.catalog, ("records",)),
             ]
             saved = [
                 (obj, {key: deepcopy(getattr(obj, key)) for key in keys})
@@ -631,13 +558,6 @@ class MemoryRecords:
         ref = self._ref(self._allocate(), kind, slug, title, meta, **fields)
         self._refs[ref.id] = ref
         return deepcopy(ref)
-
-    def _queued(self, number, row):
-        meta = {k: deepcopy(v) for k, v in row.items() if k != "parent_id"}
-        self._refs[number] = self._ref(
-            number, "job", None, row["job_type"], meta, parent_id=row["parent_id"]
-        )
-        self.add_tag(number, Tag.closed("STATUS", "queued"))
 
     def _design_changed(self, number, slug, description):
         now = self._clock()
@@ -815,7 +735,6 @@ class MemoryRecords:
             title=title or lcsc,
             meta={"set_by": set_by} | ({"uncatalogued": True} if part is None else {}),
         )
-        self._host.catalog.records[lcsc] = ref.id
         return ref.id
 
     def part_footprint_get(self, lcsc):
@@ -843,7 +762,8 @@ class MemoryRecords:
         }
 
     def part_ref_id(self, lcsc, *, conn=None):
-        return self._host.catalog.record(lcsc.strip().upper())
+        ref = self.get_ref(kind="part", id=lcsc.strip().upper())
+        return ref.id if ref else None
 
     def add_tag(
         self,
@@ -1454,102 +1374,14 @@ class MemoryRecords:
         return removed
 
 
-def append_conversation_turn(
-    records,
-    *,
-    slug,
-    body,
-    author,
-    title=None,
-    msg_id=None,
-    meta=None,
-    ref_meta=None,
-    related_ref_id=None,
-    conn=None,
-    before_append=None,
-):
-    """The conversation handler's append boundary for a records double."""
-    from precis.handlers.conversation import AppendedTurn
-
-    with records.atomic() if conn is None else nullcontext(conn) as c:
-        ref = records.get_ref(kind="conv", id=slug, include_deleted=True, conn=c)
-        created = ref is None
-        if ref is not None and ref.retired_at is not None:
-            raise BadInput("cannot append to a retired conversation")
-        if created:
-            ref = records.insert_ref(
-                kind="conv",
-                slug=slug,
-                title=title or f"conversation {slug}",
-                meta={
-                    **(ref_meta or {}),
-                    **({"first_msg_id": msg_id} if msg_id else {}),
-                },
-                conn=c,
-            )
-        if before_append:
-            before_append(c)
-        fields = dict(meta or {}, author=author)
-        if msg_id is not None:
-            existing = next(
-                (
-                    b
-                    for b in records.list_chunks_for_ref(ref.id)
-                    if b.meta.get("msg_id") == msg_id
-                ),
-                None,
-            )
-            if existing is not None:
-                return AppendedTurn(ref, existing, created, True)
-            fields["msg_id"] = msg_id
-        block = _append_chunk(
-            records, ref.id, fields.get("chunk_kind", "conv_message"), body, meta=fields
-        )
-        if related_ref_id is not None:
-            records.add_link(
-                src_ref_id=ref.id,
-                dst_ref_id=related_ref_id,
-                relation="related-to",
-                conn=c,
-            )
-        return AppendedTurn(ref, block, created)
-
-
 @pytest.fixture
 def host():
-    host = MemoryHost(allocate=count(1).__next__)
-    queue = host.jobs.queue
-
-    def queue_job(**request):
-        reply = queue(**request)
-        if reply.reused:
-            return replace(
-                reply,
-                body=(
-                    f"existing job id={reply.ref_id} for idem_key={request['idem_key']!r} "
-                    "is still active (returning that id instead of creating a duplicate)"
-                ),
-            )
-        return reply
-
-    host.jobs.queue = queue_job
-    return host
+    return MemoryHost(allocate=count(1).__next__)
 
 
 @pytest.fixture
-def records(host, monkeypatch):
-    from precis.handlers.conversation import ConversationHandler
-
-    rows = MemoryRecords(host)
-    original = ConversationHandler.append_turn
-
-    def append(handler, **fields):
-        if handler.store is rows:
-            return append_conversation_turn(rows, **fields)
-        return original(handler, **fields)
-
-    monkeypatch.setattr(ConversationHandler, "append_turn", append)
-    return rows
+def records(host):
+    return MemoryRecords(host)
 
 
 @pytest.fixture
@@ -1634,7 +1466,6 @@ def host_snapshot(host, records):
                 for ref in refs
             ],
             {name: docs.read_json(name) for name in docs.names("pcb-catalog/")},
-            deepcopy(host.jobs.queued),
         )
 
     return capture
@@ -1965,37 +1796,47 @@ def host_hooks(host, records, monkeypatch):
 
 
 @pytest.fixture
-def review_job(run_job):
-    def run(number, **params):
-        events = run_job("pcb_review", number, **params)["events"]
-        return (
-            [
-                e["text"]
-                for e in events
-                if e["call"] == "append_chunk" and e["kind"] == "job_summary"
-            ],
-            [e["message"] for e in events if e["call"] == "record_failure"],
-        )
+def review_items(handler, host, review_answer):
+    def run(number, *, item=None, limit=None):
+        slug = host.documents().slug_of(number)
+        work = json.loads(handler.get(id=slug, view="review_items").body)
+        lines = []
+        for row in [w for w in work if item is None or w["item"] == item][:limit]:
+            answer = review_answer(row["evidence"])
+            lines.append(
+                handler.put(
+                    id=slug,
+                    args={
+                        "op": "verdict",
+                        "item": row["item"],
+                        "revisions": row["revisions"],
+                        "answer": answer,
+                    },
+                ).body
+            )
+        return lines
 
     return run
 
 
 @pytest.fixture
-def model_answer(host, monkeypatch):
-    """Answer through the host model interface and retain its request log."""
-    from tests.test_pcb_review_job import _Model
+def review_answer():
+    class Answers:
+        answer = None
+        calls = 0
 
-    ask = host.models.ask
+        def __call__(self, evidence):
+            self.calls += 1
+            return self.answer(evidence) if callable(self.answer) else self.answer
 
-    def install(answer):
-        model = _Model(answer)
+    return Answers()
 
-        def reply(**request):
-            host.models.answers.append(model(SimpleNamespace(**request)))
-            return ask(**request)
 
-        monkeypatch.setattr(host.models, "ask", reply)
-        return model
+@pytest.fixture
+def model_answer(review_answer):
+    def install(value):
+        review_answer.answer = value
+        return review_answer
 
     return install
 
@@ -2007,14 +1848,12 @@ def topo_bench_job(handler, records, run_job, job_reader, monkeypatch):
 
     from tests.fixtures.pcb import topo_bench as bench
 
-    def drain(rows, parent):
-        (job,) = [
-            j
-            for j in rows.recent_refs(["job"], parent_id=parent, limit=None)
-            if Tag.closed("STATUS", "queued") in rows.tags_for(j.id)
-        ]
+    def drain(rows, response):
+        params = dict(placement_work(response)["params"])
+        parent = params.pop("pcb_ref_id")
         start = monotonic()
-        run_job("pcb_place", job.id)
+        run_job("pcb_place", parent, **params)
+        job = rows.recent_refs(["job"], parent_id=parent, limit=1)[0]
         (status,) = [t.value for t in rows.tags_for(job.id) if t.prefix == "STATUS"]
         return job.id, status, monotonic() - start
 
@@ -2088,8 +1927,6 @@ def fill_catalog(host, catalog, records=None, *, catalog_seeds=None):
                     **row,
                 },
             )
-        if records is not None and (pid := records.part_ref_id(number)) is not None:
-            host.catalog.records[number] = pid
     for number, fp in catalog["footprints"].items():
         if fp is not None:
             pcb_catalog.put_footprint(host.documents(), number, fp)
@@ -2145,21 +1982,10 @@ def seed_parts():
 
 
 @pytest.fixture
-def pending_pulls(host, handler):
-    """Observe the C-numbers the datasheets op submits, including reused jobs."""
-
-    def read(slug, *, force=False):
-        with pytest.MonkeyPatch.context() as patch:
-            queue = Mock(wraps=host.jobs.queue)
-            patch.setattr(host.jobs, "queue", queue)
-            handler.put(id=slug, args={"op": "datasheets", "force": force})
-        return [
-            call.kwargs["params"]["lcsc"]
-            for call in queue.call_args_list
-            if call.kwargs["job_type"] == "datasheet_pull"
-        ]
-
-    return read
+def pending_pulls(handler):
+    return lambda slug, **opts: json.loads(
+        handler.put(id=slug, args={"op": "datasheets", **opts}).body
+    )
 
 
 @pytest.fixture

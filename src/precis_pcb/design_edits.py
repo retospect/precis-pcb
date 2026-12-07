@@ -331,7 +331,7 @@ class OperationEdit(BatchEdit):
         self.pending_footprints = {}
         self.committed = False
 
-    def commit(self, before, op, *, turn=None):
+    def commit(self, before, op):
         # Check the loaded state and publish any edits before the first job.
         # The common dispatch exit also handles no-job and replay paths.
         if not self.committed:
@@ -339,7 +339,7 @@ class OperationEdit(BatchEdit):
                 self.pending_footprints
                 and not self.pending_footprints.keys().isdisjoint(self._numbers())
             )
-            super().commit(before, op, footprint_replaced=bool(replaced), turn=turn)
+            super().commit(before, op, footprint_replaced=bool(replaced))
             self.committed = True
 
     def part_footprint_get(self, number):

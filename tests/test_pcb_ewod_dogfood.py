@@ -904,7 +904,7 @@ def _foreign_lands_on_authored_vias(handler, slug: str) -> list[Any]:
     reason="PCB setup and legalization remain expensive with a bounded anneal; run in the full matrix outside coverage-db (gr700454)"
 )
 def test_dogfood_place_keeps_every_land_off_the_authored_plaza_vias(
-    handler: PcbHandler, run_queued_place
+    handler: PcbHandler, run_place_work
 ) -> None:
     """``op='place'`` must not park a part's solder lands on authored
     copper (docs/backlog/pcb-placer-obstacle-set-is-mounting-holes-only.md).
@@ -931,8 +931,8 @@ def test_dogfood_place_keeps_every_land_off_the_authored_plaza_vias(
     # Bound the nightly anneal. Fixed-copper legality is enforced at
     # legalization and for every proposal, regardless of the iteration budget.
     resp = handler.put(id=slug, args={"op": "place", "seed": 1, "iters": 100})
-    assert "enqueued" in resp.body
-    run_queued_place(ref.id)
+    assert "pcb_place" in resp.body
+    run_place_work(resp)
     target, ref = handler._read_target(slug)
 
     by_refdes = {i["refdes"]: i for i in target.store.pcb_graph(ref.id)["instances"]}

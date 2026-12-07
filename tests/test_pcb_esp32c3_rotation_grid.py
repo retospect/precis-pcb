@@ -59,8 +59,8 @@ def test_esp32c3_placed_rotations_are_grid_values(
     ref = records.get_ref(kind="pcb", id=slug)
     assert ref is not None
     place_args = {"op": "place", "seed": seed}
-    assert "enqueued" in handler.put(id=slug, args=place_args).body
-    reference_place(ref.id)
+    resp = handler.put(id=slug, args=place_args)
+    reference_place(resp)
 
     components = design(slug).batch()["components"]
     rots = {str(i["refdes"]): float(i["rot"]) for i in components}

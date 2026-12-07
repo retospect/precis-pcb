@@ -88,7 +88,8 @@ def test_prompt_quotes_every_handle_with_its_context_and_the_vitals() -> None:
         argue.Resolved("U1.3", "pin", {"refdes": "U1", "pin": {"net": "GND"}}),
         argue.Resolved("net:HV_RAIL", "net", {"members": [{"refdes": "R_BLEED"}]}),
     ]
-    p = argue.prompt(
+    p = argue.act_prompt(
+        evidence=[],
         title="ewod",
         text="U1.3 should be on net:HV_RAIL",
         resolved=resolved,
@@ -98,30 +99,11 @@ def test_prompt_quotes_every_handle_with_its_context_and_the_vitals() -> None:
     assert "- net:HV_RAIL (net):" in p and "R_BLEED" in p
     assert "- n_parts: 3" in p
     assert "U1.3 should be on net:HV_RAIL" in p
-    assert "never guess a yes" in p
+    assert "no machinery covered these handles" in p
 
 
 def test_prompt_names_a_whole_design_argument_as_such() -> None:
-    p = argue.prompt(title="t", text="too dense overall", resolved=[], vitals={})
-    assert "whole-design argument" in p
-
-
-def test_ask_uses_host_models_and_raises_on_error(host) -> None:
-    from types import SimpleNamespace
-
-    from precis.utils.llm.router import Tier
-
-    host.models.answers.append(SimpleNamespace(text="  Move R_BLEED.  ", error=None))
-    out = argue.ask(
-        title="t", text="x", resolved=[], vitals={}, ref_id=7, models=host.models
+    p = argue.act_prompt(
+        evidence=[], title="t", text="too dense overall", resolved=[], vitals={}
     )
-    assert out == "Move R_BLEED."
-    (req,) = host.models.requests
-    assert req["source"] == argue.LLM_SOURCE
-    assert req["tier"] == Tier.MEDIUM
-    assert req["ref_id"] == 7
-    assert req["max_usd"] == argue.LLM_MAX_USD
-
-    host.models.answers.append(SimpleNamespace(text="", error="quota"))
-    with pytest.raises(RuntimeError, match="quota"):
-        argue.ask(title="t", text="x", resolved=[], vitals={}, models=host.models)
+    assert "whole-design argument" in p

@@ -1,8 +1,4 @@
-"""``pcb_review`` job — the re-check pass over pcb-tapeout's judgment items
-(docs/backlog/pcb-datasheet-review.md slice 7).
-
-The worker uses the memory host for its model requests, design, and job.
-"""
+"""Open checklist judgments, evidence revisions and recorded verdicts."""
 
 from __future__ import annotations
 
@@ -14,9 +10,6 @@ import pytest
 import precis_pcb
 from precis.errors import BadInput
 from precis.store import Store
-from precis.utils.llm.router import LlmResult, Tier
-from precis.workers.job_types import get_job_type, known_job_types
-from precis.workers.registry import SERVICES_BY_NAME, ServiceKind
 from precis_pcb import review
 from precis_pcb.checklist_bridge import PcbBridge
 
@@ -84,27 +77,6 @@ def board(seed_board):
     return seed_board("rv-board", _review_batch())
 
 
-class _Model:
-    """A fake router: answers every item with ``answer`` (a dict, or a
-    callable of the prompt) and counts calls."""
-
-    def __init__(self, answer: Any) -> None:
-        self.answer = answer
-        self.calls = 0
-
-    def __call__(self, req: Any) -> LlmResult:
-        self.calls += 1
-        a = self.answer(req.prompt) if callable(self.answer) else self.answer
-        return LlmResult(
-            text=a if isinstance(a, str) else json.dumps(a),
-            cost_usd=0.0,
-            turns_used=1,
-            model="fake",
-            tier=Tier.MEDIUM,
-            error=None,
-        )
-
-
 _PASS = {
     "verdict": "pass",
     "reason": "decoupled",
@@ -115,17 +87,6 @@ _PASS = {
 
 
 # ── registration ──────────────────────────────────────────────────────
-
-
-def test_registered_as_inproc_job_type() -> None:
-    spec = get_job_type("pcb_review")
-    assert spec is not None
-    assert spec.compatible_executors == frozenset({"job_inproc"})
-    assert "pcb_review" in known_job_types()
-    svc = SERVICES_BY_NAME["pcb_review"]
-    assert svc.kind is ServiceKind.JOB
-    assert svc.uses_model
-    assert svc.doc_skill == "precis-pcb-review-help"
 
 
 # ── parse ─────────────────────────────────────────────────────────────
@@ -164,7 +125,7 @@ def test_parse_fail_without_correction_is_invalid() -> None:
 @pytest.mark.usefixtures("host_hooks")
 def test_fail_verdict_records_correction_and_surfaces_it(
     model_answer,
-    review_job,
+    review_items,
     job_reader,
     handler,
     board: int,
@@ -184,8 +145,7 @@ def test_fail_verdict_records_correction_and_surfaces_it(
             "inputs": [],
         },
     )
-    summary, failures = review_job(board, item=item)
-    assert not failures
+    summary = review_items(board, item=item)
     assert "fail — fix: place a 100nF cap" in summary[0]
     st = next(
         s for s in review.queue(job_reader(board), board).statuses if s.name == item
@@ -208,17 +168,16 @@ def test_fail_verdict_records_correction_and_surfaces_it(
 
 
 def test_rerun_on_unchanged_design_makes_no_model_call(
-    model_answer, review_job, job_reader, board: int, monkeypatch: pytest.MonkeyPatch
+    model_answer, review_items, job_reader, board: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     model = model_answer(_PASS)
-    summary, failures = review_job(board, limit=60)
-    assert not failures
+    summary = review_items(board, limit=60)
     n = sum(
         st.item["decidability"] == "judgment"
         for st in review.queue(job_reader(board), board).statuses
     )
     assert model.calls == n
-    assert f"reviewed {n} item(s)" in summary[0]
+    assert len(summary) == n
 
     q = review.queue(job_reader(board), board)
     st = next(s for s in q.statuses if s.item["decidability"] == "judgment")
@@ -231,14 +190,15 @@ def test_rerun_on_unchanged_design_makes_no_model_call(
     assert list(v["anchors"]) == ["R1"]
     assert v["inputs"] == {"margin:fixed-derating": precis_pcb.PASSIVE_MARGIN_REVISION}
     assert v["evidence"]["quote"] == "VCC: U1.1 R1.1"
+    assert v["evidence"]["revisions"]["target"] == board
 
-    summary, failures = review_job(board, limit=60)
+    summary = review_items(board, limit=60)
     assert model.calls == n
-    assert "nothing to review" in summary[0]
+    assert not summary
 
 
 def test_margin_bump_reopens_exactly_the_consumers(
-    model_answer, review_job, job_reader, board: int, monkeypatch: pytest.MonkeyPatch
+    model_answer, review_items, job_reader, board: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The first two items consume the margin policy; the rest do not.
     seen: list[str] = []
@@ -248,7 +208,7 @@ def test_margin_bump_reopens_exactly_the_consumers(
         return {**_PASS, "inputs": ["margin:fixed-derating"] if len(seen) <= 2 else []}
 
     model = model_answer(answer)
-    review_job(board, limit=60)
+    review_items(board, limit=60)
     first = model.calls
     monkeypatch.setattr(
         precis_pcb, "PASSIVE_MARGIN_REVISION", precis_pcb.PASSIVE_MARGIN_REVISION + 1
@@ -256,13 +216,13 @@ def test_margin_bump_reopens_exactly_the_consumers(
     stale = [st for st in review.queue(job_reader(board), board).todo]
     assert len(stale) == 2
     assert all(st.status.startswith("stale (input changed") for st in stale)
-    review_job(board, limit=60)
+    review_items(board, limit=60)
     assert model.calls == first + 2
 
 
 def test_not_checkable_writes_a_verdict_and_is_skipped_until_stale(
     model_answer,
-    review_job,
+    review_items,
     records,
     job_reader,
     board: int,
@@ -277,7 +237,7 @@ def test_not_checkable_writes_a_verdict_and_is_skipped_until_stale(
             "inputs": ["margin:fixed-derating"],
         },
     )
-    review_job(board, item=item)
+    review_items(board, item=item)
     assert model.calls == 1
     q = review.queue(job_reader(board), board, item=item)
     # A current verdict, not a queued item.
@@ -291,7 +251,7 @@ def test_not_checkable_writes_a_verdict_and_is_skipped_until_stale(
     assert v["origin"] == "machine"
     assert v["checked_by"] == review.REVIEWER
     assert v["evidence"]["reason"] == "no datasheet facts for C1"
-    assert "job" in v["evidence"]
+    assert "job" not in v["evidence"]
     assert list(v["anchors"]) == ["R1"]
     assert v["inputs"] == {"margin:fixed-derating": precis_pcb.PASSIVE_MARGIN_REVISION}
     assert q.checklist is not None
@@ -303,36 +263,36 @@ def test_not_checkable_writes_a_verdict_and_is_skipped_until_stale(
         == []
     )
 
-    summary, _ = review_job(board, item=item)
+    summary = review_items(board, item=item)
     assert model.calls == 1
-    assert "1 not checkable" in summary[0]
+    assert not summary
 
     # An anchored input revision moving makes it stale and re-opens it.
     monkeypatch.setattr(
         precis_pcb, "PASSIVE_MARGIN_REVISION", precis_pcb.PASSIVE_MARGIN_REVISION + 1
     )
-    review_job(board, item=item)
+    review_items(board, item=item)
     assert model.calls == 2
 
 
 def test_stale_item_answered_not_checkable_is_not_requeued_next_run(
-    model_answer, review_job, job_reader, board: int, monkeypatch: pytest.MonkeyPatch
+    model_answer, review_items, job_reader, board: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     item = "current-budget-per-rail"
     model = model_answer(_PASS)
-    review_job(board, item=item)
+    review_items(board, item=item)
     monkeypatch.setattr(
         precis_pcb, "PASSIVE_MARGIN_REVISION", precis_pcb.PASSIVE_MARGIN_REVISION + 1
     )
     model.answer = {"verdict": "not_checkable", "reason": "no facts"}
-    review_job(board, item=item)
+    review_items(board, item=item)
     assert model.calls == 2
     q = review.queue(job_reader(board), board, item=item)
     assert q.todo == []
     assert next(s for s in q.statuses if s.name == item).status == "not checkable"
-    summary, _ = review_job(board, item=item)
+    summary = review_items(board, item=item)
     assert model.calls == 2
-    assert "nothing to review" in summary[0]
+    assert not summary
 
 
 def test_net_anchor_consumes_the_parts_on_that_net() -> None:
@@ -361,7 +321,7 @@ def test_net_anchor_consumes_the_parts_on_that_net() -> None:
 @pytest.mark.parametrize("anchors", [["U1"], ["VCC"], []])
 def test_factless_ic_cannot_pass(
     model_answer,
-    review_job,
+    review_items,
     job_reader,
     board: int,
     anchors: list[str],
@@ -371,7 +331,7 @@ def test_factless_ic_cannot_pass(
     # not-checkable verdict, never a ledger pass.
     item = "current-budget-per-rail"
     model_answer({**_PASS, "anchors": anchors})
-    summary, _ = review_job(board, item=item)
+    summary = review_items(board, item=item)
     assert "pass refused" in summary[0]
     q = review.queue(job_reader(board), board, item=item)
     assert q.todo == []
@@ -387,11 +347,11 @@ def test_factless_ic_cannot_pass(
 
 
 def test_generic_resistor_with_value_and_package_can_pass(
-    model_answer, review_job, job_reader, board: int, monkeypatch: pytest.MonkeyPatch
+    model_answer, review_items, job_reader, board: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     item = "current-budget-per-rail"
     model_answer({**_PASS, "anchors": ["R1"]})
-    review_job(board, item=item)
+    review_items(board, item=item)
     st = review.queue(job_reader(board), board, item=item).statuses
     assert next(s for s in st if s.name == item).status == "pass"
 
@@ -433,27 +393,6 @@ def test_factless_parts_reads_facts_revisions() -> None:
     assert review.factless_parts([], graph, revisions) == ["U2 (C2)"]
 
 
-def test_failed_answers_stay_queued_and_fail_the_run(
-    model_answer, review_job, job_reader, board: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    model_answer("I think it is fine")
-    _summary, failures = review_job(board, limit=3)
-    assert failures and "every item failed" in failures[0]
-    assert len(review.queue(job_reader(board), board).todo) == sum(
-        st.item["decidability"] == "judgment"
-        for st in review.queue(job_reader(board), board).statuses
-    )
-
-
-def test_limit_bounds_one_run(
-    model_answer, review_job, board: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    model = model_answer(_PASS)
-    summary, _ = review_job(board, limit=3)
-    assert model.calls == 3
-    assert "still queued (limit 3)" in summary[0]
-
-
 def test_part_input_resolves_unknown_part_to_zero(records, host, board: int) -> None:
     # No part ref reads as rev 0 (never extracted), so a verdict that found
     # the part fact-less goes stale once it is pulled and extracted.
@@ -461,45 +400,6 @@ def test_part_input_resolves_unknown_part_to_zero(records, host, board: int) -> 
 
 
 # ── op='review' ───────────────────────────────────────────────────────
-
-
-def test_op_review_enqueues_once_and_runs_no_check(
-    handler, host, design, board: int
-) -> None:
-    resp = handler.put(id="rv-board", args={"op": "review", "limit": 5})
-    assert "enqueued" in resp.body
-    # The job runs the check, not the put.
-    assert not design("rv-board").checks
-    # Same queue state → the same idempotency key (no second job).
-    again = handler.put(id="rv-board", args={"op": "review", "limit": 5})
-    assert "created job id=" in resp.body
-    assert "existing job id=" in again.body
-    assert len(host.jobs.queued) == 1
-
-
-def test_job_runs_check_surface_itself(
-    model_answer, review_job, design, board: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    model_answer(_PASS)
-    assert not design("rv-board").checks
-    summaries, failures = review_job(board, limit=1)
-    assert not failures
-    assert design("rv-board").checks
-    assert "check run" in "\n".join(summaries)
-
-
-@pytest.mark.usefixtures("host_hooks")
-def test_op_review_settled_item_queues_nothing(
-    model_answer, review_job, handler, board: int, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    model_answer(_PASS)
-    review_job(board, item="current-budget-per-rail")
-    resp = handler.put(
-        id="rv-board", args={"op": "review", "item": "current-budget-per-rail"}
-    )
-    assert "nothing to review" in resp.body
-    with pytest.raises(BadInput, match="not an item"):
-        handler.put(id="rv-board", args={"op": "review", "item": "no-such-item"})
 
 
 # ── whole-board fingerprint vs. recorded check runs ───────────────────
@@ -539,7 +439,7 @@ def test_whole_board_fingerprint_ignores_recorded_check_run(
 
 def test_not_checkable_on_refless_part_goes_stale_once_pulled_and_extracted(
     model_answer,
-    review_job,
+    review_items,
     records,
     job_reader,
     seed_board,
@@ -571,7 +471,7 @@ def test_not_checkable_on_refless_part_goes_stale_once_pulled_and_extracted(
     item = "current-budget-per-rail"
     key = f"part:{lcsc}"
     model_answer({**_PASS, "anchors": ["U2"], "inputs": []})
-    summary, _ = review_job(board, item=item)
+    summary = review_items(board, item=item)
     assert "pass refused" in summary[0]
 
     q = review.queue(job_reader(board), board, item=item)
@@ -594,3 +494,38 @@ def test_not_checkable_on_refless_part_goes_stale_once_pulled_and_extracted(
     st = next(s for s in q.statuses if s.name == item)
     assert st.status == f"stale (input changed: {key})"
     assert [t.name for t in q.todo] == [item]
+
+
+def test_verdict_refuses_invalid_and_stale_answers(handler, board, design):
+    slug = "rv-board"
+    rows = json.loads(handler.get(id=slug, view="review_items").body)
+    row = next(r for r in rows if r["item"] == "current-budget-per-rail")
+    assert set(row) == {"item", "evidence", "revisions"}
+    assert row["item"] in row["evidence"] and "VCC:" in row["evidence"]
+    assert row["revisions"]["target"] == board
+    assert (
+        row["revisions"]["inputs"]["margin:fixed-derating"]
+        == precis_pcb.PASSIVE_MARGIN_REVISION
+    )
+    assert not design(slug).checks
+    args = {"op": "verdict", "item": row["item"], "revisions": row["revisions"]}
+    with pytest.raises(BadInput, match="correction"):
+        handler.put(
+            id=slug,
+            args={**args, "answer": {"verdict": "fail", "reason": "Missing cap"}},
+        )
+    handler.put(id=slug, args={"op": "move", "refdes": "R1", "x": 1, "y": 2})
+    with pytest.raises(BadInput, match="current-budget-per-rail: stale"):
+        handler.put(id=slug, args={**args, "answer": _PASS})
+    latest = json.loads(handler.get(id=slug, view="review_items").body)
+    assert (
+        next(r for r in latest if r["item"] == row["item"])["revisions"]
+        != row["revisions"]
+    )
+
+
+def test_review_signpost_renders_both_calls(handler, board):
+    body = handler.put(id="rv-board", args={"op": "review"}).body
+    assert 'get {"path": "pcb/get", "id": "rv-board", "view": "review_items"}' in body
+    assert 'create {"path": "pcb/put", "id": "rv-board"' in body
+    assert '"op": "verdict"' in body

@@ -112,8 +112,6 @@ def _compare(directory, case, records=None):
             kw["args"]["source"] = f"export:pb{meta['ref_id']}"
     assert [list(call) for call in calls] == meta["calls"]
     host = _host(meta, records)
-    queue = Mock(wraps=host.jobs.queue)
-    host.jobs.queue = queue
     docs = host.documents()
     identities = defaultdict(list)
     for n, s in sorted(meta["ref_ids"].items(), key=lambda pair: int(pair[0])):
@@ -127,10 +125,8 @@ def _compare(directory, case, records=None):
     open_calls = []
     fork_at = None
     for i, call in enumerate(calls, 1):
-        queue.reset_mock()
         key = case.name, i
         before = _revisions(docs)
-        jobs = len(host.jobs.queued)
         expected = (directory / "answers" / f"{i}.txt").read_bytes().decode()
         folder = directory / "after" / str(i)
         if records is None and key in OP_LIVE_ONLY:
@@ -139,8 +135,6 @@ def _compare(directory, case, records=None):
             ):
                 op_answer(handler, slug, call)
             assert _revisions(docs) == before
-            queue.assert_not_called()
-            assert len(host.jobs.queued) == jobs
             _restore(docs, folder)
             before_slugs = set(list_designs(docs))
             continue
@@ -196,17 +190,6 @@ def _compare(directory, case, records=None):
             order = got[slug]["order.json"]["jlc_order"]
             assert datetime.fromisoformat(order["added_at"]).tzinfo is not None
             order["added_at"] = after[slug]["order.json"]["jlc_order"]["added_at"]
-        if "job_id" in fields:
-            (job,) = meta["jobs"][i - 1]
-            number = host.jobs._answers[job["idem_key"]].ref_id
-            actual = actual.replace(
-                f"created job id={number} (", f"created job id={job['ref_id']} (", 1
-            )
-            actual = actual.replace(
-                f'"path": "job/get", "id": {number}}}',
-                f'"path": "job/get", "id": {job["ref_id"]}}}',
-                1,
-            )
         if key in OP_OPEN and (actual != expected or got != after):
             # Only these two witnesses exchange places, in the answer and
             # in the detail of the new connectivity finding.
@@ -219,22 +202,6 @@ def _compare(directory, case, records=None):
             open_calls.append(OP_OPEN[key])
         assert actual == expected
         assert got == after
-        assert (
-            [c.kwargs for c in queue.call_args_list]
-            == host.jobs.queued[jobs:]
-            == [
-                {
-                    **{
-                        k: row[k]
-                        for k in ("parent_id", "params", "job_type", "idem_key")
-                    },
-                    "executor": "claude_inproc"
-                    if row["job_type"] == "datasheet_facts"
-                    else "job_inproc",
-                }
-                for row in meta["jobs"][i - 1]
-            ]
-        )
         live = set(list_designs(docs))
         assert live == {s for s in slugs if after[s]}
         for name in live:
@@ -426,26 +393,3 @@ def test_refused_link_constraint_keeps_the_head_and_edges():
         handler.link(id="pins", target="quest:12", rel="serves")
     records.add_link_or_propose.assert_not_called()
     assert _revisions(host.documents()) == before
-
-
-def test_stale_review_does_not_queue(monkeypatch):
-    from precis_pcb import review
-
-    host = MemoryHost()
-    case = next(c for c in OPS if c.name == "037-review-page")
-    records = _records(case, {"catalog": {"availability": []}})
-    handler = _handler(host, records)
-    _pin_board(handler)
-    docs = host.documents()
-    queue = review.queue
-
-    def race(*args, **kwargs):
-        pending = queue(*args, **kwargs)
-        _handler(host).put(id="pins", title="Revised")
-        return pending
-
-    monkeypatch.setattr(review, "queue", race)
-    with pytest.raises(BadInput, match="shown snapshot changed; reload"):
-        handler.put(id="pins", args={"op": "review"})
-    assert not host.jobs.queued
-    assert log_rows(docs, "pins")[-1]["op"] == "put"

@@ -1,8 +1,7 @@
 """A host in memory, for tests without a database.
 
 ``MemoryHost`` satisfies :class:`precis_pcb.host.Host`: one memory store of
-documents for its life, the things of the designs counted from 1, a
-catalogue in dicts, a queue in a list, and prepared answers of a model.
+documents for its life and design record numbers counted from 1.
 The host's own double replaces it when the host has one.
 """
 
@@ -10,8 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
-from dataclasses import dataclass, replace
-from threading import RLock
+from dataclasses import dataclass
 from typing import Any
 
 from mcp_dispatch_store import (
@@ -23,7 +21,7 @@ from mcp_dispatch_store import (
     Write,
 )
 
-from precis_pcb.host import NAMESPACE, Answer, Described, Found, Namespace
+from precis_pcb.host import NAMESPACE, Described, Found, Namespace
 
 
 @dataclass
@@ -182,94 +180,6 @@ class ReferenceCatalog:
         ]
 
 
-class _Catalog:
-    def __init__(self) -> None:
-        self.records: dict[str, int] = {}
-
-    def record(self, number: str) -> int | None:
-        return self.records.get(number)
-
-
-@dataclass
-class _Queued:
-    body: str
-    ref_id: int
-    reused: bool
-
-
-class _Jobs:
-    def __init__(self, allocate=None, lock=None) -> None:
-        self.allocate = allocate or (lambda: len(self.queued))
-        self.on_queue = None
-        self.queued: list[dict[str, Any]] = []
-        self.assigned_numbers: list[int] = []
-        self._answers: dict[str, _Queued] = {}
-        self._lock = lock or RLock()
-
-    def queue(
-        self,
-        *,
-        job_type: str,
-        executor: str,
-        parent_id: int,
-        params: Mapping[str, Any],
-        idem_key: str,
-    ) -> _Queued:
-        with self._lock:
-            if idem_key in self._answers:
-                return replace(self._answers[idem_key], reused=True)
-            self.queued.append(
-                dict(
-                    job_type=job_type,
-                    executor=executor,
-                    parent_id=parent_id,
-                    params=deepcopy(dict(params)),
-                    idem_key=idem_key,
-                )
-            )
-            number = (
-                self.assigned_numbers.pop(0)
-                if self.assigned_numbers
-                else self.allocate()
-            )
-            answer = _Queued(
-                f"created job id={number} (STATUS:queued, job_type={job_type!r}, executor={executor!r}, origin='background'). "
-                f'poll: get {{"path": "job/get", "id": {number}}}.',
-                number,
-                False,
-            )
-            self._answers[idem_key] = answer
-            if self.on_queue is not None:
-                self.on_queue(number, self.queued[-1])
-            return answer
-
-
-class _Models:
-    def __init__(self) -> None:
-        self.answers: list[Answer] = []
-        self.requests: list[dict[str, Any]] = []
-
-    def ask(
-        self,
-        *,
-        tier: str,
-        source: str,
-        prompt: str,
-        ref_id: int | None = None,
-        **options: Any,
-    ) -> Answer:
-        self.requests.append(
-            dict(
-                tier=tier,
-                source=source,
-                prompt=prompt,
-                ref_id=ref_id,
-                **deepcopy(options),
-            )
-        )
-        return self.answers.pop(0)
-
-
 class MemoryHost:
     def __init__(
         self,
@@ -280,9 +190,6 @@ class MemoryHost:
         allocate=None,
     ) -> None:
         self._documents = _Designs(namespace, by, first_number, allocate)
-        self.catalog = _Catalog()
-        self.jobs = _Jobs(allocate, self._documents._lock)
-        self.models = _Models()
 
     def documents(self, *, tx: Any = None) -> _Designs:
         return self._documents

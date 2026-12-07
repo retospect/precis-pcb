@@ -51,8 +51,8 @@
     {% for refdes, why in alignment %}<li>{{ refdes }} — {{ why }}</li>{% endfor %}
   </ul>
   {% endif %}
-  {% if queued or facts %}
-  <p class="mt-2 text-xs text-fg-subtle">{{ queued }} datasheet pull(s), {{ facts }} facts extraction(s) queued</p>
+  {% if missing %}
+  <p class="mt-2 text-xs text-fg-subtle">Datasheet work: {{ missing|join(", ") }}</p>
   {% endif %}
   <p class="mt-3"><a href="/pcb/{{ slug | urlencode }}" class="underline">open the board</a></p>
 </div>

@@ -1,8 +1,7 @@
 """The plan templates of the pcb kind: ``pcb-pipeline`` and ``route-loop``.
 
 precis-mcp held these in ``precis.plans.templates`` and cut them when the
-kind left (its commit ``57e70f37a``): they mint ``pcb_place`` and
-``pcb_review`` jobs and name this package's code. They are here on top of
+kind left (its commit ``57e70f37a``): they mint ``pcb_place`` jobs and name this package's code. They are here on top of
 the minter helpers precis-mcp keeps.
 
 **Nothing registers them yet.** precis-mcp has a seam for a plugin's rows
@@ -122,9 +121,9 @@ def mint_pcb_pipeline(
         m.node(
             "drc",
             f"DRC {handle}",
-            _task({"type": "pcb_review", "params": dict(params)}),
+            _task(task_class=PCB_TASK_CLASS),
             parent=loop,
-            body=f"Run the DRC check leg of pcb_review on {handle}.",
+            body=f"Run PCB op='check' on {handle}.",
             blocked_by=("place",),
         )
         m.node(
@@ -259,7 +258,7 @@ def mint_pcb_fix(
             f"got {until!r})",
             next="mint the loop with the pcb-pipeline template",
         )
-    ref_id, board = _pcb_board(store, raw, where=f"pcb-fix on td{loop_todo_id}")
+    _, board = _pcb_board(store, raw, where=f"pcb-fix on td{loop_todo_id}")
     suffix = _iteration_suffix(iteration)
 
     def build(m: _Minter) -> None:
@@ -275,8 +274,8 @@ def mint_pcb_fix(
         m.node(
             "drc",
             f"DRC {board}{suffix}",
-            _task({"type": "pcb_review", "params": {"pcb_ref_id": ref_id}}),
-            body=f"Run the DRC check leg of pcb_review on {board}.",
+            _task(task_class=PCB_TASK_CLASS),
+            body=f"Run PCB op='check' on {board}.",
             blocked_by=("fix",),
         )
         m.node(

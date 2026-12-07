@@ -158,7 +158,7 @@ def test_nano_headers_are_one_rigid_group_at_15_24mm() -> None:
 
 
 def _place_on_host(
-    handler, records, run_queued_place, seed: int, slug: str = SLUG
+    handler, records, run_place_work, seed: int, slug: str = SLUG
 ) -> tuple[PcbHandler, int]:
     """Create the board as ``slug`` and place it at ``seed``; return the
     handler and the board's ref id. (Was ``_place_and_route`` — routing
@@ -175,8 +175,8 @@ def _place_on_host(
     assert ref is not None
 
     place_resp = handler.put(id=slug, args={"op": "place", "seed": seed})
-    assert "enqueued" in place_resp.body
-    run_queued_place(ref.id)
+    assert "pcb_place" in place_resp.body
+    run_place_work(place_resp)
     return handler, ref.id
 
 
@@ -265,7 +265,7 @@ def test_nano_seed_covers_the_board(handler, records, seed: int) -> None:
 @pytest.mark.timeout(1200)
 @pytest.mark.parametrize("seed", NANO_SEEDS)
 def test_nano_board_places_cleanly_per_seed(
-    handler, records, run_queued_place, seed: int
+    handler, records, run_place_work, seed: int
 ) -> None:
     """Every seed's place job must drain cleanly (``_place`` asserts
     that). Was the routed-count sweep — vector routing is retired
@@ -274,18 +274,18 @@ def test_nano_board_places_cleanly_per_seed(
     8-seed loop: the loop took 20-30 min on a CI runner and, pinned to a
     single shard, sat at the 40 min job cap (gr495187); per-seed ids
     spread over the shards."""
-    _place_on_host(handler, records, run_queued_place, seed, slug=f"{SLUG}-s{seed}")
+    _place_on_host(handler, records, run_place_work, seed, slug=f"{SLUG}-s{seed}")
 
 
 @pytest.mark.slow
 @pytest.mark.timeout(1380)  # CI worst 550s x2.5 for runner variance (gr503084)
 def test_nano_board_place_drc_baseline(
-    handler, records, run_queued_place, board_reader
+    handler, records, run_place_work, board_reader
 ) -> None:
     # On macOS (shapely's GEOS there) silk part outlines of this placement
     # raise a TopologyException; on the Linux of the test container and CI
     # the check runs through.
-    pcb, ref_id = _place_on_host(handler, records, run_queued_place, SEED)
+    pcb, ref_id = _place_on_host(handler, records, run_place_work, SEED)
 
     # --- DRC ------------------------------------------------------------
     # Record first, then read the view: view='drc' reuses a recorded run

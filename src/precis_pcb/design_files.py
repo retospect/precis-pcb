@@ -577,7 +577,6 @@ def write_design(
     *,
     expect: Any,
     op: str = "put",
-    turn: str | None = None,
     at: str | None = None,
     check_stamps: dict | None = None,
 ) -> str:
@@ -641,8 +640,6 @@ def write_design(
     version = content_hash(value)
     if version != prior_digest:
         entry["version"] = version
-    if turn is not None:
-        entry["turn"] = turn
     if previous and version != prior_digest and design.checks:
         previous_routes = previous.json.get("routes")
         old_stamp = [

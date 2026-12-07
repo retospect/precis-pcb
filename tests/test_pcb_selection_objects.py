@@ -10,8 +10,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from precis.dispatch import Hub
-from precis_pcb.web import design_turn, pcb_design
+from precis_pcb.web import pcb_design
 from tests.host_fixtures import capture_page, edit_design
 
 
@@ -209,87 +208,3 @@ def test_legacy_instance_without_kind_still_resolves(handler, page_edit):
     assert out["selected"] == [view.instances[0]]
     assert view.instances[0]["kind"] == "instance"
     assert view.instances[0]["key"] == f"instance:{view.instances[0]['instance_id']}"
-
-
-def test_digest_names_the_selected_object(handler, page_edit):
-    page = seed(handler, page_edit)
-    view, objects = catalogue(page)
-    via = by_key(objects, "via:")[0]
-    body = json.loads(
-        pcb_design.digest(page, view.ref.slug, context=context_for(view, via))
-    )
-    assert body["selected"] == via
-    assert "selected" not in json.loads(pcb_design.digest(page, view.ref.slug))
-
-
-def test_move_with_a_pad_selected_is_refused_but_discussion_is_recorded(
-    handler, page_edit, design
-):
-    page = seed(handler, page_edit)
-    view, objects = catalogue(page)
-    pad = next(o for o in objects if o["kind"] == "pad" and o["refdes"] == "R1")
-    ctx = context_for(view, pad)
-    slug = view.ref.slug
-    before = design(slug)
-    hub = Hub(store=page)
-    refused = design_turn.run_turn(
-        hub,
-        kind="pcb",
-        slug=view.ref.slug,
-        message="lock it",
-        context=ctx,
-        model_call=lambda _: json.dumps(
-            {"ops": [{"op": "move", "refdes": "R1", "fixed": "xy"}], "rationale": "x"}
-        ),
-    )
-    assert not refused.applied and not refused.valid
-    assert "select the component" in (refused.error or "")
-    applied = design_turn.apply_proposal(
-        hub,
-        kind="pcb",
-        slug=view.ref.slug,
-        turn=refused.turn,
-        shown=ctx["shown"]["snapshot"],
-    )
-    assert not applied.applied
-    assert design(slug) == before
-    assert design(slug).stored == before.stored
-    answered = design_turn.run_turn(
-        hub,
-        kind="pcb",
-        slug=view.ref.slug,
-        message="what net is this pad on?",
-        context=ctx,
-        model_call=lambda _: json.dumps({"ops": [], "rationale": "It is on SIG."}),
-    )
-    assert not answered.applied and not answered.proposal
-    assert answered.rationale == "It is on SIG."
-    assert design(slug).stored == before.stored
-
-
-def test_selecting_the_component_of_a_pad_still_proposes_a_move(handler, page_edit):
-    page = seed(handler, page_edit)
-    view, objects = catalogue(page)
-    pad = next(o for o in objects if o["kind"] == "pad" and o["refdes"] == "R1")
-    inst = next(i for i in view.instances if i["instance_id"] == pad["instance_id"])
-    ctx = context_for(view, inst)
-    turn = design_turn.run_turn(
-        Hub(store=page),
-        kind="pcb",
-        slug=view.ref.slug,
-        message="lock resistor",
-        context=ctx,
-        model_call=lambda _: json.dumps(
-            {"ops": [{"op": "move", "refdes": "R1", "fixed": "xy"}], "rationale": "x"}
-        ),
-    )
-    assert turn.valid and turn.proposal and not turn.applied
-
-
-def test_vet_move_blocks_ops_for_non_instance_kinds_only():
-    op = {"op": "move", "refdes": "R1", "fixed": "xy"}
-    ctx = {"selected": [{"kind": "via", "key": "via:1:1", "refdes": "R1"}]}
-    assert "select the component" in (pcb_design.vet_move([op], ctx) or "")
-    assert pcb_design.vet_move([], ctx) is None
-    legacy = {"selected": [{"refdes": "R1"}]}
-    assert pcb_design.vet_move([op], legacy) is None

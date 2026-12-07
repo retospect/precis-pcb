@@ -261,15 +261,6 @@ OPS = [
     _import("034-import-epro-fresh", report=True),
     _import("035-import-epro-update", report=True),
     _import("036-import-epro-copy", report=False),
-    # test_pcb_review_job: broad and single-item queues on synced checklists.
-    _case("037-review-page", "placed", _op("review", page_size=5)),
-    _case("038-review-item", "placed", _op("review", item="current-budget-per-rail")),
-    _case(
-        "039-review-unknown", "placed", _op("review", item="no-such-item"), refused=True
-    ),
-    # test_pcb_datasheet_pull: newly needed pull and retry of a failed part.
-    _case("040-datasheets-pending", None, _op("datasheets")),
-    _case("041-datasheets-force", None, _op("datasheets", force=True)),
     _case("042-datasheets-no-board", None, _op("datasheets"), refused=True),
     # test_pcb_batch_door: mint a ref-bound link, refuse other write fields.
     _case("043-batch-upload-link", "placed", _op("batch_upload_link")),
@@ -360,7 +351,10 @@ OPS = [
 
 
 LEFT_OUT = {
-    "note": "The ledger is written by the web and argue paths. PcbHandler.put has no note writer.",
+    "note": "Added after the frozen database answers.",
+    "verdict": "Added after the frozen database answers.",
+    "review": "The review queue moved to the coordinator.",
+    "datasheets": "Datasheet requests now return work.",
     "log": "The log reads ref events. PcbHandler.put has no log-entry writer.",
     "import_epro.file": "A file import writes through CLI/web ingest. The handler only accepts export:<slug>.",
     "mechanical": "Added after the database path, so it has no recording; test_published_mechanical_profile covers it.",
@@ -404,26 +398,6 @@ OP_LIVE_ONLY = {
     ("028-fork-edit", 1): "links_for reads outbound links copied to the new design.",
     ("029-fork-preview", 1): "links_for counts the source's outbound links.",
     (
-        "037-review-page",
-        1,
-    ): "checklist_get, items, assignments and verdicts determine the review queue.",
-    (
-        "038-review-item",
-        1,
-    ): "checklist_get, items, assignments and verdicts determine the review queue.",
-    (
-        "039-review-unknown",
-        1,
-    ): "checklist items determine the available choices in the refusal.",
-    (
-        "040-datasheets-pending",
-        1,
-    ): "Part records hold pulls and datasheet links. recent_refs reads pending jobs.",
-    (
-        "041-datasheets-force",
-        1,
-    ): "Part records hold the previous failed pull. recent_refs reads pending jobs.",
-    (
         "048-link-serves-remove",
         1,
     ): "get_ref resolves the quest and add_link_or_propose writes the edge.",
@@ -456,6 +430,4 @@ OP_DIFFERS = {
     ("028-fork-edit", 1): {"fork_time"},
     ("028-fork-edit", 2): {"fork_time"},
     ("032-order-cart", 1): {"order_time"},
-    ("037-review-page", 1): {"job_id"},
-    ("038-review-item", 1): {"job_id"},
 }

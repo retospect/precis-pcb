@@ -58,7 +58,7 @@ _FIXTURE_DIR = Path(__file__).parent / "fixtures" / "pcb"
 
 
 def test_render_the_named_fixture_to_svg(
-    handler, records, run_queued_place, design, job_reader
+    handler, records, run_place_work, design, job_reader
 ) -> None:
     name = os.environ["PRECIS_PCB_RENDER_FIXTURE"]
     path = Path(name) if os.path.isabs(name) else _FIXTURE_DIR / name
@@ -81,10 +81,10 @@ def test_render_the_named_fixture_to_svg(
     # measure dragging a part across the board) unfinished.
     if os.environ.get("PRECIS_PCB_RENDER_ITERS"):
         place_args["iters"] = int(os.environ["PRECIS_PCB_RENDER_ITERS"])
-    assert "enqueued" in handler.put(id="renderfixture", args=place_args).body
+    resp = handler.put(id="renderfixture", args=place_args)
     ref = records.get_ref(kind="pcb", id="renderfixture")
     assert ref is not None
-    run_queued_place(ref.id)
+    run_place_work(resp)
 
     svg = handler.get(id="renderfixture", view="svg", args={"level": "fab"}).body
     out.write_text(svg, encoding="utf-8")

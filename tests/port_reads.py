@@ -289,11 +289,6 @@ def documents_host(directory: Path, *, records=None, folder="documents") -> Memo
                     }
                 },
             )
-            if (
-                records is not None
-                and (part_id := records.part_ref_id(number)) is not None
-            ):
-                host.catalog.records[number] = part_id
     for number, fp in meta["catalog"]["footprints"].items():
         if fp is not None:
             pcb_catalog.put_footprint(host.documents(), number, fp)

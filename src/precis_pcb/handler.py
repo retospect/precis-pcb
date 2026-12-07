@@ -117,13 +117,11 @@ from typing import Any, ClassVar
 from mcp_dispatch_store import RevisionConflict
 
 from precis import batch_door, bom_nudge
-from precis.checklist.status import NOT_CHECKABLE
 from precis.config import load_config
 from precis.dispatch import Hub
 from precis.errors import BadInput, NotFound
 from precis.format import render_agent_table
 from precis.handlers._interpret import interpreted
-from precis.handlers._slice_args import slice_window
 from precis.handlers._slug_ref_shared import resolve_live_slug_ref
 from precis.mcpd.verbcall import render_verb
 from precis.protocol import ArgsSpec, ArgsView, Handler, KindSpec
@@ -194,7 +192,6 @@ from precis_pcb import resolved as pcb_resolved
 from precis_pcb import review as pcb_review
 from precis_pcb import route_digest as pcb_route_digest
 from precis_pcb import route_state as pcb_route_state
-from precis_pcb import run_record as pcb_run_record
 from precis_pcb import selectables as pcb_selectables
 from precis_pcb import session as pcb_session
 from precis_pcb import session_store as pcb_session_store
@@ -337,7 +334,7 @@ _COMMON_VIEWS = (
     *_RENDER_VIEWS,
     *_OTHER_VIEWS,
 )
-_VIEWS = (*_COMMON_VIEWS, "history")
+_VIEWS = (*_COMMON_VIEWS, "history", "review_items", "argue")
 
 #: ``next=`` hint every ``view='frames'`` refusal carries (mcp-authoring).
 _FRAMES_NEXT = 'get {"path": "pcb/get", "id": "<slug>", "view": "frames"}'
@@ -413,6 +410,8 @@ _COMMON_OPS = (
     *_FORK_OPS,
     *_DOOR_OPS,
     "datasheets",
+    "note",
+    "verdict",
     "review",
     "check",
 )
@@ -420,6 +419,8 @@ _COMMON_OPS = (
 _OPS = (*_COMMON_OPS, "undo")
 _BOUND_OPS = {
     "order",
+    "note",
+    "verdict",
     "review",
     "place",
     "datasheets",
@@ -1182,6 +1183,12 @@ class PcbHandler(PcbKindHooks, Handler):
         "put": ArgsSpec(
             {
                 "op",
+                "kind",
+                "body",
+                "about",
+                "re",
+                "answer",
+                "revisions",
                 "components",
                 "nets",
                 "connections",
@@ -1336,6 +1343,7 @@ class PcbHandler(PcbKindHooks, Handler):
         ),
         "get": ArgsSpec(
             {
+                "question",
                 "meta_key",
                 "a",
                 "b",
@@ -1453,8 +1461,7 @@ class PcbHandler(PcbKindHooks, Handler):
             "clones the board losslessly — op='import_epro' is the lossy "
             "EasyEDA-interop path and refuses a board copy)), all "
             "with args={...}; "
-            'create {"path": "pcb/put", "op": "place"} ENQUEUES a worker '
-            "job (never inline; idempotent per design+op+content-hash; "
+            'create {"path": "pcb/put", "op": "place"} returns pcb_place work for the coordinator. '
             "op='route' is retired — routing rides op='place' with "
             "placer='topo', route=True) — "
             "args={'autoplace':{...}} is a deprecated alias for op='place'; "
@@ -1474,10 +1481,10 @@ class PcbHandler(PcbKindHooks, Handler):
             "op='undo' restores the previous design state or the change numbered by to. "
             "view='notes' is the argument ledger the board page's "
             "text box writes (handles REFDES | REFDES.PIN | net:NAME) — "
-            'create {"path": "job/put", "job_type": "pcb_argue", "parent_id": "<this ref>", "params": {"pcb_ref_id": "<N>"}} answers every open question in '
-            'place; create {"path": "pcb/put", "op": "review"} queues a pcb_review job (it runs '
-            "its own fresh check) over the unchecked/stale pcb-tapeout items "
-            "(precis-pcb-review-help); "
+            "view='argue' gives evidence for an open question; op='note' writes an answer. "
+            "view='review_items' lists open checklist judgments. The reviewer is not the context "
+            "that designed: the coordinator gives each item a fresh context. "
+            "op='verdict' records its answer and revisions. "
             "a batch too big for args rides the signed upload door: "
             'create {"path": "pcb/put", "op": "batch_upload_link"} mints a URL, `precis door '
             "pcb <file.json> --url <url>` stages the file, and "
@@ -1651,12 +1658,26 @@ class PcbHandler(PcbKindHooks, Handler):
             try:
                 for tag in [*(tags or []), *(untags or [])]:
                     Tag.parse_strict(tag, kind="pcb")
-                context = self.hub.store.tx() if tags or untags else nullcontext()
+                context = nullcontext()
+                if op == "verdict" and self.hub.store is not None:
+                    context = self.hub.store.atomic()
+                elif tags or untags:
+                    context = self.hub.store.tx()
                 with context as tx:
                     ref, resp = self._document_op(slug, str(op), args, tx=tx)
                     return self._with_op_tags(resp, ref.id, tags, untags, tx)
+            except NotFound as exc:
+                if op == "verdict":
+                    raise BadInput(
+                        f"{args.get('item')}: stale review evidence for {slug}"
+                    ) from exc
+                raise
             except RevisionConflict as exc:
-                raise BadInput(STALE_EDIT) from exc
+                raise BadInput(
+                    f"{args.get('item')}: stale review evidence"
+                    if op == "verdict"
+                    else STALE_EDIT
+                ) from exc
         components = list(args.get("components") or [])
         nets = list(args.get("nets") or [])
         connections = list(args.get("connections") or [])
@@ -1797,13 +1818,10 @@ class PcbHandler(PcbKindHooks, Handler):
                 apply,
                 ref_id_of=lambda r: int(r[0].id),
             )
-            replay = None
             if autoplace:
-                opts = autoplace if isinstance(autoplace, dict) else {}
-                snap, _, digest, idem = self._placement_request(ref, "place", opts)
-                hit = edit.previous_placement(digest, idem, snap.graph)
-                if hit is not None:
-                    replay = self._replay_op(ref, "place", hit, snap)
+                self._placement_params(
+                    ref, autoplace if isinstance(autoplace, dict) else {}
+                )
             for tag in [*(tags or []), *(untags or [])]:
                 Tag.parse_strict(tag, kind="pcb")
             ref, tag_counts["v"] = edit.publish(tags, untags)
@@ -1817,27 +1835,16 @@ class PcbHandler(PcbKindHooks, Handler):
                 "nothing was stored",
             ) from exc
 
-        # After the commit, never inside the judged transaction: queue the
-        # datasheet pulls + extractions (jobs; nothing is fetched here).
-        queued, facts_queued = self._queue_datasheets(ref.id)
+        missing = edit.missing_datasheets()
+        datasheet_line = f"Datasheet work: {json.dumps(missing)}\n" if missing else ""
 
         if autoplace:
-            # Retired as a computed-inline behavior (pcb-guided-place-route
-            # Slice 10) — enqueues the SAME `pcb_place` job `op='place'`
-            # does; kept as a one-release alias so an existing caller's
-            # `args={'autoplace':{...}}` still works, just asynchronously
-            # now. See precis-pcb-help for the replacement.
             opts = autoplace if isinstance(autoplace, dict) else {}
-            body = (
-                replay if replay is not None else self._enqueue_op(ref, "place", opts)
-            )
             return Response(
                 body=(
-                    "⚠️  DEPRECATED: the autoplace argument now ENQUEUES a "
-                    "worker job instead of computing inline — use "
-                    f"{render_verb('put', 'pcb', op='place')} directly (same "
-                    "params, same job); this alias will be removed. See "
-                    "precis-pcb-help.\n\n" + body
+                    f"DEPRECATED: use {render_verb('put', 'pcb', op='place')} directly.\n"
+                    + datasheet_line
+                    + self._place_work(ref, opts)
                 )
             )
 
@@ -1910,12 +1917,7 @@ class PcbHandler(PcbKindHooks, Handler):
             + ignored_block
             + applied_block
             + "".join(n + "\n" for n in notes)
-            + (f"{queued} datasheet pull(s) queued\n" if queued else "")
-            + (
-                f"{facts_queued} datasheet facts extraction(s) queued\n"
-                if facts_queued
-                else ""
-            )
+            + datasheet_line
             + self._put_echo(ref.id)
             + self._toc(design)
         )
@@ -2052,19 +2054,6 @@ class PcbHandler(PcbKindHooks, Handler):
         )
         return out
 
-    def _queue_datasheets(self, ref_id: int, *, force: bool = False) -> tuple[int, int]:
-        """Enqueue a ``datasheet_pull`` job per C-number on the board that has
-        no datasheet and no recorded attempt, plus a ``datasheet_facts``
-        extraction per part that has (or is pulling) a datasheet but no
-        fact block yet (:mod:`precis.vendor.datasheets`); returns
-        ``(pulls_queued, facts_queued)``."""
-        edit = self.store
-        if isinstance(edit, OperationEdit):
-            if edit._numbers():
-                edit._records("recent_refs")
-            edit.commit(edit.before, "datasheets")
-        return edit.queue_datasheets(force=force)
-
     def _stale_note(self, ref_id: int) -> str:
         """Warn when a stored generator expansion is older than the code's
         (:func:`precis_pcb.generators.stale_generators`) — a same-params
@@ -2152,13 +2141,19 @@ class PcbHandler(PcbKindHooks, Handler):
         documents, target = self._document_ref(slug, tx=tx)
         design = load_design(documents, target.slug)
         scoped = copy.copy(self)
-        if operation in _BOUND_OPS or operation in ("fork", "link"):
+        if operation in ("review_items", "argue", "verdict"):
+            from precis_pcb.design_jobs import JobEdit
+
+            reader = JobEdit.bind(
+                self.host, self.hub.store, documents, design, target.id, True
+            )
+        elif operation in _BOUND_OPS or operation in ("fork", "link"):
             reader = OperationEdit.bind(
                 self.host, self.hub.store, documents, design, target.id, True
             )
         else:
             reader = (EditReader if edit else ViewReader)(
-                design, target.id, self.host.catalog, self.hub.store, documents
+                design, target.id, self.hub.store, documents
             )
         scoped.store = reader
         scoped._view_queries = reader
@@ -2232,7 +2227,17 @@ class PcbHandler(PcbKindHooks, Handler):
                 return target._render_inspection(ref.id, view, selected)
             return target._render_net(ref.id, net.strip())
 
-        target, ref = self._read_target(s)
+        target, ref = self._read_target(
+            s, operation=view if view in ("argue", "review_items") else None
+        )
+        if view == "review_items":
+            return Response(body=json.dumps(pcb_review.items(target.store, ref)))
+        if view == "argue":
+            from precis_pcb.argument_evidence import question_evidence
+
+            return Response(
+                body=question_evidence(target.store, ref, (args or {}).get("question"))
+            )
         if view is not None:
             canon = _VIEW_ALIASES.get(view.strip().lower())
             readings = [f"view={view!r} read as view={canon!r}"] if canon else []
@@ -2377,7 +2382,7 @@ class PcbHandler(PcbKindHooks, Handler):
         if op == "route":
             raise BadInput(ROUTE_RETIRED, next=ROUTE_RETIRED_NEXT)
         if op in _JOB_OPS:
-            return Response(body=self._enqueue_op(ref, op, args))
+            return Response(body=self._place_work(ref, args))
         if op == "move":
             return self._op_move(ref, args)
         if op == "rip":
@@ -2409,25 +2414,31 @@ class PcbHandler(PcbKindHooks, Handler):
         if op == "order":
             return self._op_order(ref, args)
         if op == "review":
-            return self._op_review(ref, args)
+            return Response(
+                body=(
+                    f"Read {render_verb('get', 'pcb', id=ref.slug, view='review_items')}. "
+                    f"Record each answer with {render_verb('put', 'pcb', id=ref.slug, op='verdict', item='<item>', revisions={}, answer={'verdict': 'pass'})}."
+                )
+            )
+        if op == "verdict":
+            return Response(body=pcb_review.verdict(self.store, ref, args))
+        if op == "note":
+            from precis_pcb.argue import append_note
+
+            return Response(body=append_note(self.store, args))
         if op == "check":
             # gr491591: the one explicit way to RECORD a check run — the
             # get views compute the same run and write nothing.
             check_args = {k: v for k, v in args.items() if k != "op"}
             return self._render_check(ref.id, check_args, record=True)
         if op == "datasheets":
-            n, nf = self._queue_datasheets(ref.id, force=bool(args.get("force")))
-            return Response(
-                body=f"{ref.slug}: {n} datasheet pull(s) queued, "
-                f"{nf} facts extraction(s) queued"
-                + ("" if args.get("force") else " (force=true re-queues failed pulls)")
-            )
+            return Response(body=json.dumps(self.store.missing_datasheets()))
         raise BadInput(
             f"unknown op {op!r}",
             options=list(_COMMON_OPS),
             next=(
-                'create {"path": "pcb/put", "id": "slug", "op": "place"} (enqueued '
-                f"job); or one of {_INLINE_EDIT_OPS} for an inline edit — "
+                'create {"path": "pcb/put", "id": "slug", "op": "place"} (placement '
+                f"work); or one of {_INLINE_EDIT_OPS} for an inline edit — "
                 "see precis-pcb-help"
             ),
         )
@@ -2440,12 +2451,8 @@ class PcbHandler(PcbKindHooks, Handler):
             board_id=ref.slug,
         )
 
-    def _placement_request(
-        self, ref: Any, op: str, opts: dict[str, Any]
-    ) -> tuple[Any, dict[str, Any], str, str]:
-        """The snapshot, the job parameters, their digest and the
-        idempotency key of a placement request with these options. It
-        queues nothing."""
+    def _placement_params(self, ref: Any, opts: dict[str, Any]) -> dict[str, Any]:
+        """Validate placement inputs before handing them to the coordinator."""
         snap = pcb_session_store.load_snapshot(self.store, ref.id)
         graph = snap.graph
         self._require_layout_ready(ref, snap)
@@ -2462,12 +2469,12 @@ class PcbHandler(PcbKindHooks, Handler):
             params["iters"] = int(opts["iters"])
         if opts.get("seed") is not None:
             params["seed"] = int(opts["seed"])
-        if op == "place" and opts.get("snap") is not None:
+        if opts.get("snap") is not None:
             params["snap"] = bool(opts["snap"])
         # topo-place spec §1c (Decision 21): the phase-0 topological
         # placer, opt-in via placer='topo'; results land through the same
         # placement-DRC gate, runs stored on the job's meta.topo_run.
-        if op == "place" and opts.get("placer") is not None:
+        if opts.get("placer") is not None:
             placer = str(opts["placer"])
             if placer != "topo":
                 raise BadInput(
@@ -2482,7 +2489,7 @@ class PcbHandler(PcbKindHooks, Handler):
         # Validated HERE, at the boundary, so a typo'd name is a BadInput
         # with the vocabulary instead of a failed job (fable review S3);
         # the job's _topo_run check stays as defense in depth.
-        if op == "place" and opts.get("preset") is not None:
+        if opts.get("preset") is not None:
             preset = str(opts["preset"])
             from precis_pcb.topoplace.design import PRESETS
 
@@ -2495,7 +2502,7 @@ class PcbHandler(PcbKindHooks, Handler):
         # Route opt-in for placer='topo' (GRIPE_FIX ruling): route=True
         # runs the in-job route stage that writes copper + pcb_routes;
         # absent means place only. Ignored on other placers.
-        if op == "place" and opts.get("route") is not None:
+        if opts.get("route") is not None:
             if not isinstance(opts["route"], bool):
                 raise BadInput(
                     "pcb: route must be a boolean (True or False)",
@@ -2521,248 +2528,15 @@ class PcbHandler(PcbKindHooks, Handler):
                 )
             if opts["force"]:
                 params["force"] = True
-        # Raw store rows, verbatim -- `content_hash` itself does the
-        # narrowing (job-written-field exclusion, authored-vs-derived
-        # filtering) so there is exactly one place that can get it wrong.
-        # The resolved netlist snapshot is job-written (Slice 7): like
-        # derived pin swaps before it, it never enters the digest, so
-        # `load_snapshot` does not carry it. The workers read the same
-        # `load_snapshot`, so the hashed list and the read list are one.
-        digest = pcb_session.content_hash(
-            graph, params, session_state=snap.session_state()
-        )
-        idem_key = f"pcb_{op}:{ref.id}:{digest}"
-        return snap, params, digest, idem_key
+        return params
 
-    def _enqueue_op(self, ref: Any, op: str, opts: dict[str, Any]) -> str:
-        """Enqueue a ``pcb_place`` worker job — NEVER
-        computes inline (the serve thread-pool starvation lesson; the
-        optimizer measures ~880 moves/s, so minutes per board, not
-        milliseconds). Idempotent per (design, op, content-hash): a
-        re-submit against unchanged design state + params collapses onto
-        the in-flight/prior job rather than minting a duplicate."""
-        snap, params, digest, idem_key = self._placement_request(ref, op, opts)
-        # D2 (design-rerun-pull S1): a terminal run whose record matches
-        # this exact request — on its input digest (a stored-and-recovered
-        # board) or its result digest (an unchanged one) — serves the
-        # stored result verbatim instead of minting another anneal. The
-        # footprint fingerprint is the part-identity half content_hash
-        # does not cover (a footprint swap on the same refdes must NOT
-        # hit). A non-terminal job never carries a record, so in-flight
-        # idempotency below is untouched; an unreadable record is a miss,
-        # never a failure.
-        if isinstance(edit := self.store, OperationEdit):
-            hit = edit.previous_placement(digest, idem_key, snap.graph)
-            if hit is not None:
-                return self._replay_op(ref, op, hit, snap)
-            edit.commit(edit.before, op)
-        queue = self.host.jobs.queue
-        job_resp = queue(
-            job_type=f"pcb_{op}",
-            executor="job_inproc",
-            parent_id=ref.id,
-            params=params,
-            idem_key=idem_key,
-        )
-        from precis.handlers.skill import code_stamp
-
-        stale = self._stale_note(ref.id)
-        if self._claiming_worker_live():
-            job_line = job_resp.body
-            drain_note = (
-                f"Runs on the cluster worker's code, not necessarily this "
-                f"session's ({code_stamp()}) — the job's `ran_on:` line records "
-                "which build actually ran.\n"
-            )
-        else:
-            # A scratch/test store: the job's numeric id is a local row
-            # nothing else can poll — `get(kind='job', id=N)` would hit
-            # the session's own store, not this one (gr513874). Name it
-            # a ref_id and let the drain note say how it runs.
-            verb = "existing" if job_resp.reused else "created"
-            job_line = (
-                f"{verb} job ref_id={job_resp.ref_id} "
-                f"(job_type='pcb_{op}', queued on this store)"
-            )
-            drain_note = (
-                "No live worker on this store — nothing claims the job until "
-                "something drains it in-process "
-                "(precis.workers.executors.job_inproc.run_job_inproc_pass), "
-                "which runs the draining process's own code.\n"
-            )
-        return (
-            f"# {op} {ref.slug} — enqueued\n{job_line}\n\n"
-            + (stale + "\n\n" if stale else "")
-            + drain_note
-            + f"Next: {render_verb('get', 'pcb', id=str(ref.slug), view='crossings')} "
-            "to check progress once the job lands."
-        )
-
-    def _replay_op(
-        self,
-        ref: Any,
-        op: str,
-        hit: Any,
-        snap: Any,
-    ) -> str:
-        """Serve a stored run verbatim (design-rerun-pull S1, D2). A
-        ``committed`` record's poses/side flips/rip-up are re-applied
-        through the same write calls the job used — bit-identical by
-        construction. A ``refused`` record replays the refusal: same
-        input, same verdict, no optimiser spend."""
-        record = hit.record
-        if record["outcome"] == "refused":
-            refusal = record.get("refusal") or {}
-            raise BadInput(
-                f"pcb: {ref.slug}: this {op} request already ran and was "
-                f"refused — replaying the verdict of job {hit.job_id}: "
-                f"{refusal.get('verdict') or '(no verdict recorded)'}",
-                next="change the design or the params to make it a new "
-                "request — or pass force=True (a different digest) to "
-                "write a worse placement anyway",
-            )
-        moved, flips, n_ripped = pcb_run_record.apply_record(
-            self.store,
-            ref.id,
-            record,
-            board_id=(snap.graph.get("board") or {}).get("board_id"),
-            current_layers={
-                str(i["refdes"]): str(i.get("layer") or "top")
-                for i in snap.graph.get("instances") or []
-            },
-        )
-        scores = record.get("scores") or {}
-        score_bits = ", ".join(f"{k}={v}" for k, v in sorted(scores.items()))
-        return (
-            f"# {op} {ref.slug} — replayed run {hit.job_id}\n\n"
-            f"served the stored result of job {hit.job_id} verbatim "
-            f"({record.get('placer')} run, matched on the record's "
-            f"{hit.matched} digest): wrote {moved} pose(s)"
-            + (f", {flips} side flip(s)" if flips else "")
-            + (f", retired {n_ripped} fixed-copper row(s)" if n_ripped else "")
-            + (f" — scores: {score_bits}" if score_bits else "")
-            # Replay restores poses, scores and sides only — never the
-            # routed copper — so EVERY record carries a route caveat:
-            # placement_only records name the stage that never ran,
-            # routed records the copper this replay did not restore.
-            # The flag is absent on records written before the
-            # route-aware stamp (gr512900 fix 4); replay never re-routes
-            # either way, so absent reads placement-only.
-            + (
-                " — placement replayed; route not replayed"
-                if record.get("placement_only", True)
-                else " — placement replayed; routed copper not restored, re-run route"
-            )
-            + "\nno optimiser call, no new job minted — identity by "
-            "replay, never by re-execution.\n\n"
-            + render_next_section(
-                [
-                    (
-                        f"{render_verb('get', 'pcb', id=str(ref.slug), view='placement')}",
-                        "see the placement the replay wrote",
-                    )
-                ]
-            )
-        )
-
-    def _claiming_worker_live(self) -> bool:
-        """True when some host's ``host_heartbeat`` row is fresh AND
-        advertises a minted ``meta.boot_ids`` entry — i.e. a real claiming
-        worker process is alive, so the job may run on a different build
-        than this session's (gr513874). A local/scratch/test store has no
-        heartbeats at all: nothing but an in-process
-        ``run_job_inproc_pass`` will ever drain the job there, and the
-        "cluster worker's code" caveat would be wrong."""
-        from precis.workers.nursery import HOST_DARK_SILENCE_MIN
-
-        return self.store.claiming_worker_live(HOST_DARK_SILENCE_MIN)
-
-    def _op_review(self, ref: Any, args: dict[str, Any]) -> Response:
-        """``put(args={'op':'review', 'item'?, 'page_size'?})`` — pcb-datasheet-
-        review slice 7: enqueue a ``pcb_review`` job over the
-        applicable ``pcb-tapeout`` / ``pcb-mech-env`` judgment items that
-        are not checked or stale. The
-        job runs the check surface fresh itself (:mod:`precis_pcb.
-        check_run`, persisted, ERC included) and quotes the run by id; this
-        op runs no check. Nothing queued → no job: a settled design costs
-        no model call."""
-        design = self.store.pcb_load(ref.id)
-        if design["board"] is None:
-            raise BadInput(
-                f"pcb: {ref.slug!r} has no board yet — nothing to review",
-                next='create {"path": "pcb/put", "id": "slug", "components": [], "nets": []}'
-                " to create the design",
-            )
-        item = str(args.get("item") or "").strip() or None
-        params: dict[str, Any] = {"pcb_ref_id": ref.id}
-        if item is not None:
-            params["item"] = item
-        readings: list[str] = []
-        _off, size, slice_readings = slice_window(
-            args, where='create {"path": "pcb/put", "op": "review"}', coerce=True
-        )
-        readings += slice_readings
-        if size is not None:
-            if not 1 <= size <= 60:
-                raise BadInput(
-                    "pcb: review page_size must be 1..60 items",
-                    next='create {"path": "pcb/put", "op": "review", "page_size": 20}',
-                )
-            params["limit"] = size
-        q = pcb_review.queue(self.store, ref.id, item=item)
-        if q.reason is not None:
-            raise BadInput(
-                f"pcb: {ref.slug}: {q.reason}",
-                next=[
-                    f"{render_verb('edit', 'checklist', id=str(pcb_review.CHECKLIST), op='assign', target=f'pcb:{ref.slug}')}",
-                    "if the checklist itself is missing it is created by the "
-                    "checklist_sync job — file a gripe if it stays absent",
-                ],
-            )
-        status_next = (
-            f"Next: {render_verb('get', 'checklist', target=f'pcb:{ref.slug}')}"
-        )
-        if item is not None and not any(st.name == item for st in q.statuses):
-            raise BadInput(
-                f"pcb: {item!r} is not an item on the applicable review checklists",
-                options=[st.name for st in q.statuses],
-            )
-        work = list(q.todo)
-        skipped = sum(1 for st in q.statuses if st.status == NOT_CHECKABLE)
-        if not work:
-            return interpreted(
-                Response(
-                    body=f"# review {ref.slug} — nothing to review\n"
-                    f"every judgment item is settled ({skipped} not checkable at "
-                    "the current inputs); no job queued.\n" + status_next
-                ),
-                readings,
-            )
-        # Idempotent per (design, queue state): re-submitting while the
-        # same items are pending collapses onto the in-flight job.
-        queued = sorted(f"{st.name}@{st.item['rev']}:{st.status}" for st in work)
-        digest = pcb_session.content_hash(
-            self.store.pcb_graph(ref.id), {**params, "queue": queued}
-        )
-        queue = self.host.jobs.queue
-        if isinstance(edit := self.store, OperationEdit):
-            edit.commit(edit.before, "review")
-        job_resp = queue(
-            job_type="pcb_review",
-            executor="job_inproc",
-            parent_id=ref.id,
-            params=params,
-            idem_key=f"pcb_review:{ref.id}:{digest}",
-        )
-        return interpreted(
-            Response(
-                body=f"# review {ref.slug} — enqueued ({len(work)} item(s) not "
-                f"checked or stale)\n{job_resp.body}\n\n"
-                "The job runs a fresh check (DRC + ERC) first and quotes it by id.\n"
-                f"{status_next} once the job lands — see precis-pcb-review-help."
-            ),
-            readings,
-        )
+    def _place_work(self, ref, opts):
+        work = {
+            "operation": "pcb_place",
+            "design": ref.slug,
+            "params": self._placement_params(ref, opts),
+        }
+        return self._stale_note(ref.id) + "\n```json\n" + json.dumps(work) + "\n```"
 
     @staticmethod
     def _pose_kwargs(src: dict[str, Any]) -> dict[str, Any]:
@@ -5930,10 +5704,6 @@ class PcbHandler(PcbKindHooks, Handler):
         return out
 
     def _furniture_clearance_mm(self, stackup: list[dict[str, Any]]) -> float | None:
-        """Delegates to :func:`precis_pcb.session.furniture_clearance_mm` —
-        the figure lives in the session layer so the ``pcb_argue`` worker
-        resolves the SAME number (the workers->handlers layering contract
-        forbids it this import)."""
         return pcb_session.furniture_clearance_mm(stackup)
 
     def _stackup_capability(
@@ -5943,16 +5713,7 @@ class PcbHandler(PcbKindHooks, Handler):
         *,
         meta: Any = None,
     ) -> CapabilityRow | None:
-        """Delegates to :func:`precis_pcb.session.stackup_capability` —
-        the lookup lives in the session layer so the ``pcb_argue`` worker
-        shares it.
-
-        The one error it propagates — an authored ``meta.process`` that
-        names no row or contradicts the stackup's layer count — crosses
-        the handler boundary here as :class:`BadInput` naming the valid
-        processes (``BadInput`` is a ``ValueError``, so internal callers
-        catching ``ValueError`` see no change). The derived path's
-        unsupported-count ``None`` is untouched."""
+        """Resolve the process capability and name valid processes on refusal."""
         try:
             return pcb_session.stackup_capability(stackup, profile, meta=meta)
         except ValueError as exc:
@@ -5964,9 +5725,6 @@ class PcbHandler(PcbKindHooks, Handler):
             ) from exc
 
     def _polarized_refdes(self, design: dict[str, Any]) -> frozenset[str]:
-        """Delegates to :func:`precis_pcb.session.polarized_refdes` —
-        the label/flag determination lives in the session layer so the
-        ``pcb_argue`` worker shares it."""
         return pcb_session.polarized_refdes(design)
 
     def _board_furniture(
@@ -5994,11 +5752,7 @@ class PcbHandler(PcbKindHooks, Handler):
         tuple[pcb_silk.SilkPlacement, ...],
         list[dict[str, Any]],
     ]:
-        """Fiducials, title block and silkscreen, assembled ONCE —
-        delegates to :func:`precis_pcb.furniture.board_furniture`, where
-        the assembly lives so the ``pcb_argue`` worker (which may not
-        import this handler — the layering contract forbids it) builds
-        the SAME catalogue model the renders do."""
+        """Use the same fiducials, title block and silkscreen as question evidence."""
         return pcb_furniture.board_furniture(
             ir,
             pads,
@@ -8711,11 +8465,7 @@ class PcbHandler(PcbKindHooks, Handler):
         record: bool = False,
         reuse: bool = False,
     ) -> _DrcRun | None:
-        """Delegates to :func:`precis_pcb.check_run.run` — the check
-        surface lives in :mod:`precis_pcb` so the ``pcb_review`` worker
-        runs it itself (it may not import this handler). ``record``
-        persists the run (only ``op='check'``/``op='review'``;
-        gr491591).
+        """Run the same check as review evidence. Only ``op='check'`` persists it.
 
         ``reuse`` (gr496242) first asks :func:`precis_pcb.check_run.reuse`
         for the board's last recorded run at this eval's phase and scope —

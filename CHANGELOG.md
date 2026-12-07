@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- PCB returns placement and datasheet work to the coordinator. `pcb_place` runs the placement. `review_items` supplies evidence and `verdict` records each judgment. `argue` resolves a question and `note` saves the answer. The design chat and Apply routes have been removed. The host supplies `documents()`. The hub and job context supply part records.
+
 - `precis_pcb.catalog` reads the user's jlcparts download. The document store
   holds shared footprints under `pcb-catalog/footprints/`. The command
   `precis pcb load-footprints` imports the host's exported footprint rows.

@@ -6,11 +6,11 @@ routes it, checks it against a fabricator's rules and writes the fabrication
 files. The call surface is [mcp-dispatch](https://github.com/retospect/mcp-dispatch)'s.
 
 The 0.4 handler keeps each design as documents under its slug. The host
-supplies a document store with revisions, design record numbers and search,
-part record numbers, language models and a job queue. Its records store
-supplies tags, links, events, checklists, verdicts, conversations and job
-records. It supplies a shared transaction when a design and a record must
-change together. The interfaces are defined in `precis_pcb.host`.
+binds the PCB namespace to a revisioned document store with design record
+numbers and search. The hub or job context supplies records for parts,
+tags, links, events, checklists, verdicts and placement runs. The
+coordinator manages language models and submits placement work. A shared
+transaction covers edits to both documents and records. See `precis_pcb.host`.
 
 The handler, job types, web routes and kind hooks can be registered before
 a host is available. PCB calls require the host. A directory store can be
@@ -47,7 +47,7 @@ Only through entry points; precis-mcp does not import this package.
 |---|---|
 | `precis.handlers` | `pcb = precis_pcb.handler:PcbHandler` |
 | `precis.mcpd_kinds` | `pcb = precis_pcb.mcpd:Pcb` |
-| `precis.job_types` | `pcb_place`, `pcb_argue`, `pcb_review` |
+| `precis.job_types` | `pcb_place` |
 | `precis.skills` | `precis_pcb = precis_pcb.skills` |
 | `precis.cli` | `pcb = precis_pcb.cli:COMMANDS` (`precis pcb`, `precis door`) |
 | `precis.web` | `pcb = precis_pcb.web:register` |

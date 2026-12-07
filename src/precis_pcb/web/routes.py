@@ -38,24 +38,13 @@ same data:
   posts ``{text, handles}``. Every clicked handle must resolve against
   the live board — a stale one is a 400 quoting the valid roster, not a
   stored note. The typed text is stored verbatim as a ``question`` note
-  with the handles it names in ``about``; the model's reply (one
-  :func:`precis.utils.llm.router.route` call with the resolved context)
-  is stored as an ``answer`` note re the question. A model failure
-  degrades to "recorded, unanswered" — the argument is never lost to an
-  outage. Returns the re-rendered notes list. Mirrors ``POST
-  /se/{slug}/note`` (``routes/blocktree_view.py``) in access posture:
-  ambient store, no layer beyond the page's own.
+  with the handles it names in ``about``. Returns the updated notes list.
 * ``GET  /pcb/{slug}/view/{name}`` — one read view as text (the quest
   board panel's links, gr488206): route-status, congestion, stackup and
   drc off ``get(kind='pcb', view=…)``, and ``tapeout`` — the
   ``pcb-tapeout`` checklist status for this board.
 * ``POST /pcb/{slug}/op`` — the quest board panel's action buttons:
-  ``place`` (``groups=``) queues the job through ``put(args={'op': …})``,
-  the same dispatch an agent calls; ``review`` is ``put(args={'op':'review'})``
-  — the ``pcb_review`` job over the not-checked/stale ``pcb-tapeout``
-  items, which runs its own fresh check (DRC + ERC, recorded) first. The page
-  confirms before posting; the route redirects back to ``back`` (a
-  ``/refs/quest/`` path only) or renders the handler's error.
+  The panel dispatches the same placement and review calls as the handler.
 
 Both SVG endpoints delegate to the SAME code the MCP surface serves
 (``PcbHandler.get(view='svg'|'schematic')``) rather than re-assembling
@@ -63,7 +52,6 @@ renders here — one rule, one call site; the board picture a human sees is
 byte-identical to the one an agent pulls by default. The opt-in shown-token
 path adds identity attributes without changing fab geometry. A read-only
 repeatable view binds page/manifest and SVG; a changed object token refuses.
-PCB proposals extend the shared chat and require canonical explicit Apply.
 """
 
 from __future__ import annotations
@@ -87,8 +75,6 @@ from precis_pcb.design_web import ImportEdit, PageEdit
 from precis_pcb.handler import EPRO_SHA_PREFIX, STALE_EDIT, PcbHandler
 from precis_pcb.host import require_host
 from precis_pcb.web import (
-    design_chat,
-    design_turn,
     pcb_design,
     pcb_hover,
     pcb_parts,
@@ -145,7 +131,7 @@ def _read_view(store, ref, view, args):
 
 def _vitals(store: Store, ref_id: int) -> dict[str, Any]:
     """The numbers a reader wants above the pictures — the shared block
-    (:func:`precis_pcb.argue.vitals`) the ``pcb_argue`` job quotes too."""
+    (:func:`precis_pcb.argue.vitals`) included in question evidence."""
     return argue.vitals(store, ref_id)
 
 
@@ -315,9 +301,7 @@ def _op_call(
 ) -> tuple[str, dict[str, Any]]:
     """(verb, dispatch args) for one panel action. ``place`` goes through
     ``put`` in the MCP's ``args=`` shape (``__extras__``, so the
-    handler's ``ARGS_KEYS`` gate applies exactly as for an agent);
-    ``review`` is ``put(args={'op':'review'})`` — the ``pcb_review`` job
-    (which runs its own fresh check first)."""
+    handler's ``ARGS_KEYS`` gate applies)."""
     extras: dict[str, Any] = {"op": op}
     if op == "place" and groups:
         extras["groups"] = True
@@ -453,7 +437,7 @@ def make_router(host=None):
             )
         try:
 
-            def _run() -> tuple[Any, int, int]:
+            def _run() -> tuple[Any, list[str]]:
                 with human_write_context(request):
                     destination = ImportEdit.open(host, store, want)
                     result = import_epro(
@@ -464,10 +448,9 @@ def make_router(host=None):
                         source_name=file.filename,
                         report=True,
                     )
-                    queued, facts = destination.queue_datasheets(force=False)
-                    return result, queued, facts
+                    return result, destination.missing_datasheets()
 
-            result, queued, facts = await asyncio.to_thread(_run)
+            result, missing = await asyncio.to_thread(_run)
         except RevisionConflict:
             return _pcb_error(request, "Import refused", STALE_EDIT)
         except EproError as exc:
@@ -501,8 +484,7 @@ def make_router(host=None):
                     copper_report.render(result.copper) if result.copper else []
                 ),
                 "alignment": result.alignment_candidates,
-                "queued": queued,
-                "facts": facts,
+                "missing": missing,
             },
         )
 
@@ -577,20 +559,9 @@ def make_router(host=None):
                     "revision_summary": summary,
                     "rev": rev or view.revision,
                     "rev_current": view.revision,
-                    "chat": design_chat.panel_context(
-                        request,
-                        kind="pcb",
-                        slug=slug,
-                        store=store,
-                        read_only=read_only,
-                        conn=conn,
-                        context=view.context,
-                    ),
                 }
         except ValueError as exc:
-            return design_chat.chat_error(
-                request, kind="pcb", slug=slug, detail=str(exc), status=409
-            )
+            return _pcb_error(request, "PCB view unavailable", str(exc), 409)
         await record_drive_open(request, ref.id)
         return templates.TemplateResponse(request, "pcb/detail.html.j2", ctx)
 
@@ -621,7 +592,7 @@ def make_router(host=None):
             objects: dict[str, dict[str, Any]] | None = None
             if any(argue.is_object_handle(h) for h in clicked + argue.candidates(text)):
                 objects = _board_objects(store, ref)
-            resolved, unknown = argue.resolve(store, ref.id, clicked, objects)
+            _, unknown = argue.resolve(store, ref.id, clicked, objects)
             if unknown:
                 valid = store.pcb_handles(ref.id)
                 if objects is not None:
@@ -640,44 +611,11 @@ def make_router(host=None):
                 for h in argue.handles_in(text, store, ref.id, objects)
                 if h not in about
             ]
-            known = {r.handle for r in resolved}
-            extra, _ = argue.resolve(
-                store, ref.id, [h for h in about if h not in known], objects
+            name = argue.append_note(
+                store, {"kind": "question", "body": text, "about": about}
             )
-            resolved.extend(extra)
-            taken = {n["name"] for n in store.pcb_notes_list(ref.id)}
-            q_name = argue.note_name("question", text, taken)
-            store.pcb_note_insert(
-                ref.id, name=q_name, kind="question", body=text, about=about
-            )
-            out: dict[str, Any] = {"ok": True, "name": q_name, "about": about}
-            try:
-                answer = argue.ask(
-                    title=str(ref.title or ref.slug),
-                    text=text,
-                    resolved=resolved,
-                    models=host.models,
-                    vitals=_vitals(store, ref.id),
-                    ref_id=ref.id,
-                )
-            except Exception as exc:
-                # Degrade honestly: the question is on record; the answer is
-                # not, and the page says so.
-                log.warning("pcb argue: model call failed for %s: %s", slug, exc)
-                out.update(answer=None, degraded=True, detail=str(exc))
-                return out
-            a_name = argue.note_name("answer", answer, taken | {q_name})
-            store.pcb_note_insert(
-                ref.id,
-                name=a_name,
-                kind="answer",
-                body=answer,
-                re=q_name,
-                about=about,
-                origin="proposed",
-            )
-            out.update(answer=a_name, degraded=False)
-            return out
+            store.commit(store.before, "note")
+            return {"ok": True, "name": name, "about": about}
 
         try:
             result = await asyncio.to_thread(_save)
@@ -892,77 +830,6 @@ def make_router(host=None):
         except RevisionConflict:
             return JSONResponse({"error": STALE_EDIT}, status_code=409)
         return JSONResponse({"ok": True, "refdes": rd, "pinned": want})
-
-    @router.post("/pcb/{slug}/chat")
-    async def pcb_chat(
-        request: Request,
-        slug: str,
-        message: str = Form(""),
-        context: str = Form(""),
-        rev: int | None = None,
-    ) -> Any:
-        if rev is not None or not message.strip() or len(context) > 16384:
-            return design_chat.chat_error(
-                request,
-                kind="pcb",
-                slug=slug,
-                detail="current selection and non-empty message required",
-                status=400,
-            )
-        try:
-            parsed = json.loads(context)
-            result = await asyncio.to_thread(
-                design_turn.run_turn,
-                design_chat.hub_for(request, host=host, slug=slug),
-                kind="pcb",
-                slug=slug,
-                message=message,
-                context=parsed,
-            )
-        except (ValueError, BadInput, NotFound) as exc:
-            return design_chat.chat_error(
-                request,
-                kind="pcb",
-                slug=slug,
-                detail=str(exc),
-                status=409 if not isinstance(exc, NotFound) else 404,
-            )
-        return design_chat.redirect_after("pcb", slug, result)
-
-    @router.post("/pcb/{slug}/chat/apply")
-    async def pcb_chat_apply(
-        request: Request,
-        slug: str,
-        turn: str = Form(""),
-        shown: str = Form(""),
-        rev: int | None = None,
-    ) -> Any:
-        form = await request.form()
-        if rev is not None or "ops" in form:
-            return design_chat.chat_error(
-                request,
-                kind="pcb",
-                slug=slug,
-                detail="Apply accepts the canonical stored proposal on current view",
-                status=400,
-            )
-        result = await asyncio.to_thread(
-            design_turn.apply_proposal,
-            design_chat.hub_for(request, host=host, slug=slug),
-            kind="pcb",
-            slug=slug,
-            turn=turn,
-            shown=shown,
-        )
-        if not result.applied:
-            return design_chat.chat_error(
-                request,
-                kind="pcb",
-                slug=slug,
-                detail=result.error or "Apply refused",
-                status=409,
-            )
-        return design_chat.redirect_after_apply("pcb", slug, result)
 
     @router.get("/pcb/{slug}/view/{name}", response_class=HTMLResponse)
     async def pcb_view(request: Request, slug: str, name: str) -> Any:

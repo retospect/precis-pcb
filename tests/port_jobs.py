@@ -11,7 +11,6 @@ from tests._pcb_outline import closed_outline
 from tests.port_data import plain
 from tests.port_ops import Call, _op
 from tests.test_pcb_measure_builder_shape import _board as measure_board
-from tests.test_pcb_review_job import _PASS
 from tests.test_pcb_topo import _all_fixed_design
 from tests.test_pcb_topo_job_inputs import _FLEX
 from tests.workers.test_pcb_place import _CROSSED_INBOARD
@@ -26,10 +25,8 @@ class JobCase:
     # The design number is allocated at setup. For a handler enqueue these
     # are expectations only: dispatch gets the actual job row's meta.params.
     params: dict[str, Any]
-    model: str | dict[str, Any] | None = None
     fails: bool = False
     previous: JobCase | None = None
-    questions: tuple[tuple[str, str, list[str]], ...] = ()
 
 
 def _place(name, *setup, design=None, previous=None, fails=False, delete=False, **opts):
@@ -113,60 +110,6 @@ _CONFLICT["components"][0]["pin_decls"]["slots"] = [
 ]
 _SLOTS = _place("003-place-slots", _batch(_FLEX), placer="topo", iters=200)
 
-# test_pcb_argue_job's shorted-pad, named-question, typed-handle, empty
-# queue and failed-model scenarios. Its successful fake speaks free prose.
-# The proposed edit and bounded verification exercise the other two kinds
-# of answer specified in argue.act_prompt.
-_SHORT = ("q-shorted", "R1.2 and R2 look shorted — are they?", ["R1.2", "R2"])
-_CHANGE = ("q-move", "Move R1 closer to R2?", ["R1", "R2"])
-_VERIFY = ("q-verify", "Can outline:0 and net:SIG withstand vibration?", [])
-
-
-def _argue(name, model, *questions, fails=False, **params):
-    return JobCase(
-        name, "pcb_argue", None, (), params, model, fails, questions=questions
-    )
-
-
-# From test_pcb_review_job: _PASS (unknown anchors are dropped), the fail
-# with a correction, the current not-checkable verdict, and invalid prose.
-_ITEM = "current-budget-per-rail"
-_FAIL_VERDICT = {
-    "verdict": "fail",
-    "reason": "no decoupling cap near U1",
-    "quote": "VCC: U1.1 R1.1",
-    "correction": "place a 100nF cap on VCC within 5mm of U1/1",
-    "anchors": ["U1"],
-    "inputs": [],
-}
-_NO_FACTS = {
-    "verdict": "not_checkable",
-    "reason": "no datasheet facts for C1",
-    "anchors": ["R1"],
-    "inputs": ["margin:fixed-derating"],
-}
-
-
-def _review(name, model, *edits, previous=None, fails=False, delete=False):
-    # page_size belongs to the handler. Read its translation to limit back
-    # from the queued job, just as for every place case.
-    setup = (*edits, _op("review", item=_ITEM, page_size=1))
-    if delete:
-        setup += (("delete", {}),)
-    return JobCase(
-        name,
-        "pcb_review",
-        None,
-        setup,
-        {"item": _ITEM, "limit": 1},
-        model,
-        fails,
-        previous,
-    )
-
-
-_PASS_CASE = _review("014-review-pass", _PASS)
-
 JOBS = [
     _place(
         "001-place-groups-snap-align",
@@ -195,38 +138,6 @@ JOBS = [
         iters=200,
     ),
     _place("008-place-pin-conflict", _batch(_CONFLICT), placer="topo", fails=True),
-    _argue(
-        "009-argue-geometry", "R1.2's land is 9.3mm from R2's; not shorted.", _SHORT
-    ),
-    _argue(
-        "010-argue-change",
-        "Move R1 toward R2 and check clearance on net:SIG.",
-        _SHORT,
-        _CHANGE,
-        question="q-move",
-    ),
-    _argue(
-        "011-argue-verification",
-        "Vibration has not been checked by the placement DRC.",
-        _VERIFY,
-        _SHORT,
-        limit=1,
-    ),
-    _argue("012-argue-empty-answer", "", _SHORT, fails=True),
-    _argue("013-argue-no-questions", None),
-    _PASS_CASE,
-    _review("015-review-fail-verdict", _FAIL_VERDICT),
-    _review("016-review-not-checkable", _NO_FACTS),
-    _review("017-review-invalid", "I think it is fine", fails=True),
-    _review("018-review-settled", None),
-    _review("019-review-gone", None, delete=True, fails=True),
-    _review(
-        "020-review-after-move",
-        _NO_FACTS,
-        _op("move", refdes="R1", x=8.0, y=4.0),
-        previous=_PASS_CASE,
-    ),
-    _argue("021-argue-missing-question", None, _SHORT, question="gone", fails=True),
     _place("022-place-refuse-worse", _batch(_CUTOUT), iters=50, fails=True),
     _place("023-place-force-worse", _batch(_CUTOUT), iters=50, force=True),
     _place(
@@ -248,7 +159,7 @@ JOBS = [
 
 LEFT_OUT = {
     "route op": "PcbHandler refuses the retired op. The routing dispatch is place with placer=topo and route=True.",
-    "replay": "PcbHandler._replay_op serves a prior run without dispatching a job.",
+    "replay": "The coordinator decides whether to submit placement work again.",
     "dry_run": "pcb_place has no dry_run parameter or dispatch branch.",
     "field_polish": "The handler accepts this retired option; the dispatch does not read it.",
 }
@@ -261,11 +172,6 @@ def _json(path, value):
     )
 
 
-JOB_LIVE_ONLY = {
-    c.name: "The host owns the checklist, its assignment, items and verdicts."
-    for c in JOBS
-    if c.job_type == "pcb_review" and ("delete", {}) not in c.setup
-}
 JOB_OPEN = {
     "004-place-route-after-slots": (
         "Equal in the live comparison, where both paths run on one platform. "
@@ -276,17 +182,7 @@ JOB_OPEN = {
 }
 
 JOB_DIFFERS = {
-    **{
-        c.name: {"new_run"}
-        for c in JOBS
-        if c.job_type == "pcb_review" and c.model is not None
-    },
-    **{
-        c.name: {"note_time"}
-        for c in JOBS
-        if c.job_type == "pcb_argue" and c.model and not c.fails
-    },
-    **{c.name: {"snapshot_time"} for c in JOBS if c == _SLOTS or c.previous == _SLOTS},
+    c.name: {"snapshot_time"} for c in JOBS if c == _SLOTS or c.previous == _SLOTS
 }
 # The topo manifest hashes pcb_graph as the job read it, the number of the
 # board row with it. Documents have no board row: the reader gives the

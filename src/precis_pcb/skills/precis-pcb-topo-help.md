@@ -44,14 +44,16 @@ never "succeeded, 0 copper" — so check `view='drc'` and
 readback view; the placer stays opt-in until a bench shows it beats
 the default.
 
-## Enqueue a topo-place run
+## Request a topo-place run
+
+Submit the work item returned by `op='place'` to the coordinator.
 
 Declare `current` (estimated maximum amps) on **every net** first,
 including ground and signals; placement and routing refuse unset values.
 Use `b.net('GND', current=0.5)` in the script (with the design's estimate),
 or patch the stored net as described in [[precis-pcb-help]]. `b.check()`
 reports missing currents as hard `net.current_unset` findings.
-The outline must also stay in +x/+y. Handler enqueue, direct worker jobs
+The outline must also stay in +x/+y. Handler validation, direct worker jobs
 and offline `pcb.local.place`/`topo_place` share these readiness checks;
 `force=True` overrides placement DRC only, never input readiness.
 
@@ -90,7 +92,7 @@ get {"path": "pcb/get", "id": "sensor-node", "view": "topo", "run": "<job ref_id
 `run=` picks a stored run (a `pcb_place` job ref_id, or `'latest'` —
 the default); `against=` diffs the selected run's best pose and
 crossing count against another run's. A board with no topo runs says
-so and names the enqueue.
+so and names the placement request.
 
 When `route=True` ran, the route half's counts ride the same job meta
 under `topo_run.route` (absent when the stage never ran) — nets,

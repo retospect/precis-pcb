@@ -283,9 +283,7 @@ def _compare_recording(case, folder):
                     assert docs.thing(slug) != meta["ref_id"]
             else:
                 assert log_rows(docs, slug) == previous
-            _compare_history(
-                docs, slug, root, contents, after, {}, units, None, previous
-            )
+            _compare_history(docs, slug, root, contents, after, {}, units, previous)
     if records is not None:
         assert not records.forbidden
         if case.hook == "import_sandbox_run":

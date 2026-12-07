@@ -1,3 +1,0 @@
-{"about":[],"at":"2026-12-06T17:53:44.497204+00:00","body":"Can outline:0 and net:SIG withstand vibration?","kind":"question","name":"q-verify","origin":"user","re":null}
-{"about":["R1.2","R2"],"at":"2026-12-06T17:53:44.497520+00:00","body":"R1.2 and R2 look shorted — are they?","kind":"question","name":"q-shorted","origin":"user","re":null}
-{"about":["outline:0","net:SIG"],"at":"2026-12-06T17:53:44.563124+00:00","body":"Vibration has not been checked by the placement DRC.","kind":"answer","name":"a-vibration-has-not-been","origin":"proposed","re":"q-verify"}

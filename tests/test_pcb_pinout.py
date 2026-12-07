@@ -283,7 +283,6 @@ def test_native_handler_rows_and_database_read_only(board, host_snapshot, monkey
         pytest.fail("pinout attempted a provider fetch or enqueue")
 
     monkeypatch.setattr("precis_pcb.handler.fetch_footprint", forbidden)
-    monkeypatch.setattr(board, "_queue_datasheets", forbidden)
     monkeypatch.setattr(board.host.documents(), "apply", forbidden)
     front = board.get(id="pinout-test#J_TOP", view="pinout").body
     bottom = board.get(id="pinout-test#J_BOTTOM", view="pinout").body

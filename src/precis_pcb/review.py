@@ -1,47 +1,4 @@
-"""The pcb re-check pass — ``pcb_review``'s queue, evidence, prompt and
-verdict write (me692814 slice 7, in-scope 7).
-
-The work queue is the status of ``pcb-tapeout`` and applicable
-``pcb-mech-env`` on one design
-(:func:`precis.checklist.status.compute_statuses`): only ``judgment``
-items whose status is ``not checked`` or ``stale (...)`` are worked. A
-settled item is never re-asked, so a re-run on an unchanged design makes
-no model call. Tool items are read off their live checkers and never
-reach the queue.
-
-Each queued item gets ONE fresh-context MEDIUM-tier call (the
-independence ruling: the reviewer is not the context that designed or
-extracted) with the same evidence block — the latest persisted check run,
-the parts with their datasheet facts (or the line that says there are
-none), and the nets. The model answers strict JSON:
-
-* ``pass`` / ``fail`` / ``n/a`` → a ``machine``-origin verdict, anchored
-  to the refdes/nets it names (fingerprint narrowed to them), the
-  decisive line quoted in ``evidence.quote``, a ``fail`` also carrying
-  the smallest change that would make the item pass in
-  ``evidence.correction`` (gr521605 — an answer with no correction is
-  invalid and never lands), and ``inputs`` recording
-  the revisions it consumed: every anchored part's datasheet-facts rev
-  (``part:<C#>``) plus whatever the model declares it read from the
-  offered input list (``margin:fixed-derating``). A later bump of any of
-  them marks exactly this verdict stale. A ``pass`` that reads a part
-  with no datasheet facts is refused in code and written as
-  ``not checkable`` instead (:func:`factless_parts`; Reto 2026-10-16:
-  never pass without part facts), except a :func:`generic_passive` R/C/L
-  whose value and package are given.
-* ``not_checkable`` → a ``machine``-origin ``not checkable`` verdict
-  (Reto 2026-10-16 (1a), "so we can see"; migration 0224) with
-  ``evidence.reason`` naming what is missing, the same anchors,
-  fingerprint and consumed ``inputs`` as a pass/fail. It is a current
-  record, never a pass, and keeps a blocking item open for tape-out. It
-  is not re-queued until it goes stale like any verdict (item rev, target
-  fingerprint, or an input revision such as a newly extracted datasheet
-  facts rev), so a re-run on an unchanged design makes no model call.
-
-The job runs the fresh check itself (:func:`precis_pcb.check_run.run`,
-persisted; Reto 2026-10-16 (3a)) once the queue has work, then quotes
-that run by id.
-"""
+"""Evidence and anchored verdicts for open PCB checklist judgments."""
 
 from __future__ import annotations
 
@@ -57,8 +14,10 @@ from precis.checklist.status import (
     NOT_CHECKABLE,
     ItemStatus,
 )
+from precis.errors import BadInput
 from precis.mcpd.verbcall import render_verb
 from precis.vendor import datasheet_facts as ds_facts
+from precis_pcb import check_run
 from precis_pcb.catalog import parse_passive_description
 from precis_pcb.checklist_bridge import (
     MECH_ENV_CHECKLIST,
@@ -69,7 +28,6 @@ from precis_pcb.checklist_bridge import (
     mech_env_design,
 )
 from precis_pcb.hooks import PcbKindHooks
-from precis_pcb.host import Models
 
 if TYPE_CHECKING:
     from precis.store import Store
@@ -79,10 +37,6 @@ CHECKLIST = "pcb-tapeout"
 
 #: ``checked_by`` on every verdict this pass writes — what ``op='forget'`` and a reader filter on.
 REVIEWER = "pcb_review"
-
-LLM_SOURCE = "pcb-review"
-LLM_MAX_USD = 0.25
-LLM_TIMEOUT_S = 120.0
 
 #: Model answers the parser accepts; ``not_checkable`` is recorded as the
 #: ledger verdict ``not checkable``.
@@ -198,20 +152,22 @@ def _lcscs(graph: dict[str, Any]) -> set[str]:
 
 
 def evidence(
-    store: Store, ref_id: int, graph: dict[str, Any], *, mechanical: bool = False
+    store: Store,
+    ref_id: int,
+    graph: dict[str, Any],
+    check: check_run.DrcRun | None,
+    *,
+    mechanical: bool = False,
 ) -> str:
-    """The shared evidence block: the latest persisted check run, the
-    parts (with datasheet facts, or the line saying there are none) and
-    the nets. Built once per run."""
-    run_id, findings = store.pcb_drc_findings_latest(ref_id)
+    """Fresh check findings, part facts and nets from the loaded design."""
     out: list[str] = []
-    if run_id is None:
-        out.append("## Check run\n(no check run recorded)")
+    if check is None:
+        out.append("## Check run\n(nothing the rules at this phase can check)")
     else:
-        live = [f for f in findings if not f.get("waived_by")]
+        live = [f.to_row() for f in check.findings]
         by_rule = collections.Counter(f"{f['rule']}/{f['severity']}" for f in live)
         out.append(
-            f"## Check run {str(run_id)[:12]} (latest persisted)\n"
+            "## Check run (current design)\n"
             + (", ".join(f"{k}: {v}" for k, v in sorted(by_rule.items())) or "clean")
         )
         for f in live[:_MAX_FINDINGS]:
@@ -382,24 +338,91 @@ def parse(text: str) -> Answer:
     )
 
 
-def ask(
-    *, title: str, st: ItemStatus, evidence_text: str, ref_id: int, models: Models
-) -> Answer:
-    """One fresh-context MEDIUM-tier call for one item. Raises on transport
-    failure or an unparseable answer — the job counts it and moves on."""
-    from precis.utils.llm.router import Tier
+def _revisions(store, ref, st, inputs):
+    revisions = dict(inputs)
+    if st.item["checklist_name"] == MECH_ENV_CHECKLIST:
+        revisions[MECH_ENV_INPUT] = PcbBridge(host=store.host).input_revision(
+            store, ref.id, MECH_ENV_INPUT
+        )
+    return {
+        "target": ref.id,
+        "design": store.design.revision(),
+        "documents": store.design.stored,
+        "checklist": st.item["checklist_name"],
+        "item": st.name,
+        "item_rev": st.item["rev"],
+        "inputs": revisions,
+    }
 
-    res = models.ask(
-        tier=Tier.MEDIUM,
-        source=LLM_SOURCE,
-        prompt=prompt(title=title, st=st, evidence_text=evidence_text),
-        max_usd=LLM_MAX_USD,
-        timeout_s=LLM_TIMEOUT_S,
-        ref_id=ref_id,
+
+def items(store, ref):
+    q = queue(store, ref.id)
+    if q.reason:
+        raise BadInput(q.reason)
+    if not q.todo:
+        return []
+    graph = store.pcb_graph(ref.id)
+    inputs = input_revisions(store, graph)
+    design = store.pcb_load(ref.id)
+    if design["board"] is None:
+        raise BadInput(f"{ref.slug}: the design has no board to check")
+    check = check_run.run(
+        store,
+        ref.id,
+        design,
+        eval_phase=check_run.design_phase(design),
+        eval_phase_claimed=False,
+        erc=True,
+        record=False,
     )
-    if res.error:
-        raise RuntimeError(res.error)
-    return parse(res.text or "")
+    blocks = {}
+    work = []
+    for st in q.todo:
+        mechanical = st.item["checklist_name"] == MECH_ENV_CHECKLIST
+        if mechanical not in blocks:
+            blocks[mechanical] = evidence(
+                store, ref.id, graph, check, mechanical=mechanical
+            )
+        work.append(
+            {
+                "item": st.name,
+                "revisions": _revisions(store, ref, st, inputs),
+                "evidence": prompt(
+                    title=ref.title, st=st, evidence_text=blocks[mechanical]
+                ),
+            }
+        )
+    return work
+
+
+def verdict(store, ref, args):
+    name = args.get("item")
+    revisions = args.get("revisions")
+    if not isinstance(revisions, dict) or not isinstance(name, str) or not name:
+        raise BadInput("verdict requires an item name and its evidence revisions")
+    graph = store.pcb_graph(ref.id)
+    q = queue(store, ref.id, item=name)
+    for st in q.todo:
+        if st.item["checklist_name"] != revisions.get("checklist"):
+            continue
+        if revisions != _revisions(store, ref, st, input_revisions(store, graph)):
+            break
+        if not isinstance(args.get("answer"), dict):
+            raise BadInput(f"{name}: answer must be a verdict object")
+        try:
+            answer = parse(json.dumps(args["answer"]))
+        except ValueError as exc:
+            raise BadInput(f"{name}: {exc}") from exc
+        return record(
+            store,
+            ref.id,
+            checklist_id=st.item["checklist_id"],
+            st=st,
+            answer=answer,
+            revisions=revisions,
+            graph=graph,
+        )
+    raise BadInput(f"{name}: stale review evidence or item is no longer open")
 
 
 def record(
@@ -411,10 +434,10 @@ def record(
     answer: Answer,
     revisions: dict[str, Any],
     graph: dict[str, Any],
-    job_ref_id: int | None = None,
 ) -> str:
     """Write one answer as a machine verdict (``not checkable`` included).
-    Returns a one-line account for the job summary."""
+    Returns the result for this item."""
+    input_revs = revisions["inputs"]
     bridge = PcbBridge(host=store.host)
     anchors = [
         a
@@ -434,7 +457,7 @@ def record(
         factless = factless_parts(
             anchors,
             graph,
-            revisions,
+            input_revs,
             allow_generic=not (mechanical and st.name == "operating-temperature"),
         )
         if factless:
@@ -443,24 +466,22 @@ def record(
                 verdict="not_checkable",
                 reason=f"pass refused: no datasheet facts for {', '.join(factless)}",
             )
-    inputs = _consumed(answer, anchors, revisions, graph)
+    inputs = _consumed(answer, anchors, input_revs, graph)
     if mechanical and bridge is not None:
-        inputs[MECH_ENV_INPUT] = revisions[MECH_ENV_INPUT]
+        inputs[MECH_ENV_INPUT] = input_revs[MECH_ENV_INPUT]
     fp = bridge.fingerprint(store, ref_id, anchors).digest if bridge else None
     not_checkable = answer.verdict == "not_checkable"
     verdict = NOT_CHECKABLE if not_checkable else answer.verdict
     reason = answer.reason or ("evidence missing" if not_checkable else "")
     if mechanical and not_checkable and "not checkable (gr520329)" not in reason:
         reason = f"not checkable (gr520329): {reason}"
-    evidence_out: dict[str, Any] = {"reason": reason}
+    evidence_out: dict[str, Any] = {"reason": reason, "revisions": revisions}
     if not not_checkable:
         evidence_out["quote"] = answer.quote
     if answer.correction:
         # gr521605: a fail carries the smallest change that would make
         # the item pass — the fixing agent consumes it, never re-derives.
         evidence_out["correction"] = answer.correction
-    if job_ref_id is not None:
-        evidence_out["job"] = job_ref_id
     store.checklist_verdict_insert(
         target_ref_id=ref_id,
         checklist_id=checklist_id,
@@ -622,12 +643,10 @@ def factless_parts(
 __all__ = [
     "ANSWERS",
     "CHECKLIST",
-    "LLM_SOURCE",
     "MARGIN_INPUT",
     "REVIEWER",
     "Answer",
     "Queue",
-    "ask",
     "evidence",
     "factless_parts",
     "generic_passive",

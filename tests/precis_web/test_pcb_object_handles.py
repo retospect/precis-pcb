@@ -4,8 +4,6 @@ LLM router is stubbed."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pytest
 
 from tests._static import PCB_STATIC
@@ -29,8 +27,6 @@ def test_note_accepts_each_object_kind_handle(
 ) -> None:
     page, objs = _object_board(handler, page_edit, f"web_obj_{kind}")
     key = next(k for k, o in objs.items() if o["kind"] == kind)
-    seen = host.models.requests
-    host.models.answers.append(SimpleNamespace(text="Move R1 next to U1.", error=None))
     r = web_client.post(
         f"/pcb/web_obj_{kind}/note",
         json={"text": f"what is {key} for", "handles": [key]},
@@ -42,8 +38,11 @@ def test_note_accepts_each_object_kind_handle(
     )
     assert note["about"] == [key]
     # The model got the identity dict as the handle's context.
-    assert f"- {key} (object): " in seen[0]["prompt"]
-    assert repr(objs[key]["key"]) in seen[0]["prompt"]
+    evidence = handler.get(
+        id=page.design.slug, view="argue", args={"question": note["name"]}
+    ).body
+    assert f"- {key} (object): " in evidence
+    assert repr(objs[key]["key"]) in evidence
 
 
 def test_note_rejects_unknown_object_key(
@@ -54,7 +53,6 @@ def test_note_rejects_unknown_object_key(
     design,
 ) -> None:
     page, _ = _object_board(handler, page_edit, "web_obj_bad")
-    seen = host.models.requests
     bad = "via:99.0000:99.0000"
     r = web_client.post(
         "/pcb/web_obj_bad/note", json={"text": f"{bad} is wrong", "handles": [bad]}
@@ -62,7 +60,7 @@ def test_note_rejects_unknown_object_key(
     assert r.status_code == 400
     assert r.json()["unknown"] == [bad]
     assert "via:20.0000:5.0000" in r.json()["valid"]["objects"]
-    assert design(page.design.slug).notes == [] and seen == []
+    assert design(page.design.slug).notes == []
 
 
 def test_object_note_is_not_dangling_while_the_object_exists(
@@ -73,12 +71,14 @@ def test_object_note_is_not_dangling_while_the_object_exists(
 
     page, objs = _object_board(handler, page_edit, "web_obj_read")
     key = next(k for k, o in objs.items() if o["kind"] == "via")
-    page.pcb_note_insert(
-        page.ref_id,
-        name="q-a",
-        kind="question",
-        body="x",
-        about=[key, "via:0.0000:0.0000"],
+    handler.put(
+        id="web_obj_read",
+        args={
+            "op": "note",
+            "kind": "question",
+            "body": "x",
+            "about": [key, "via:0.0000:0.0000"],
+        },
     )
     page = page_edit("web_obj_read")
     (thread,) = _notes_ctx(page, page.get_ref(kind="pcb", id="web_obj_read"))["threads"]

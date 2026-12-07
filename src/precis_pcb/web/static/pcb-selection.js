@@ -9,10 +9,9 @@
   if (!manifestEl) return;
   const manifest = JSON.parse(manifestEl.textContent);
   const object = el('pcb-board-object'), choice = el('pcb-object-choice');
-  const form = el('design-chat-form'), hidden = el('pcb-chat-context');
   const identity = el('pcb-selection-identity'), status = el('pcb-selection-status');
   const factsBox = el('pcb-selection-facts');
-  const copy = el('pcb-copy-selection'), send = form.querySelector('button');
+  const copy = el('pcb-copy-selection');
   const toComponent = el('pcb-select-component'), toNet = el('pcb-select-net');
   const deselect = el('pcb-deselect');
   const thumb = el('pcb-selection-thumb');
@@ -235,11 +234,11 @@
     }
   };
   const clear = (message = 'Select a board object.') => {
-    selected = null; choice.value = ''; hidden.value = ''; identity.textContent = '';
+    selected = null; choice.value = ''; identity.textContent = '';
     factsBox.textContent = '';
     showPreview(null);
     showNav(null);
-    copy.disabled = send.disabled = toComponent.disabled = toNet.disabled =
+    copy.disabled = toComponent.disabled = toNet.disabled =
       deselect.disabled = true;
     status.textContent = message;
     highlight(null);
@@ -270,17 +269,14 @@
     showFacts(o);
     showPreview(o);
     showNav(o);
-    hidden.value = JSON.stringify({...manifest.context, selected: [o]});
-    copy.disabled = false; send.disabled = false; deselect.disabled = false;
+    copy.disabled = false; deselect.disabled = false;
     const instanceId = o.kind === 'pad' ? o.instance_id : (o.kind === 'silk' && o.anchor.kind === 'instance' ? o.anchor.instance_id : null);
     toComponent.disabled = instanceId == null || !catalogue.has(`instance:${instanceId}`);
     toComponent.dataset.target = instanceId == null ? '' : `instance:${instanceId}`;
     const netId = (o.kind === 'pad' || o.kind === 'via' || o.kind === 'track') ? o.net_id : null;
     toNet.disabled = netId == null || !catalogue.has(`net:${netId}`);
     toNet.dataset.target = netId == null ? '' : `net:${netId}`;
-    status.textContent = o.kind === 'instance'
-      ? `Selected ${o.refdes}. Changes require a proposal and explicit Apply.`
-      : `Selected ${label(o)}. Other objects are discussion-only; select the component to propose a move.`;
+    status.textContent = `Selected ${label(o)}.`;
     highlight(key);
     const handle = handleOf(o);
     if (handle) document.dispatchEvent(new CustomEvent('pcb-selection-attach', {detail: {handle}}));
@@ -375,7 +371,7 @@
   };
   // The schematic pane's clicks arrive here as the SAME board object —
   // pcb-crossprobe.js translates a schematic handle to this catalogue's
-  // key and asks for a normal select (panel, chat context, chips).
+  // key and asks for a normal select (panel and note chips).
   document.addEventListener('pcb-cross-select', (event) => {
     const key = event.detail && event.detail.key;
     if (key && catalogue.has(key)) select(key);
@@ -414,9 +410,6 @@
     if (!selected || !matchesRoot()) return;
     try { await navigator.clipboard.writeText(JSON.stringify(selected)); }
     catch (_) { status.textContent = 'Clipboard unavailable; select and copy the identity text.'; }
-  });
-  form.addEventListener('submit', (event) => {
-    if (!selected || !bound || !matchesRoot()) { event.preventDefault(); clear('Reload and select the shown object before Send.'); }
   });
   clear();
 })();

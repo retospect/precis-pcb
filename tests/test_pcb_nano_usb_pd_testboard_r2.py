@@ -268,7 +268,7 @@ def test_nano_headers_are_one_rigid_group_at_15_24mm() -> None:
 @pytest.mark.slow
 @pytest.mark.timeout(1740)  # CI worst 678s x2.5 for runner variance (gr503084)
 def test_nano_board_place_drc_baseline(
-    handler, records, run_queued_place, design
+    handler, records, run_place_work, design
 ) -> None:
     # The catalog footprints are the fixture's cache — seeded into the
     # test DB before the put so the catalog parts resolve to real pad
@@ -282,8 +282,8 @@ def test_nano_board_place_drc_baseline(
     assert ref is not None
 
     place_resp = handler.put(id=SLUG, args={"op": "place", "seed": SEED})
-    assert "enqueued" in place_resp.body
-    run_queued_place(ref.id)
+    assert "pcb_place" in place_resp.body
+    run_place_work(place_resp)
 
     # --- DRC ------------------------------------------------------------
     # Record first, then read the view: view='drc' reuses a recorded run

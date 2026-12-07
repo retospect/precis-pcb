@@ -74,13 +74,18 @@ def test_pcb_route_is_gone_from_the_job_type_registry() -> None:
     assert "pcb_route" not in known_job_types()
 
 
-def test_op_place_still_enqueues(handler, records) -> None:
-    """The one job op left: ``place`` mints a pcb_place job on the same
-    board the route op just refused."""
+def test_op_place_returns_work(handler, records) -> None:
+    from tests.host_fixtures import placement_work
+
     handler.put(id="retired-route", args=_DESIGN)
     ref = records.get_ref(kind="pcb", id="retired-route")
     assert ref is not None
 
-    handler.put(id="retired-route", args={"op": "place"})
+    work = placement_work(handler.put(id="retired-route", args={"op": "place"}))
+    assert work == {
+        "design": ref.slug,
+        "operation": "pcb_place",
+        "params": {"pcb_ref_id": ref.id},
+    }
     jobs = records.recent_refs(["job"], parent_id=ref.id, limit=None)
-    assert [job.meta["job_type"] for job in jobs] == ["pcb_place"]
+    assert jobs == []

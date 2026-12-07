@@ -11,7 +11,7 @@ once with the FastAPI app, after its own routers. It adds
 - the page scripts in ``static/``, served at ``/ext/pcb/``.
 
 The pages still use what the core's web app provides: its base layout and
-macros, the shared chat panel ``_design_chat.html.j2``, ``/static/viewport.js``
+macros, ``/static/viewport.js``
 and ``/static/pane-split.js``, and the helpers in ``precis_web.deps``.
 
 Nothing is imported at package import: ``precis_pcb.web.quest_board`` is also

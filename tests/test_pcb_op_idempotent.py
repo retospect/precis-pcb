@@ -36,33 +36,6 @@ _STACKUP = [
 ]
 
 
-def test_enqueued_op_twice_is_one_job(
-    handler, seed_board, records, design, host_snapshot
-):
-    slug = "idem2-place"
-    number = seed_board(slug, _DESIGN)
-    before = design(slug)
-    first = handler.put(id=slug, args={"op": "place"})
-    assert design(slug).stored == before.stored
-    (job,) = records.recent_refs(["job"], parent_id=number, limit=None)
-    assert f"created job ref_id={job.id} " in first.body
-    after_first = host_snapshot()
-    second = handler.put(id=slug, args={"op": "place"})
-    assert f"existing job ref_id={job.id} " in second.body
-    assert host_snapshot() == after_first
-
-    # A title edit changes the design revision but leaves placement inputs alone.
-    handler.put(id=slug, title="New title")
-    assert design(slug).revision() != before.revision()
-    assert (
-        f"existing job ref_id={job.id} "
-        in handler.put(id=slug, args={"op": "place"}).body
-    )
-    changed = handler.put(id=slug, args={"op": "place", "seed": 42})
-    assert "created job ref_id=" in changed.body
-    assert len(records.recent_refs(["job"], parent_id=number, limit=None)) == 2
-
-
 _INLINE: list[tuple[str, dict[str, Any]]] = [
     ("move", {"refdes": "A", "x": 3.0, "y": 4.0, "rot": 90}),
     ("move", {"refdes": "A", "fixed": "xy"}),

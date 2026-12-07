@@ -50,7 +50,7 @@ def _fanout(connections: list[dict[str, Any]]) -> dict[str, int]:
     reason="42 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
 def test_motor_power_board_place_seed(
-    handler, records, run_queued_place, seed: int
+    handler, records, run_place_work, seed: int
 ) -> None:
     """One test per seed, not one 5-seed loop — the same discipline the
     nano sweep uses (per-seed ids spread over the shards; a single test
@@ -69,8 +69,8 @@ def test_motor_power_board_place_seed(
 
     t0 = time.perf_counter()
     place_resp = handler.put(id=slug, args={"op": "place", "seed": seed})
-    assert "enqueued" in place_resp.body
-    run_queued_place(ref.id)
+    assert "pcb_place" in place_resp.body
+    run_place_work(place_resp)
     runtime_s = time.perf_counter() - t0
 
     # Routing is retired (gr515107): every fanout>=2 net stays 'unrouted'

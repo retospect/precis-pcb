@@ -58,7 +58,6 @@ def test_authoring_coverage():
             "batch_ref",
             "autoplace",
             "jobs",
-            "datasheets",
             "refused",
             "missing-pin",
             "duplicate-refdes",
@@ -129,15 +128,12 @@ def _compare(directory, case, records=None, *, catalog_seeds=None):
         calls[0]["args"]["run_job"] = meta["calls"][0]["args"]["run_job"]
     assert list(calls) == meta["calls"]
     host = _host(meta, records, catalog_seeds=catalog_seeds)
-    queue = Mock(wraps=host.jobs.queue)
-    host.jobs.queue = queue
     open_calls = []
     stamps = {}
     fixed_offset = None
     back_to = None
     for i, call in enumerate(calls, 1):
         key = (case.name, i)
-        queue.reset_mock()
         folder = meta.get("before", {}).get(str(i), back_to)
         if folder:
             # Restore the recorded input of this call without replacing the
@@ -216,35 +212,36 @@ def _compare(directory, case, records=None, *, catalog_seeds=None):
                         check[k] = stamps[check[k]]
                     for f in check["findings"]:
                         f["first_seen_at"] = stamps[f["first_seen_at"]]
-        jobs = []
-        want_jobs = []
-        if "jobs_after" in meta:
-            want_jobs = [
-                {
-                    **{
-                        k: j[k] for k in ("job_type", "parent_id", "params", "idem_key")
-                    },
-                    "executor": "claude_inproc"
-                    if j["job_type"] == "datasheet_facts"
-                    else "job_inproc",
-                }
-                for j in meta["jobs_after"][i - 1]
-            ]
-            requests = [c.kwargs for c in queue.call_args_list]
-            assert all(request in want_jobs for request in requests)
-            if key == ("017-repeat-datasheet-jobs", 2):
-                assert requests == want_jobs
-            jobs = host.jobs.queued
-            if "job_id" in fields:
-                (recorded,) = meta["jobs_after"][i - 1]
-                returned = host.jobs._answers[recorded["idem_key"]]
-                actual = actual.replace(
-                    f"job ref_id={returned.ref_id} ",
-                    f"job ref_id={recorded['ref_id']} ",
-                    1,
+        if case.name == "018-autoplace-job" and "enqueued" in expected:
+            assert "DEPRECATED" in actual
+            assert json.loads(actual.split("```json\n")[1].split("\n```")[0]) == {
+                "operation": "pcb_place",
+                "design": slug,
+                "params": meta["jobs_after"][i - 1][0]["params"],
+            }
+        else:
+            if "Datasheet work:" in actual or re.search(
+                r"^\d+ datasheet ", expected, re.M
+            ):
+                # The batch still needs these parts on every put, including a re-put.
+                numbers = sorted(
+                    {
+                        c["part"]
+                        for c in after["design.json"]["board"]["batch"]["components"]
+                        if re.fullmatch(r"C[0-9]+", c.get("part") or "")
+                    }
                 )
-        assert actual == expected
-        assert jobs == want_jobs
+                line = f"Datasheet work: {json.dumps(numbers)}\n"
+                if numbers:
+                    assert line in actual
+                    actual = actual.replace(line, "")
+                expected = re.sub(
+                    r"^\d+ datasheet (?:pull|facts extraction)\(s\) queued\n",
+                    "",
+                    expected,
+                    flags=re.M,
+                )
+            assert actual == expected
         if key in PUT_OPEN and records is None and got != after:
             # Bound the recorded difference to the generated electrode outlines.
             # Compare the rest of each pad, board, and every other document.

@@ -484,12 +484,7 @@ def test_datasheet_pull_fires_for_imported_c_numbers(
         "C1525",
         "C2892",
     ]
-    assert board.queue_datasheets(force=False)[0] == 2
-    keys = sorted(
-        j["idem_key"] for j in host.jobs.queued if j["job_type"] == "datasheet_pull"
-    )
-    assert keys == ["datasheet_pull:C1525", "datasheet_pull:C2892"]
-    assert board.queue_datasheets(force=False)[0] == 0
+    assert board.missing_datasheets() == ["C1525", "C2892"]
 
 
 def test_import_links_datasheets_the_store_already_has(
@@ -543,7 +538,10 @@ def test_import_links_datasheets_the_store_already_has(
     for lcsc in ("C1525", "C2892"):
         state = states[lcsc]
         assert state["datasheet"] == (ds.id, "ds-family"), lcsc
-    assert pending_pulls(result.slug) == []
+    assert pending_pulls(result.slug) == [
+        "C1525",
+        "C2892",
+    ]  # linked PDFs still need facts
 
 
 # ── part lookup (in-scope 1's last clause): mfr+MPN → C-number → parametric
@@ -579,7 +577,7 @@ def test_mpn_lookup_resolves_a_c_number_the_source_omitted(
     assert insts["U1"]["part"] == "C777001"
     assert insts["U1"]["part_meta"]["lcsc_source"] == "mfr"
     # The resolved number reaches the datasheet-pull trigger like a claimed one.
-    assert import_edit(result.slug).queue_datasheets(force=False)[0] == 1
+    assert import_edit(result.slug).missing_datasheets() == ["C777001"]
 
 
 def test_mpn_match_wins_over_a_stale_supplier_part(

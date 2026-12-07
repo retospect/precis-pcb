@@ -6,7 +6,7 @@ served board — route completion, DRC/ERC counts, datasheet-review verdicts,
 BOM coverage, fab readiness — plus the status of the quest's feature todos.
 The quest hub (``routes/refs.py::_quest_detail``) renders it in place of the
 frontier; the action buttons post to ``POST /pcb/{slug}/op``
-(``routes/pcb.py``), which queues the existing ops through the normal
+(``routes/pcb.py``), which submits the ops through the normal
 dispatch write path.
 
 Every section is read-only and isolated: one section's failure (a store

@@ -48,7 +48,6 @@ def _forbid_post_commit(pcb, monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("refused authoring attempted a provider or post-commit job")
 
-    monkeypatch.setattr(pcb, "_queue_datasheets", forbidden)
     monkeypatch.setattr("precis_pcb.handler.fetch_footprint", forbidden)
 
 

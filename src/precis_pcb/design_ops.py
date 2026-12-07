@@ -753,7 +753,7 @@ def history(store: DocumentStore, slug: str, *, limit: int = 20) -> str:
         if version.by is not None:
             parts.append(version.by)
         parts.append(f"version={version.revision}")
-        for key in ("before", "after", "turn", "check_stamps"):
+        for key in ("before", "after", "check_stamps"):
             if key in fact:
                 parts.append(f"{key}={canonical_json(fact[key])}")
         if index == 0:

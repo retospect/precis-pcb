@@ -5,19 +5,8 @@ with the delta against the board's previous run of the same phase. With
 ``record=True`` it also persists them under a fresh ``run_id`` (a
 ``pcb_drc_runs`` row even when clean); without, it writes nothing
 (gr491591). ``view='drc'``, ``view='check'``, ``view='gerber'``'s
-pre-flight and the ``pcb_review`` job all ask the SAME question through it.
-:func:`reuse` answers it from the last recorded run instead when that
-run's design-revision stamp still matches (gr496242) — opt-in per call
-site, so the worker's "run the check itself" rule is untouched.
-
-This was ``PcbHandler._drc_run`` and its helpers until Reto's 2026-10-16
-ruling (3a): ``pcb_review`` runs the check itself rather than trusting
-whichever check the caller last ran, and a worker may not import
-:mod:`precis.handlers` (the "workers import store and utils, never
-handlers" import-linter contract). The handler keeps one-line delegators
-(``_drc_run``, ``_build_ir``, ``_outline_from_features``, ``_drc_geometry``,
-``_drc_drills``, ``_drc_rule_inputs``, ``_design_phase``) so its other
-views and their tests call the same bodies.
+pre-flight and review evidence use the same check. :func:`reuse` reads a
+recorded run when its design revision still matches.
 """
 
 from __future__ import annotations
@@ -585,7 +574,7 @@ def record_run(
 
 #: The rules :func:`erc_findings` adds — the §1h ERC netlist rules,
 #: ``view='check'``'s ``erc=True`` superset over ``view='drc'``. Every
-#: recording path today (``op='check'``, ``pcb_review``) runs ``erc=True``,
+#: recording path today (``op='check'``) runs ``erc=True``,
 #: so a recorded run is always the superset; :func:`reuse` strips these
 #: for a caller that asked without them.
 ERC_RULES = frozenset(
@@ -765,8 +754,7 @@ def run(
     """One check-surface run over ``design`` (which must have a board):
     with ``record`` the findings persist under a fresh ``run_id`` (a
     ``pcb_drc_runs`` row even when clean) — only the explicit paths
-    pass it (``op='check'``, ``op='review'``; gr491591, Reto
-    2026-10-16) — plus the delta against the board's last recorded
+    pass it (``op='check'``) — plus the delta against the board's last recorded
     run (:func:`precis_pcb.drc.delta_against`, by ``finding_key``).
     ``None`` when there is nothing real to check — no realized copper
     and every placed pad a synthesized bound.

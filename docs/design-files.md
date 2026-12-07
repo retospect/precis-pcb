@@ -176,8 +176,7 @@ and which are allowed. In short:
   operation supplies `op`, `at`, `before` and `after`. The latter two are
   design revisions. Creation has `before: null`. A write that produces
   a design version also records `version`, the store digest of
-  `design.json`. Chat Apply adds `turn` (the proposing handle,
-  `<conversation slug>~<ord>`). The optional `check_stamps` maps each
+  `design.json`. Older lines can carry a proposing handle in `turn`. The optional `check_stamps` maps each
   affected run to its original `[for, routes]` stamps. A catalogue footprint
   replacement keeps its old check stale across undo. Log lines survive undo.
 - **`order.json`**: `form`, `jlc_order` (an object: what `op='order'`
@@ -192,7 +191,7 @@ Times are ISO 8601 with a zone offset.
 deletion, newest first. Version numbers start at 1. Each row gives the
 operation recorded for that occurrence of the digest, its time and its
 author where known, the full version digest, and its before and after design
-revisions, proposing turn and stale check stamps where recorded. The newest
+revisions and stale check stamps where recorded. The newest
 version is current. Publishing the mechanical profile, checking, adding a
 note or snapshot, and placing an order append log facts without creating
 a design version. Changing routes can create a version at the same design
@@ -599,15 +598,38 @@ row in `board` and are changed there.
 
 ## The PCB handler
 
-`PcbHandler(host=...)` requires a host and reads and writes each design through it
-(`precis_pcb.host`): every view of one design, every operation of `put`,
-and the verbs `delete` and `link`. A write loads the design, validates the change, and writes the documents and log as one
-unit, naming what it loaded. An unchanged batch or operation skips the
-document writes, including the change log. An applied proposal's
-`turn`, a recorded check and a note each count as a change even at the
-same design revision. The `place` job key uses the operation, the design
-number and the digest of the placement inputs and parameters. Repeating
-the request returns the existing job. A call without a host raises `BadInput`.
+PCB supplies `precis_pcb.host.NAMESPACE`. Its host gives it
+`documents(*, tx=None)` for that namespace, including the design numbers
+and search. A call without a host raises `BadInput`. The hub's store or
+job context supplies other records. PCB calls `part_ref_id(lcsc)` for a
+part's number and `get_ref(kind="part", id=number)` for its record.
+It reads selection decisions through `links_for` and `get_ref` and
+resolves linked datasheets through `fetch_refs_by_ids`. Where a link
+requires a new part record it calls `ensure_part_ref`.
+
+A write validates the loaded design and publishes the documents and log
+in one unit. An unchanged operation skips the write. A saved note and a
+recorded check each add a log line even at the same design revision.
+
+- `put op='place'` validates the request and returns a JSON block with
+  `operation="pcb_place"`, `design` (slug) and `params` (design number
+  and placement options). The coordinator submits that work.
+- `get view='review_items'` returns a JSON list of open judgments on
+  `pcb-tapeout` and applicable `pcb-mech-env`, each with `item`,
+  `evidence` and `revisions`. Evidence includes a read-only DRC/ERC check
+  on the loaded design. The coordinator gives each item a fresh
+  context. The reviewer is not the context that designed the board.
+  `put op='verdict'` accepts `item`, the returned `revisions` and an
+  `answer` object with `verdict`, `reason`, `quote`, `anchors` and
+  `inputs`. A fail requires `correction`. Stale evidence is refused by
+  item name. `put op='review'` renders the two calls.
+- `get view='argue' question=<name>` returns the open question with
+  its resolved handles, DRC findings, measures and part distances.
+  `put op='note'` takes `kind` (question or answer), `body`, optional
+  `re` (note name) and `about` (handles). It returns the new note name.
+- An authoring put lists the C-numbers missing a datasheet or extracted
+  facts. `put op='datasheets'` returns that list, including an empty
+  list when all parts have both.
 
 `put` with `op='mechanical'` publishes `<slug>/profile.json`
 and a `profile` log entry in one store unit. An identical document at the
@@ -661,9 +683,7 @@ What it does differently from the database:
   made on the database keeps the hashes it has.
 
 A job given a host finds its design by number and works on its documents.
-`pcb_review` writes a check under `checks/` and records its verdicts in
-the host's store. `pcb_argue` writes each answer to `notes.jsonl`. Both
-ask the host's model. `pcb_place` writes the poses and any slot assignment
+`pcb_place` writes the poses and any slot assignment
 together, then the routing result in its own unit. Each write names the
 design the job loaded or last wrote. The job reports through its context.
 Job dispatch requires a host on the context.
@@ -677,10 +697,10 @@ calls `quest_board_panel(store, live_servers, host=host)` and
 A page loads the board by slug. The host gives it the design's number.
 The workbench, schematic, board picture, hover, downloads and board panel
 read that design. The hover takes its source locations from `trace`.
-A saved question and its model answer each write one `note`, on opposite
-sides of the model call. A placement lock writes one `pin`. An import
-writes the board in one `put` and any calculated pours in a second
-`put`. Chat validates its move in memory. Apply writes one `move`.
+A saved question writes one `note`. The design chat and its Apply flow
+have been removed. Older log entries remain readable. A placement lock
+writes one `pin`. An import writes the board in one `put` and any
+calculated pours in a second `put`.
 Create, linked views and panel operations dispatch through the web runtime.
 
 - Each design holds its own rows. The cross-owner table checks have no document counterpart.
@@ -689,12 +709,7 @@ Create, linked views and panel operations dispatch through the web runtime.
 - Copper paints in export order. Selectable nets are numbered by name.
 - Locally calculated pour polygons and holes differ from the recorded coordinates by at most 2e-14 mm in the import case.
 - The inner Gerber ZIP includes its creation time and the order of the film geometry.
-- Note, import and turn times and job numbers come from their writers.
-- Conversation ownership uses the host's links. The records API supplies no lock on those links or the latest proposal during Apply.
-- The chat panel and Apply look up the proposing handle in the loaded
-  `log.jsonl` on every store. The panel
-  stops offering an applied proposal and Apply refuses it as "proposal
-  already applied". Undo keeps the original move in history.
+- Note and import times and job numbers come from their writers.
 - Caching a thumbnail through `update_ref` also stamps the part's update time.
 - The quest template prints a process-local dictionary address in the review count on both paths.
 
@@ -762,7 +777,7 @@ Differences for hooks on a migrated design include the following.
   directory (`design_ops`): the batch put, the pin and pad operations,
   `stackup`, `footprint`, `part`, `corner_nuts`, `order`, `review`, `fork`
   and the imports run in a handler given a host (see above). The topo
-  placer, every queued job and the move of a part a generator made need
+  placer, the placement operation and the move of a part a generator made need
   the database.
 - A lock held by an editor or by `git`. A writer that must not lose such a
   change passes the revision it read.

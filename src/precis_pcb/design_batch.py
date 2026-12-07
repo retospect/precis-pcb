@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import logging
 import math
 from collections import Counter, defaultdict
 from contextlib import ExitStack, nullcontext
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from mcp_dispatch_store import canonical_json
@@ -14,7 +12,6 @@ from mcp_dispatch_store import canonical_json
 from precis.errors import BadInput
 from precis.utils.callform import render_verb
 from precis.utils.link_tag_ops import apply_tag_ops
-from precis.vendor import datasheets
 from precis_pcb import (
     PRESET_SIDES,
     STACKUP_PRESETS,
@@ -22,7 +19,6 @@ from precis_pcb import (
     local,
     planes,
     rows,
-    run_record,
     stackup_preset,
 )
 from precis_pcb import catalog as pcb_catalog
@@ -40,7 +36,7 @@ from precis_pcb.design_files import (
     split_batch,
     write_design,
 )
-from precis_pcb.design_reader import EditReader, RecordsRequired
+from precis_pcb.design_reader import EditReader
 
 
 def _pcb_environment_meta(meta: dict[str, Any] | None) -> dict[str, Any]:
@@ -704,7 +700,6 @@ class BatchEdit(EditReader):
         reader = cls(
             design,
             ref_id,
-            host.catalog,
             records,
             documents,
         )
@@ -821,7 +816,7 @@ class BatchEdit(EditReader):
             and edge.dst_chunk_id is None
         }
         for number in numbers:
-            pid = self.catalog.record(number)
+            pid = self.part_ref_id(number)
             if pid is None and pcb_catalog.part(number) is not None:
                 pid = self._records("ensure_part_ref")(
                     number, set_by="system", conn=tx, uncatalogued_ok=True
@@ -845,61 +840,8 @@ class BatchEdit(EditReader):
                 src_ref_id=self.ref_id, dst_ref_id=pid, relation="contains", conn=tx
             )
 
-    def previous_placement(self, digest, idem_key, graph):
-        # The queue's worker text and a prior terminal outcome both belong to the host.
-        self._records("recent_heartbeats")
-        if self.before is None:
-            return None
-        jobs = sorted(
-            self._jobs(parent_id=self.ref_id), key=lambda j: j.id, reverse=True
-        )
-        for job in jobs:
-            meta = job.meta or {}
-            record = meta.get("run_record")
-            if not isinstance(record, dict):
-                continue
-            on_input = meta.get("idem_key") == idem_key
-            if not on_input and record.get("result_digest") != digest:
-                continue
-            if self._terminal(job):
-                matched = "input" if on_input else "result"
-                valid = run_record._validate(
-                    job.id,
-                    record,
-                    "place",
-                    matched,
-                    run_record.footprint_fingerprint(graph),
-                )
-                if valid is not None:
-                    return run_record.RunHit(job.id, valid, matched)
-        return None
-
-    def _jobs(self, **filters):
-        offset = 0
-        while True:
-            page = self._records("recent_refs")(
-                ["job"], limit=256, offset=offset, **filters
-            )
-            yield from page
-            if len(page) < 256:
-                return
-            offset += len(page)
-
-    def _terminal(self, job):
-        return any(
-            t.prefix == "STATUS" and t.value in run_record._TERMINAL
-            for t in self.tags_for(job.id)
-        )
-
-    def claiming_worker_live(self, minutes):
-        since = datetime.now(UTC) - timedelta(minutes=minutes)
-        return any(
-            h.ts > since and (h.meta or {}).get("boot_ids")
-            for h in self._records("recent_heartbeats")()
-        )
-
     def tx(self):
-        # A replay writes its poses and copper into this private batch.
+        # Stage edits in this batch until publication.
         return nullcontext()
 
     def pcb_set_pose(self, ref_id, poses, *, meta=None, conn):
@@ -920,83 +862,17 @@ class BatchEdit(EditReader):
         self.design.fixed_copper = [r for r in old if r.get("fixed_id") not in numbers]
         return len(old) - len(self.design.fixed_copper)
 
-    def queue_datasheets(self, *, force, numbers=None, parent_id=None):
-        if numbers is None:
-            numbers = self._numbers()
-        if parent_id is None:
-            parent_id = self.ref_id
-        if numbers:
-            self._records("recent_refs")
-        pending = set()
-        pulls = facts = 0
-        try:
-            states = self.part_datasheet_states(numbers)
-            for number, state in states.items():
-                if datasheets._needs_pull(state, force):
-                    q = self.host.jobs.queue(
-                        job_type=datasheets.JOB_TYPE,
-                        executor="job_inproc",
-                        parent_id=parent_id,
-                        params={"lcsc": number},
-                        idem_key=datasheets.idem_key(number),
-                    )
-                    pulls += not q.reused
-                    pending.add(number)
-        except RecordsRequired:
-            raise
-        except Exception:
-            logging.getLogger(__name__).warning(
-                "Could not queue datasheet pulls for %s", self.ref_id, exc_info=True
-            )
-        try:
-            states = self.part_datasheet_states(numbers)
-            if not states:
-                return pulls, facts
-            since = datetime.now(UTC) - timedelta(days=1)
-            today = sum(
-                1
-                for deleted in (False, True)
-                for j in self._jobs(deleted=deleted, updated_since=since)
-                if j.created_at >= since
-                and (j.meta or {}).get("job_type") == datasheets.FACTS_JOB_TYPE
-            )
-            other_pulls = None
-            for number, state in states.items():
-                if today + facts >= datasheets.FACTS_DAILY_LIMIT:
-                    break
-                if number not in pending and state["datasheet"] is None:
-                    if other_pulls is None:
-                        other_pulls = {
-                            (job.meta["params"] or {}).get("lcsc")
-                            for job in self._jobs()
-                            if (job.meta or {}).get("job_type") == datasheets.JOB_TYPE
-                            and isinstance(job.meta.get("params"), dict)
-                            and not self._terminal(job)
-                        }
-                    pending.update(other_pulls)
-                if number not in pending and state["datasheet"] is None:
-                    continue
-                pid = state["part_ref_id"]
-                part = self.get_ref(kind="part", id=pid) if pid is not None else None
-                if part and ((part.meta or {}).get("datasheet_facts") or {}).get(
-                    "extracted_at"
-                ):
-                    continue
-                q = self.host.jobs.queue(
-                    job_type=datasheets.FACTS_JOB_TYPE,
-                    executor="claude_inproc",
-                    parent_id=parent_id,
-                    params={"lcsc": number},
-                    idem_key=datasheets.facts_idem_key(number),
-                )
-                facts += not q.reused
-        except RecordsRequired:
-            raise
-        except Exception:
-            logging.getLogger(__name__).warning(
-                "Could not queue datasheet facts for %s", self.ref_id, exc_info=True
-            )
-        return pulls, facts
+    def missing_datasheets(self):
+        missing = []
+        numbers = [n for n in self._numbers() if pcb_catalog.lcsc_id(n) is not None]
+        for number, state in self.part_datasheet_states(numbers).items():
+            if state["datasheet"] is None:
+                missing.append(number)
+                continue
+            part = self.get_ref(kind="part", id=state["part_ref_id"])
+            if not ((part.meta or {}).get("datasheet_facts") or {}).get("extracted_at"):
+                missing.append(number)
+        return missing
 
     def pcb_apply(
         self,

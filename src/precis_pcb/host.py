@@ -1,33 +1,5 @@
-"""What the kind asks of its host once a design is documents.
-
-A design is documents in a store (:mod:`mcp_dispatch_store`), each named
-``<slug>/...``. Everything else the kind needs is the host's: the record of
-the design with its number, its tags, its links and the search, the part
-record numbers, the queue of jobs, the language models. This module says what
-the kind asks of each, as a Protocol. The host gives the objects; a test
-gives doubles (``tests/host_memory.py``).
-
-The kind keeps no record of a design beside the documents. The host keeps
-one, the thing, and learns of a design from the documents alone: the kind
-hands it :data:`NAMESPACE`, and after every unit of changes the host asks
-which design each changed document belongs to (``design_of``) and how that
-design is to be described (``describe``). A PCB is live while its
-``<slug>/design.json`` exists. The kind never writes the thing.
-
-The Protocols cover the design and what it is built from. Checklists, tags
-of todos and jobs, links between todos, job records, the chat transcript
-and a part's thumbnail stay with the host's own store. PCB reads parts
-from jlcparts and shares footprints through the document store.
-
-The files of a run are documents under ``<slug>/runs/<id>/``. The job
-writes ``run.json`` there with its outcome as its last document. A run
-without it is unfinished.
-
-The handler reads and writes a design through its host: the
-documents, part record numbers and the queue of jobs. Tags, links, events and
-the records of other kinds it still takes from the host's own store. The
-web pages and jobs use the same host. A job uses its documents
-and models and keeps its job record on the context.
+"""The host binds the PCB namespace to its document store. The hub and job
+context supply records for cross-kind links, part facts and checklists.
 """
 
 from __future__ import annotations
@@ -137,81 +109,8 @@ class Designs(DocumentStore, Things, Protocol):
 
 
 @runtime_checkable
-class Catalog(Protocol):
-    """Part record identities kept by the host."""
-
-    def record(self, number: str) -> int | None:
-        """The number of the part's own record, or None if it has none.
-        This call never makes a record."""
-        ...
-
-
-@runtime_checkable
-class Queued(Protocol):
-    """The text to show the caller and the number of the job's record.
-    ``reused`` is true when a job with that key was already there and
-    nothing was queued."""
-
-    body: str
-    ref_id: int
-    reused: bool
-
-
-@runtime_checkable
-class Jobs(Protocol):
-    """The queue of jobs."""
-
-    def queue(
-        self,
-        *,
-        job_type: str,
-        executor: str,
-        parent_id: int,
-        params: Mapping[str, Any],
-        idem_key: str,
-    ) -> Queued:
-        """Queue one job under the record ``parent_id``, for a design the
-        number :meth:`Things.thing` answers. A second request with the
-        same ``idem_key`` queues nothing."""
-        ...
-
-
-@runtime_checkable
-class Answer(Protocol):
-    """What a language model answered: the text, the data read from it,
-    and the error when the question failed."""
-
-    text: str
-    data: Any
-    error: str | None
-
-
-@runtime_checkable
-class Models(Protocol):
-    """The language models."""
-
-    def ask(
-        self,
-        *,
-        tier: str,
-        source: str,
-        prompt: str,
-        ref_id: int | None = None,
-        **options: Any,
-    ) -> Answer:
-        """One question to a language model. ``tier`` says how strong a
-        model, ``source`` what asks; the spend is booked on ``source`` and
-        on ``ref_id``."""
-        ...
-
-
-@runtime_checkable
 class Host(Protocol):
     """Everything the kind asks of its host."""
-
-    catalog: Catalog
-    jobs: Jobs
-    models: Models
 
     def documents(self, *, tx: Any = None) -> Designs:
         """The documents of this namespace. The author of a write is who

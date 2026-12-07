@@ -182,7 +182,7 @@ limit (its goal), the measured centre or pad-centre gap and the residual.
 
 ## How measures interact with placement
 
-The production anneal (the enqueued `op='place'` job, and `op='route'`'s
+The production anneal (the coordinator-submitted `pcb_place` job, and `op='route'`'s
 re-place pass) prices each `soft`/`hard` proximity, separation & align measure as
 a cost term: zero when satisfied, growing linearly with violation-mm, with
 `hard` weighted ~40× `soft`. So measures **steer** the layout, they don't

@@ -347,7 +347,7 @@ class PcbBridge:
             from precis.vendor.datasheet_facts import facts_revision
 
             number = name[len("part:") :].strip().upper()
-            part_ref_id = self.host.catalog.record(number)
+            part_ref_id = store.part_ref_id(number)
             return 0 if part_ref_id is None else facts_revision(store, part_ref_id)
         return _current_input_revisions().get(name)
 

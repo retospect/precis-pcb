@@ -6,7 +6,6 @@ from typing import Any
 
 import pytest
 
-from precis.vendor import datasheets as pcb_datasheets
 from precis.workers.job_types import datasheet_pull as dp
 from precis_pcb import catalog
 
@@ -103,45 +102,16 @@ def no_jlc(monkeypatch):
     return fake
 
 
-def _jobs(host):
-    return [
-        (job["params"]["lcsc"], job["idem_key"])
-        for job in host.jobs.queued
-        if job["job_type"] == "datasheet_pull"
-    ]
+def test_put_lists_missing_numbers_and_repeats_until_complete(handler, pending_pulls):
+    for _ in range(2):
+        response = handler.put(id="b1", args=_design("C25900", "C1525", "C25900"))
+        assert 'Datasheet work: ["C1525", "C25900"]' in response.body
+        assert pending_pulls("b1") == ["C1525", "C25900"]
 
 
-# ── trigger ──────────────────────────────────────────────────────────
-
-
-def test_put_enqueues_one_pull_per_c_number_and_a_reput_none(handler, host):
-    resp = handler.put(id="b1", args=_design("C25900", "C1525", "C25900"))
-    assert "2 datasheet pull(s) queued" in resp.body
-    assert _jobs(host) == [
-        ("C1525", "datasheet_pull:C1525"),
-        ("C25900", "datasheet_pull:C25900"),
-    ]
-    again = handler.put(id="b1", args=_design("C25900", "C1525", "C25900"))
-    assert "datasheet pull" not in again.body
-    assert len(_jobs(host)) == 2
-
-
-def test_component_without_c_number_enqueues_nothing(handler, host):
-    resp = handler.put(id="b2", args=_design(None, None))
-    assert "datasheet pull" not in resp.body
-    assert _jobs(host) == []
-
-
-def test_recorded_attempt_or_linked_datasheet_is_not_pending(
-    handler, records, no_jlc, pending_pulls
-):
-    resp = handler.put(id="b3", args=_design("C25900"))
-    assert "1 datasheet pull(s) queued" in resp.body
-    assert pending_pulls("b3") == ["C25900"]
-    dp.pull(records, "C25900")  # no creds, no row: recorded no_url
-    assert pending_pulls("b3") == []
-    # force re-queues a FAILED pull only
-    assert pending_pulls("b3", force=True) == ["C25900"]
+def test_component_without_c_number_needs_no_datasheet(handler, pending_pulls):
+    handler.put(id="b2", args=_design(None, None))
+    assert pending_pulls("b2") == []
 
 
 def test_link_known_links_a_sheet_the_store_already_has(
@@ -165,7 +135,7 @@ def test_link_known_links_a_sheet_the_store_already_has(
         ds.id,
         "ds-fam",
     )
-    assert pending_pulls("b5") == []
+    assert pending_pulls("b5") == ["C25900"]
     # idempotent — a second link_known adds nothing
     assert import_edit("b5").link_known() == 0
     # … and the meta.part_lcsc path covers a sheet pulled under this C-no
@@ -184,49 +154,7 @@ def test_link_known_links_a_sheet_the_store_already_has(
     )
 
 
-def test_op_datasheets_force_requeues_failed_pull(handler, records, no_jlc):
-    dp.pull(records, "C25900")  # a failed attempt predates this design
-    handler.put(id="b4", args=_design("C25900"))
-    plain = handler.put(id="b4", args={"op": "datasheets"})
-    assert "0 datasheet pull(s) queued" in plain.body
-    forced = handler.put(id="b4", args={"op": "datasheets", "force": True})
-    assert "1 datasheet pull(s) queued" in forced.body
-
-
 def test_bom_export_lists_datasheet_state(handler, tmp_path):
     handler.put(id="b5", args=_design("C25900"))
     out = handler.get(id="b5", view="bom", args={"dir": str(tmp_path)})
     assert "C25900: queued" in out.body
-
-
-def test_transient_failures_retry_after_a_day_permanent_ones_do_not(
-    handler, records, seed_parts, pending_pulls
-):
-    from datetime import UTC, datetime, timedelta
-
-    handler.put(id="b6", args=_design("C1111", "C2222", "C3333"))
-    old = (datetime.now(UTC) - timedelta(hours=25)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    fresh = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    seed_parts([_catalog_row(n, None) for n in (1111, 2222, 3333)])
-    for lcsc, reason, at in (
-        ("C1111", "http_503", old),
-        ("C2222", "not_pdf", old),
-        ("C3333", "jlc_api_error:500", fresh),
-    ):
-        pid = records.ensure_part_ref(lcsc)
-        records.update_ref(
-            pid,
-            meta_patch={
-                "datasheet_pull": {"status": "failed", "reason": reason, "at": at}
-            },
-        )
-    assert pending_pulls("b6") == ["C1111"]
-    assert pending_pulls("b6", force=True) == [
-        "C1111",
-        "C2222",
-        "C3333",
-    ]
-    for r in ("http_429", "fetch_error:ReadError", "fetch_timeout", "jlc_api_error:X"):
-        assert pcb_datasheets.is_transient(r)
-    for r in ("no_url", "http_404", "too_large", "fetch_refused", "ingest_empty"):
-        assert not pcb_datasheets.is_transient(r)

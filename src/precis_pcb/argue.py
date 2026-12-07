@@ -1,11 +1,11 @@
-"""Argue with a pcb design: handle grammar, resolution, the LLM turn.
+"""Argue with a pcb design: handle grammar, evidence and notes.
 
 me690151 (Reto, 2026-09-15): one text box
 on the board page accumulates *handles* as the user clicks the render —
 "this pad, not that one" typed in the user's own sentence order, in a
 form an agent resolves without guessing. This module is the kind-side
 half: what a handle is, how it resolves against the stored board, and
-how the argument is put to the model. The web route
+how a coordinator reads the evidence for a question. The web route
 (:mod:`precis_pcb.web.routes`) and the fab renderer
 (:func:`precis_pcb.gerber_view.render_fab_svg`, which stamps the same
 grammar onto its elements as ``data-handle``) both lean on it.
@@ -33,19 +33,7 @@ note's ``about`` is name-keyed text resolved at read time, se_notes'
 rule: a part retired after the argument reads as a dangling-anchor
 report, never an error (:func:`dangling`).
 
-**The LLM turn.** :func:`ask` hands the argument to
-:func:`precis.utils.llm.router.route` on the MEDIUM tier with the
-resolved context for every handle (instance row + pins + nets +
-neighbours for a part; the pin's own net and neighbours for a pad; the
-member list for a net) and the design's vitals. The reply is stored as
-an ``answer`` note (``origin='proposed'``) re the question, anchored to
-the same handles. The question is stored FIRST and verbatim — a model
-outage degrades to "recorded, unanswered", never to a lost argument.
-:func:`act` is the job-side twin (``pcb_argue``, slice 2): the same call
-with the gr335242 playbook prepended and a machinery-evidence block the
-job computed (DRC findings, part-pair distances, measure verdicts), so
-an interference concern is answered with numbers and a verification
-question gets an honest "not modelled" instead of a guess.
+The coordinator reads the resolved evidence and returns an answer note.
 """
 
 from __future__ import annotations
@@ -53,11 +41,12 @@ from __future__ import annotations
 import collections
 import re
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
+from precis.errors import BadInput
 from precis_pcb.handles import net_handle as net_handle
 from precis_pcb.handles import pad_handle as pad_handle
-from precis_pcb.host import Models
 
 #: Candidate-handle tokenizer. Prefixed forms take everything up to
 #: whitespace (net names carry ``/``, ``+``, ``-``); bare forms are an
@@ -71,11 +60,6 @@ OBJECT_PREFIXES = ("via", "silk", "outline", "fiducial")
 
 #: Valid ``feature:`` suffixes — ``pcb_features.ftype``'s vocabulary.
 FEATURE_TYPES = ("mounting_hole", "fiducial", "testpoint", "keepout", "outline")
-
-#: Where the answer comes from, and the cap one argument may cost.
-LLM_SOURCE = "pcb-argue"
-LLM_MAX_USD = 0.25
-LLM_TIMEOUT_S = 90.0
 
 
 @dataclass
@@ -236,51 +220,9 @@ def _pin_context(store: Any, ref_id: int, refdes: str, pin: str) -> dict[str, An
     return {"refdes": refdes, "pin": row}
 
 
-_PROMPT = """\
-You are reviewing a printed-circuit-board design named {title!r} with a \
-human who is arguing with it. The human names parts, pads and nets by \
-HANDLE: REFDES (a part), REFDES.PIN (one pad), net:NAME (a net), \
-feature:TYPE (board features), and the board viewer's selection keys for \
-objects with no name: via:X:Y (a VIA), silk:LAYER:ROLE:REFDES (a SILK \
-label), outline:N (an OUTLINE segment), fiducial:N (a FIDUCIAL). Every handle in the argument is listed \
-below with what the design database says about it. Rely on that context \
-and the vitals; do not invent parts, pins, nets or numbers that are not \
-in it.
-
-Design vitals:
-{vitals}
-
-Handles and their context:
-{context}
-
-The argument:
-{text}
-
-Answer in plain prose, at most 200 words, naming handles exactly as \
-given. If it is a change request, say concretely what should change \
-(which handle, what edit) and what it would affect. If it is a \
-geometry or interference concern, say which check settles it and what \
-the context already shows. If it is a question the context cannot \
-settle, say so plainly — never guess a yes.
-"""
-
-
-def prompt(
-    *, title: str, text: str, resolved: list[Resolved], vitals: dict[str, Any]
-) -> str:
-    ctx = (
-        "\n".join(f"- {r.handle} ({r.kind}): {r.context!r}" for r in resolved)
-        or "- (none — a whole-design argument)"
-    )
-    vit = "\n".join(f"- {k}: {v!r}" for k, v in vitals.items()) or "- (none)"
-    return _PROMPT.format(title=title, vitals=vit, context=ctx, text=text)
-
-
 def vitals(store: Any, ref_id: int) -> dict[str, Any]:
     """The numbers a reader wants above the pictures: part/net counts,
-    route status, and the latest persisted DRC error tally — one block,
-    shared by the board page's inline answer and the ``pcb_argue`` job so
-    the two never quote different vitals at the same design."""
+    route status, and the latest persisted DRC error tally."""
     design = store.pcb_load(ref_id)
     run_id, findings = store.pcb_drc_findings_latest(ref_id)
     drc = collections.Counter(
@@ -295,42 +237,6 @@ def vitals(store: Any, ref_id: int) -> dict[str, Any]:
         "route_status": design.get("route_status") or {},
         "drc": "stale, re-check" if stale else dict(sorted(drc.items())),
     }
-
-
-def _route_call(prompt_text: str, ref_id: int | None, models: Models) -> str:
-    """One MEDIUM-tier call; the model's prose answer. Raises on transport
-    failure or an empty reply — the caller degrades, this never does."""
-    from precis.utils.llm.router import Tier
-
-    res = models.ask(
-        tier=Tier.MEDIUM,
-        source=LLM_SOURCE,
-        prompt=prompt_text,
-        max_usd=LLM_MAX_USD,
-        timeout_s=LLM_TIMEOUT_S,
-        ref_id=ref_id,
-    )
-    if res.error:
-        raise RuntimeError(res.error)
-    answer = (res.text or "").strip()
-    if not answer:
-        raise RuntimeError("the model returned no answer")
-    return answer
-
-
-def ask(
-    *,
-    title: str,
-    text: str,
-    resolved: list[Resolved],
-    vitals: dict[str, Any],
-    ref_id: int | None = None,
-    models: Models,
-) -> str:
-    """The inline answer (POST /pcb/{slug}/note): one MEDIUM-tier call."""
-    return _route_call(
-        prompt(title=title, text=text, resolved=resolved, vitals=vitals), ref_id, models
-    )
 
 
 _ACT_PROMPT = """\
@@ -399,31 +305,6 @@ def act_prompt(
     )
 
 
-def act(
-    *,
-    title: str,
-    text: str,
-    resolved: list[Resolved],
-    vitals: dict[str, Any],
-    evidence: list[str],
-    ref_id: int | None = None,
-    models: Models,
-) -> str:
-    """The job-side answer (``pcb_argue`` job): the gr335242 playbook
-    prompt + the machinery's numbers, one MEDIUM-tier call."""
-    return _route_call(
-        act_prompt(
-            title=title,
-            text=text,
-            resolved=resolved,
-            vitals=vitals,
-            evidence=evidence,
-        ),
-        ref_id,
-        models,
-    )
-
-
 def note_name(kind: str, text: str, taken: set[str]) -> str:
     """A short, unique, readable ledger name: ``q-``/``a-``/``d-`` prefix
     + the first few words, deduped with a numeric suffix (the se web
@@ -442,10 +323,9 @@ __all__ = [
     "HANDLE_RE",
     "OBJECT_PREFIXES",
     "Resolved",
-    "act",
     "act_prompt",
     "all_handles",
-    "ask",
+    "append_note",
     "candidates",
     "classify",
     "dangling",
@@ -456,7 +336,34 @@ __all__ = [
     "net_handle",
     "note_name",
     "pad_handle",
-    "prompt",
     "resolve",
     "vitals",
 ]
+
+
+def append_note(store, args):
+    kind = args.get("kind")
+    body = args.get("body")
+    about = args.get("about", [])
+    reply_to = args.get("re")
+    if kind not in ("question", "answer"):
+        raise BadInput("note kind must be 'question' or 'answer'")
+    if not isinstance(body, str) or not body.strip():
+        raise BadInput("note body must be nonempty text")
+    if not isinstance(about, list) or not all(isinstance(h, str) for h in about):
+        raise BadInput("note about must be a list of handles")
+    if reply_to is not None and not isinstance(reply_to, str):
+        raise BadInput("note re must be a note name")
+    name = note_name(kind, body, {row["name"] for row in store.design.notes})
+    store.design.notes.append(
+        dict(
+            name=name,
+            kind=kind,
+            body=body,
+            re=reply_to,
+            about=about,
+            origin="proposed" if kind == "answer" else "user",
+            at=datetime.now(UTC).isoformat(),
+        )
+    )
+    return name

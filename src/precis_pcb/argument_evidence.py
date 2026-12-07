@@ -1,57 +1,4 @@
-"""``pcb_argue`` job_type — the LLM acts on a design's open arguments.
-
-me690151 slice 2, following gr335242 comment
-1's playbook: an argument note is an instruction, not just a record — "so
-the llm can fix problems". This job reads the open argument notes on ONE
-pcb design (:func:`precis.utils.notes.open_questions` over
-``pcb_notes_list`` is the work queue),
-resolves each question's anchors through :mod:`precis_pcb.argue` — the
-same grammar/resolver the board page's ``POST /pcb/{slug}/note`` uses,
-typed and clicked handles alike — runs the real machinery once, and
-answers each question in place: one ``answer`` note per question,
-``re=`` its name, anchored to the same handles, ``origin='proposed'`` —
-so the argument thread lives on the design.
-
-The playbook, verbatim:
-
-* **change request** → propose the edit (``origin='proposed'``, human
-  accepts — the job changes nothing itself);
-* **interference/geometry concern** → run the real machinery and answer
-  with numbers. Here: one fresh placement DRC run
-  (:func:`precis_pcb.session.placement_drc_findings` — pad/copper
-  clearance, via keep-outs, courtyard overlap, outline containment, the
-  same check the place/route jobs gate on), the LAST persisted full
-  geometric DRC run (:meth:`Store.pcb_drc_findings_latest` — what
-  ``op='check'`` most recently recorded over routed copper, named by its
-  run_id so the answer can say how fresh it is), the authored measures'
-  verdicts (:func:`precis_pcb.eyes.evaluate_measures`), and
-  centre-to-centre distances between every pair of parts the argument
-  names (:func:`precis_pcb.eyes.proximity`);
-* **verification question** → answer from that evidence and say HONESTLY
-  when the question exceeds it, naming the backlog item it waits on —
-  never a confabulated yes (the ``act_prompt`` carries the instruction;
-  a machinery run that could not answer the question is itself reported
-  as evidence, so "not checked" is a sayable answer).
-
-The selection catalogue the object handles (``via:x:y``, ``silk:...``,
-``outline:N``, ``fiducial:N``) resolve against is built through
-:func:`precis_pcb.selectables.build` over a model assembled the same way
-the renders build theirs — :func:`precis_pcb.realize.pads_for_ir` pads +
-:func:`precis_pcb.furniture.board_furniture` furniture, not a second
-recipe. That discipline is why the furniture assembly lives in
-``precis_pcb``: the workers->handlers layering contract (ship gate) keeps
-this module off ``precis_pcb.handler``.
-
-Runs under ``job_inproc`` (bounded in-proc — ``params.limit`` caps the
-open questions one run answers, the ``embed_batch`` self-limit
-discipline). The model call goes through the router in-process
-(:data:`precis_pcb.argue.LLM_SOURCE`, MEDIUM tier) — the same call the
-board page's inline answer makes, never a ``claude -p`` subprocess, so
-``claude_inproc``'s ``claude_bin`` requirement does not apply.
-``put(kind='job', job_type='pcb_argue', parent_id=<pcb ref>)`` is the
-mint door (pcb is a compute-lane parent kind); the web box answers
-inline instead and never mints this job.
-"""
+"""Resolve one open question against the board, its measures and DRC evidence."""
 
 from __future__ import annotations
 
@@ -59,13 +6,10 @@ import logging
 import re
 from datetime import UTC, datetime
 from itertools import combinations
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from mcp_dispatch_store import RevisionConflict
-
+from precis.errors import BadInput
 from precis.utils.notes import NoteSpec, open_questions
-from precis.workers.job_types import JobTypeSpec
-from precis.workers.registry import ServiceKind, ServiceSpec
 from precis_pcb import argue
 from precis_pcb import check_run as pcb_check_run
 from precis_pcb import eyes as pcb_eyes
@@ -74,44 +18,8 @@ from precis_pcb import resolved as pcb_resolved
 from precis_pcb import selectables as pcb_selectables
 from precis_pcb import session as pcb_session
 from precis_pcb.design_jobs import JobEdit, selectable_rows
-from precis_pcb.host import require_host
-from precis_pcb.job_types import _changed, _job_store
-
-if TYPE_CHECKING:
-    from precis.workers.executors._context import DispatchContext
 
 log = logging.getLogger(__name__)
-
-PARAMS_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "pcb_ref_id": {"type": "integer"},
-        # Bounded: the run answers at most `limit` open questions per
-        # claim (one MEDIUM-tier call each) — job_inproc's self-limit
-        # rule (embed_batch's params.limit is the precedent).
-        "limit": {"type": "integer", "minimum": 1, "maximum": 50},
-        # Answer one named question only (retry a single argument).
-        "question": {"type": "string", "minLength": 1},
-    },
-    "required": ["pcb_ref_id"],
-    "additionalProperties": False,
-}
-
-COMPATIBLE_EXECUTORS = frozenset({"job_inproc"})
-#: Nothing reserved: the model call is router-capped per call (MEDIUM
-#: tier), the same reason derived_drain declares no executor slot.
-REQUIRES: frozenset[str] = frozenset()
-
-DESCRIPTION = (
-    "Answer a pcb design's open argument notes in place — resolve each "
-    "question's handles, run the real machinery (fresh placement DRC + "
-    "the last full run + measures + part-pair distances), store an "
-    "'answer' note re each."
-)
-
-#: ``params.limit`` default — one run answers a handful of arguments,
-#: never a backlog of hundreds in one claim.
-_DEFAULT_LIMIT = 10
 
 #: Per-question evidence cap on DRC lines — a flooded evidence block
 #: dilutes the one finding the argument is about.
@@ -229,7 +137,7 @@ def _catalogue(
         }
         tables = selectable_rows(design)
     except Exception as exc:
-        log.warning("pcb_argue: object catalogue failed for %s: %s", slug, exc)
+        log.warning("argue: object catalogue failed for %s: %s", slug, exc)
         return {}
     objects = pcb_selectables.build(
         model,
@@ -452,23 +360,9 @@ def _evidence(
     return out
 
 
-def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
-    require_host(getattr(ctx, "host", None))
-    params = dict(ctx.meta.get("params") or {})
-    pcb_ref_id = int(params["pcb_ref_id"])
-    limit = int(params.get("limit") or _DEFAULT_LIMIT)
-    only = str(params.get("question") or "").strip() or None
-
-    store = _job_store(ctx, pcb_ref_id)
-    ref = store.get_ref(kind="pcb", id=pcb_ref_id) if store is not None else None
-    if ref is None:
-        ctx.record_failure(
-            f"pcb_argue: no pcb design ref_id={pcb_ref_id}",
-            failure_class="infra",
-        )
-        return
-    slug = str(ref.slug or pcb_ref_id)
-    title = str(ref.title or slug)
+def question_evidence(store: JobEdit, ref, question):
+    pcb_ref_id = ref.id
+    slug = ref.slug
     design = store.pcb_load(pcb_ref_id)
     # The effective netlist (Slice 7): the latest resolved snapshot
     # over the authored graph, as every pcb reader builds from.
@@ -490,25 +384,11 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
         for r in store.pcb_notes_list(pcb_ref_id)
     ]
     questions = open_questions(notes)
-    if only is not None:
-        questions = [q for q in questions if q.name == only]
-        if not questions:
-            ctx.record_failure(
-                f"pcb_argue: {slug} has no open question named {only!r}",
-                failure_class="infra",
-            )
-            return
-    questions = questions[:limit]
-    if not questions:
-        ctx.append_chunk("job_summary", f"{slug}: no open argument questions\n")
-        return
-
-    # Shared board inputs, once — the catalogue (only when an object
-    # handle is in play) and the machinery both read them.
+    q = next((q for q in questions if q.name == question), None)
+    if q is None:
+        raise BadInput(f"{slug} has no open question named {question!r}")
     inp = _board_inputs(store, pcb_ref_id, design, graph)
-    pending = {h for q in questions for h in q.about} | {
-        h for q in questions for h in argue.candidates(q.body)
-    }
+    pending = [*q.about, *argue.candidates(q.body)]
     objects = (
         _catalogue(store, pcb_ref_id, slug, design, inp)
         if any(argue.is_object_handle(h) for h in pending)
@@ -525,105 +405,19 @@ def _dispatch(ctx: DispatchContext, spec: JobTypeSpec) -> None:
     )
     vitals = argue.vitals(store, pcb_ref_id)
 
-    taken = {n.name for n in notes}
-    answered = 0
-    failures: list[str] = []
-    for q in questions:
-        about = list(q.about) + [
-            h
-            for h in argue.handles_in(q.body, store, pcb_ref_id, objects)
-            if h not in q.about
-        ]
-        resolved, _unknown = argue.resolve(store, pcb_ref_id, about, objects)
-        evidence = _evidence(
-            about, resolved, findings, graph, verdicts, machinery_notes
-        )
-        try:
-            answer = argue.act(
-                title=title,
-                text=q.body,
-                resolved=resolved,
-                vitals=vitals,
-                evidence=evidence,
-                ref_id=pcb_ref_id,
-                models=store.host.models,
-            )
-        except Exception as exc:
-            # Same degrade as the web route: the question is on record,
-            # the answer is not — one model failure never sinks the run.
-            log.warning("pcb_argue: model call failed for %s on %s", q.name, slug)
-            failures.append(f"{q.name}: {exc}")
-            ctx.append_chunk(
-                "job_event", f"pcb_argue: model call failed for {q.name}: {exc!r}"
-            )
-            continue
-        a_name = argue.note_name("answer", answer, taken)
-        taken.add(a_name)
-        try:
-            store.pcb_note_insert(
-                pcb_ref_id,
-                name=a_name,
-                kind="answer",
-                body=answer,
-                re=q.name,
-                about=about,
-                origin="proposed",
-            )
-        except RevisionConflict:
-            _changed(ctx, store, "pcb_argue", "infra")
-            return
-        answered += 1
-
-    if not answered:
-        ctx.record_failure(
-            f"pcb_argue: every model call failed on {slug} "
-            f"({len(failures)}): {'; '.join(failures[:3])}",
-            failure_class="infra",
-        )
-        return
-    unanswered = (
-        f"; {len(failures)} unanswered (model failure): " + "; ".join(failures[:3])
-        if failures
-        else ""
+    about = list(q.about) + [
+        h
+        for h in argue.handles_in(q.body, store, pcb_ref_id, objects)
+        if h not in q.about
+    ]
+    resolved, unknown = argue.resolve(store, pcb_ref_id, about, objects)
+    evidence = _evidence(about, resolved, findings, graph, verdicts, machinery_notes)
+    if unknown:
+        evidence.append("Unresolved handles: " + ", ".join(unknown))
+    return argue.act_prompt(
+        title=ref.title,
+        text=q.body,
+        resolved=resolved,
+        vitals=vitals,
+        evidence=evidence,
     )
-    ctx.append_chunk(
-        "job_summary",
-        f"{slug}: answered {answered} open argument question(s){unanswered} — "
-        "each landed as an 'answer' note re its question, origin='proposed'\n",
-    )
-
-
-def _run(*_a: Any, **_k: Any) -> Any:
-    raise NotImplementedError("pcb_argue runs via dispatch(), not run()")
-
-
-SPEC = JobTypeSpec(
-    name="pcb_argue",
-    params_schema=PARAMS_SCHEMA,
-    compatible_executors=COMPATIBLE_EXECUTORS,
-    requires=REQUIRES,
-    description=DESCRIPTION,
-    run=_run,
-    dispatch=_dispatch,
-    # The row precis-mcp's factory console and cost lines read. The job
-    # spends model budget under the cost source ``pcb-argue``.
-    service=ServiceSpec(
-        name="pcb_argue",
-        label="PCB argue (job)",
-        category="jobs",
-        kind=ServiceKind.JOB,
-        uses_model=True,
-        cost_sources=("pcb-argue",),
-        one_line="Answer a pcb design's open argument notes in place — "
-        'minted by create {"path": "job/put", "job_type": "pcb_argue", '
-        '"parent_id": "<pcb>"}.',
-        doc_skill="precis-pcb-help",
-    ),
-)
-
-
-def load() -> JobTypeSpec:
-    return SPEC
-
-
-__all__ = ["SPEC", "load"]

@@ -1,13 +1,4 @@
-"""``pcb_place`` job_type — the enqueued, out-of-line half of ``op='place'``
-(the retired pcb-guided-place-route spec — "Tool surface" + Slice 10).
-
-Heavy compute (the annealer, measured at ~880 moves/s on a synthetic 30-
-component board — minutes, not milliseconds) must never run inline in an
-MCP tool call, the same thread-pool-starvation lesson
-``docs/backlog/precis-mcp-fleet-concurrency-limit`` (memory) already
-learned the hard way. ``PcbHandler.put(args={'op': 'place', ...})`` only
-ever mints one of these; this module is where ``optimize.py`` actually
-runs.
+"""The coordinator runs ``pcb_place`` with the parameters returned by ``op='place'``.
 
 Placement-only: restricts the move schedule to
 ``TRANSLATE``/``ROTATE``/``SWAP`` for the WHOLE run (no topology/layer/
@@ -110,7 +101,7 @@ REQUIRES: frozenset[str] = frozenset()
 
 DESCRIPTION = (
     "Placement-only anneal (translate/rotate/swap) over a pcb design's "
-    'current graph — the enqueued half of create {"path": "pcb/put", "op": "place"}.'
+    'current graph — the operation returned by create {"path": "pcb/put", "op": "place"}.'
 )
 
 _DEFAULT_ITERS = PLACE_ITERS
@@ -1700,8 +1691,7 @@ def _place(ctx, store: JobEdit | None, params, pcb_ref_id):
     # SAME netlist the route stage realizes copper for. A topo run
     # releases the previous topo run's flex-slot bindings first — it
     # re-solves every slot — and commits the fresh ones with its pose.
-    # One read of the graph and every surface the idem key hashes
-    # (`load_snapshot`, the same call `_enqueue_op` digests); the resolved
+    # One read of the graph and every surface in the run record's input digest; the resolved
     # snapshot is job-written, not hashed, so it stays a separate read.
     if store is None:
         graph = {}
@@ -1726,10 +1716,7 @@ def _place(ctx, store: JobEdit | None, params, pcb_ref_id):
         )
         return
 
-    # D1 (design-rerun-pull S1): the digest this run was enqueued under —
-    # same recipe ``_enqueue_op`` hashes at submit (raw graph + minted
-    # params + the snapshot surfaces), so a resubmit on the PRE-run state
-    # (a stored-and-recovered board) hits this record's ``input_digest``.
+    # Identify the inputs actually read by the placement run.
     input_digest = pcb_session.content_hash(
         design.graph, params, session_state=design.session_state()
     )

@@ -92,6 +92,8 @@ class Pcb(Plugin):
             "raw",
             "log",
             "history",
+            "argue",
+            "review_items",
             "footprints",
             "footprint",
             "pinout",
@@ -103,6 +105,7 @@ class Pcb(Plugin):
         | None = None,
         a: str | None = None,
         against: str | int | None = None,
+        question: str | None = None,
         allow_synthesized: bool | None = None,
         b: str | None = None,
         bbox: list[float] | None = None,
@@ -148,8 +151,9 @@ class Pcb(Plugin):
 
         Args:
             id: The board, its slug or numeric id; append #REFDES for one part or @NET for one net, e.g. "sensor-node#U1".
-            view: The board read or export to produce; omit it for the netlist table of contents. "pinout", "pinout-preview" and "footprint" need id as board#REFDES.
+            view: The board read or export to produce; omit it for the netlist table of contents. "pinout", "pinout-preview" and "footprint" need id as board#REFDES. With "review_items", the coordinator gives each item a fresh context. The reviewer is not the context that designed.
             a: With view "proximity", the first reference designator, e.g. "U1".
+            question: With view "argue", the name of an open question.
             against: With view "topo", the other run to diff against: a job ref id or "latest", e.g. "latest".
             allow_synthesized: Allow export views to use guessed pad geometry; otherwise they refuse it.
             b: With view "proximity", the second reference designator, e.g. "C1".
@@ -259,6 +263,12 @@ class Pcb(Plugin):
         batch_ref: str | None = None,
         billing_address: dict[str, object] | None = None,
         billing_address_flag: int | None = None,
+        kind: Literal["question", "answer"] | None = None,
+        body: str | None = None,
+        re: str | None = None,
+        about: list[str] | None = None,
+        answer: dict[str, Any] | None = None,
+        revisions: dict[str, Any] | None = None,
         body_dia_mm: int | float | None = None,
         city: str | None = None,
         clearance_mm: int | float | None = None,
@@ -381,6 +391,12 @@ class Pcb(Plugin):
             batch_ref: Sha256 of a batch staged through the upload door; reads that batch instead of inline fields, e.g. "9f4c2a".
             billing_address: With op "order", JLCPCB billing-address fields as an object, e.g. {"firstName": "Ada", "country": "DE"}.
             billing_address_flag: With op "order", JLCPCB's billing-address selector integer, e.g. 1.
+            kind: With op "note", question or answer.
+            body: With op "note", the text to record.
+            re: With op "note", the name of the note being answered.
+            about: With op "note", the clicked handles.
+            answer: With op "verdict", the judgment object described in the item evidence.
+            revisions: With op "verdict", the revisions returned with the evidence.
             body_dia_mm: With op "corner_nuts", outside diameter of each nut body in mm, e.g. 5.0.
             city: With op "order", the destination city used for the quote, e.g. "Berlin".
             clearance_mm: With op "corner_nuts", keep-out clearance around each nut in mm, e.g. 0.5.
@@ -399,7 +415,7 @@ class Pcb(Plugin):
             fixed_side: With op "move", lock or unlock the part's current board side.
             footprint: Footprint op document authored under one part C-number, e.g. {"pads":[{"number":"1","x":0,"y":0,"w":0.6,"h":0.6}]}.
             footprints: Batch design-local footprint definitions, each with a name and pad rows, e.g. [{"name": "TP", "pads": []}].
-            force: Re-fetch a cached footprint, re-queue failed datasheets, or override a placement-gate refusal where accepted.
+            force: Re-fetch a cached footprint, or override a placement-gate refusal where accepted.
             fresh: With op "check", record a fresh check rather than reusing an equivalent run.
             from_: With op "fork", the source board slug or handle, e.g. "sensor-node".
             generators: Batch computed-component generators and parameters, e.g. [{"name":"ARR1","generator":"ewod_pad_array","params":{"grid":[9,9]}}].
@@ -409,13 +425,13 @@ class Pcb(Plugin):
             h: With op "pad", absolute pad height in mm, e.g. 0.6.
             hole: With op "pad", "add" authors a non-plated hole or a hole index selects one, e.g. "add".
             hole_dia_mm: With op "corner_nuts", drill diameter in mm, e.g. 2.2.
-            item: With op "review", only this checklist item name, e.g. "pcb-tapeout".
+            item: With op "verdict", the judgment item name.
             iters: With op "place", how many annealing iterations the worker runs, e.g. 2000.
             label: With op "part", replacement display label for the bound component, e.g. "10k 0402".
             label_spot: With op "move", where the reference label goes, such as "top-right"; null clears it, e.g. "top-right".
             layer: With op "plane_net", the stackup layer assigned to the net; with pad add, its layer, e.g. "In1.Cu".
             layers: With op "stackup", ordered layers with names, roles and optional plane data, e.g. [{"name":"F.Cu","role":"signal"}].
-            limit: With op "review", how many unchecked items at most, e.g. 20.
+            limit: Legacy review item limit. Review work is returned by view "review_items".
             mask: With op "pad" add, solder-mask opening shape or expansion, e.g. "full".
             max_travel_mm: With op "move", soft-pin travel limit in mm; null clears it, e.g. 0.5.
             measures: Batch design-intent measures: metric, operands, goal and reason, e.g. [{"metric":"separation","operands":["U1","C1"],"goal":2}].
@@ -432,7 +448,7 @@ class Pcb(Plugin):
             order_type: With op "order", JLCPCB's order-type integer; default 1, e.g. 1.
             pad: With op "pad", the pad number to patch, add, remove or revert, e.g. "3".
             page: For a paginated op response, which page counting from 1, e.g. 2.
-            page_size: With op "review", how many items at most, 1 through 60, e.g. 20.
+            page_size: Legacy review page size. Review work is returned by view "review_items".
             part: With op "part", the catalog C-number to bind; with op "footprint", the C-number to fetch or author, e.g. "C25741".
             parts: With op "footprint", several catalog C-numbers to fetch, e.g. ["C25741", "C1525"].
             paste: With op "pad" add, paste coverage: "full" or "none", e.g. "full".
@@ -491,12 +507,18 @@ class Pcb(Plugin):
 
         Returns:
             The creation or extension summary and board table of contents, or the
-            operation result. Placement returns a job ref id immediately.
+            operation result. Placement returns a JSON block with operation, design and params.
 
         Example:
             create {"path": "pcb/put", "id": "sensor-node", "components": [{"refdes": "U1", "label": "ESP32-C3", "pins": [{"name": "SCL"}]}], "nets": [{"name": "I2C_SCL", "class": "i2c", "current": 0.001}], "connections": [{"net": "I2C_SCL", "refdes": "U1", "pin": "SCL"}]}
         """
-        return forward(call, "put", KIND, locals(), RENAMES.get("put"))
+        return forward(
+            call,
+            "put",
+            KIND,
+            locals(),
+            {**(RENAMES.get("put") or {}), "kind": "args.kind", "body": "args.body"},
+        )
 
     @action(DESTROY, kinds=[KIND])
     def delete(

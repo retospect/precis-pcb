@@ -25,12 +25,6 @@
   var host = document.getElementById("pcb-notes-host");
   var chipsEl = document.getElementById("pcb-argue-chips");
   var clearBtn = document.getElementById("pcb-argue-clear");
-  var modeAsk = document.getElementById("pcb-mode-ask");
-  var modePropose = document.getElementById("pcb-mode-propose");
-  var chatForm = document.getElementById("design-chat-form");
-  var chatMsg = document.getElementById("design-chat-message");
-  var chatHandles = document.getElementById("design-chat-handles");
-  var mode = "ask";
   var clicked = [];
   var shown = {}; // raw handle -> the text inserted into the box
 
@@ -63,15 +57,6 @@
     });
   }
 
-  function setMode(m) {
-    mode = m;
-    if (modeAsk) modeAsk.setAttribute("aria-pressed", String(m === "ask"));
-    if (modePropose) modePropose.setAttribute("aria-pressed", String(m === "propose"));
-    if (modeAsk) modeAsk.classList.toggle("font-semibold", m === "ask");
-    if (modePropose) modePropose.classList.toggle("font-semibold", m === "propose");
-  }
-  if (modeAsk) modeAsk.addEventListener("click", function () { setMode("ask"); });
-  if (modePropose) modePropose.addEventListener("click", function () { setMode("propose"); });
   if (clearBtn) clearBtn.addEventListener("click", function () {
     box.value = "";
     clicked = [];
@@ -166,19 +151,8 @@
     var present = clicked.filter(function (h) {
       return text.indexOf(shown[h] || h) !== -1 || text.indexOf(h) !== -1;
     });
-    if (mode === "propose") {
-      // The shared design-chat form carries the proposal: typed ops only,
-      // never applied without the explicit Apply in the transcript below.
-      if (!chatForm || !chatMsg) { showError("design chat unavailable"); return; }
-      chatMsg.value = text;
-      if (chatHandles) chatHandles.value = present.join(",");
-      errorEl.classList.add("hidden");
-      status.textContent = "proposing…";
-      chatForm.requestSubmit();
-      return;
-    }
     errorEl.classList.add("hidden");
-    status.textContent = "asking the model…";
+    status.textContent = "saving question…";
     submit.disabled = true;
     fetch(noteUrl, {
       method: "POST",
@@ -206,9 +180,7 @@
           return;
         }
         if (d.html && host) host.innerHTML = d.html;
-        status.textContent = d.degraded
-          ? "recorded as " + d.name + " — the model did not answer (" + (d.detail || "unavailable") + ")"
-          : "recorded as " + d.name + ", answered as " + d.answer;
+        status.textContent = "recorded as " + d.name;
         box.value = "";
         clicked = [];
         shown = {};

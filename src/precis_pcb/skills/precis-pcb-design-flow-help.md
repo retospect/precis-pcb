@@ -62,9 +62,8 @@ not activate review. Legacy `flex`, `outdoor`, `wet` and incomplete
 declarations still trigger it by presence. A plain rigid indoor board gets
 only `pcb-tapeout` by default.
 
-`create {"path": "pcb/put", "id": "<slug>", "op": "review", "page_size": 60}` works
-both checklists through the same review job; re-run if the summary reports
-items left. Read `get {"path": "checklist/get", "id": "pcb-mech-env", "target": "pcb:<slug>"}`.
+`get {"path":"pcb/get","id":"<slug>","view":"review_items"}` lists open items
+on both checklists. Use `op='verdict'` for each answer. Read `get {"path": "checklist/get", "id": "pcb-mech-env", "target": "pcb:<slug>"}`.
 Its eight judgment items cover bend zones, stiffeners, coverlay clearances,
 coating keep-off, access after coating, mounting/strain relief, every part's
 temperature rating and condensation/ingress. Coverlay openings must be

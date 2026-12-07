@@ -9,13 +9,11 @@ from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import UUID
 
 import pytest
 
 from precis.workers.job_types import get_job_type
 from precis_pcb import resolved
-from precis_pcb.design_reader import RecordsRequired
 from precis_pcb.job_types import _job_store, pcb_place
 from precis_pcb.topoplace.runstore import manifest_run_hash
 from tests.host_fixtures import job_recording_records as _records
@@ -24,7 +22,6 @@ from tests.host_fixtures import recording_host as _host
 from tests.port_data import log_rows, recording
 from tests.port_jobs import (
     JOB_DIFFERS,
-    JOB_LIVE_ONLY,
     JOB_OPEN,
     JOBS,
     LEFT_OUT,
@@ -37,7 +34,7 @@ from tests.test_pcb_port_writes import _contents, _documents
 
 def test_job_case_names_and_inputs():
     assert len({c.name for c in JOBS}) == len(JOBS)
-    assert {c.job_type for c in JOBS} == {"pcb_place", "pcb_argue", "pcb_review"}
+    assert {c.job_type for c in JOBS} == {"pcb_place"}
     for c in JOBS:
         assert re.fullmatch(r"[0-9]{3}-[a-z0-9]+(?:-[a-z0-9]+)*", c.name)
         assert c.design is None or c.design in DESIGNS
@@ -51,7 +48,6 @@ def test_job_case_names_and_inputs():
 def test_placement_cases_cover_dispatch_options_and_outcomes():
     places = [c for c in JOBS if c.job_type == "pcb_place"]
     ok = [c for c in places if not c.fails]
-    assert all(c.model is None for c in places)
     for c in places:
         (queued,) = [
             kw["args"]
@@ -115,35 +111,6 @@ def test_placement_cases_cover_dispatch_options_and_outcomes():
     assert forced.params == {**refused.params, "force": True}
 
 
-def test_argument_and_review_cases_cover_answers_and_no_work():
-    argue = [c for c in JOBS if c.job_type == "pcb_argue"]
-    review = [c for c in JOBS if c.job_type == "pcb_review"]
-    for cases in (argue, review):
-        assert any(c.fails and c.model is not None for c in cases)
-        assert any(c.fails and c.model is None for c in cases)
-        assert any(not c.fails and c.model is None for c in cases)
-    answered = [c for c in argue if c.model and not c.fails]
-    assert len({c.model for c in answered}) >= 3
-    assert {c.name.split("-", 2)[2] for c in answered} >= {
-        "geometry",
-        "change",
-        "verification",
-    }
-    assert all(c.questions for c in answered)
-    assert any(c.questions and c.model == "" and c.fails for c in argue)
-    assert any(not c.questions and not c.fails for c in argue)
-    assert {
-        c.model["verdict"] for c in review if isinstance(c.model, dict) and not c.fails
-    } >= {"pass", "fail", "not_checkable"}
-    assert any(
-        c.previous in review
-        and not c.previous.fails
-        and not c.fails
-        and [kw["args"]["op"] for _, kw in c.setup] == ["move", "review"]
-        for c in review
-    )
-
-
 def _compare(case, folder, records, meta, expected, after, *, board_id=None):
     host = _host(meta, records)
     slug = meta["slug"]
@@ -158,16 +125,6 @@ def _compare(case, folder, records, meta, expected, after, *, board_id=None):
     # Supply the database run's UUID and clock at their sources. The prompt,
     # summary, findings (including first_seen_at) and documents compare intact.
     with pytest.MonkeyPatch.context() as patch:
-        if "new_run" in JOB_DIFFERS.get(case.name, ()):
-            check = after[max(k for k in after if k.startswith("checks/"))]
-            patch.setattr(
-                "precis_pcb.check_run.uuid",
-                SimpleNamespace(uuid4=lambda: UUID(check["run"])),
-            )
-            _clock(patch, "precis_pcb.design_reader", check["at"])
-        if "note_time" in JOB_DIFFERS.get(case.name, ()):
-            note = json.loads(after["notes.jsonl"].splitlines()[-1])
-            _clock(patch, "precis_pcb.design_jobs", note["at"])
         if "snapshot_time" in JOB_DIFFERS.get(case.name, ()):
             _clock(patch, "precis_pcb.design_jobs", after["snapshots/0001.json"]["at"])
         actual = _memory_job(host, records, case, meta)
@@ -176,22 +133,15 @@ def _compare(case, folder, records, meta, expected, after, *, board_id=None):
     latest = log_rows(docs, slug)
     assert latest[: len(previous)] == previous
     ops = [entry["op"] for entry in latest[len(previous) :]]
-    if case.job_type == "pcb_place":
-        if case.fails and case.name != "024-place-route-off-board":
-            units = []
-        else:
-            units = ["place"]
-            # A singleton produces neither copper nor failed route rows.
-            if (
-                case.params.get("route")
-                and not case.fails
-                and case.name != "025-place-route-singleton"
-            ):
-                units.append("route")
-    elif case.job_type == "pcb_review":
-        units = ["review"] if "new_run" in JOB_DIFFERS.get(case.name, ()) else []
-    else:
-        units = ["argue"] if "note_time" in JOB_DIFFERS.get(case.name, ()) else []
+    units = []
+    if not case.fails or case.name == "024-place-route-off-board":
+        units.append("place")
+        if (
+            case.params.get("route")
+            and not case.fails
+            and case.name != "025-place-route-singleton"
+        ):
+            units.append("route")
     assert ops == units
     if board_id is not None and actual != expected:
         # The manifest's two hashes are computed for the number each path
@@ -261,18 +211,10 @@ _RECORDING = recording("jobs")
 def test_documents_job_as_the_recording(case):
     directory = Path(_RECORDING) / case.name
     meta = json.loads((directory / "meta.json").read_bytes())
-    records = _records(meta) if case.name in JOB_LIVE_ONLY else None
-    if records is not None:
-        bare = _host(meta, None)
-        _restore(bare.documents(), directory / "before")
-        revisions = _revisions(bare.documents())
-        with pytest.raises(RecordsRequired, match="checklist_get"):
-            _memory_job(bare, None, case, meta)
-        assert _revisions(bare.documents()) == revisions
     _compare(
         case,
         directory / "before",
-        records,
+        None,
         meta,
         json.loads((directory / "job.json").read_bytes()),
         _contents(directory / "after" / meta["slug"]),
@@ -280,25 +222,6 @@ def test_documents_job_as_the_recording(case):
         if "board_number" in JOB_DIFFERS.get(case.name, ())
         else None,
     )
-    if records is not None:
-        assert not records.unexpected
-        # Everything passed at the insertion boundary, including the anchor
-        # fingerprint and job reference. The other columns are host-generated.
-        verdicts = meta["outside"]["verdicts"]
-        before = meta["outside_before"]["verdicts"]
-        inserts = [
-            {
-                k: v
-                for k, v in row.items()
-                if k not in {"id", "checked_at", "retired_at"}
-            }
-            for name, items in verdicts.items()
-            for key, row in items.items()
-            if row != before[name].get(key)
-        ]
-        assert [
-            c.kwargs for c in records.checklist_verdict_insert.call_args_list
-        ] == inserts
 
 
 def test_job_reads_selection_decisions_as_the_reader_does():
@@ -314,7 +237,7 @@ def test_job_reads_selection_decisions_as_the_reader_does():
 def test_jobs_require_a_host():
     from precis.errors import BadInput
 
-    for name in ("pcb_place", "pcb_argue", "pcb_review"):
+    for name in ("pcb_place",):
         spec = get_job_type(name)
         with pytest.raises(
             BadInput, match="pcb: this server gives the pcb kind no document store"
@@ -332,18 +255,6 @@ def _standalone(case):
         c.setup[0][1]["args"] for c in JOBS if c.name == "023-place-force-worse"
     )
     design = design_from_batch(slug, slug, deepcopy(batch))
-    for name, body, about in case.questions:
-        design.notes.append(
-            dict(
-                name=name,
-                kind="question",
-                body=body,
-                about=about,
-                re=None,
-                origin="user",
-                at="2000-01-01T00:00:00+00:00",
-            )
-        )
     write_design(host.documents(), design, expect=None)
     params = dict(case.params, pcb_ref_id=73)
     meta = {
@@ -358,8 +269,6 @@ def _standalone(case):
 @pytest.mark.parametrize(
     "name,op",
     [
-        ("014-review-pass", "review"),
-        ("009-argue-geometry", "argue"),
         ("023-place-force-worse", "place"),
     ],
 )
@@ -373,8 +282,6 @@ def test_host_job_never_reads_design_tables(name, op):
     assert all(event["call"] != "record_failure" for event in result["events"])
     assert not records.unexpected
     assert log_rows(host.documents(), "test-board")[-1]["op"] == op
-    if op == "review":
-        records.checklist_verdict_insert.assert_called_once()
 
 
 def test_placement_loses_a_race_without_changing_the_winners_head(monkeypatch):

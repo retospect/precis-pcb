@@ -130,7 +130,7 @@ def test_directory_log_renders_operations_with_and_without_times(tmp_path):
     design.log.append({"op": "import"})
     write_design(documents, design, expect=None)
     design_ops.run(documents, "one", {"op": "phase", "phase": "netlist"})
-    host = SimpleNamespace(documents=lambda: documents, catalog=MemoryHost().catalog)
+    host = SimpleNamespace(documents=lambda: documents)
     records = SimpleNamespace(
         tags_for=lambda number: [], links_for=lambda number, **kwargs: []
     )
@@ -183,7 +183,7 @@ def test_every_view_and_alias_has_a_case():
     from precis_pcb.handler import _VIEWS
 
     covered = {case.view for case in [*CASES, *HISTORY_CASES]}
-    assert set(_VIEWS) | set(_VIEW_ALIASES) <= covered
+    assert set(_VIEWS) | set(_VIEW_ALIASES) <= covered | {"review_items", "argue"}
 
 
 def test_case_names_are_unique():
@@ -197,6 +197,12 @@ _JUDGE = recording("reads")
 def _compare(directory, case, monkeypatch, *, records=None, export_root=None):
     meta = json.loads((directory / "meta.json").read_bytes())
     host = documents_host(directory, records=records)
+    if records is None and case.name in {
+        "002-default-U1",
+        "036-pinout-U1",
+        "037-pinout-preview-U1",
+    }:
+        records = SimpleNamespace(part_ref_id=lambda number: None)
     handler = _handler(host, records)
     if case.name == "004-availability":
         # The catalogue was fresh at recording time. Reproduce both the

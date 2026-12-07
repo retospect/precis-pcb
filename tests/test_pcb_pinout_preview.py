@@ -210,7 +210,6 @@ def test_handler_read_only_repeatable_and_legacy_compatibility(
         pytest.fail("preview attempted authoring, provider fetch or enqueue")
 
     monkeypatch.setattr("precis_pcb.handler.fetch_footprint", forbidden)
-    monkeypatch.setattr(board, "_queue_datasheets", forbidden)
     monkeypatch.setattr(board.host.documents(), "apply", forbidden)
     args = {"pins": _proposals()}
     top = board.get(id="preview-test#J_TOP", view="pinout-preview", args=args).body
@@ -322,7 +321,6 @@ def test_catalog_cache_provenance_missing_cache_never_fetches(board, monkeypatch
         pytest.fail("preview fetched a provider or queued work")
 
     monkeypatch.setattr("precis_pcb.handler.fetch_footprint", forbidden)
-    monkeypatch.setattr(board, "_queue_datasheets", forbidden)
     missing = board.get(
         id="preview-test#J_CACHED", view="pinout-preview", args={"pins": _proposals()}
     ).body

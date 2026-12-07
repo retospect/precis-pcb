@@ -4,7 +4,6 @@ import html
 import json
 import re
 from copy import deepcopy
-from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -12,14 +11,11 @@ from urllib.parse import quote
 
 import pytest
 
-from tests.host_fixtures import ConversationRecordingRecords as _ConversationRecords
 from tests.host_fixtures import WebRecordingRecords as _Records
-from tests.host_fixtures import append_conversation_turn
 from tests.host_fixtures import host_client as _client
 
 pytest.importorskip("fastapi")
 
-from precis.utils.llm.router import LlmRequest
 from precis_pcb.design_web import PageEdit
 from precis_pcb.web import pcb_design, pcb_parts, quest_board, routes
 from tests.host_fixtures import recording_host as _host
@@ -48,7 +44,7 @@ def test_web_case_names_and_inputs():
             isinstance(verb, str) and isinstance(kw, dict) for verb, kw in case.setup
         )
     names = {case.name for case in WEB}
-    assert len(names) == 39 and sum(len(case.requests) for case in WEB) == 53
+    assert len(names) == 33 and sum(len(case.requests) for case in WEB) == 40
     assert all(
         set(table) <= names and all(table.values())
         for table in (WEB_OPEN, WEB_DIFFERS, WEB_LIVE_ONLY)
@@ -135,7 +131,7 @@ def _clock_inputs(patch, case, folder, meta):
             def now(cls, tz=None):
                 return datetime.fromisoformat(next(sequence)).astimezone(tz)
 
-        patch.setattr("precis_pcb.design_web.datetime", Clock)
+        patch.setattr("precis_pcb.argue.datetime", Clock)
     if "import_time" in differs:
         board = _contents(folder / "after" / "1" / slug)["design.json"]["board"]
         _clock(
@@ -156,7 +152,7 @@ def _page_view(host, records, slug):
     return pcb_design.capture_view(page, ref, conn=None)
 
 
-def _browser_inputs(host, records, slug, sent, expected, models):
+def _browser_inputs(host, records, slug, sent, expected):
     """Translate only sequence-issued instance numbers and the shown-token value.
     Read identities by refdes from both views. The original HTML, poses, prompt,
     context fields and all repeated uses of each identity still compare."""
@@ -168,19 +164,12 @@ def _browser_inputs(host, records, slug, sent, expected, models):
         if isinstance(body, str)
         else None
     )
-    context = json.loads(fields["context"]) if fields.get("context") else None
     old_token = fields.get("shown") or query.get("shown")
     old_instances = []
     if manifest:
         description = json.loads(manifest[1])
         old_token = description["context"]["shown"]["snapshot"]
         old_instances = description["instances"]
-    if context:
-        old_token = context["shown"]["snapshot"]
-        digest = (
-            models[0]["prompt"].split("# Current design (pcb)\n")[1].split("\n", 1)[0]
-        )
-        old_instances = json.loads(digest)["instances"]
     if not old_token or old_token == "stale":
         return
     view = _page_view(host, records, slug)
@@ -228,8 +217,6 @@ def _browser_inputs(host, records, slug, sent, expected, models):
                 target[key] = translated(target[key])
     if isinstance(body, str):
         expected["body"] = translated(body)
-    for model in models:
-        model["prompt"] = translated(model["prompt"])
 
 
 @pytest.mark.skipif(
@@ -243,7 +230,7 @@ def test_documents_page_as_the_recording(case, tmp_path, monkeypatch):
     host = _host(meta, None)
     _restore(host.documents(), folder / "before")
     records = _Records()
-    if case.name in WEB_LIVE_ONLY or case.name == "035-op-review":
+    if case.name in WEB_LIVE_ONLY:
         if case.name == "032-view-tapeout":
             # The dispatcher owns the checklist body. Exercise the real
             # wrapper and verify both sides of that insertion against HTML.
@@ -309,6 +296,14 @@ def test_documents_page_as_the_recording(case, tmp_path, monkeypatch):
                 expected_panel,
             )
             assert addresses == 1
+            slug = meta["slug"]
+            expected_panel = expected_panel.replace(
+                f"Queue a place job for {slug} on production? It moves parts.",
+                f"Request placement work for {slug}?",
+            ).replace(
+                f"Review {slug}? Runs a fresh DRC/ERC check and queues a pcb_review job (model calls) over the unchecked/stale tapeout items, on production.",
+                f"Show the review calls for {slug}?",
+            )
             assert fragment.strip() == expected_panel
             assert PcbKindHooks.quest_board_declares_objectives(
                 {"rubric_objectives": ["cost:min"]}
@@ -318,15 +313,6 @@ def test_documents_page_as_the_recording(case, tmp_path, monkeypatch):
             ) == ('id="frontier"' in full)
             assert not records.forbidden
             pytest.skip(WEB_LIVE_ONLY[case.name])
-    if chat := next(
-        (row["transcript"] for row in meta["outside"] if "transcript" in row), None
-    ):
-        records = _ConversationRecords(chat["ref"], chat["chunks"][0])
-        monkeypatch.setattr(
-            "precis.handlers.conversation.ConversationHandler.append_turn",
-            lambda self, **kw: append_conversation_turn(records.rows, **kw),
-        )
-        _clock(monkeypatch, "precis_web.timefmt", chat["chunks"][0]["created_at"])
     _clock_inputs(monkeypatch, case, folder, meta)
     monkeypatch.setattr(
         pcb_parts, "_fetch_thumbnail", lambda _: (b"\x89PNG-thumb", "image/png")
@@ -374,9 +360,7 @@ def _check_pour_rounding(actual, expected):
     assert candidate == expected
 
 
-def _compare_history(
-    docs, slug, root, contents, after, prior_checks, units, turn, previous
-):
+def _compare_history(docs, slug, root, contents, after, prior_checks, units, previous):
     from precis_pcb.design_files import content_hash, design_revision
 
     old_log = root / "log.jsonl"
@@ -397,7 +381,7 @@ def _compare_history(
         for index, row in enumerate(changes, len(previous)):
             assert row["before"] == (log[index - 1]["after"] if index else None)
             assert datetime.fromisoformat(row["at"]).tzinfo is not None
-        assert changes[-1].get("turn") == turn
+        assert all("turn" not in row for row in changes)
         if "version" in changes[-1]:
             assert changes[-1]["version"] == content_hash(value)
         lost = {
@@ -408,6 +392,46 @@ def _compare_history(
         assert changes[-1].get("check_stamps", {}) == lost
 
 
+def _without_chat(html):
+    html, panels = re.subn(
+        r'<div id="design-chat" class="mt-6">.*?  </script>\n  \n</div>\n',
+        "",
+        html,
+        flags=re.S,
+    )
+    if not panels:
+        return html
+    assert panels == 1
+    html, modes = re.subn(
+        r'  <div [^\n]+aria-label="chat mode">.*?  </div>\n', "", html, flags=re.S
+    )
+    assert modes == 1
+    return (
+        html.replace(">Design chat\n", ">Add a question\n")
+        .replace(
+            "<li><b>Design chat</b> — Ask answers without changing anything; Propose suggests an edit and always needs explicit Apply.</li>",
+            "<li>Click a handle to attach it to a question in the notes ledger.</li>",
+        )
+        .replace(
+            '\n\n\n<div class="mb-6 rounded border border-line bg-surface p-2"',
+            '\n\n<div class="mb-6 rounded border border-line bg-surface p-2"',
+            1,
+        )
+    )
+
+
+def _without_inline_answer(html):
+    html, removed = re.subn(
+        r'    <div class="mt-2 ml-4 border-l-2 border-line pl-3">[^<]*<div .*?a-u1-sig-connects-to.*?</p>\n</div>\n    \n',
+        "",
+        html,
+        count=1,
+        flags=re.S,
+    )
+    assert removed == 1
+    return html.replace('data-count="3"', 'data-count="2"')
+
+
 def _compare(case, folder, meta, host, records, client):
     slug = meta["slug"]
     docs = host.documents()
@@ -415,26 +439,28 @@ def _compare(case, folder, meta, host, records, client):
         assert docs.thing(slug) == meta["ref_id"]
     assert len(meta["requests"]) == len(case.requests)
     open_differences = []
-    turn = None
-    host.jobs.assigned_numbers = [
-        job["ref_id"] for group in meta["jobs"] for job in group
-    ]
-    for index, (sent, models, jobs) in enumerate(
-        zip(meta["requests"], meta["model_requests"], meta["jobs"], strict=True), 1
-    ):
+    for index, sent in enumerate(meta["requests"], 1):
         expected = json.loads((folder / "answers" / f"{index}.json").read_bytes())
-        _browser_inputs(host, records, slug, sent, expected, models)
-        first_job = len(host.jobs.queued)
-        first_model = len(host.models.requests)
-        host.models.answers.extend(
-            SimpleNamespace(text=case.model, error=None) for _ in models
-        )
+        _browser_inputs(host, records, slug, sent, expected)
         previous = log_rows(docs, slug)
         prior_checks = {
             p.removeprefix(slug + "/"): docs.read(p).json
             for p in docs.names(slug + "/checks/")
         }
         got = web_answer(client, slug, sent)
+        if isinstance(expected["body"], str):
+            expected["body"] = _without_chat(expected["body"])
+        if case.name == "009-note-open":
+            if index == 1:
+                data = json.loads(expected["body"])
+                assert data.pop("answer") == "a-u1-sig-connects-to"
+                assert data.pop("degraded") is False
+                data["html"] = _without_inline_answer(data["html"])
+                expected["body"] = json.dumps(
+                    data, ensure_ascii=False, separators=(",", ":")
+                )
+            else:
+                expected["body"] = _without_inline_answer(expected["body"])
         if case.route.startswith("quest_board."):
             address = r"(?<=built-in method items of dict object at )0x[0-9a-f]+"
             (old,) = re.findall(address, expected["body"])
@@ -475,22 +501,13 @@ def _compare(case, folder, meta, host, records, client):
             open_differences.append(f"answer {index}")
         else:
             assert got == expected
-        assert [
-            json.loads(json.dumps(asdict(LlmRequest(**req))))
-            for req in host.models.requests[first_model:]
-        ] == models
-        for queued, job in zip(host.jobs.queued[first_job:], jobs, strict=True):
-            assert host.jobs._answers[queued["idem_key"]].ref_id == job["ref_id"]
-            assert queued == dict(
-                job_type=job["job_type"],
-                params=job["params"],
-                parent_id=job["parent_id"],
-                idem_key=job["idem_key"],
-                executor="job_inproc",
-            )
         if sent[0] != "GET":
             after = _contents(folder / "after" / str(index) / slug)
             contents = _documents(docs, slug)
+            if case.name == "009-note-open":
+                rows = after["notes.jsonl"].splitlines(keepends=True)
+                assert json.loads(rows.pop())["name"] == "a-u1-sig-connects-to"
+                after["notes.jsonl"] = b"".join(rows)
             if case.name == "005-import-open" and contents["design.json"].get(
                 "routes"
             ) != after["design.json"].get("routes"):
@@ -506,14 +523,10 @@ def _compare(case, folder, meta, host, records, client):
         expected_units = {
             ("003-create-open", 1): ["put"],
             ("005-import-open", 1): ["put", "put"],
-            ("009-note-open", 1): ["note", "note"],
+            ("009-note-open", 1): ["note"],
             ("022-pin-schematic", 1): ["pin"],
-            ("026-apply-move-picture", 3): ["move"],
-            ("039-apply-twice", 2): ["move"],
         }
         assert units == expected_units.get((case.name, index), [])
-        if units:
-            turn = sent[2]["data"]["turn"] if units[-1] == "move" else None
         if sent[0] != "GET":
             _compare_history(
                 docs,
@@ -523,7 +536,6 @@ def _compare(case, folder, meta, host, records, client):
                 after,
                 prior_checks,
                 units,
-                turn,
                 previous,
             )
     if isinstance(records, _Records):
@@ -588,98 +600,6 @@ def test_note_loses_race_before_publication(tmp_path, monkeypatch):
     assert response.json() == {"error": STALE_EDIT}
     assert winner == _revisions(docs)
     assert log_rows(docs, "board")[-1]["op"] == "pin"
-    assert not host.models.requests
-    assert not records.forbidden
-
-
-@pytest.mark.parametrize(
-    "history", [True, False], ids=["with-history", "without-history"]
-)
-def test_chat_apply_from_the_same_loaded_head(history, monkeypatch):
-    from precis.dispatch import Hub
-    from precis_pcb import design_ops
-    from precis_pcb.design_files import design_from_batch, write_design
-    from precis_pcb.web import design_turn
-    from tests.host_fixtures import MemoryHost
-
-    host = MemoryHost()
-    docs = host.documents()
-    if not history:
-        monkeypatch.setattr(docs, "history", False)
-        monkeypatch.setattr(docs, "versions", lambda name: pytest.fail(name))
-    records = _ConversationRecords({"id": 2}, {"created_at": "2000-01-01T00:00:00Z"})
-    monkeypatch.setattr(
-        "precis.handlers.conversation.ConversationHandler.append_turn",
-        lambda self, **kw: append_conversation_turn(records.rows, **kw),
-    )
-    design = design_from_batch(
-        "board",
-        "Board",
-        {
-            "components": [{"refdes": "R1", "fixed": "rot"}],
-            "nets": [],
-            "connections": [],
-        },
-    )
-    before = write_design(docs, design, expect=None)
-    page = PageEdit.open(host, records, "board")
-    assert "turn" not in page.design.log[-1]
-    view = _page_view(host, records, "board")
-    ops = [{"op": "move", "refdes": "R1", "fixed": "xy"}]
-    proposal = design_turn.run_turn(
-        Hub(store=page),
-        slug="board",
-        context={**view.context, "selected": [view.instances[0]]},
-        message="Lock R1",
-        model_call=lambda _: json.dumps({"ops": ops, "rationale": "Hold position"}),
-    )
-    assert proposal.valid, proposal.error
-    turn = design_turn.pending_proposal(page, slug="board").handle
-    assert turn == proposal.turn
-
-    def apply(loaded, token):
-        return design_turn.apply_proposal(
-            Hub(store=loaded), slug="board", turn=turn, shown=token
-        )
-
-    other = PageEdit.open(host, records, "board")
-    winner = apply(page, view.token)
-    assert winner.applied, winner.error
-    saved = docs.read("board/log.jsonl")
-    change = json.loads(saved.data.splitlines()[-1])
-    assert datetime.fromisoformat(change.pop("at")).tzinfo is not None
-    assert change == dict(
-        op="move",
-        before=before,
-        after=page.design.revision(),
-        version=docs.revision("board/design.json"),
-        turn=turn,
-    )
-    loser = apply(other, view.token)
-    assert (
-        not loser.applied
-        and loser.error == "shown PCB snapshot changed; reload and select again"
-    )
-    assert docs.revision("board/log.jsonl") == saved.revision
-
-    def check_refused():
-        fresh = PageEdit.open(host, records, "board")
-        assert design_turn.pending_proposal(fresh, slug="board") is None
-        again = apply(fresh, _page_view(host, records, "board").token)
-        assert not again.applied and again.error == "proposal already applied"
-        assert docs.revision("board/log.jsonl") == fresh.design.stored["log.jsonl"]
-
-    check_refused()
-    if history:
-        assert design_ops.undo(docs, "board").after == before
-    else:
-        # Undo requires earlier versions. Restore the pose with an inverse move.
-        restored = design_ops.run(
-            docs, "board", {"op": "move", "refdes": "R1", "fixed": "rot"}
-        )
-        assert restored.after == before
-    assert "turn" not in log_rows(docs, "board")[-1]
-    check_refused()
     assert not records.forbidden
 
 

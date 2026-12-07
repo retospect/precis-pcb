@@ -137,11 +137,6 @@ class JobEdit(ArgumentEdit):
             instance.update({k: part[k] for k in ("label_spot", "supply") if k in part})
         return design
 
-    def pcb_note_insert(self, ref_id, **note):
-        self._one(ref_id)
-        self.design.notes.append(dict(note, at=datetime.now(UTC).isoformat()))
-        _publish_unit(self, "argue")
-
     def pcb_move_instance(self, ref_id, refdes, *, conn=None, meta=None, **changes):
         # The table export omits the preferred_snap annotation. Its coordinates
         # have already been written by the placement transaction.

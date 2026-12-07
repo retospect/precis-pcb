@@ -315,7 +315,7 @@ def test_op_review_and_job_record_every_mechanical_item_once(
     records,
     job_reader,
     handler,
-    review_job,
+    review_items,
     model_answer,
     mech_board: int,
 ) -> None:
@@ -330,17 +330,16 @@ def test_op_review_and_job_record_every_mechanical_item_once(
     )
     # The named-item route must find an item outside pcb-tapeout.
     assert (
-        "enqueued"
+        "review_items"
         in handler.put(
             id="mech-board", args={"op": "review", "item": "post-coating-access"}
         ).body
     )
     assert (
-        "enqueued"
+        "review_items"
         in handler.put(id="mech-board", args={"op": "review", "page_size": 60}).body
     )
-    summaries, failures = review_job(mech_board, limit=60)
-    assert not failures
+    summaries = review_items(mech_board, limit=60)
     checklist = records.checklist_get(_CHECKLIST)
     assert checklist is not None
     verdicts = records.checklist_verdicts_latest_for_target(
@@ -357,12 +356,11 @@ def test_op_review_and_job_record_every_mechanical_item_once(
     assert all(name in "\n".join(summaries) for name in _ITEMS)
     assert not review.queue(job_reader(mech_board), mech_board).todo
     calls = model.calls
-    repeated, failures = review_job(mech_board, limit=60)
-    assert not failures
-    assert "nothing to review" in repeated[0]
+    repeated = review_items(mech_board, limit=60)
+    assert not repeated
     assert model.calls == calls
     assert (
-        "nothing to review"
+        "review_items"
         in handler.put(
             id="mech-board", args={"op": "review", "item": "post-coating-access"}
         ).body
@@ -371,7 +369,7 @@ def test_op_review_and_job_record_every_mechanical_item_once(
 
 def test_unsupported_geometry_cannot_silently_pass(
     job_reader,
-    review_job,
+    review_items,
     model_answer,
     mech_board: int,
 ) -> None:
@@ -384,8 +382,7 @@ def test_unsupported_geometry_cannot_silently_pass(
             "inputs": [],
         },
     )
-    summaries, failures = review_job(mech_board, item="mounting-strain-relief")
-    assert not failures
+    summaries = review_items(mech_board, item="mounting-strain-relief")
     status = next(
         st
         for st in review.queue(job_reader(mech_board), mech_board).statuses
@@ -399,7 +396,7 @@ def test_unsupported_geometry_cannot_silently_pass(
 def test_operating_temperature_needs_facts_even_for_generic_passive(
     host,
     job_reader,
-    review_job,
+    review_items,
     model_answer,
     seed_board,
 ) -> None:
@@ -460,8 +457,7 @@ def test_operating_temperature_needs_facts_even_for_generic_passive(
             "inputs": [],
         },
     )
-    _, failures = review_job(number, item="operating-temperature")
-    assert not failures
+    review_items(number, item="operating-temperature")
     status = next(
         st
         for st in review.queue(job_reader(number), number).statuses
@@ -476,7 +472,7 @@ def test_environment_and_fab_features_invalidate_mechanical_verdicts(
     host,
     job_reader,
     handler,
-    review_job,
+    review_items,
     model_answer,
     mech_board: int,
 ) -> None:
@@ -489,7 +485,7 @@ def test_environment_and_fab_features_invalidate_mechanical_verdicts(
         },
     )
     item = "mounting-strain-relief"
-    review_job(mech_board, item=item)
+    review_items(mech_board, item=item)
     assert not review.queue(job_reader(mech_board), mech_board, item=item).todo
     with edit_design(host, "mech-board") as saved:
         saved.board_meta = {
@@ -498,7 +494,7 @@ def test_environment_and_fab_features_invalidate_mechanical_verdicts(
         }
     changed = review.queue(job_reader(mech_board), mech_board, item=item).todo
     assert len(changed) == 1 and changed[0].status.startswith("stale")
-    review_job(mech_board, item=item)
+    review_items(mech_board, item=item)
     assert not review.queue(job_reader(mech_board), mech_board, item=item).todo
     # pcb_graph omits feature geometry: the mechanical input must still move.
     handler.put(

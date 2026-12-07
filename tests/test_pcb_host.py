@@ -1,7 +1,6 @@
 """The document namespace and its host services, exercised without a database."""
 
 from pathlib import Path
-from types import SimpleNamespace
 
 import mcp_dispatch_store as docstore
 import pytest
@@ -18,16 +17,11 @@ from mcp_dispatch_store.testing import check_store
 from precis_pcb.design_files import load_design, write_design
 from precis_pcb.host import (
     NAMESPACE,
-    Answer,
-    Catalog,
     Described,
     Designs,
     Found,
     Host,
-    Jobs,
-    Models,
     Namespace,
-    Queued,
     Things,
 )
 from tests.host_memory import MemoryHost
@@ -294,58 +288,9 @@ def test_callbacks_observe_only_committed_changes():
     assert docs.thing("unused") is None
 
 
-def test_host_catalogue_records():
-    catalog = MemoryHost().catalog
-    catalog.records["C42"] = 7
-    assert catalog.record("C42") == 7
-    assert catalog.record("C43") is None
-    assert catalog.records == {"C42": 7}
-
-
-def test_jobs():
-    jobs = MemoryHost().jobs
-    request = dict(
-        job_type="pcb_review",
-        executor="job_inproc",
-        parent_id=2,
-        params={"item": "env"},
-        idem_key="review:2",
-    )
-    first = jobs.queue(**request)
-    assert isinstance(first, Queued) and first.body
-    reused = jobs.queue(**{**request, "parent_id": 3})
-    assert reused.reused is True and first.reused is False
-    assert reused.ref_id == first.ref_id == 1
-    assert reused.body == first.body
-    other = {**request, "idem_key": "review:3"}
-    second = jobs.queue(**other)
-    assert second.ref_id == 2 and second.reused is False
-    assert jobs.queued == [request, other]
-
-
-def test_models():
-    models = MemoryHost().models
-    good = SimpleNamespace(text="yes", data={"ok": True}, error=None)
-    failed = SimpleNamespace(text="", data=None, error="unavailable")
-    models.answers.extend([good, failed])
-    request = dict(
-        tier="medium", source="pcb-review", prompt="Review", ref_id=4, timeout_s=120
-    )
-    assert models.ask(**request) is good
-    assert isinstance(good, Answer)
-    assert models.ask(tier="big", source="design-chat", prompt="Move") is failed
-    assert models.requests == [
-        request,
-        dict(tier="big", source="design-chat", prompt="Move", ref_id=None),
-    ]
-
-
 def test_protocols():
     host = MemoryHost()
     assert isinstance(NAMESPACE, Namespace)
     assert isinstance(host, Host)
     assert isinstance(host.documents(), Things)
     assert isinstance(host.documents(), Designs)
-    assert isinstance(host.catalog, Catalog)
-    assert isinstance(host.jobs, Jobs)
-    assert isinstance(host.models, Models)

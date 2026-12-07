@@ -2,7 +2,7 @@
 id: precis-pcb-help
 family: pcb
 title: precis — the PCB kind (electronics design you read as a graph)
-summary: design a circuit board the LLM authors in batch and reads as a traversable netlist graph — components/pins/nets/placement, never pixels; pick JLCPCB-assemblable parts, place via an enqueued worker job, then export BOM/CPL/DSN. Covers schematic capture, netlist, footprints, ratsnest, placement, gerbers, EDA/CAD for circuits.
+summary: design a circuit board the LLM authors in batch and reads as a traversable netlist graph — components/pins/nets/placement, never pixels; pick JLCPCB-assemblable parts, place via a coordinator-submitted worker job, then export BOM/CPL/DSN. Covers schematic capture, netlist, footprints, ratsnest, placement, gerbers, EDA/CAD for circuits.
 answers:
   - how do I author a PCB design from a netlist and placement graph?
   - how do I place a board (op='place')?
@@ -164,10 +164,8 @@ footprint pad rows remain legal.
 create {"path": "pcb/put", "id": "sensor-node", "components": [{"refdes": "U1", "label": "ESP32-C3", "part": "C2838500", "footprint": "QFN-32", "roles": ["noisy"], "pins": [{"name": "VDD", "tags": ["power", "3v3"]}, {"name": "GND", "tags": ["gnd"]}, {"name": "SCL", "tags": ["i2c"]}, {"name": "SDA", "tags": ["i2c"]}]}, {"refdes": "C1", "label": "100nF 0402", "part": "C1525", "footprint": "0402", "pins": [{"name": "1"}, {"name": "2"}], "note": "VDD bypass for U1"}, {"refdes": "R1", "label": "4.7k 0402", "part": "C25900", "footprint": "0402", "pins": [{"name": "1"}, {"name": "2"}]}], "nets": [{"name": "VCC3V3", "class": "power", "current": 0.5}, {"name": "GND", "class": "gnd", "current": 0.5}, {"name": "I2C_SCL", "class": "i2c", "current": 0.001}], "connections": [{"net": "VCC3V3", "refdes": "U1", "pin": "VDD"}, {"net": "VCC3V3", "refdes": "C1", "pin": "1", "note": "bypass hi side"}, {"net": "GND", "refdes": "U1", "pin": "GND"}, {"net": "GND", "refdes": "C1", "pin": "2"}, {"net": "I2C_SCL", "refdes": "U1", "pin": "SCL"}, {"net": "I2C_SCL", "refdes": "R1", "pin": "1"}]}
 ```
 
-A put (and an EasyEDA import) queues a datasheet pull for each C-number the
-board uses that has none; the reply says "N datasheet pull(s) queued".
-`get {"path": "part/get", "id": "C…"}` shows the datasheet or why the pull failed;
-`create {"path": "pcb/put", "id": "<slug>", "op": "datasheets", "force": true}` re-queues failed pulls.
+A put or EasyEDA import lists the C-numbers missing a datasheet or facts.
+`create {"path": "pcb/put", "id": "<slug>", "op": "datasheets"}` returns the current list.
 
 ## Author a design — field notes
 
@@ -401,24 +399,11 @@ refdes.pin; an EWOD array cell is `ARR1.R3C4`), clicking a part body drops
 `U1`, a track or via drops `net:GND`; the user types prose between clicks
 and submits ("R_BLEED is on the wrong side of J_HV, and U1.3 should be on
 net:GND"). The text is stored byte-for-byte as a `question` note with
-every handle it names in `about`, the model answers once with the resolved
-context (pins, nets, neighbours per handle) and that lands as an `answer`
-note re the question; a clicked handle that no longer resolves is refused
-at submit with the valid roster, while a handle retired *after* the
-argument reads as a dangling anchor, never an error. There is no place
-button on that page — actions stay here, in `create {"path": "pcb/put", "id": "<slug>", "op": "<op>"}`.
-`get {"path": "pcb/get", "id": "s", "view": "notes"}` is the ledger, oldest first: read
-it before a place run to see what the human already argued, and answer
-open questions the machinery can settle.
-
-**Act on the arguments — the `pcb_argue` job.** `create {"path": "job/put", "job_type": "pcb_argue", "parent_id": "<pcb ref id>", "params": {"pcb_ref_id": "<id>"}}`
-(`limit`, `question` optional) answers every open `question` note in
-place: resolves each note's handles, runs the machinery (fresh placement
-DRC, the last full run's routed-copper findings, measures, part-pair
-distances), stores one `answer` note `re=` the question,
-`origin='proposed'` — proposed edits for change requests, numbers for
-interference concerns, an honest "not modelled" for what the evidence
-can't settle.
+every handle it names in `about`. A stale clicked handle is refused with the valid roster.
+Read the ledger with `get {"path":"pcb/get","id":"s","view":"notes"}`.
+For an open question, `get {"path":"pcb/get","id":"s","view":"argue","question":"q-name"}`
+returns the resolved handles, DRC findings, measures and distances.
+Write the answer with `create {"path":"pcb/put","id":"s","op":"note","kind":"answer","body":"...","re":"q-name","about":["U1"]}`.
 
 ## Footprints and pin repair — [[precis-pcb-check-help]]
 
@@ -489,9 +474,8 @@ a synthesized (guessed) footprint are not.
   refused; it is listed as standing until `op='place'` snaps it.
 - **Standing** findings (present before, not made worse) are only counted.
 
-Placement runs as an **enqueued worker job** — never inline in this
-call (a real board is minutes of compute, not milliseconds). `pcb/put` returns a
-job id immediately. The rest of the `op=` surface is the inline edits
+Placement returns a JSON work item with `operation`, `design` and `params`.
+The coordinator submits it to the `pcb_place` worker. The rest of the `op=` surface is the inline edits
 `move`/`rip`/`pin_side`/`plane_net`/`class_rules`/`stackup`/`pad` (plus `check`,
 `review`, `footprint`, `phase`, `order`, `import_epro`). For a design in a document store,
 `"op": "undo"` restores the previous design state. Pass `"to": 2` to
@@ -500,7 +484,7 @@ and accepts an optional `limit` (default 20).
 
 ```python
 create {"path": "pcb/put", "id": "s", "op": "place", "iters": 2000, "seed": 0}
-# ... poll get {"path": "job/get", "id": "<id>"} or re-check view='crossings' ...
+# Submit the returned work item, then read the crossings after placement.
 ```
 
 `"op": "place"` also takes `"snap": true` (default off) — a deterministic
@@ -516,7 +500,7 @@ topological placer; opt-in, args and `view='topo'` readback in
 **[[precis-pcb-topo-help]]**.
 
 `"autoplace": {"iters": 2000}` is a **deprecated alias** for `op='place'` (same
-enqueue, same params) — kept for one release, then removed.
+work item and params) — kept for one release, then removed.
 
 ## Export it, order it, drive an enclosure — [[precis-pcb-fab-help]]
 
@@ -563,7 +547,7 @@ destroy {"path": "pcb/delete", "id": "sensor-node"}  # soft-retire the whole des
 3. **State intent** — add `measures` (keep the regulator off the antenna, the
    bypass cap *at* the pin) ([[precis-measures-help]]).
 4. **Check connectivity** — `get {"path": "pcb/get", "id": "<slug>"}`, `#REFDES` hops, `view='drc'`.
-5. **Place** — `op='place'` (enqueued), then `view='crossings'`; pin fixed
+5. **Place** — `op='place'` (submit the work), then `view='crossings'`; pin fixed
    parts; repeat. `placer='topo'` opts into the topological placer
    ([[precis-pcb-topo-help]]).
 6. **Route** — `op='route'` refuses with `next=` (the vector router was

@@ -97,7 +97,7 @@ def thumbnail(store: Any, lcsc: str, *, fetch: Any = None) -> tuple[bytes, str] 
     page = store
     store = page.records
     try:
-        ref_id = page.catalog.record(lcsc)
+        ref_id = page.part_ref_id(lcsc)
         if ref_id is None:
             if catalog.part(lcsc) is None:
                 return None

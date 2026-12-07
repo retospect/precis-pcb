@@ -16,7 +16,7 @@ from precis_pcb.design_reader import ViewReader
 from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
 from tests.catalog_rows import write_part
-from tests.host_fixtures import edit_design, set_routes
+from tests.host_fixtures import edit_design, placement_work, set_routes
 
 # A tiny but real board: an MCU + a bypass cap + a pull-up, on an I2C net.
 _DESIGN: dict[str, Any] = {
@@ -861,14 +861,15 @@ def test_autoplace_alias_enqueues_a_place_job_with_deprecation_note(
     resp = handler.put(id="x", args={"autoplace": {"iters": 2000, "seed": 1}})
     assert "DEPRECATED" in resp.body
     assert '"op": "place"' in resp.body
-    assert "enqueued" in resp.body
+    assert "pcb_place" in resp.body
 
     ref = records.get_ref(kind="pcb", id="x")
     assert ref is not None
-    (job,) = host.jobs.queued
-    assert job["parent_id"] == ref.id
-    assert (job["job_type"], job["params"]["pcb_ref_id"]) == ("pcb_place", ref.id)
-
+    assert placement_work(resp) == {
+        "operation": "pcb_place",
+        "design": "x",
+        "params": {"pcb_ref_id": ref.id, "seed": 1, "iters": 2000},
+    }
     # no heavy compute ran in the request path — crossings are unchanged.
     after = handler.get(id="x", view="crossings")
     assert "crossings — 1" in after.body
@@ -884,7 +885,6 @@ def test_op_place_refuses_unset_current_before_enqueue(handler, host, placer):
     assert "N2" in hint and "1 net(s)" in hint
     assert 'create {"path": "pcb/put"' in hint and '"current": 0.01' in hint
     assert host.documents().thing("missing-current") is not None
-    assert host.jobs.queued == []
 
 
 def test_op_place_enqueues_and_is_idempotent_per_content_hash(handler, host, records):
@@ -893,13 +893,10 @@ def test_op_place_enqueues_and_is_idempotent_per_content_hash(handler, host, rec
     assert ref is not None
 
     first = handler.put(id="idem-place", args={"op": "place"})
-    assert "enqueued" in first.body
+    assert "pcb_place" in first.body
     second = handler.put(id="idem-place", args={"op": "place"})
-    # same design state + same params -> the SAME job (dedupe), not a
-    # second one — the (design, op, content-hash) idempotency contract.
-    assert "existing job" in second.body or "for idem_key=" in second.body
-
-    assert [job["parent_id"] for job in host.jobs.queued] == [ref.id]
+    assert first.body == second.body
+    assert records.recent_refs(["job"], parent_id=ref.id) == []
 
 
 def test_op_place_never_computes_inline(handler, host, monkeypatch):
@@ -924,42 +921,8 @@ def test_op_place_never_computes_inline(handler, host, monkeypatch):
     monkeypatch.setattr(pcb_place_job, "optimize", _boom)
     handler.put(id="op-place-noinline", args=_CROSSED)
     resp = handler.put(id="op-place-noinline", args={"op": "place"})
-    assert "enqueued" in resp.body
+    assert "pcb_place" in resp.body
     assert host.documents().thing("op-place-noinline") is not None
-
-
-def test_enqueue_note_names_inproc_drain_when_no_worker_is_live(handler, records):
-    """gr513874: on a local/test store no cluster worker heartbeats into
-    it, so the job can ONLY ever be drained in-process — the 'cluster
-    worker's code' caveat is wrong there and must not print. The job's
-    numeric id is a local row nothing else can poll (a
-    ``get(kind='job', id=N)`` hint would point at the session's own
-    store), so the ack names it a ``ref_id`` on this store instead."""
-    handler.put(id="no-worker", args=_CROSSED)
-    resp = handler.put(id="no-worker", args={"op": "place"})
-    assert "enqueued" in resp.body
-    assert "cluster worker's code" not in resp.body
-    assert "in-process" in resp.body
-    assert "job ref_id=" in resp.body
-    assert 'poll: get {"path": "job/get"' not in resp.body
-    ref = records.get_ref(kind="pcb", id="no-worker")
-    assert ref is not None
-    (job,) = records.recent_refs(["job"], parent_id=ref.id)
-    assert f"job ref_id={job.id} " in resp.body
-
-
-def test_enqueue_note_keeps_cluster_caveat_when_a_worker_is_live(handler, records):
-    """The prod shape: a fresh ``host_heartbeat`` row advertising a
-    minted ``boot_ids`` entry means a real claiming worker is alive —
-    keep the 'cluster worker's code' caveat (its build may differ)."""
-    handler.put(id="live-worker", args=_CROSSED)
-    records.record_heartbeat("testhost", meta={"boot_ids": {"worker": "ab" * 16}})
-    resp = handler.put(id="live-worker", args={"op": "place"})
-    assert "enqueued" in resp.body
-    assert "cluster worker's code" in resp.body
-    assert "ran_on:" in resp.body
-    assert "created job id=" in resp.body  # prod keeps the pollable id
-    assert handler.host.documents().thing("live-worker") is not None
 
 
 def test_op_route_refuses_before_any_enqueue(handler, host):
@@ -973,7 +936,6 @@ def test_op_route_refuses_before_any_enqueue(handler, host):
     with pytest.raises(BadInput, match="routing is retired") as exc:
         handler.put(id="retired-route", args={"op": "route", "seed": 0})
     assert '"op": "place"' in str(exc.value.next)
-    assert host.jobs.queued == []
 
 
 def test_op_place_warns_but_enqueues_a_stale_generator_expansion(
@@ -1019,12 +981,11 @@ def test_op_place_warns_but_enqueues_a_stale_generator_expansion(
     with pytest.raises(BadInput, match="routing is retired"):
         handler.put(id="stale-gen-route", args={"op": "route"})
     # Nothing was enqueued.
-    assert host.jobs.queued == []
 
     # op='place' keeps the warn-and-enqueue behavior; the note still names
     # the refresh.
     resp = handler.put(id="stale-gen-route", args={"op": "place"})
-    assert "enqueued" in resp.body
+    assert "pcb_place" in resp.body
     assert "stale" in resp.body
 
 
@@ -1071,14 +1032,13 @@ def test_op_place_refuses_an_outline_outside_the_positive_quadrant(handler, host
     assert '"ftype": "outline"' in str(exc.value.next)
     # mints no job.
     assert host.documents().thing("neg-outline") is not None
-    assert host.jobs.queued == []
 
 
 def test_op_place_passes_with_the_outline_in_the_positive_quadrant(handler, host):
     """gr520794 — the same board with its outline at (0,0) enqueues."""
     handler.put(id="pos-outline", args=_CROSSED_OUTLINED)
     resp = handler.put(id="pos-outline", args={"op": "place"})
-    assert "enqueued" in resp.body
+    assert "pcb_place" in resp.body
     assert host.documents().thing("pos-outline") is not None
 
 
@@ -1095,9 +1055,14 @@ def test_op_place_force_true_lands_in_job_params(handler, host, records):
     handler.put(id="op-force-ok", args=_CROSSED_OUTLINED)
     ref = records.get_ref(kind="pcb", id="op-force-ok")
     assert ref is not None
-    handler.put(id="op-force-ok", args={"op": "place", "seed": 0, "force": True})
-    handler.put(id="op-force-ok", args={"op": "place", "seed": 0, "force": False})
-    params = [job["params"] for job in host.jobs.queued if job["parent_id"] == ref.id]
+    params = [
+        placement_work(
+            handler.put(
+                id="op-force-ok", args={"op": "place", "seed": 0, "force": force}
+            )
+        )["params"]
+        for force in (False, True)
+    ]
     assert sorted("force" in p for p in params) == [False, True]
     assert [p["force"] for p in params if "force" in p] == [True]
 
@@ -3257,18 +3222,14 @@ def test_pcb_link_missing_target_and_bad_mode(handler):
         handler.link(id="taz-arg", target="quest:1", mode="detach")
 
 
-def test_every_enqueue_op_option_is_an_accepted_put_key():
-    """gr488206: an option ``_enqueue_op`` reads must also be in
+def test_every_placement_option_is_an_accepted_put_key():
+    """gr488206: an option ``_placement_params`` reads must also be in
     ``ARGS_KEYS['put']``, or dispatch refuses it before it reaches the
     job (``groups`` shipped unreachable through ``put`` this way)."""
     import inspect
     import re
 
-    # The request (its options) is built in ``_placement_request``, which
-    # ``_enqueue_op`` and the document path's replay both call.
-    src = inspect.getsource(PcbHandler._enqueue_op) + inspect.getsource(
-        PcbHandler._placement_request
-    )
+    src = inspect.getsource(PcbHandler._placement_params)
     read = set(re.findall(r'opts(?:\.get\(|\[)"([a-z_]+)"', src))
     assert "groups" in read
     assert read <= PcbHandler.ARGS_KEYS["put"], read - PcbHandler.ARGS_KEYS["put"]
@@ -3958,23 +3919,6 @@ def test_topo_view_route_on_a_place_only_run_says_so(handler, records):
     assert "route=True" in body
 
 
-def test_op_place_placer_topo_forwards_and_validates(handler, host):
-    """``placer='topo'`` reaches the job params and the idem key; any
-    other value is refused at enqueue naming 'topo'."""
-    handler.put(id="place-topo-opts", args=_CROSSED)
-    target, ref = handler._read_target("place-topo-opts", edit=True, operation="place")
-    target._enqueue_op(ref, "place", {"placer": "topo"})
-    (topo_job,) = host.jobs.queued
-    assert topo_job["params"]["placer"] == "topo"
-    target, ref = handler._read_target("place-topo-opts", edit=True, operation="place")
-    target._enqueue_op(ref, "place", {})
-    _, default_job = host.jobs.queued
-    assert "placer" not in default_job["params"]
-    assert default_job["idem_key"] != topo_job["idem_key"]
-    with pytest.raises(BadInput, match="placer"):
-        target._enqueue_op(ref, "place", {"placer": "bogus"})
-
-
 def test_op_place_placer_reaches_the_job_row(handler, records):
     """The put-level arg must reach the enqueued job's params — a bug
     class the ``_enqueue_op`` tests can't see (they enter below the
@@ -3983,9 +3927,8 @@ def test_op_place_placer_reaches_the_job_row(handler, records):
     ref = records.get_ref(kind="pcb", id="place-topo-put")
     assert ref is not None
     resp = handler.put(id="place-topo-put", args={"op": "place", "placer": "topo"})
-    assert "enqueued" in resp.body
-    (job,) = records.recent_refs(["job"], parent_id=ref.id)
-    assert job.meta["params"]["placer"] == "topo"
+    assert "pcb_place" in resp.body
+    assert placement_work(resp)["params"]["placer"] == "topo"
     with pytest.raises(BadInput, match="placer"):
         handler.put(id="place-topo-put", args={"op": "place", "placer": "bogus"})
 

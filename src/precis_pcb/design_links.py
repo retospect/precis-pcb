@@ -95,7 +95,7 @@ def _record_target(edit, raw, hub, remove):
     if kind == "part":
         identifier = catalog.lcsc_id(identifier) or identifier
         if not remove and identifier and not handle_registry.parse(identifier):
-            if edit.catalog.record(identifier) is None:
+            if records.part_ref_id(identifier) is None:
                 if catalog.part(identifier) is None:
                     error = NotFound(f"part {identifier} not in catalog")
                     if catalog.lcsc_id(identifier) is None:
@@ -280,8 +280,4 @@ def record_link(records, source, raw, rel, mode, hub, *, edit):
         and links.canonical_relation(relation)
     ):
         links.reaudit_route_edge(records, hub, source.id, target, relation)
-    if added and target.kind == "part":
-        part = records.get_ref(kind="part", id=target.ref_id)
-        if part and part.slug:
-            edit.queue_datasheets(force=False, numbers=[part.slug], parent_id=part.id)
     return added, removed, proposals

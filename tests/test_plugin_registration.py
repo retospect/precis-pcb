@@ -27,7 +27,7 @@ DIST = "precis-pcb"
 EXPECTED: dict[str, set[str]] = {
     "precis.handlers": {"pcb"},
     "precis.mcpd_kinds": {"pcb"},
-    "precis.job_types": {"pcb_argue", "pcb_place", "pcb_review"},
+    "precis.job_types": {"pcb_place"},
     "precis.skills": {"precis_pcb"},
     "precis.cli": {"pcb"},
     "precis.web": {"pcb"},
@@ -109,8 +109,6 @@ def test_job_types_are_known_to_the_worker() -> None:
 #: job type -> (uses a model, cost sources, the guide its row points at).
 SERVICE_ROWS = {
     "pcb_place": (False, (), "precis-pcb-help"),
-    "pcb_argue": (True, ("pcb-argue",), "precis-pcb-help"),
-    "pcb_review": (True, ("pcb-review",), "precis-pcb-review-help"),
 }
 
 _ROWS_PROBE = """
@@ -137,8 +135,6 @@ print(json.dumps({
         "registry-first",
         "job-types-first",
         "precis_pcb.job_types.pcb_place",
-        "precis_pcb.job_types.pcb_argue",
-        "precis_pcb.job_types.pcb_review",
     ],
 )
 def test_each_job_type_has_its_service_row(first: str) -> None:

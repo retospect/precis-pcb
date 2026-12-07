@@ -256,11 +256,6 @@ PUTS = [
     ),
     # test_pcb_datasheet_pull and test_pcb_handler's deprecated place alias.
     PutCase(
-        "017-repeat-datasheet-jobs",
-        ("again", "jobs", "datasheets"),
-        (_put(_RESISTORS), _put(_RESISTORS)),
-    ),
-    PutCase(
         "018-autoplace-job",
         ("autoplace", "jobs"),
         (_put(_CROSSED), _put({"autoplace": {"iters": 2000, "seed": 1}})),
@@ -406,15 +401,9 @@ PUT_LIVE_ONLY = {
             ("005-catalog-cache-and-miss", 1),
             ("009-second-changes-part-number", 1),
             ("009-second-changes-part-number", 2),
-            ("017-repeat-datasheet-jobs", 1),
-            ("017-repeat-datasheet-jobs", 2),
         ],
         _PART_RECORDS,
     ),
-    (
-        "018-autoplace-job",
-        2,
-    ): "recent_refs and recent_heartbeats resolve prior placements and worker availability.",
     ("015-job-bound-trace", 1): "get_ref checks the producing job.",
     ("019-change-checked-board", 1): "add_tag writes the design's tag.",
     ("019-change-checked-board", 3): "recent_refs reads pin assignments for the check.",

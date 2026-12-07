@@ -403,7 +403,7 @@ def _copper_key(row: dict[str, Any]) -> str:
 
 
 def test_topo_route_is_opt_in_default_off(
-    handler, design, run_queued_place, records
+    handler, design, run_place_work, records
 ) -> None:
     """GRIPE_FIX ruling: routing is opt-in — a ``placer='topo'`` job
     with no ``route`` arg places only: stored copper stays untouched
@@ -421,8 +421,8 @@ def test_topo_route_is_opt_in_default_off(
             "force": True,
         },
     )
-    assert "enqueued" in enq.body
-    run_queued_place(ref.id)
+    assert "pcb_place" in enq.body
+    run_place_work(enq)
     assert (design(ref.slug).routes or {}).get("copper", []) == []
     topo_run = (
         records.get_ref(kind="job", id=_latest_job(records, ref.id)).meta.get(

@@ -8,7 +8,6 @@ asymmetry is asserted here.
 from __future__ import annotations
 
 import pathlib
-from types import SimpleNamespace
 
 import pytest
 
@@ -590,8 +589,6 @@ def test_note_resolves_clicked_handles_stores_verbatim_and_answers(
     web_client, handler, design, host
 ) -> None:
     _seed(handler, slug="web_argue")
-    seen = host.models.requests
-    host.models.answers.append(SimpleNamespace(text="Move R1 next to U1.", error=None))
     text = "  U1.1 should not share net:SIG with R1 — move R1 closer.\n"
     r = web_client.post(
         "/pcb/web_argue/note",
@@ -599,34 +596,27 @@ def test_note_resolves_clicked_handles_stores_verbatim_and_answers(
     )
     assert r.status_code == 200, r.text
     data = r.json()
-    assert data["ok"] and not data["degraded"]
+    assert data["ok"]
     assert data["about"] == ["U1.1", "net:SIG", "R1"]
     notes = design("web_argue").notes
-    assert [n["kind"] for n in notes] == ["question", "answer"]
-    q, a = notes
+    (q,) = notes
+    assert q["kind"] == "question"
     assert q["body"] == text  # byte-identical, not stripped or rewritten
     assert q["about"] == ["U1.1", "net:SIG", "R1"]
     assert q["origin"] == "user"
-    assert a["re"] == q["name"] and a["origin"] == "proposed"
-    assert a["body"] == "Move R1 next to U1."
-    assert a["about"] == q["about"]
-    # The model saw the resolved context for each handle, not just names.
-    assert len(seen) == 1
-    prompt = seen[0]["prompt"]
+    prompt = handler.get(
+        id="web_argue", view="argue", args={"question": q["name"]}
+    ).body
     assert "- U1.1 (pin):" in prompt and "'net': 'SIG'" in prompt
     assert "- net:SIG (net):" in prompt and "'refdes': 'R1'" in prompt
     assert "- R1 (part):" in prompt and "RES-0402-10k" in prompt
-    assert seen[0]["source"] == "pcb-argue"
-    # The response carries the re-rendered ledger with both notes.
-    assert 'data-count="2"' in data["html"]
-    assert "Move R1 next to U1." in data["html"]
+    assert 'data-count="1"' in data["html"]
 
 
 def test_note_rejects_an_unknown_handle_with_the_valid_roster(
     web_client, handler, design, host
 ) -> None:
     _seed(handler, slug="web_argue_bad")
-    seen = host.models.requests
     r = web_client.post(
         "/pcb/web_argue_bad/note",
         json={"text": "U7.2 looks shorted", "handles": ["U7.2", "U1"]},
@@ -639,14 +629,12 @@ def test_note_rejects_an_unknown_handle_with_the_valid_roster(
     assert "U1.3" in data["valid"]["pins"] and "R1.2" in data["valid"]["pins"]
     assert data["valid"]["nets"] == ["net:GND", "net:SIG"]
     assert design("web_argue_bad").notes == []  # nothing stored
-    assert seen == []  # and the model was never asked
 
 
 def test_whole_design_argument_needs_no_handle_and_typed_handles_count(
     web_client, handler, design, host
 ) -> None:
     _seed(handler, slug="web_argue_whole")
-    host.models.answers.extend([SimpleNamespace(text="Agreed.", error=None)] * 2)
     r = web_client.post(
         "/pcb/web_argue_whole/note", json={"text": "the whole board is too dense"}
     )
@@ -664,22 +652,6 @@ def test_whole_design_argument_needs_no_handle_and_typed_handles_count(
         n for n in design("web_argue_whole").notes if n["name"] == r.json()["name"]
     )
     assert q["about"] == ["R1.2"]
-
-
-def test_note_degrades_to_recorded_unanswered_when_the_model_fails(
-    web_client, handler, design, host
-) -> None:
-    _seed(handler, slug="web_argue_down")
-
-    host.models.answers.append(SimpleNamespace(text="", error="router offline"))
-    r = web_client.post("/pcb/web_argue_down/note", json={"text": "U1 is upside down"})
-    assert r.status_code == 200, r.text
-    data = r.json()
-    assert data["degraded"] is True and data["answer"] is None
-    assert "router offline" in data["detail"]
-    notes = design("web_argue_down").notes
-    assert len(notes) == 1 and notes[0]["kind"] == "question"
-    assert notes[0]["about"] == ["U1"]
 
 
 def test_note_route_404_and_400_shapes(web_client, handler) -> None:
@@ -707,10 +679,19 @@ def test_detail_page_has_the_text_box_no_place_or_route_button_and_the_notes(
     web_client, handler, host
 ) -> None:
     _seed(handler, slug="web_argue_page")
-    host.models.answers.append(SimpleNamespace(text="Swap them.", error=None))
     web_client.post(
         "/pcb/web_argue_page/note",
         json={"text": "R1 and U1 are swapped", "handles": ["R1", "U1"]},
+    )
+    handler.put(
+        id="web_argue_page",
+        args={
+            "op": "note",
+            "kind": "answer",
+            "re": "q-r1-and-u1-are",
+            "body": "Swap them.",
+            "about": ["R1", "U1"],
+        },
     )
     # A part retired after the argument reads as a dangling anchor, not an
     # error — on the page and in view='notes'.
@@ -738,9 +719,7 @@ def test_detail_page_has_the_text_box_no_place_or_route_button_and_the_notes(
     assert " · answer · proposed · " in body
 
 
-@pytest.mark.parametrize(
-    "path", ["/pcb/fixture/chat", "/pcb/fixture/chat/apply", "/pcb/import"]
-)
+@pytest.mark.parametrize("path", ["/pcb/fixture/note", "/pcb/import"])
 def test_pcb_post_auth_and_cross_origin_refused_before_handler(
     secured_web_client, records, path, monkeypatch
 ):

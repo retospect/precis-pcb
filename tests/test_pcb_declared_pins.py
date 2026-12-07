@@ -533,7 +533,7 @@ def test_hv_ring_sink_seed_clears_the_hv_floor(handler) -> None:
     reason="124 s at run 42354225792 (me580555, gate-s2): tests >=30 s run on the nightly FULL shape (the gate's soak also deselects -m 'not nightly'), off the 5-minute gate"
 )
 def test_hv_ring_sink_stays_clear_after_place_job(
-    handler, run_queued_place, seed: int, monkeypatch: pytest.MonkeyPatch
+    handler, run_place_work, seed: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """gr491942: the place job's anneal now carries the per-net floors (the
     worker hydrates PcbIR.net_clearance_floor_mm via
@@ -582,8 +582,8 @@ def test_hv_ring_sink_stays_clear_after_place_job(
             ]
         },
     )
-    handler.put(id=slug, args={"op": "place", "seed": seed, "iters": 300})
-    run_queued_place(ref.id)
+    resp = handler.put(id=slug, args={"op": "place", "seed": seed, "iters": 300})
+    run_place_work(resp)
     target, ref = handler._read_target(slug)
     assert floors_seen, "the place job never ran the anneal"
     assert max(floors_seen[-1].values(), default=0.0) >= 0.4 - 1e-9, floors_seen

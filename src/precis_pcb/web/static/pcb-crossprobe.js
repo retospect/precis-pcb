@@ -9,7 +9,7 @@
    clicked item lives in the panel and the hover borrows it, no second
    strip). Click in the schematic selects the same
    board object (via the `pcb-cross-select` event pcb-selection.js owns),
-   which drops its handle into the chat as before.
+   which drops its handle into the note form.
 
    Power/ground exception: a pin on a net whose class is power/ground —
    or named like GND — lights only the clicked pin and reads
@@ -414,7 +414,7 @@
       document.dispatchEvent(new CustomEvent('pcb-cross-select', {detail: {key}}));
     } else {
       // No board object (unplaced design): the strip still shows it and
-      // the handle still joins the chat.
+      // the handle still joins the note.
       selEl.textContent = describe(t);
       document.dispatchEvent(
         new CustomEvent('pcb-selection-attach', {detail: {handle: t.handle}})

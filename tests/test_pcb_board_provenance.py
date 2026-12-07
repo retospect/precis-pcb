@@ -143,7 +143,7 @@ def test_readback_annotations_use_existing_store_identities(
         comment = _call_annotation(text, f"{name.lower()} = b.net(")
         assert f"net={name!r}" in comment.gloss
     assert "instance_id=" not in text and "net_id=" not in text
-    part_id = host.catalog.record("C25804")
+    part_id = records.part_ref_id("C25804")
     if part_id is None:
         assert "R1" not in annotations["parts"]
     else:

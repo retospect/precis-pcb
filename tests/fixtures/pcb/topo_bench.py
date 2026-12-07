@@ -615,12 +615,7 @@ def _topo_side(
         )
     except BadInput as exc:
         return PipeSide(note=f"topo place refused: {exc}"), TopoStage()
-    if "enqueued" not in enq.body:
-        return (
-            PipeSide(note=f"topo place refused: {enq.body.splitlines()[0]}"),
-            TopoStage(),
-        )
-    place_job, status, place_wall = drain(store, ref.id)
+    place_job, status, place_wall = drain(store, enq)
     if status != SUCCEEDED:
         # The job stamps meta.topo_run before recording the refusal —
         # the refused run's crossings/evals still land in the table. A
