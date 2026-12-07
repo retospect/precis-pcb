@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Each block of `profile.json` and of `view='mechanical'` carries the
+  part's resolved keep-out height: `height_mm` (always a number),
+  `height_from` (`user`, `package` or `fallback`) and `height_source`
+  (the package table's note, null for the part's own height), so a reader
+  needs no package table. `precis_geom.pcb_shape.derive_shape` keeps the
+  origins of a resolved profile.
+
 - `precis_pcb.needs` declares what the kind needs where it runs: its
   document store, the jlcparts download directory and the JLCPCB
   credentials, as `Documents`, `Setting` and `Secret`. The catalogue and

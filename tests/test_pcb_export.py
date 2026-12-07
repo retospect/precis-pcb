@@ -445,6 +445,13 @@ def test_handler_mechanical_view(handler, tmp_path):
     # lid keep-out); pcb_load dropping it made every block height None.
     u1 = next(b for b in prof["blocks"] if b["refdes"] == "U1")
     assert u1["height_mm"] == 3.1
+    assert u1["height_from"] == "user" and u1["height_source"] is None
+    # A part without a height of its own takes the package table's row,
+    # or its fallback, resolved in the profile: the reader needs no table.
+    for block in prof["blocks"]:
+        if block["refdes"] != "U1":
+            assert block["height_from"] in {"package", "fallback"}
+            assert isinstance(block["height_mm"], float) and block["height_source"]
 
 
 def test_published_mechanical_profile(handler, host, design, tmp_path, monkeypatch):

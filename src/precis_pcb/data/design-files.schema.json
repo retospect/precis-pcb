@@ -184,10 +184,12 @@
         "blocks": {
           "type": "array",
           "items": {
-            "type": "object", "required": ["refdes", "x", "y", "layer", "height_mm"], "additionalProperties": false,
+            "type": "object", "required": ["refdes", "x", "y", "layer", "height_mm", "height_from", "height_source"], "additionalProperties": false,
             "properties": {
               "refdes": {"type": "string"}, "x": {"type": "number"}, "y": {"type": "number"},
-              "layer": {"type": "string"}, "height_mm": {"type": ["number", "null"]}
+              "layer": {"type": "string"}, "height_mm": {"type": "number"},
+              "height_from": {"enum": ["user", "package", "fallback"]},
+              "height_source": {"type": ["string", "null"]}
             }
           }
         },

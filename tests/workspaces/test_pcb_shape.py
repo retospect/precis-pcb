@@ -496,3 +496,46 @@ def test_fit_spec_validation_raises_builder_error() -> None:
         shape.fits(pcb.box(float("nan"), 5, 3))
     with pytest.raises(pcb.PcbBuilderError, match="at must be three"):
         shape.fits({"w": 5, "d": 5, "h": 3, "at": (1, 2)})
+
+
+def test_a_resolved_profile_keeps_its_height_origins() -> None:
+    """A profile whose blocks carry resolved heights (`height_from`) gives
+    the shape the same heights and origins as the table lookup would."""
+    from precis_geom.pcb_shape import derive_shape, resolved_height
+
+    blocks = [
+        {
+            "refdes": "M1",
+            "x": 1.0,
+            "y": 1.0,
+            "layer": "top",
+            **resolved_height(4.0, None),
+        },
+        {
+            "refdes": "C1",
+            "x": 5.0,
+            "y": 1.0,
+            "layer": "top",
+            **resolved_height(None, "C0603"),
+        },
+        {
+            "refdes": "J1",
+            "x": 9.0,
+            "y": 1.0,
+            "layer": "top",
+            **resolved_height(None, "NO-ROW"),
+        },
+    ]
+    assert [b["height_from"] for b in blocks] == ["user", "package", "fallback"]
+    profile = {
+        "outline": [[0, 0], [10, 0], [10, 5], [0, 5]],
+        "thickness_mm": 1.6,
+        "blocks": blocks,
+    }
+    prisms = {p.refdes: p for p in derive_shape(profile).prisms}
+    assert prisms["M1"].origin == "user" and prisms["M1"].height_mm == 4.0
+    assert prisms["C1"].origin == "proposed"
+    assert prisms["C1"].height_mm == package_heights.height_mm("C0603")[0]
+    assert prisms["C1"].source == package_heights.height_mm("C0603")[1]
+    assert prisms["J1"].origin == "proposed"
+    assert prisms["J1"].height_mm == package_heights.height_mm("NO-ROW")[0]

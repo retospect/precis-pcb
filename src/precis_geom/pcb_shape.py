@@ -223,6 +223,19 @@ def height_mm(footprint: Any) -> tuple[float, str]:
     return _FALLBACK
 
 
+def resolved_height(own: Any, footprint: Any) -> dict[str, Any]:
+    """A part's keep-out height as a profile block carries it: the part's
+    own ``height_mm`` when it has one (``height_from: 'user'``), else the
+    package table's row for its footprint (``'package'``), else the
+    table's fallback (``'fallback'``); ``height_source`` is the table's
+    note, None for a height of the part's own."""
+    if own is not None:
+        return {"height_mm": float(own), "height_from": "user", "height_source": None}
+    h, source = height_mm(footprint)
+    came = "fallback" if (h, source) == _FALLBACK else "package"
+    return {"height_mm": h, "height_from": came, "height_source": source}
+
+
 # --------------------------------------------------------------------------
 # mechanical_profile — the 0041 bridge (mm profile dict)
 # --------------------------------------------------------------------------
@@ -307,7 +320,7 @@ def mechanical_profile(
                 "x": float(i["x"]),
                 "y": float(i["y"]),
                 "layer": i.get("layer") or "top",
-                "height_mm": i.get("height_mm"),
+                **resolved_height(i.get("height_mm"), i.get("footprint")),
             }
         )
     return {
@@ -687,8 +700,12 @@ def derive_shape(
         side = "bottom" if _is_bottom(block.get("layer")) else "top"
         detail = details.get(refdes) or {}
         own = block.get("height_mm")
-        if own is not None:
+        came = block.get("height_from")
+        if own is not None and came in (None, "user"):
             h_mm, origin, source = float(own), "user", None
+        elif own is not None:
+            # Resolved by the profile from the package table or its fallback.
+            h_mm, origin, source = float(own), "proposed", block.get("height_source")
         else:
             h_mm, source = height_mm(detail.get("footprint"))
             origin = "proposed"

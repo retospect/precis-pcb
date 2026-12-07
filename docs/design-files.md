@@ -154,7 +154,11 @@ and which are allowed. In short:
   can omit it. The topo route summary uses it to count dangling nets separately.
 - **`profile.json`** holds the geometry from `view='mechanical'` plus two
   required fields. `form` is the integer 1 and `for` is the 64-character
-  lowercase hexadecimal design revision. `units` is the string `"mm"`.
+  lowercase hexadecimal design revision ("The design revision": SHA-256 over
+  the canonical JSON of the `board`, `placement` and, when present, `trace`
+  members of `design.json`, joined by newlines; not the store revision of
+  `design.json`, which also covers routes, footprints, parts and the
+  script). `units` is the string `"mm"`.
   All coordinates, lengths and heights are numbers in millimetres.
   - `thickness_mm` is the board thickness (the mechanical export uses 1.6 mm).
   - `outline` is an ordered array of `[x, y]` points in board coordinates.
@@ -163,7 +167,13 @@ and which are allowed. In short:
     These are the routing model's mounting holes, including footprint holes
     transformed to each placed part's board coordinates.
   - `blocks` is an array of placed parts with string `refdes` and `layer`,
-    numeric `x` and `y`, and `height_mm` (number or null if unknown).
+    numeric `x` and `y`, and the part's resolved keep-out height:
+    `height_mm` (a number), `height_from` (`"user"`: the part's own
+    height, set on it or stamped from its catalogue part; `"package"`:
+    the package-height table's row for its footprint; `"fallback"`: the
+    table's largest value, for a footprint no row matches) and
+    `height_source` (the table row's note, null for `"user"`). A reader
+    takes the height as given; it does not need the table.
   - `keepouts` is an array of objects with `poly` (an ordered array of
     `[x, y]` points), `layers` (an array of strings) and `reason` (string or null).
 - **`checks/<n>.json`**: `form`, `for`, `routes`, `run` (the run's name),

@@ -4333,6 +4333,8 @@ class Board:
                 "y": p.y,
                 "layer": p.side,
                 "height_mm": p.height_mm,
+                # The name the package-height table reads, as `details` gives it.
+                "footprint": p.footprint,
             }
             for p in parts
         ]

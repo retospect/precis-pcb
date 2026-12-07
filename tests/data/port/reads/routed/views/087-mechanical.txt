@@ -1,5 +1,5 @@
 # exported judge-routed → MECHANICAL
-/tmp/judge-routed/judge-routed.json  (487 bytes)
+/tmp/judge-routed/judge-routed.json  (757 bytes)
 
 ```
 {
@@ -30,16 +30,17 @@
       "x": -8.0,
       "y": 0.0,
       "layer": "top",
-      "height_mm": null
+      "height_mm": 11.5,
+      "height_from": "fallback",
+      "height_source": "package table fallback \u2014 unmapped footprint, the table's largest value"
     },
     {
       "refdes": "U2",
       "x": 8.0,
       "y": 0.0,
       "layer": "top",
-      "height_mm": null
-    }
-  ],
-  "keepouts": []
-}
+      "height_mm": 11.5,
+      "height_from": "fallback",
+      "height_source": "package table fallback \u2014 unmapped footprint, the table's largest value"
+… 4 more line(s) in the file
 ```
