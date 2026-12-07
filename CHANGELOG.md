@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `precis_pcb.needs` declares what the kind needs where it runs: its
+  document store, the jlcparts download directory and the JLCPCB
+  credentials, as `Documents`, `Setting` and `Secret`. The catalogue and
+  the JLCPCB client read their settings there. The module imports the
+  standard library only; a test holds it to that.
+
 - PCB returns placement and datasheet work to the coordinator. `pcb_place` runs the placement. `review_items` supplies evidence and `verdict` records each judgment. `argue` resolves a question and `note` saves the answer. The design chat and Apply routes have been removed. The host supplies `documents()`. The hub and job context supply part records.
 
 - `precis_pcb.catalog` reads the user's jlcparts download. The document store

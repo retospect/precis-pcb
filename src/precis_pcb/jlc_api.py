@@ -6,7 +6,6 @@ import base64
 import hashlib
 import hmac
 import json
-import os
 import time
 import uuid
 from collections.abc import Callable
@@ -15,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from precis.utils.coerce import to_int
 from precis.utils.rate_limit import acquire
+from precis_pcb import needs
 from precis_pcb._http import (
     DEFAULT_POLICY,
     TRACE_ID_HEADER,
@@ -43,9 +43,9 @@ _LIVE_BATCH_MAX = 12
 COMPONENT_DETAIL_PATH = "/overseas/openapi/component/getComponentDetailByCode"
 
 # Environment variables for signed requests.
-APP_ID_SECRET = "JLCPCB_APP_ID"
-ACCESS_KEY_SECRET = "JLCPCB_ACCESS_KEY"
-SECRET_KEY_SECRET = "JLCPCB_SECRET_KEY"
+APP_ID_SECRET = needs.jlcpcb_app_id.variable
+ACCESS_KEY_SECRET = needs.jlcpcb_access_key.variable
+SECRET_KEY_SECRET = needs.jlcpcb_secret_key.variable
 
 _REQUEST_TIMEOUT_S = 30.0
 
@@ -83,9 +83,9 @@ class Credentials:
 
 def credentials() -> Credentials | None:
     """The credentials for one client, resolved together at construction."""
-    app_id = os.environ.get(APP_ID_SECRET)
-    access = os.environ.get(ACCESS_KEY_SECRET)
-    secret = os.environ.get(SECRET_KEY_SECRET)
+    app_id = needs.jlcpcb_app_id.value()
+    access = needs.jlcpcb_access_key.value()
+    secret = needs.jlcpcb_secret_key.value()
     if app_id and access and secret:
         return Credentials(app_id, access, secret)
     return None

@@ -23,7 +23,9 @@ your own [jlcparts download](https://yaqwsx.github.io/jlcparts/). PCB reads
 the database in place, read-only. Catalogue data is never shipped with the
 package. For live stock and price refreshes, set `JLCPCB_APP_ID`,
 `JLCPCB_ACCESS_KEY` and `JLCPCB_SECRET_KEY` in the server environment.
-Local part lookups and footprint reads only need the download.
+Local part lookups and footprint reads only need the download. Every setting and secret the kind reads is declared in
+`precis_pcb.needs`; without one, the calls that need it answer
+`Unavailable` with what to set.
 
 ## What is in it
 

@@ -18,6 +18,7 @@ from mcp_dispatch.errors import UNAVAILABLE, DispatchError
 from mcp_dispatch_store import DocumentMissing, DocumentStore
 
 from precis.utils.coerce import to_int
+from precis_pcb import needs
 from precis_pcb.passive import parse_passive_description as parse_passive_description
 
 #: What a catalogue call raises when its service is not set up: the
@@ -277,7 +278,7 @@ def _not_set_up() -> DispatchError:
 
 
 def jlcparts_path() -> Path:
-    directory = os.environ.get("PRECIS_PCB_JLCPARTS")
+    directory = needs.jlcparts.value()
     if not directory:
         raise _not_set_up()
     return Path(directory).expanduser()
