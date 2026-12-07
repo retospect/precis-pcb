@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import pytest
 
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import gerber as pcb_gerber
 
 #: One footprint carrying both failure modes gr341578 names, plus an
@@ -162,7 +163,7 @@ def test_pads_for_ir_omits_paste_mask_role_drill_for_a_synthesized_pad(handler):
             ],
         },
     )
-    # deliberately never `handler.host.catalog.put_footprint("C_UNCACHED", ...)`
+    # deliberately never `pcb_catalog.put_footprint(handler.host.documents(), "C_UNCACHED", ...)`
     # -- U9's pad has no real footprint at all, so it must synthesize.
     target, ref = handler._read_target("gr341578-synth")
     pads = target._drc_pads(ref.id, _LAYERS)
@@ -247,7 +248,7 @@ def test_pads_for_ir_slot_matches_padplace_on_both_sides(
     from precis_pcb import padplace
 
     fp = _slot_footprint(pad_rot)
-    handler.host.catalog.put_footprint("CSLOT1", fp)
+    pcb_catalog.put_footprint(handler.host.documents(), "C990001", fp)
     handler.put(
         id="slot-parity",
         args={
@@ -255,7 +256,7 @@ def test_pads_for_ir_slot_matches_padplace_on_both_sides(
                 {
                     "refdes": "J1",
                     "label": "slot part",
-                    "part": "CSLOT1",
+                    "part": "C990001",
                     "footprint": "SLOT-1",
                     "x": 10.0,
                     "y": 8.0,

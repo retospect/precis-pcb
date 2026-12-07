@@ -12,6 +12,7 @@ from __future__ import annotations
 import pytest
 
 from precis.errors import BadInput
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import jlc_order as pcb_jlc_order
 
 _TWO_PAD = {
@@ -113,8 +114,8 @@ class _FakeOrderClient:
 @pytest.fixture
 def seeded(handler):
     handler.put(id="order-board", args=_DESIGN)
-    handler.host.catalog.put_footprint("C1525", _TWO_PAD)
-    handler.host.catalog.put_footprint("C25900", _TWO_PAD)
+    pcb_catalog.put_footprint(handler.host.documents(), "C1525", _TWO_PAD)
+    pcb_catalog.put_footprint(handler.host.documents(), "C25900", _TWO_PAD)
     return "order-board"
 
 
@@ -159,7 +160,7 @@ def test_order_dry_run_overrides_and_qty(handler, seeded, monkeypatch):
 
 
 def test_order_dry_run_survives_a_quote_failure(handler, seeded, monkeypatch):
-    from precis.vendor._http import VendorUnavailable
+    from precis_pcb._http import VendorUnavailable
 
     fake = _FakeOrderClient(quote_raises=VendorUnavailable("jlcpcb", "500"))
     _install(monkeypatch, fake)

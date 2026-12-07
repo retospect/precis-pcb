@@ -7,7 +7,7 @@ from collections.abc import Iterator
 
 import pytest
 
-pytest_plugins = ["tests.host_fixtures"]
+pytest_plugins = ["tests.catalog_rows", "tests.host_fixtures"]
 
 # The pcb tests of the server surface were written against the typed verb
 # tools; pin that profile before ``precis.server`` is first imported, as

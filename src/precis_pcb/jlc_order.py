@@ -1,8 +1,8 @@
 """JLCPCB Open API ordering surface — upload → quote → create.
 
 Slice 9's order leg, on top of the slice-2 component client
-(:mod:`precis.vendor.jlc_api`): same host, same ``JOP`` HMAC-SHA256 signing,
-same :mod:`precis.vendor._http` politeness layer. Findings and the full
+(:mod:`precis_pcb.jlc_api`): same host, same ``JOP`` HMAC-SHA256 signing,
+same :mod:`precis_pcb._http` politeness layer. Findings and the full
 endpoint inventory live in ``docs/backlog/pcb-jlc-order.md``; the two that
 shape this file:
 
@@ -32,8 +32,8 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from precis.utils.rate_limit import acquire
-from precis.vendor import jlc_api
-from precis.vendor._http import DEFAULT_POLICY, VendorError
+from precis_pcb import jlc_api
+from precis_pcb._http import DEFAULT_POLICY, VendorError
 
 if TYPE_CHECKING:
     import httpx
@@ -247,7 +247,7 @@ class JlcOrderClient(jlc_api.JlcApiClient):
         now: Callable[[], float] = time.monotonic,
         pace: Callable[[str], object] = acquire,
     ) -> None:
-        super().__init__(store=store, send=send, sleep=sleep, now=now, pace=pace)
+        super().__init__(send=send, sleep=sleep, now=now, pace=pace)
         self._upload = upload or _default_upload
 
     def quote(self, request: dict[str, Any]) -> dict[str, Any]:

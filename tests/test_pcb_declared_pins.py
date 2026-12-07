@@ -25,6 +25,7 @@ from typing import Any
 
 import pytest
 
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import drc
 from precis_pcb.capabilities import capability_for
 
@@ -397,7 +398,8 @@ def test_undeclared_pad_fires_until_reapply_completes(handler, component) -> Non
 
     # Cache the footprint now (the op='footprint' order): a third pad the
     # netlist never declared must be named by the rule.
-    handler.host.catalog.put_footprint(
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
         "C7654321",
         {
             "pads": [
@@ -458,8 +460,10 @@ def test_ring_sink_declares_all_80_pads(handler, component) -> None:
     # x_half=9.0 keeps this pin-count test off the HV seed nudge; the 8.5mm
     # ring (VPP land 0.392mm from the col-7 via at the raw seed, under the
     # 0.4mm hv floor) is test_hv_ring_sink_seed_clears_the_hv_floor's case.
-    handler.host.catalog.put_footprint(
-        _RING_LCSC, _ring_footprint(_RING_PINS, per_side=20, x_half=9.0, y_half=11.5)
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
+        _RING_LCSC,
+        _ring_footprint(_RING_PINS, per_side=20, x_half=9.0, y_half=11.5),
     )
     handler.put(id="d-ring", args=_ring_design())
     target, ref = handler._read_target("d-ring")
@@ -500,8 +504,10 @@ def test_hv_ring_sink_seed_clears_the_hv_floor(handler) -> None:
         _ring_footprint,
     )
 
-    handler.host.catalog.put_footprint(
-        _RING_LCSC, _ring_footprint(_RING_PINS, per_side=20, x_half=8.5, y_half=11.5)
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
+        _RING_LCSC,
+        _ring_footprint(_RING_PINS, per_side=20, x_half=8.5, y_half=11.5),
     )
     handler.put(id="d-ring-hv", args=_ring_design())
     target, ref = handler._read_target("d-ring-hv")
@@ -554,8 +560,10 @@ def test_hv_ring_sink_stays_clear_after_place_job(
         _ring_footprint,
     )
 
-    handler.host.catalog.put_footprint(
-        _RING_LCSC, _ring_footprint(_RING_PINS, per_side=20, x_half=8.5, y_half=11.5)
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
+        _RING_LCSC,
+        _ring_footprint(_RING_PINS, per_side=20, x_half=8.5, y_half=11.5),
     )
     slug = f"d-ring-hv-place-{seed}"
     handler.put(id=slug, args=_ring_design())

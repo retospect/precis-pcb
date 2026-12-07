@@ -6,6 +6,7 @@ from mcp_dispatch_store import DirectoryStore, DocumentStore, Write, is_json_nam
 
 from precis_pcb.design_files import (
     ARCHIVE,
+    CATALOG_SLUG,
     CHECKS,
     DESIGN,
     FORM,
@@ -128,7 +129,8 @@ def convert_designs(
             {
                 name.split("/")[0]
                 for name in source.names()
-                if name.count("/") == 1
+                if not name.startswith(CATALOG_SLUG + "/")
+                and name.count("/") == 1
                 and name.split("/")[1] in {*_MEMBERS, "head.json"}
             }
         )

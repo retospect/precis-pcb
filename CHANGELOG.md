@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `precis_pcb.catalog` reads the user's jlcparts download. The document store
+  holds shared footprints under `pcb-catalog/footprints/`. The command
+  `precis pcb load-footprints` imports the host's exported footprint rows.
+
 - `put` with `op='mechanical'` publishes the mechanical export
   in `<slug>/profile.json` at the loaded design revision. The design
   summary and `view='mechanical'` show how to refresh a missing or stale profile.

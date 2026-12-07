@@ -1,11 +1,13 @@
 """Handler operations on a privately loaded design."""
 
 from collections import Counter
+from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Any
 
 from precis.errors import NotFound
 from precis_pcb import CAP_DIELECTRIC_RANK, PIN_CURRENT_ROLES, PIN_ETYPES, design_ops
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import padplace as pcb_padplace
 from precis_pcb.design_batch import BatchEdit, apply_features
 
@@ -282,11 +284,14 @@ def part_label(refdes, lcsc, label, value, stored_label, old_value, params):
     return new_value, new_label, label_warn
 
 
-def cache_footprint(catalog, number, data):
-    catalog.put_footprint(
+def cache_footprint(documents, number, data):
+    pcb_catalog.put_footprint(
+        documents,
         number,
         {
             "lcsc": number,
+            "model_3d": data.get("model_3d"),
+            "fetched_at": data.get("fetched_at") or datetime.now(UTC).isoformat(),
             **{
                 k: data.get(k)
                 for k in (
@@ -510,8 +515,8 @@ class OperationEdit(BatchEdit):
         if component is None:
             return None
         previous = component.get("part")
-        part = self.catalog.part(lcsc)
-        fp = self.catalog.footprint(lcsc) or {}
+        part = pcb_catalog.part(lcsc)
+        fp = pcb_catalog.footprint(self.documents, lcsc) or {}
         resolved = {
             "footprint": part.get("package"),
             "height_mm": part.get("height_mm"),

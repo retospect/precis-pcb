@@ -231,13 +231,13 @@ def test_passive_rating_category_vetoes_a_lookalike_refdes() -> None:
 
 
 def test_passive_rating_end_to_end_reads_part_params(
-    handler: PcbHandler, records
+    handler: PcbHandler, seed_parts
 ) -> None:
     """The ``parts.params`` blob reaches ``check_passive_rating`` through
     ``pcb_graph``'s ``part_params`` hoist: C9001's description says 6.3 V
     but its parametrics say 16 V — the check is clean where the
     description alone would have errored."""
-    records.parts_import(
+    seed_parts(
         [
             {
                 "lcsc": "C9001",
@@ -576,8 +576,8 @@ def _catalog_design() -> dict[str, Any]:
     }
 
 
-def _seed_catalog(records):
-    records.parts_import(
+def _seed_catalog(seed_parts):
+    seed_parts(
         [
             {
                 "lcsc": "C1525",
@@ -593,8 +593,8 @@ def _seed_catalog(records):
     )
 
 
-def test_passive_rating_end_to_end(handler: PcbHandler, records) -> None:
-    _seed_catalog(records)
+def test_passive_rating_end_to_end(handler: PcbHandler, seed_parts) -> None:
+    _seed_catalog(seed_parts)
     slug = "pr-e2e"
     handler.put(id=slug, args=_catalog_design())
     # Nothing annotated: every parsed passive reports its gap, not a
@@ -645,10 +645,10 @@ def test_passive_rating_end_to_end(handler: PcbHandler, records) -> None:
     assert "capacitor" in body and "6.3 V" in body and "y5v" in body
 
 
-def test_passive_rating_clears_after_swap(handler: PcbHandler, records) -> None:
+def test_passive_rating_clears_after_swap(handler: PcbHandler, seed_parts) -> None:
     """The finding keys to the part — swap the catalog part for an
     adequately rated one and the verdict clears."""
-    _seed_catalog(records)
+    _seed_catalog(seed_parts)
     slug = "pr-swap"
     handler.put(id=slug, args=_catalog_design())
     handler.put(
@@ -662,7 +662,7 @@ def test_passive_rating_clears_after_swap(handler: PcbHandler, records) -> None:
     )
     body = handler.get(id=slug, view="check").body
     assert "rated 6.3 V across 5 V" in body
-    records.parts_import(
+    seed_parts(
         [
             {
                 "lcsc": "C1525",

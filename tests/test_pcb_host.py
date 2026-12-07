@@ -294,36 +294,9 @@ def test_callbacks_observe_only_committed_changes():
     assert docs.thing("unused") is None
 
 
-def test_catalogue():
+def test_host_catalogue_records():
     catalog = MemoryHost().catalog
-    assert catalog.part("C42") is None and catalog.footprint("C42") is None
-    catalog.parts["C42"] = {"basic": True}
-    catalog.put_footprint("C42", {"pads": []})
-    assert catalog.part("C42") == {"basic": True}
-    assert catalog.footprint("C42") == {"pads": []}
-    catalog.refreshes.update(C42="hit", C43="error: unavailable")
-    assert [catalog.refresh(n) for n in ("C42", "C43", "C44")] == [
-        "hit",
-        "error: unavailable",
-        "miss",
-    ]
-
-
-def test_catalogue_reads():
-    catalog = MemoryHost().catalog
-    catalog.parts.update(
-        C42={"mfr_part": "AbC", "mfr": "A", "package": "0603", "params": {"ohms": 10}},
-        C43={"mfr_part": "abc", "mfr": "B", "package": "0402"},
-        C44={"mfr_part": "XYZ", "mfr": "B", "package": "0603", "params": {"ohms": 20}},
-    )
     catalog.records["C42"] = 7
-    assert sorted(catalog.with_mpn("ABC")) == [("C42", "A"), ("C43", "B")]
-    assert catalog.with_mpn("AB") == []
-    assert dict(catalog.in_package("0603")) == {
-        "C42": {"ohms": 10},
-        "C44": {"ohms": 20},
-    }
-    assert catalog.in_package("0805") == []
     assert catalog.record("C42") == 7
     assert catalog.record("C43") is None
     assert catalog.records == {"C42": 7}

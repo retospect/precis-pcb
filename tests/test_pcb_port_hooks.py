@@ -8,7 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.hooks import PcbKindHooks
+from tests.catalog_rows import write_part
 from tests.host_fixtures import MemoryHost
 from tests.port_data import log_rows, recording
 from tests.port_hooks import (
@@ -362,8 +364,10 @@ def test_verdict_hashes_follow_document_content():
 
     def hashes(number):
         host = MemoryHost(first_number=number)
-        host.catalog.parts["C123"] = {"description": f"live {number}"}
-        host.catalog.footprints["C123"] = {"pads": [{"number": str(number)}]}
+        write_part("C123", {"description": f"live {number}"})
+        pcb_catalog.put_footprint(
+            host.documents(), "C123", {"pads": [{"number": str(number)}]}
+        )
         # Both exports describe current routes for their authored feature order.
         design.routes["for"] = design.revision()
         docs = host.documents()

@@ -6,9 +6,9 @@ from typing import Any
 
 import pytest
 
-from precis.vendor import catalog
 from precis.vendor import datasheets as pcb_datasheets
 from precis.workers.job_types import datasheet_pull as dp
+from precis_pcb import catalog
 
 
 @pytest.fixture(autouse=True)

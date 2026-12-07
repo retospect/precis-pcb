@@ -14,7 +14,8 @@ from precis.mcpd.verbcall import render_verb
 from precis.utils import handle_registry
 from precis.utils import link_tag_ops as links
 from precis.utils import link_target as targets
-from precis.vendor import catalog, datasheet_facts
+from precis.vendor import datasheet_facts
+from precis_pcb import catalog
 
 
 def _part_pin(records, ref, raw, number, selector):
@@ -95,24 +96,19 @@ def _record_target(edit, raw, hub, remove):
         identifier = catalog.lcsc_id(identifier) or identifier
         if not remove and identifier and not handle_registry.parse(identifier):
             if edit.catalog.record(identifier) is None:
-                try:
-                    records.ensure_part_ref(identifier)
-                except NotFound as exc:
+                if catalog.part(identifier) is None:
+                    error = NotFound(f"part {identifier} not in catalog")
                     if catalog.lcsc_id(identifier) is None:
-                        raise
-                    status = edit.catalog.refresh(identifier)
+                        raise error
+                    status = catalog.refresh(identifier)
                     if status != "hit":
-                        note = (
+                        error.next = (
                             f"the live jlcpcb.com listing was checked too — no {identifier} there either"
                             if status == "miss"
                             else f"the live jlcpcb.com lookup failed ({status.removeprefix('error: ')})"
                         )
-                        exc.next = [
-                            *([exc.next] if isinstance(exc.next, str) else []),
-                            note,
-                        ]
-                        raise
-                    records.ensure_part_ref(identifier)
+                        raise error
+                records.ensure_part_ref(identifier, uncatalogued_ok=True)
     elif not remove:
         targets.mint_lazy_link_target(raw, store=records, hub=hub)
     if tilde and not selector:

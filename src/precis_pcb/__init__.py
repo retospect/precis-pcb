@@ -53,8 +53,8 @@ Map, in pipeline order (design spec ``pcb-guided-place-route`` retired
   ratsnest + crossing count, proximity, signal trace, measures — the
   pre-routing objective, folded over
   ``pcb_graph``.
-* **Parts + footprints** — :mod:`~precis.vendor.catalog` (jlcparts),
-  :mod:`~precis.vendor.jlc_api` (stock), :mod:`~precis_pcb.easyeda` /
+* **Parts + footprints** — :mod:`~precis_pcb.catalog` (jlcparts),
+  :mod:`~precis_pcb.jlc_api` (stock), :mod:`~precis_pcb.easyeda` /
   :mod:`~precis_pcb.footprint` (geometry), :mod:`~precis_pcb.padplace`
   (world placement), :mod:`~precis_pcb.landpattern` (synthesized fallback),
   :mod:`~precis_pcb.escape` (intrinsic escape precompute),

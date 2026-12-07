@@ -10,10 +10,10 @@ from itertools import pairwise
 import httpx
 import pytest
 
-from precis.vendor._http import (
+from precis_pcb import easyeda
+from precis_pcb._http import (
     reset_circuit,
 )
-from precis_pcb import easyeda
 
 
 @pytest.fixture(autouse=True)

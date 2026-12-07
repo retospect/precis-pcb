@@ -19,6 +19,7 @@ import zipfile
 import pytest
 
 from precis.errors import BadInput
+from precis_pcb import catalog as pcb_catalog
 from tests.host_fixtures import edit_design
 
 
@@ -627,8 +628,10 @@ def test_hv_sink_put_succeeds_and_check_shows_the_intra_footprint_warn(handler):
     # x_half=9.0, not 8.5: at the seed pose the east ring's VPP land sits
     # 0.392mm from the col-7 escape via, and that cross-footprint pair is
     # held to the 0.4mm hv floor (an error — see test_pcb_drc.py).
-    handler.host.catalog.put_footprint(
-        _RING_LCSC, _ring_footprint(_RING_PINS, per_side=20, x_half=9.0, y_half=11.5)
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
+        _RING_LCSC,
+        _ring_footprint(_RING_PINS, per_side=20, x_half=9.0, y_half=11.5),
     )
     design = _ring_design()  # carries drive_voltage_v=250
     handler.put(id="ewod-hv-chk", args=design)

@@ -7,7 +7,7 @@ files. The call surface is [mcp-dispatch](https://github.com/retospect/mcp-dispa
 
 The 0.4 handler keeps each design as documents under its slug. The host
 supplies a document store with revisions, design record numbers and search,
-a parts catalogue, language models and a job queue. Its records store
+part record numbers, language models and a job queue. Its records store
 supplies tags, links, events, checklists, verdicts, conversations and job
 records. It supplies a shared transaction when a design and a record must
 change together. The interfaces are defined in `precis_pcb.host`.
@@ -15,6 +15,15 @@ change together. The interfaces are defined in `precis_pcb.host`.
 The handler, job types, web routes and kind hooks can be registered before
 a host is available. PCB calls require the host. A directory store can be
 copied independently with `precis pcb export-files ROOT --from SOURCE`.
+
+## Parts catalogue
+
+Set `PRECIS_PCB_JLCPARTS` to the directory containing `cache.sqlite3` from
+your own [jlcparts download](https://yaqwsx.github.io/jlcparts/). PCB reads
+the database in place, read-only. Catalogue data is never shipped with the
+package. For live stock and price refreshes, set `JLCPCB_APP_ID`,
+`JLCPCB_ACCESS_KEY` and `JLCPCB_SECRET_KEY` in the server environment.
+Local part lookups and footprint reads only need the download.
 
 ## What is in it
 

@@ -156,12 +156,11 @@ class _Designs(MemoryStore):
             return made
 
 
-class _Catalog:
+class ReferenceCatalog:
+    """Read answers of the old memory host, for parity tests only."""
+
     def __init__(self) -> None:
         self.parts: dict[str, Mapping[str, Any]] = {}
-        self.records: dict[str, int] = {}
-        self.footprints: dict[str, Mapping[str, Any]] = {}
-        self.refreshes: dict[str, str] = {}
 
     def part(self, number: str) -> Mapping[str, Any] | None:
         return deepcopy(self.parts.get(number))
@@ -182,17 +181,13 @@ class _Catalog:
             if part.get("package") == package
         ]
 
+
+class _Catalog:
+    def __init__(self) -> None:
+        self.records: dict[str, int] = {}
+
     def record(self, number: str) -> int | None:
         return self.records.get(number)
-
-    def footprint(self, number: str) -> Mapping[str, Any] | None:
-        return deepcopy(self.footprints.get(number))
-
-    def put_footprint(self, number: str, footprint: Mapping[str, Any]) -> None:
-        self.footprints[number] = deepcopy(dict(footprint))
-
-    def refresh(self, number: str) -> str:
-        return self.refreshes.get(number, "miss")
 
 
 @dataclass

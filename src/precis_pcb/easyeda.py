@@ -43,9 +43,9 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from precis.utils.coerce import float_or_zero
-from precis.vendor._http import EASYEDA_POLICY, with_backoff
 from precis_pcb import MAX_FOOTPRINT_GRAPHICS, MAX_GRAPHIC_POINTS
 from precis_pcb import rows as pcb_rows
+from precis_pcb._http import EASYEDA_POLICY, with_backoff
 
 if TYPE_CHECKING:
     import httpx
@@ -93,7 +93,7 @@ def fetch_component(
     None covers the two "this part has no EasyEDA component" shapes — an
     HTTP 404, and a 200 carrying ``{"success": false}`` — both normal
     answers, not errors. Real failures (403, retries exhausted, breaker
-    open) raise via :func:`precis.vendor._http.with_backoff`.
+    open) raise via :func:`precis_pcb._http.with_backoff`.
 
     ``client`` lets a caller reuse one connection across many fetches (a
     bulk warm) and lets tests inject a fake — by default one is opened

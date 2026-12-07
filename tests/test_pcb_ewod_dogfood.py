@@ -58,10 +58,12 @@ from __future__ import annotations
 
 import re
 import zipfile
+from functools import partial
 from typing import Any
 
 import pytest
 
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.handler import PcbHandler
 from tests.host_fixtures import edit_design
 
@@ -440,7 +442,7 @@ def _seed(pcb, escape_layers: list[str] | None = None) -> str:
     # pads. See _qfp_ring_footprint's docstring for why a grid stand-in
     # invalidated every escape-yield number measured before 2026-09-26.
     put_footprint = (
-        pcb.host.catalog.put_footprint
+        partial(pcb_catalog.put_footprint, pcb.host.documents())
         if pcb.host is not None
         else pcb.store.part_footprint_put
     )

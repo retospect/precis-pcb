@@ -8,7 +8,7 @@ A catalog part becomes a lazy ``part`` ref on its first add-mode link:
 
 from __future__ import annotations
 
-from precis.vendor import catalog
+from precis_pcb import catalog
 
 
 def _catalog_rows(*lcsc: int) -> list[dict]:

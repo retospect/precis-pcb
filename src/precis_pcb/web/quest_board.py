@@ -22,8 +22,8 @@ from typing import Any
 from urllib.parse import quote
 
 from precis.checklist.status import VERDICTS
-from precis.vendor.catalog import has_no_buy, min_unit_price
 from precis_pcb import ROUTE_DANGLING, route_summary_status
+from precis_pcb.catalog import has_no_buy, min_unit_price
 from precis_pcb.checklist_bridge import checklist_statuses
 from precis_pcb.design_web import PageEdit
 from precis_pcb.host import require_host

@@ -13,7 +13,9 @@ from precis.dispatch import Hub
 from precis.errors import BadInput
 from precis.handlers.conversation import ConversationHandler
 from precis.store import ChunkInsert
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.web import design_turn, pcb_design
+from tests.catalog_rows import write_part
 from tests.host_fixtures import capture_page, edit_design, set_routes
 
 
@@ -452,8 +454,9 @@ def test_cached_library_uuid_and_volatile_stock_are_separate_from_instance_id(
 
     hub, ref, _ = _seed_page(handler, page_edit, part="C999998")
     uuid = "0123456789abcdef0123456789abcdef"
-    catalog = handler.host.catalog
-    catalog.put_footprint(
+    documents = handler.host.documents()
+    pcb_catalog.put_footprint(
+        documents,
         "C999998",
         {
             "source": "easyeda:packageDetail:" + uuid,
@@ -462,11 +465,11 @@ def test_cached_library_uuid_and_volatile_stock_are_separate_from_instance_id(
             ],
         },
     )
-    catalog.parts["C999998"] = {"stock": 100, "price": {}}
+    write_part("C999998", {"stock": 100})
     before = capture_page(page_edit(ref.slug))
     assert before.instances[0]["footprint"]["id"] == uuid
     assert before.instances[0]["footprint"]["part_lcsc"] == "C999998"
-    catalog.parts["C999998"]["stock"] = 5
+    write_part("C999998", {"stock": 5})
     after = capture_page(page_edit(ref.slug))
     assert before.token == after.token
 
@@ -606,8 +609,8 @@ def test_prompt_digest_and_selection_are_the_same_shown_snapshot(
     def changed_between_reads(*args):
         canonical = original(*args)
         # A page owns its board snapshot, but resolves catalog geometry live.
-        handler.host.catalog.put_footprint(
-            "C999998", {"source": "new geometry", "pads": []}
+        pcb_catalog.put_footprint(
+            handler.host.documents(), "C999998", {"source": "new geometry", "pads": []}
         )
         return canonical
 

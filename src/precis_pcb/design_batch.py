@@ -25,6 +25,7 @@ from precis_pcb import (
     run_record,
     stackup_preset,
 )
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import generators as pcb_generators
 from precis_pcb import ir as pcb_ir
 from precis_pcb import padplace as pcb_padplace
@@ -821,8 +822,10 @@ class BatchEdit(EditReader):
         }
         for number in numbers:
             pid = self.catalog.record(number)
-            if pid is None and self.catalog.part(number) is not None:
-                pid = self._records("ensure_part_ref")(number, set_by="system", conn=tx)
+            if pid is None and pcb_catalog.part(number) is not None:
+                pid = self._records("ensure_part_ref")(
+                    number, set_by="system", conn=tx, uncatalogued_ok=True
+                )
             if pid is None:
                 continue
             edge = {"refdes": sorted(placed[number]), "qty": len(placed[number])}
@@ -1161,7 +1164,7 @@ class BatchEdit(EditReader):
                 parts[rd] = _component(
                     c,
                     rd,
-                    self.catalog.part(str(number).strip().upper()) if number else None,
+                    pcb_catalog.part(str(number).strip().upper()) if number else None,
                     number,
                 )
                 counts["components"] += 1
@@ -1412,7 +1415,9 @@ class BatchEdit(EditReader):
             return fp
         number = part.get("part") or part.get("part_lcsc")
         return (
-            self.catalog.footprint(str(rows.lcsc_id(number) or number).strip().upper())
+            pcb_catalog.footprint(
+                self.documents, str(rows.lcsc_id(number) or number).strip().upper()
+            )
             if number
             else None
         )
@@ -1446,7 +1451,7 @@ class BatchEdit(EditReader):
         found = {
             n: {k: p.get(k) for k in ("description", "params", "basic")}
             for n in numbers
-            if (p := self.catalog.part(n)) is not None
+            if (p := pcb_catalog.part(n)) is not None
         }
         self.design.parts = {
             "parts": found,

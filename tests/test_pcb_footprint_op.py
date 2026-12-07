@@ -20,6 +20,7 @@ import json
 import pytest
 
 from precis.errors import BadInput
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import drc as pcb_drc
 from precis_pcb import footprint as pcb_footprint_mod
 from precis_pcb import realize as pcb_realize
@@ -104,7 +105,7 @@ def test_op_footprint_pulls_and_caches_via_fetcher(handler, monkeypatch):
     assert _LCSC in resp.body
     assert "yes" in resp.body  # cached column
     assert "2" in resp.body  # n_pads / n_pins
-    row = handler.host.catalog.footprint(_LCSC)
+    row = pcb_catalog.footprint(handler.host.documents(), _LCSC)
     assert row is not None
     assert len(row["pads"]) == 2
     assert row["source"] == "easyeda:packageDetail:test"
@@ -193,9 +194,9 @@ def test_op_footprint_missing_bulk_fetches_a_boards_uncached_catalog_parts(
 
     assert "2/2 cached" in resp.body
     assert set(calls) == {_LCSC, "C222222"}
-    assert handler.host.catalog.footprint(_LCSC) is not None
-    assert handler.host.catalog.footprint("C222222") is not None
-    row = handler.host.catalog.footprint("C333333")
+    assert pcb_catalog.footprint(handler.host.documents(), _LCSC) is not None
+    assert pcb_catalog.footprint(handler.host.documents(), "C222222") is not None
+    row = pcb_catalog.footprint(handler.host.documents(), "C333333")
     assert row is not None
     assert row["source"] == "authored"  # untouched, never refetched
 
@@ -229,7 +230,7 @@ def test_op_footprint_failed_pull_reports_error_not_raise(handler, monkeypatch):
     resp = handler.put(id="fp1", args={"op": "footprint", "part": _LCSC})
 
     assert "vendor unreachable" in resp.body
-    assert handler.host.catalog.footprint(_LCSC) is None
+    assert pcb_catalog.footprint(handler.host.documents(), _LCSC) is None
 
 
 def test_op_footprint_batch_one_bad_one_good(handler, monkeypatch):
@@ -243,8 +244,8 @@ def test_op_footprint_batch_one_bad_one_good(handler, monkeypatch):
 
     resp = handler.put(id="fp1", args={"op": "footprint", "parts": [_LCSC, "CBAD"]})
     assert "1/2 cached" in resp.body
-    assert handler.host.catalog.footprint(_LCSC) is not None
-    assert handler.host.catalog.footprint("CBAD") is None
+    assert pcb_catalog.footprint(handler.host.documents(), _LCSC) is not None
+    assert pcb_catalog.footprint(handler.host.documents(), "CBAD") is None
     assert "404-ish vendor error" in resp.body
 
 
@@ -291,7 +292,7 @@ def test_op_footprint_authors_directly(handler):
         },
     )
     assert "authored" in resp.body
-    row = handler.host.catalog.footprint("C900001")
+    row = pcb_catalog.footprint(handler.host.documents(), "C900001")
     assert row is not None
     assert row["source"] == "authored"
     assert len(row["pads"]) == 2
@@ -305,7 +306,7 @@ def test_op_footprint_authoring_rejects_malformed_shape(handler):
             id="fp1",
             args={"op": "footprint", "part": "C900002", "footprint": {"pads": []}},
         )
-    assert handler.host.catalog.footprint("C900002") is None
+    assert pcb_catalog.footprint(handler.host.documents(), "C900002") is None
 
 
 def test_op_footprint_authoring_needs_exactly_one_part(handler):
@@ -349,7 +350,7 @@ def test_footprint_notfound_hint_runs_verbatim(handler, monkeypatch):
     assert "id" not in puts[0], hint
     resp = handler.put(args=puts[0])  # as printed: no id=
     assert _LCSC in resp.body and "yes" in resp.body
-    assert handler.host.catalog.footprint(_LCSC) is not None
+    assert pcb_catalog.footprint(handler.host.documents(), _LCSC) is not None
 
     # The id-less authoring mode works the same way.
     resp = handler.put(
@@ -362,7 +363,10 @@ def test_footprint_notfound_hint_runs_verbatim(handler, monkeypatch):
         }
     )
     assert "authored" in resp.body
-    assert handler.host.catalog.footprint("C900003")["source"] == "authored"
+    assert (
+        pcb_catalog.footprint(handler.host.documents(), "C900003")["source"]
+        == "authored"
+    )
 
 
 # ── (d) view='footprints' ─────────────────────────────────────────────────
@@ -403,7 +407,7 @@ def test_view_footprints_format_json_exports_the_cache_rows(handler):
     assert doc["board"] == slug
     assert set(doc["footprints"]) == {_HV507_LCSC, _TEMP_SENSOR_LCSC}
     for lcsc, exported in doc["footprints"].items():
-        row = handler.host.catalog.footprint(lcsc)
+        row = pcb_catalog.footprint(handler.host.documents(), lcsc)
         assert exported == pcb_rows.export_footprint_row(lcsc, row)
         assert exported["pin_map"] == row["pin_map"]
         for pad in exported["pads"]:
@@ -436,7 +440,7 @@ def test_view_footprints_json_rows_author_back_through_op_footprint(handler):
     )
     assert doc2["footprints"] == doc["footprints"]
     for lcsc in doc["footprints"]:
-        assert handler.host.catalog.footprint(lcsc)["pin_map"]
+        assert pcb_catalog.footprint(handler.host.documents(), lcsc)["pin_map"]
 
 
 def test_view_footprints_json_export_fills_a_null_pin_map(handler):
@@ -458,7 +462,8 @@ def test_view_footprints_json_export_fills_a_null_pin_map(handler):
             "connections": [],
         },
     )
-    handler.host.catalog.put_footprint(
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
         "C555555",
         {
             "pads": [
@@ -530,7 +535,7 @@ def test_op_footprint_authoring_accepts_vendor_shape_spellings(handler):
         },
     )
     assert "authored" in resp.body
-    row = handler.host.catalog.footprint("C900004")
+    row = pcb_catalog.footprint(handler.host.documents(), "C900004")
     assert [p["shape"] for p in row["pads"]] == ["obround", "circle"]
 
 
@@ -615,8 +620,10 @@ def _misnamed_design() -> dict:
 
 
 def test_put_names_a_pin_that_matches_no_pad_on_the_cached_footprint(handler):
-    handler.host.catalog.put_footprint(
-        _TEMP_SENSOR_LCSC, _grid_footprint(_TEMP_SENSOR_PINS, cols=3)
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
+        _TEMP_SENSOR_LCSC,
+        _grid_footprint(_TEMP_SENSOR_PINS, cols=3),
     )
 
     resp = handler.put(id="ewod-misnamed", args=_misnamed_design())
@@ -628,8 +635,10 @@ def test_put_names_a_pin_that_matches_no_pad_on_the_cached_footprint(handler):
 
 
 def test_put_is_silent_when_every_pin_name_matches_the_cached_footprint(handler):
-    handler.host.catalog.put_footprint(
-        _TEMP_SENSOR_LCSC, _grid_footprint(_TEMP_SENSOR_PINS, cols=3)
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
+        _TEMP_SENSOR_LCSC,
+        _grid_footprint(_TEMP_SENSOR_PINS, cols=3),
     )
 
     resp = handler.put(id="ewod-named", args=_design())
@@ -639,8 +648,10 @@ def test_put_is_silent_when_every_pin_name_matches_the_cached_footprint(handler)
 
 def test_drc_reports_a_misnamed_pin_apart_from_a_missing_footprint(handler):
     # U_TEMP's footprint is cached (one pin misnamed); the sink's is not.
-    handler.host.catalog.put_footprint(
-        _TEMP_SENSOR_LCSC, _grid_footprint(_TEMP_SENSOR_PINS, cols=3)
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
+        _TEMP_SENSOR_LCSC,
+        _grid_footprint(_TEMP_SENSOR_PINS, cols=3),
     )
     handler.put(id="ewod-misnamed-drc", args=_misnamed_design())
     target, ref = handler._read_target("ewod-misnamed-drc")

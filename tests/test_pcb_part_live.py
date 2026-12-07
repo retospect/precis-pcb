@@ -1,13 +1,4 @@
-"""Live single-part fallback on a catalog miss (gr485250).
-
-``get(kind='part', id='C…')`` on a part the jlcparts dump + library top-up
-never carried asks the JLCPCB Open API (``getComponentDetailByCode`` via
-:func:`precis.vendor.jlc_api.live_lookup`), upserts via ``parts_import`` and
-returns the row; free-text search still uses the keyword listing
-(:func:`precis.vendor.jlc_library.live_search`). No network here: the
-``post=`` seam feeds canned listing envelopes and an injected
-``JlcApiClient(send=...)`` feeds canned detail envelopes.
-"""
+"""PCB availability against a local download and a fake live JLCPCB transport."""
 
 from __future__ import annotations
 
@@ -17,7 +8,8 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from precis.vendor import jlc_api
+from precis_pcb import catalog, jlc_api, jlc_library
+from tests.catalog_rows import write_part
 
 #: The same part as the Open API's getComponentDetailByCode returns it.
 API_C2655145 = {
@@ -29,13 +21,6 @@ API_C2655145 = {
     "stockCount": 492,
     "componentSpecificationEn": "OLGA-8(2x3.1)",
 }
-
-
-@pytest.fixture(autouse=True)
-def _fresh_live_cache():
-    jlc_api.reset_live_cache()
-    yield
-    jlc_api.reset_live_cache()
 
 
 @pytest.fixture
@@ -84,22 +69,17 @@ def _board(make_design, slug, parts):
     )
 
 
-def _live_refresh(host, records, client, monkeypatch):
-    monkeypatch.setattr(
-        jlc_api.jlc_library, "partdetail_lookup", lambda *args, **kwargs: None
-    )
+def _live_refresh(client, monkeypatch):
+    monkeypatch.setattr(jlc_library, "_partdetail_get", lambda url: "")
 
-    def refresh(number):
-        return jlc_api.live_refresh_many(records, [number], client=client)[number]
-
-    monkeypatch.setattr(host.catalog, "refresh", refresh)
+    monkeypatch.setattr(jlc_api, "JlcApiClient", lambda: client)
 
 
 def test_availability_view_sweeps_stale_rows_live(
-    handler, host, records, make_design, monkeypatch, creds
+    handler, seed_parts, make_design, monkeypatch, creds
 ):
 
-    records.parts_import(
+    seed_parts(
         [
             {
                 "lcsc": "C25804",
@@ -110,12 +90,21 @@ def test_availability_view_sweeps_stale_rows_live(
                 "price": [{"qFrom": 1, "qTo": None, "price": 0.001}],
             },
             # Stale catalog row — gets re-checked live.
-            {"lcsc": "C2655145", "mfr_part": "OLD-ALS", "stock": 3},
+            {
+                "lcsc": "C2655145",
+                "mfr_part": "OLD-ALS",
+                "stock": 3,
+                "refreshed_at": datetime.now(UTC) - timedelta(days=2),
+            },
         ]
     )
-    host.catalog.parts["C2655145"]["refreshed_at"] = (
-        datetime.now(UTC) - timedelta(days=2)
-    ).isoformat()
+    # A previous live hit on this old download is still fresh.
+    first_client = _api_client(
+        {"C25804": {"componentCode": "C25804", "stockCount": 1000}}
+    )
+    with monkeypatch.context() as patch:
+        _live_refresh(first_client, patch)
+        assert catalog.refresh("C25804") == "hit"
     _board(
         make_design,
         "sweep",
@@ -128,7 +117,7 @@ def test_availability_view_sweeps_stale_rows_live(
     )
     fetched: list[str] = []
     client = _api_client({"C2655145": API_C2655145}, fetched)
-    _live_refresh(host, records, client, monkeypatch)
+    _live_refresh(client, monkeypatch)
     body = handler.get(id="sweep", view="availability").body
     # The live pass refreshed only the stale/absent rows.
     assert "C25804" not in fetched  # fresh row: untouched
@@ -140,9 +129,9 @@ def test_availability_view_sweeps_stale_rows_live(
     assert "no LCSC number" in body  # J1's line
 
 
-def test_availability_view_renders_lifecycle_signals(handler, records, make_design):
+def test_availability_view_renders_lifecycle_signals(handler, seed_parts, make_design):
 
-    records.parts_import(
+    seed_parts(
         [
             {
                 "lcsc": "C2177020",
@@ -164,37 +153,61 @@ def test_availability_view_renders_lifecycle_signals(handler, records, make_desi
 
 
 def test_availability_lib_survives_a_live_refresh(
-    handler, host, records, make_design, monkeypatch, creds
+    handler, seed_parts, make_design, monkeypatch, creds
 ):
     """gr495286: a Basic part's ``lib`` cell must stay ``basic`` after the
     stale-row live refresh — the detail endpoint spells the class
     ``libraryType``, which ``normalize_api_row`` used to drop, writing
     ``basic=False`` over the catalog's flag."""
 
-    records.parts_import([{"lcsc": "C1525", "basic": True, "stock": 5}])
-    host.catalog.parts["C1525"]["refreshed_at"] = (
-        datetime.now(UTC) - timedelta(days=2)
-    ).isoformat()
+    write_part(
+        "C1525",
+        {
+            "stock": 5,
+            "basic": True,
+            "refreshed_at": datetime.now(UTC) - timedelta(days=2),
+        },
+    )
     _board(make_design, "libflag", {"C1": "C1525"})
     client = _api_client(
         {"C1525": {"componentCode": "C1525", "libraryType": "base", "stockCount": 42}}
     )
-    _live_refresh(host, records, client, monkeypatch)
+    _live_refresh(client, monkeypatch)
     body = handler.get(id="libflag", view="availability").body
     assert "\tbasic\t" in body
     assert "\text\t" not in body
 
 
 def test_availability_live_refresh_is_bounded(
-    handler, host, records, make_design, monkeypatch, creds
+    handler, seed_parts, make_design, monkeypatch, creds
 ):
 
     parts: dict[str, str | None] = {f"U{i}": f"C9{i:07d}" for i in range(15)}
     _board(make_design, "fat", parts)
     calls: list[str] = []
     client = _api_client({}, calls)
-    _live_refresh(host, records, client, monkeypatch)
+    _live_refresh(client, monkeypatch)
     body = handler.get(id="fat", view="availability").body
     assert len(calls) == jlc_api._LIVE_BATCH_MAX  # 12, not 15
     assert "skipped (bounded)" in body
     assert body.count("not in catalog") >= 3
+
+
+def test_refresh_reports_vendor_error(monkeypatch, creds):
+    client = _api_client({}, status=403)
+    _live_refresh(client, monkeypatch)
+    assert catalog.refresh("C1234").startswith("error: ")
+    assert catalog.part("C1234") is None
+
+
+def test_refresh_requires_all_credentials(monkeypatch):
+    for name in (
+        jlc_api.APP_ID_SECRET,
+        jlc_api.ACCESS_KEY_SECRET,
+        jlc_api.SECRET_KEY_SECRET,
+    ):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(catalog.Unavailable) as exc:
+        catalog.refresh("C1234")
+    assert exc.value.code == "Unavailable"
+    assert "JLCPCB_APP_ID, JLCPCB_ACCESS_KEY and JLCPCB_SECRET_KEY" in exc.value.hint

@@ -11,7 +11,9 @@ from typing import Any
 from mcp_dispatch_store import Write
 
 from precis.errors import PrecisError
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.handler import PcbHandler
+from tests.catalog_rows import write_part
 from tests.host_memory import MemoryHost
 
 DESIGNS = {"crossed", "placed", "script", "unplaced", "routed", "channels", "generated"}
@@ -221,6 +223,22 @@ LIVE_ONLY: dict[str, str] = {
 }
 OPEN: dict[str, str] = {}
 
+#: Answers that quote a ZIP's byte count and SHA-256. The members are the
+#: same on every platform; the compressed bytes depend on the zlib build
+#: (the test image's differs from the one that recorded them).
+ZIPPED: dict[str, str] = {
+    name: "a ZIP's bytes depend on the zlib build, not on the design"
+    for name in (
+        "052-fab",
+        "073-epro",
+        "105-fab",
+        "106-epro",
+        "117-easyeda",
+        "118-easyeda-pro",
+        "119-epro2",
+    )
+}
+
 _CLOCK = "the document store keeps the times of a design by its own clock"
 DIFFERS: dict[str, tuple[str, str]] = {
     "026-raw": (r"^(created_at|updated_at): ", _CLOCK),
@@ -255,18 +273,28 @@ def documents_host(directory: Path, *, records=None, folder="documents") -> Memo
     for row in meta["catalog"]["availability"]:
         number = row["part_lcsc"]
         if number:
-            host.catalog.parts[number] = {
-                k: v
-                for k, v in row.items()
-                if k
-                not in {"component_id", "label", "part_lcsc", "refdes", "qty", "supply"}
-            }
+            write_part(
+                number,
+                {
+                    k: v
+                    for k, v in row.items()
+                    if k
+                    not in {
+                        "component_id",
+                        "label",
+                        "part_lcsc",
+                        "refdes",
+                        "qty",
+                        "supply",
+                    }
+                },
+            )
             if (
                 records is not None
                 and (part_id := records.part_ref_id(number)) is not None
             ):
                 host.catalog.records[number] = part_id
-    host.catalog.footprints.update(
-        {k: v for k, v in meta["catalog"]["footprints"].items() if v is not None}
-    )
+    for number, fp in meta["catalog"]["footprints"].items():
+        if fp is not None:
+            pcb_catalog.put_footprint(host.documents(), number, fp)
     return host

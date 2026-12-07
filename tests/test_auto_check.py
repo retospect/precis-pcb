@@ -14,6 +14,7 @@ from __future__ import annotations
 import pytest
 
 from precis.errors import BadInput
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.auto_check import placement_legal, route_complete
 from tests.host_fixtures import edit_design
 
@@ -63,7 +64,8 @@ def test_placement_legal_false_on_courtyard_overlap(
 ) -> None:
     # Both parts sit at x=0/x=5 with a courtyard box wide enough to overlap.
     for number in ("C001", "C002"):
-        host.catalog.put_footprint(
+        pcb_catalog.put_footprint(
+            host.documents(),
             number,
             {
                 "pads": [
@@ -84,7 +86,8 @@ def test_placement_legal_false_outside_outline(
     records,
 ) -> None:
     for number in ("C001", "C002"):
-        host.catalog.put_footprint(
+        pcb_catalog.put_footprint(
+            host.documents(),
             number,
             {
                 "pads": [

@@ -12,11 +12,12 @@ import pytest
 from mcp_dispatch_store import DirectoryStore
 
 from precis_geom import trace
-from precis_pcb import design_ops
+from precis_pcb import catalog, design_ops
 from precis_pcb import handler as pcb
 from precis_pcb.design_files import design_from_batch, write_design
 from precis_pcb.design_reader import RecordsRequired
 from precis_pcb.handler import _VIEW_ALIASES
+from tests.catalog_rows import write_part
 from tests.host_memory import MemoryHost
 from tests.port_data import recording
 from tests.port_reads import (
@@ -25,6 +26,7 @@ from tests.port_reads import (
     HISTORY_CASES,
     LIVE_ONLY,
     OPEN,
+    ZIPPED,
     answer,
     documents_host,
 )
@@ -67,33 +69,24 @@ def _one_part():
         ),
     ],
 )
-def test_stale_availability_uses_the_host_catalog(outcome, summary, cells, monkeypatch):
+def test_stale_availability_uses_the_pcb_catalog(outcome, summary, cells, monkeypatch):
     host = MemoryHost()
     write_design(host.documents(), _one_part(), expect=None)
     if outcome == "hit":
-        host.catalog.parts["C123"] = {
-            "stock": 1,
-            "refreshed_at": "2000-01-01T00:00:00Z",
-        }
-    host.catalog.refreshes["C123"] = outcome
-    refresh = host.catalog.refresh
+        write_part("C123", {"stock": 1, "refreshed_at": "2000-01-01T00:00:00Z"})
 
     def refresh_part(number):
-        result = refresh(number)
-        if result == "hit":
-            host.catalog.parts[number] = {
-                "stock": 23,
-                "refreshed_at": datetime.now(UTC),
-            }
-        return result
+        if outcome == "hit":
+            write_part(number, {"stock": 23, "refreshed_at": datetime.now(UTC)})
+        return outcome
 
-    monkeypatch.setattr(host.catalog, "refresh", refresh_part)
+    monkeypatch.setattr(catalog, "refresh", refresh_part)
     body = _handler(host).get(id="one", view="availability").body
     assert body.splitlines() == [
         "# availability — 1 BOM line(s)",
         "live refresh (1 stale): " + summary,
         "{refdes\tqty\tlcsc\tmfr_part\tlib\tstock\t$ea\tlifecycle\tfetched}",
-        "U1\t1\tC123\t—\t—\t" + cells,
+        "U1\t1\tC123\t—\t" + ("ext" if outcome == "hit" else "—") + "\t" + cells,
     ]
 
 
@@ -248,6 +241,12 @@ def _compare(directory, case, monkeypatch, *, records=None, export_root=None):
                 "<age>",
                 body,
             )
+        if case.name in ZIPPED:
+            body = re.sub(
+                r"(\.(?:zip|epro2)\s+\()[\d,]+( bytes(?: zipped)?\))", r"\1<n>\2", body
+            )
+            body = re.sub(r"(?<=sha256: )[0-9a-f]{64}", "<sha>", body)
+            body = re.sub(r"(?<=sha=)[0-9a-f]{16}", "<sha>", body)
         if case.name in DIFFERS:
             pattern, _ = DIFFERS[case.name]
             body = "".join(

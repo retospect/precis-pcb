@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from precis.errors import BadInput, NotFound
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import eyes
 from tests.host_fixtures import edit_design
 
@@ -337,7 +338,9 @@ def test_catalog_provenance_and_missing_cache_does_not_use_local(board, source):
         saved.poses["J_CATALOG"] = {"x": 60, "y": 60}
     missing = board.get(id="pinout-test#J_CATALOG", view="pinout").body
     assert "geometry: unavailable" in missing and '"op": "footprint"' in missing
-    board.host.catalog.put_footprint("C999999999", {**_footprint(), "source": source})
+    pcb_catalog.put_footprint(
+        board.host.documents(), "C999999999", {**_footprint(), "source": source}
+    )
     read = board.get(id="pinout-test#J_CATALOG", view="pinout").body
     assert f"catalog-cache; source={source or 'unknown'}" in read
     assert "physical pads: 7" in read and "design-local-authored" not in read
@@ -394,7 +397,9 @@ def test_footprint_view_lazy_decodes_cached_raw(board):
             }
         }
     }
-    board.host.catalog.put_footprint("C888888", {**_footprint(), "raw": raw})
+    pcb_catalog.put_footprint(
+        board.host.documents(), "C888888", {**_footprint(), "raw": raw}
+    )
     with edit_design(board.host, "pinout-test") as saved:
         saved.board["components"].append(
             {
@@ -426,7 +431,9 @@ def test_footprint_view_caps_at_50_rows_and_names_the_overflow(board):
         {"x": 0, "y": 0, "rot": 0, "layer": "top"}, {"graphics": graphics}
     )
     assert len(result["rows"]) == 50 and result["total"] == 60
-    board.host.catalog.put_footprint("C777777", {**_footprint(), "graphics": graphics})
+    pcb_catalog.put_footprint(
+        board.host.documents(), "C777777", {**_footprint(), "graphics": graphics}
+    )
     with edit_design(board.host, "pinout-test") as saved:
         saved.board["components"].append(
             {

@@ -59,7 +59,7 @@ from precis.checklist.status import (
 )
 from precis.mcpd.verbcall import render_verb
 from precis.vendor import datasheet_facts as ds_facts
-from precis.vendor.catalog import parse_passive_description
+from precis_pcb.catalog import parse_passive_description
 from precis_pcb.checklist_bridge import (
     MECH_ENV_CHECKLIST,
     MECH_ENV_INPUT,

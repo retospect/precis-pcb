@@ -21,6 +21,7 @@ from __future__ import annotations
 import pytest
 
 from precis.errors import BadInput, NotFound
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import epro as pcb_epro
 from precis_pcb import padplace as pcb_padplace
 from precis_pcb import session as pcb_session
@@ -103,7 +104,9 @@ def _design(*, placed: bool = False, two: bool = False) -> dict:
 
 def _seed(handler, slug: str = "pad-op", fp=None, **design_kw):
     handler.put(id=slug, args=_design(**design_kw))
-    handler.host.catalog.put_footprint(_LCSC, fp if fp is not None else _fp())
+    pcb_catalog.put_footprint(
+        handler.host.documents(), _LCSC, fp if fp is not None else _fp()
+    )
 
 
 def _seed_pad2_free(handler, slug: str = "pad-op", fp=None):
@@ -126,7 +129,9 @@ def _seed_pad2_free(handler, slug: str = "pad-op", fp=None):
             "connections": [{"net": "N1", "refdes": "U1", "pin": "A"}],
         },
     )
-    handler.host.catalog.put_footprint(_LCSC, fp if fp is not None else _fp())
+    pcb_catalog.put_footprint(
+        handler.host.documents(), _LCSC, fp if fp is not None else _fp()
+    )
 
 
 def _instance(design, refdes, slug="pad-op"):
@@ -195,7 +200,7 @@ def test_op_pad_move_shifts_pinout_and_marks_the_pad(handler, design):
     assert "-0.1000" in view.body  # and local_y_mm after dy
 
     # The shared cache row is never rewritten.
-    assert handler.host.catalog.footprint(_LCSC)["pads"][0]["x"] == 0.0
+    assert pcb_catalog.footprint(handler.host.documents(), _LCSC)["pads"][0]["x"] == 0.0
 
     # Re-sending the same override is idempotent.
     again = handler.put(
@@ -244,7 +249,7 @@ def test_op_pad_is_per_instance_and_never_the_shared_row(handler, design):
     view = handler.get(id="pad-op#U2", view="pinout")
     assert "authored pad override" not in view.body
     # The shared cache row itself is untouched either way.
-    assert handler.host.catalog.footprint(_LCSC)["pads"][0]["x"] == 0.0
+    assert pcb_catalog.footprint(handler.host.documents(), _LCSC)["pads"][0]["x"] == 0.0
 
 
 def test_board_pads_flashes_the_pad_at_its_overridden_position(handler):
@@ -429,7 +434,7 @@ def test_op_pad_drill_redrills_a_plated_pad_and_reaches_drc(handler, design):
     — it rides the same seam, so the DRC's drilled-pad model sees the
     new bore while the other pad and the shared cache row keep 0.8."""
     _seed(handler, placed=True)
-    handler.host.catalog.put_footprint(_LCSC, _fp_tht())
+    pcb_catalog.put_footprint(handler.host.documents(), _LCSC, _fp_tht())
 
     resp = handler.put(
         id="pad-op",
@@ -443,7 +448,10 @@ def test_op_pad_drill_redrills_a_plated_pad_and_reaches_drc(handler, design):
     assert drilled[("U1", "A")] == pytest.approx(1.0)
     assert drilled[("U1", "B")] == pytest.approx(0.8)
     # The shared cache row is never rewritten.
-    assert handler.host.catalog.footprint(_LCSC)["pads"][0]["drill"] == 0.8
+    assert (
+        pcb_catalog.footprint(handler.host.documents(), _LCSC)["pads"][0]["drill"]
+        == 0.8
+    )
 
     # Per-pad revert restores the catalog bore.
     handler.put(
@@ -470,7 +478,7 @@ def test_op_pad_drill_past_the_annular_floor_is_judged_and_stores_nothing(
     annular ring, under the fab floor — the call refuses and the
     override is never stored."""
     _seed(handler, placed=True)
-    handler.host.catalog.put_footprint(_LCSC, _fp_tht())
+    pcb_catalog.put_footprint(handler.host.documents(), _LCSC, _fp_tht())
     with pytest.raises(BadInput, match="invalid board"):
         handler.put(
             id="pad-op",
@@ -499,7 +507,7 @@ def test_op_pad_hole_add_rides_the_same_seam(handler, design):
     unplated drills and the footprints-view token all see it — the
     shared cache row does not."""
     _seed(handler, placed=True)
-    handler.host.catalog.put_footprint(_LCSC, _fp_holed())
+    pcb_catalog.put_footprint(handler.host.documents(), _LCSC, _fp_holed())
 
     resp = handler.put(
         id="pad-op",
@@ -517,7 +525,7 @@ def test_op_pad_hole_add_rides_the_same_seam(handler, design):
         "#holes": {"add": [{"x": 0.5, "y": 1.0, "dia_mm": 0.6}]}
     }
     # The shared cache row is never rewritten.
-    assert len(handler.host.catalog.footprint(_LCSC)["holes"]) == 2
+    assert len(pcb_catalog.footprint(handler.host.documents(), _LCSC)["holes"]) == 2
 
     pinout = handler.get(id="pad-op#U1", view="pinout")
     assert "footprint holes (non-plated)" in pinout.body
@@ -555,7 +563,7 @@ def test_op_pad_hole_remove_drops_catalog_and_added_holes(handler, design):
     ``hole_index``: a CATALOG index records ``remove`` against the
     catalog list; one naming an ADDED hole pops it back off."""
     _seed(handler, placed=True)
-    handler.host.catalog.put_footprint(_LCSC, _fp_holed())
+    pcb_catalog.put_footprint(handler.host.documents(), _LCSC, _fp_holed())
 
     resp = handler.put(
         id="pad-op",
@@ -593,7 +601,7 @@ def test_op_pad_hole_edits_revert_with_the_whole_map(handler, design):
     """Whole-map ``revert`` drops hole overrides with the pad ones; the
     catalog holes come back."""
     _seed(handler, placed=True)
-    handler.host.catalog.put_footprint(_LCSC, _fp_holed())
+    pcb_catalog.put_footprint(handler.host.documents(), _LCSC, _fp_holed())
     handler.put(
         id="pad-op",
         args={
@@ -625,7 +633,7 @@ def test_op_pad_hole_edits_are_per_instance(handler, design):
     """A second instance of the same C-number keeps catalog holes —
     the override lives on U1's instance row only."""
     _seed(handler, placed=True, two=True)
-    handler.host.catalog.put_footprint(_LCSC, _fp_holed())
+    pcb_catalog.put_footprint(handler.host.documents(), _LCSC, _fp_holed())
     handler.put(
         id="pad-op",
         args={
@@ -741,7 +749,7 @@ def test_dead_override_is_marked_in_both_views_and_revert_drops_it(handler, desi
         "9": {"name": "A", "tags": []},
         "10": {"name": "B", "tags": []},
     }
-    handler.host.catalog.put_footprint(_LCSC, renumbered)
+    pcb_catalog.put_footprint(handler.host.documents(), _LCSC, renumbered)
 
     pinout = handler.get(id="pad-op#U1", view="pinout")
     assert "override on pad 1: pad not on footprint" in pinout.body
@@ -799,7 +807,7 @@ def test_op_pad_authored_add_conflicts_with_a_repulled_catalog_pad(handler, desi
         }
     )
     grown["pin_map"]["9"] = {"name": "C", "tags": []}
-    handler.host.catalog.put_footprint(_LCSC, grown)
+    pcb_catalog.put_footprint(handler.host.documents(), _LCSC, grown)
 
     fps = _footprints(handler)
     nines = [p for p in fps["U1"]["pads"] if str(p["number"]) == "9"]
@@ -945,7 +953,9 @@ def test_op_pad_add_pad_shows_in_pinout_and_drc_not_the_cache(handler, design):
     u1_row = next(line for line in fp_view.body.splitlines() if line.startswith("U1"))
     assert u1_row.split()[-1] == "+9"
 
-    assert handler.host.catalog.footprint(_LCSC)["pads"] == _fp()["pads"]
+    assert (
+        pcb_catalog.footprint(handler.host.documents(), _LCSC)["pads"] == _fp()["pads"]
+    )
 
 
 def test_op_pad_add_then_patch_then_revert_the_added_pad(handler, design):
@@ -1384,7 +1394,10 @@ def test_op_pad_edits_are_design_local(handler, design):
     assert "authored pad override" not in view.body
     assert "footprint hole(s)" not in view.body
     assert not _instance(design, "U1", "pad-op2").get("pad_overrides")
-    assert handler.host.catalog.footprint(_LCSC)["holes"] == _fp_holed()["holes"]
+    assert (
+        pcb_catalog.footprint(handler.host.documents(), _LCSC)["holes"]
+        == _fp_holed()["holes"]
+    )
     assert _instance(design, "U1")["pad_overrides"]  # this design kept them
 
 

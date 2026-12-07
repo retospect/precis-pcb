@@ -26,6 +26,7 @@ from typing import Any
 
 import pytest
 
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.check_run import ERC_RULES
 from precis_pcb.handler import PcbHandler
 from tests.fixtures.pcb import nano_usb_pd_testboard as fx
@@ -166,7 +167,7 @@ def _place_on_host(
     # test DB before the put so the catalog parts resolve to real pad
     # geometry. Read-only lookups at apply; no JLC/LCSC calls.
     for lcsc, fp in fx.CATALOG_FOOTPRINTS.items():
-        handler.host.catalog.put_footprint(lcsc, fp)
+        pcb_catalog.put_footprint(handler.host.documents(), lcsc, fp)
 
     created = handler.put(id=slug, args=dict(fx.DESIGN))
     assert "created" in created.body
@@ -188,7 +189,7 @@ def _seeded_nano_ir(handler, records, seed: int):
     from precis_pcb.optimize import seed_placement
 
     for lcsc, fp in fx.CATALOG_FOOTPRINTS.items():
-        handler.host.catalog.put_footprint(lcsc, fp)
+        pcb_catalog.put_footprint(handler.host.documents(), lcsc, fp)
     slug = f"{SLUG}-seed-s{seed}"
     assert "created" in handler.put(id=slug, args=dict(fx.DESIGN)).body
     ref = records.get_ref(kind="pcb", id=slug)

@@ -127,11 +127,6 @@ from shapely.ops import nearest_points, unary_union
 from shapely.strtree import STRtree
 
 from precis.finding_id import finding_hash
-from precis.vendor.passive import (
-    params_passive_fields,
-    params_passive_kind,
-    parse_passive_description,
-)
 from precis_geom.pcb_shape import Keepout
 from precis_pcb import (
     CAP_DIELECTRIC_RANK,
@@ -154,6 +149,11 @@ from precis_pcb.geom import dist as _dist
 from precis_pcb.gerber import declares_parylene_coat
 from precis_pcb.ir import COURTYARD_MITRE_LIMIT
 from precis_pcb.padplace import pad_world_rot
+from precis_pcb.passive import (
+    params_passive_fields,
+    params_passive_kind,
+    parse_passive_description,
+)
 from precis_pcb.pose import rotate_cw as _rotate_cw
 from precis_pcb.profiles import ProfileRules
 from precis_pcb.rules import JLC_VIA_HOLE_TO_HOLE_MM as rules_hole_to_hole_mm
@@ -5950,7 +5950,7 @@ def check_passive_rating(
     """A catalog passive whose parsed rating fails the margin policy —
     me692814 slice 3 (in-scope 4's parse + 5's
     ``passive_rating``): ``C1525``'s description parses to
-    ``100nF 16V X7R`` (:func:`precis.vendor.catalog.parse_passive_description`)
+    ``100nF 16V X7R`` (:func:`precis_pcb.catalog.parse_passive_description`)
     and the named policy (``PASSIVE_MARGIN_POLICY`` r
     ``PASSIVE_MARGIN_REVISION``) then asks rated ≥ factor × the voltage
     across it, dielectric rank ≥ any ``min_dielectric`` a member pin

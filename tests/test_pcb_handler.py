@@ -9,11 +9,13 @@ from typing import Any
 import pytest
 
 from precis.errors import BadInput
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import drc as pcb_drc
 from precis_pcb import session as pcb_session
 from precis_pcb.design_reader import ViewReader
 from precis_pcb.handler import PcbHandler
 from tests._pcb_outline import closed_outline
+from tests.catalog_rows import write_part
 from tests.host_fixtures import edit_design, set_routes
 
 # A tiny but real board: an MCU + a bypass cap + a pull-up, on an I2C net.
@@ -2770,7 +2772,7 @@ def test_footprint_bigger_pads_rip_router_copper_and_store_the_footprint(
         "stays cleared" in resp.body
     )
     assert _routed_nets(design(slug)) == set()
-    row = host.catalog.footprint(_FP_P2)
+    row = pcb_catalog.footprint(host.documents(), _FP_P2)
     assert row is not None and row["pads"][0]["w"] == 3.0
     assert "now visible" not in resp.body
 
@@ -2788,7 +2790,7 @@ def test_footprint_bigger_courtyard_is_not_refused_and_is_listed(handler, host):
     assert "now visible (real footprint): courtyard_overlap" in resp.body
     assert "standing until a re-place" in resp.body
     assert "ripped" not in resp.body
-    row = host.catalog.footprint(_FP_P2)
+    row = pcb_catalog.footprint(host.documents(), _FP_P2)
     assert row is not None and row["pads"][0]["x"] == -8.6
 
 
@@ -2987,7 +2989,7 @@ def test_footprint_judge_crash_still_stores_the_footprint(handler, host, monkeyp
         "could not judge this design after the footprint change: "
         "RuntimeError: judge exploded" in resp.body
     )
-    row = host.catalog.footprint(_FP_P2)
+    row = pcb_catalog.footprint(host.documents(), _FP_P2)
     assert row is not None and row["pads"][0]["w"] == 3.0
 
 
@@ -4283,7 +4285,7 @@ def test_put_refuses_a_non_boolean_polarized(handler):
 
 
 def test_instance_lists_selection_decisions_before_rejections(handler, host, records):
-    host.catalog.parts["C1525"] = {"description": "100nF cap"}
+    write_part("C1525", {"description": "100nF cap"})
     handler.put(id="selection-board", args=_DESIGN)
     part = records.ensure_part_ref("C1525")
     # Create the rejection first to catch accidental insertion-order rendering.
@@ -4312,7 +4314,7 @@ def test_instance_lists_selection_decisions_before_rejections(handler, host, rec
 def test_instance_selection_hides_superseded_and_retired_records(
     handler, host, records, supersession_relation
 ):
-    host.catalog.parts["C1525"] = {"description": "100nF cap"}
+    write_part("C1525", {"description": "100nF cap"})
     handler.put(id="selection-board", args=_DESIGN)
     part = records.ensure_part_ref("C1525")
     old = records.insert_ref(kind="memory", slug=None, title="old selection")

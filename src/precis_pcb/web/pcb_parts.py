@@ -20,6 +20,7 @@ import re
 from typing import Any
 
 from precis.errors import NotFound
+from precis_pcb import catalog
 from precis_pcb.web.pcb_hover import part_summary
 
 _OG_IMAGE = re.compile(
@@ -96,7 +97,11 @@ def thumbnail(store: Any, lcsc: str, *, fetch: Any = None) -> tuple[bytes, str] 
     page = store
     store = page.records
     try:
-        ref_id = store.ensure_part_ref(lcsc)
+        ref_id = page.catalog.record(lcsc)
+        if ref_id is None:
+            if catalog.part(lcsc) is None:
+                return None
+            ref_id = store.ensure_part_ref(lcsc, uncatalogued_ok=True)
     except (NotFound, ValueError):
         return None
     ref = store.get_ref(kind="part", id=ref_id)

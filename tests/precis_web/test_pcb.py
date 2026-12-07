@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from precis_pcb import catalog as pcb_catalog
+
 pytest.importorskip("fastapi")
 
 from fastapi.testclient import TestClient
@@ -796,7 +798,7 @@ def _seed_placed(handler, slug: str) -> None:
             ],
         },
     )
-    handler.host.catalog.put_footprint("C25744", _EPRO_PADS)
+    pcb_catalog.put_footprint(handler.host.documents(), "C25744", _EPRO_PADS)
 
 
 def test_epro_download_is_the_mcp_views_bytes(web_client, handler, tmp_path) -> None:

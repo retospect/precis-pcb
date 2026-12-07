@@ -12,12 +12,11 @@ import httpx
 import pytest
 
 from precis.utils import rate_limit
-from precis.vendor import jlc_api, jlc_library
-from precis.vendor._http import reset_circuit
-from precis_pcb import jlc_order
 
 # conftest denies `jlc_library._WebPoster` per test; keep the real class.
-_RealWebPoster = jlc_library._WebPoster
+from precis.vendor.jlc_library import _WebPoster as _RealWebPoster
+from precis_pcb import jlc_api, jlc_order
+from precis_pcb._http import reset_circuit
 
 
 @pytest.fixture(autouse=True)

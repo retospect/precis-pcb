@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from precis.vendor import catalog
-from precis_pcb import footprint
+from precis_pcb import catalog, footprint
 
 
 # ── footprint cache (Flow B, fake fetcher) ───────────────────────────
@@ -21,8 +20,8 @@ def test_footprint_cache_fetches_once(host):
 
     data = footprint.fetch_footprint(" c9001 ", fetcher=fake)
     assert data is not None and calls == ["C9001"]  # normalized C-number
-    host.catalog.put_footprint("C9001", data)
-    cached = host.catalog.footprint("C9001")
+    catalog.put_footprint(host.documents(), "C9001", data)
+    cached = catalog.footprint(host.documents(), "C9001")
     assert cached is not None and cached["source"] == "fake"
 
 

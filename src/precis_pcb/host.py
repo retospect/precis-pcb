@@ -2,8 +2,8 @@
 
 A design is documents in a store (:mod:`mcp_dispatch_store`), each named
 ``<slug>/...``. Everything else the kind needs is the host's: the record of
-the design with its number, its tags, its links and the search, the parts
-catalogue, the queue of jobs, the language models. This module says what
+the design with its number, its tags, its links and the search, the part
+record numbers, the queue of jobs, the language models. This module says what
 the kind asks of each, as a Protocol. The host gives the objects; a test
 gives doubles (``tests/host_memory.py``).
 
@@ -16,15 +16,15 @@ design is to be described (``describe``). A PCB is live while its
 
 The Protocols cover the design and what it is built from. Checklists, tags
 of todos and jobs, links between todos, job records, the chat transcript
-and a part's thumbnail stay with the host's own store. The host supplies
-the function that downloads a supplier's footprint.
+and a part's thumbnail stay with the host's own store. PCB reads parts
+from jlcparts and shares footprints through the document store.
 
 The files of a run are documents under ``<slug>/runs/<id>/``. The job
 writes ``run.json`` there with its outcome as its last document. A run
 without it is unfinished.
 
 The handler reads and writes a design through its host: the
-documents, the catalogue and the queue of jobs. Tags, links, events and
+documents, part record numbers and the queue of jobs. Tags, links, events and
 the records of other kinds it still takes from the host's own store. The
 web pages and jobs use the same host. A job uses its documents
 and models and keeps its job record on the context.
@@ -138,39 +138,11 @@ class Designs(DocumentStore, Things, Protocol):
 
 @runtime_checkable
 class Catalog(Protocol):
-    """The parts catalogue. ``number`` is the part number by which
-    the ``parts`` and ``footprints`` members name a catalogue part."""
-
-    def part(self, number: str) -> Mapping[str, Any] | None:
-        """What the catalogue holds of one part, None when it has no part
-        of that number."""
-        ...
-
-    def with_mpn(self, mpn: str) -> list[tuple[str, str]]:
-        """The part number and manufacturer of each part with this
-        manufacturer part number, compared without regard to case."""
-        ...
-
-    def in_package(self, package: str) -> list[tuple[str, Mapping[str, Any]]]:
-        """The part number and parameters of each part in this package."""
-        ...
+    """Part record identities kept by the host."""
 
     def record(self, number: str) -> int | None:
         """The number of the part's own record, or None if it has none.
         This call never makes a record."""
-        ...
-
-    def footprint(self, number: str) -> Mapping[str, Any] | None:
-        """The footprint stored for the part, None when none is stored."""
-        ...
-
-    def put_footprint(self, number: str, footprint: Mapping[str, Any]) -> None:
-        """Store ``footprint`` for the part, in place of the one stored."""
-        ...
-
-    def refresh(self, number: str) -> str:
-        """Ask the supplier about the part now: ``"hit"``, ``"miss"`` or
-        ``"error: ..."``."""
         ...
 
 
@@ -249,7 +221,7 @@ class Host(Protocol):
 
 
 class _PcbNamespace:
-    """The namespace of this kind. Every document ``<slug>/...`` is of the
+    """The namespace of this kind. Outside pcb-catalog, every document ``<slug>/...`` is of the
     design ``<slug>``; a name of one segment is of no design. A design is
     there while it has its ``design.json``. Its identity is None, so a
     design put under the slug of a removed design is a new thing."""
@@ -262,11 +234,13 @@ class _PcbNamespace:
         except BadName:
             return None
         slug, slash, _ = name.partition("/")
-        return slug if slash else None
+        return slug if slash and slug != files.CATALOG_SLUG else None
 
     def describe(
         self, slug: str, read: Callable[[str], Document | None]
     ) -> Described | None:
+        if slug == files.CATALOG_SLUG:
+            return None
         doc = read(f"{slug}/{files.DESIGN}")
         if doc is None:
             return None

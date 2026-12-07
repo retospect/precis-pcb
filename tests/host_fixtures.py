@@ -30,10 +30,12 @@ from precis.store.types import ChunkInsert, ChunkRow, Link, Ref, ResolvedHandle,
 from precis.utils import handle_registry
 from precis.workers.executors import _common
 from precis.workers.job_types import get_job_type
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.checklists import checklists_dir
 from precis_pcb.design_files import design_from_batch, load_design, write_design
 from precis_pcb.design_web import PageEdit
 from precis_pcb.handler import PcbHandler
+from tests.catalog_rows import write_part
 from tests.host_memory import MemoryHost
 
 
@@ -404,7 +406,7 @@ class WebRecordingRecords:
         self.part = SimpleNamespace(id=1, meta={})
         self.forbidden = []
 
-    def ensure_part_ref(self, lcsc):
+    def ensure_part_ref(self, lcsc, *, uncatalogued_ok=False):
         return self.part.id
 
     def update_ref(self, number, *, meta_patch):
@@ -791,7 +793,7 @@ class MemoryRecords:
         return 0
 
     def part_row(self, lcsc):
-        return self._host.catalog.part(lcsc)
+        return pcb_catalog.part(lcsc)
 
     def ensure_part_ref(
         self, lcsc, *, set_by="agent", uncatalogued_ok=False, conn=None
@@ -799,7 +801,7 @@ class MemoryRecords:
         lcsc = lcsc.strip().upper()
         if (number := self.part_ref_id(lcsc)) is not None:
             return number
-        part = self._host.catalog.part(lcsc)
+        part = pcb_catalog.part(lcsc)
         if part is None and not uncatalogued_ok:
             raise NotFound(f"part {lcsc} not in catalog")
         title = " — ".join(
@@ -817,7 +819,7 @@ class MemoryRecords:
         return ref.id
 
     def part_footprint_get(self, lcsc):
-        return self._host.catalog.footprint(lcsc)
+        return pcb_catalog.footprint(self._host.documents(), lcsc)
 
     def component_role_categories(self):
         # The resistor declaration installed by the host's migration 0205.
@@ -839,26 +841,6 @@ class MemoryRecords:
                 },
             }
         }
-
-    def parts_import(self, rows):
-        restocked = 0
-        for row in rows:
-            number = row["lcsc"]
-            previous = self._host.catalog.part(number)
-            stock = int(row.get("stock") or 0)
-            up = previous is not None and stock > int(previous.get("stock") or 0)
-            restocked += up
-            part = previous or {}
-            part.update({k: deepcopy(v) for k, v in row.items() if v is not None})
-            part.update(
-                basic=bool(row.get("basic")),
-                stock=stock,
-                restock_count=part.get("restock_count", 0) + up,
-                ewma_stock=0.7 * part.get("ewma_stock", stock) + 0.3 * stock,
-                refreshed_at=self._clock().isoformat(),
-            )
-            self._host.catalog.parts[number] = part
-        return {"upserted": len(rows), "restocked": restocked}
 
     def part_ref_id(self, lcsc, *, conn=None):
         return self._host.catalog.record(lcsc.strip().upper())
@@ -1651,7 +1633,7 @@ def host_snapshot(host, records):
                 )
                 for ref in refs
             ],
-            deepcopy(host.catalog.footprints),
+            {name: docs.read_json(name) for name in docs.names("pcb-catalog/")},
             deepcopy(host.jobs.queued),
         )
 
@@ -1872,7 +1854,7 @@ def stale_ewod(host):
         "meta": {"stackup_layers": tables["pcb_boards"][0]["stackup"]},
     }
     for fp in tables["part_footprints"]:
-        host.catalog.put_footprint(fp["lcsc"], fp)
+        pcb_catalog.put_footprint(host.documents(), fp["lcsc"], fp)
     saved = design_from_batch(slug, fixture["design"]["title"], batch)
     saved.generated = {
         "ARR1": {
@@ -2099,15 +2081,18 @@ def fill_catalog(host, catalog, records=None, *, catalog_seeds=None):
     for row in catalog["availability"]:
         number = row["part_lcsc"]
         if row["basic"] is not None:
-            host.catalog.parts[number] = {
-                **(catalog_seeds or {}).get(number, {}),
-                **row,
-            }
+            write_part(
+                number,
+                {
+                    **(catalog_seeds or {}).get(number, {}),
+                    **row,
+                },
+            )
         if records is not None and (pid := records.part_ref_id(number)) is not None:
             host.catalog.records[number] = pid
-    host.catalog.footprints.update(
-        {k: v for k, v in catalog["footprints"].items() if v is not None}
-    )
+    for number, fp in catalog["footprints"].items():
+        if fp is not None:
+            pcb_catalog.put_footprint(host.documents(), number, fp)
 
 
 def recording_host(meta, records, *, catalog_seeds=None):
@@ -2128,9 +2113,7 @@ def catalog(host, records):
     for row in rows:
         number = row["part_lcsc"]
         records.ensure_part_ref(number)
-        host.catalog.refreshes[number] = "hit"
-    host.catalog.refreshes["C999999"] = "miss"
-    return host.catalog
+    return pcb_catalog
 
 
 @pytest.fixture
@@ -2151,12 +2134,12 @@ def import_epro(import_edit):
 
 
 @pytest.fixture
-def seed_parts(host):
-    """Populate the host catalogue with normalized part rows."""
+def seed_parts():
+    """Populate the test download with normalized part rows."""
 
     def seed(rows):
         for row in rows:
-            host.catalog.parts[row["lcsc"]] = deepcopy(row)
+            write_part(row["lcsc"], row)
 
     return seed
 

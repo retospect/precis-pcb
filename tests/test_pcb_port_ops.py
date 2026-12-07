@@ -13,9 +13,11 @@ import pytest
 from mcp_dispatch_store import Delete, Write
 
 from precis.errors import BadInput
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.design_files import design_revision, list_designs
 from precis_pcb.design_ops import OP_NAMES
 from precis_pcb.design_reader import RecordsRequired
+from precis_pcb.host import NAMESPACE
 from tests.host_fixtures import MemoryHost
 from tests.host_fixtures import op_recording_records as _records
 from tests.host_fixtures import recording_host as _host
@@ -91,7 +93,9 @@ def _restore(docs, folder):
     ]
     present = {c.name for c in changes}
     changes.extend(
-        Delete(n, expect=docs.revision(n)) for n in docs.names() if n not in present
+        Delete(n, expect=docs.revision(n))
+        for n in docs.names()
+        if n not in present and NAMESPACE.design_of(n) is not None
     )
     docs.apply(changes)
 
@@ -239,10 +243,17 @@ def _compare(directory, case, records=None):
             allocated[name] += 1
         before_slugs = live
         if "catalog_after" in meta:
-            assert {
-                n: host.catalog.footprint(n)
-                for n in meta["catalog_after"][i - 1]["footprints"]
-            } == meta["catalog_after"][i - 1]["footprints"]
+            for n, expected in meta["catalog_after"][i - 1]["footprints"].items():
+                actual = pcb_catalog.footprint(docs, n)
+                if expected is None:
+                    assert actual is None
+                else:
+                    # The old table reader omitted fetched_at and model_3d.
+                    assert {
+                        k: v
+                        for k, v in actual.items()
+                        if k not in ("fetched_at", "model_3d")
+                    } == expected
 
     return open_calls
 

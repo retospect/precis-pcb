@@ -21,6 +21,7 @@ from typing import Any
 import pytest
 
 from precis.errors import BadInput, NotFound
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import epro, epro_verify, epro_write, padplace
 from precis_pcb.gerber import SynthesizedPadError
 from precis_pcb.handler import PcbHandler
@@ -1080,9 +1081,9 @@ _FP_C1 = {
 
 def _seed(handler, *, cache_c1: bool = True) -> str:
     handler.put(id="eprotest", args=_DESIGN)
-    handler.host.catalog.put_footprint("C2838500", _FP_U1)
+    pcb_catalog.put_footprint(handler.host.documents(), "C2838500", _FP_U1)
     if cache_c1:
-        handler.host.catalog.put_footprint("C1525", _FP_C1)
+        pcb_catalog.put_footprint(handler.host.documents(), "C1525", _FP_C1)
     return "eprotest"
 
 

@@ -40,6 +40,7 @@ from typing import Any
 
 import pytest
 
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import connectivity as pcb_connectivity
 from tests.test_pcb_ewod_generator_drc import _ewod_model
 
@@ -380,14 +381,17 @@ def test_ring_sink_island_terminals_offered_under_both_worlds(
     # below still gets the real ring footprint.
     _ring_seed(handler, "ewod-ring-circle")
     _ring_seed(handler, "ewod-ring-poly")
-    handler.host.catalog.put_footprint(
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
         _RING_LCSC,
         _ring_footprint(_RING_PINS, per_side=20, x_half=8.5, y_half=11.5),
     )
 
-    _old_world_patches(monkeypatch)
-    before_pins, before_offered = _island_terminals_offered(handler, "ewod-ring-circle")
-    monkeypatch.undo()
+    with monkeypatch.context() as patch:
+        _old_world_patches(patch)
+        before_pins, before_offered = _island_terminals_offered(
+            handler, "ewod-ring-circle"
+        )
     after_pins, after_offered = _island_terminals_offered(handler, "ewod-ring-poly")
 
     assert after_pins == before_pins

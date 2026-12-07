@@ -7,8 +7,7 @@ never synthesized. Every JLCPCB-assemblable part has one by construction
 (JLC assembly places from it), so **no EasyEDA footprint means the part is
 not selectable** — there is no fallback generator to fall back to. We do NOT
 fetch all catalog parts — only the few a design actually selects — and
-cache the result in ``part_footprints`` (keyed by C-number, FK-free so the
-Flow-A catalog swap never touches it).
+cache the result under ``pcb-catalog/footprints/`` in the document store.
 
 The fetch is pluggable: ``fetch_footprint(lcsc, fetcher=...)`` returns the
 parsed footprint, which the caller caches with ``part_footprint_put``. The

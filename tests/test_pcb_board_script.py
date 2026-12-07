@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from precis_geom.pcb import Board
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.board_script import (
     BoardScriptError,
     classified_batch,
@@ -194,7 +195,8 @@ def test_consign_flows_from_builder_through_store_to_the_exporters(handler) -> N
     # U1 is an ordinary cached LCSC part; C9 is consigned with an authored
     # (design-local) footprint — a consigned part has no catalog row, so its
     # real pads can only come from the board, not the LCSC cache.
-    handler.host.catalog.put_footprint(
+    pcb_catalog.put_footprint(
+        handler.host.documents(),
         "C2838500",
         {
             "pads": [

@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from precis.errors import BadInput, NotFound
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import eyes
 from precis_pcb.design_reader import ViewReader
 from tests.host_fixtures import edit_design
@@ -330,8 +331,10 @@ def test_catalog_cache_provenance_missing_cache_never_fetches(board, monkeypatch
         and "geometry: unavailable" in missing
     )
     assert "no automatic fetch" in missing
-    board.host.catalog.put_footprint(
-        "C999999999", {**_fp(), "source": "fixture-stored-source"}
+    pcb_catalog.put_footprint(
+        board.host.documents(),
+        "C999999999",
+        {**_fp(), "source": "fixture-stored-source"},
     )
     text = board.get(
         id="preview-test#J_CACHED", view="pinout-preview", args={"pins": _proposals()}

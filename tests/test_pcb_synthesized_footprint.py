@@ -12,6 +12,7 @@ hole, unlike a via).
 
 from __future__ import annotations
 
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import drc as pcb_drc
 from precis_pcb.svg import _pad_el
 
@@ -139,9 +140,9 @@ def _seed(handler, *, slug: str, cache_u2: bool) -> str:
     when ``cache_u2`` (the knob the "footprint IS cached produces no
     finding" test flips)."""
     handler.put(id=slug, args=_DESIGN)
-    handler.host.catalog.put_footprint("CREAL1", _REAL_FOOTPRINT)
+    pcb_catalog.put_footprint(handler.host.documents(), "CREAL1", _REAL_FOOTPRINT)
     if cache_u2:
-        handler.host.catalog.put_footprint("CGHOST1", _U2_FOOTPRINT)
+        pcb_catalog.put_footprint(handler.host.documents(), "CGHOST1", _U2_FOOTPRINT)
     return slug
 
 

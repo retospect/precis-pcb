@@ -25,6 +25,7 @@ import zipfile
 import pytest
 
 from precis.errors import BadInput
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import epro, padplace, session
 from precis_pcb import ir as pcb_ir
 from precis_pcb.design_web import ImportEdit
@@ -498,7 +499,7 @@ def test_import_links_datasheets_the_store_already_has(
     already in the store — by ``meta.part_lcsc``, or by sharing the
     part's datasheet_url (the family case) — gets a ``datasheet-of``
     link per C-number, never a second copy."""
-    from precis.vendor import catalog
+    from precis_pcb import catalog
 
     url = "https://datasheet.test/family.pdf"
     seed_parts(
@@ -552,7 +553,7 @@ def test_mpn_lookup_resolves_a_c_number_the_source_omitted(
     """The component claims no ``Supplier Part`` but its Manufacturer Part
     names a catalog row — the resolved C-number joins the catalog (and the
     datasheet queue) exactly as if the source had printed it."""
-    from precis.vendor import catalog
+    from precis_pcb import catalog
 
     seed_parts(
         [
@@ -666,7 +667,8 @@ def test_a_local_footprint_matching_the_catalog_is_dropped(
     # The fixture's SOT-23-3 footprint verbatim, pin map included — a pure
     # re-capture. (Pads are at (-40,-20)/(40,-20)/(0,35) mil; import
     # mirrors y.)
-    host.catalog.put_footprint(
+    pcb_catalog.put_footprint(
+        host.documents(),
         "C2892",
         {
             "pads": [
@@ -704,8 +706,10 @@ def test_a_local_footprint_matching_the_catalog_is_dropped(
         },
     )
     # C1525's cached footprint has a different pad count.
-    host.catalog.put_footprint(
-        "C1525", {"pads": [{"number": "1", "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}]}
+    pcb_catalog.put_footprint(
+        host.documents(),
+        "C1525",
+        {"pads": [{"number": "1", "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}]},
     )
     result = import_epro(_catalog_stream(), slug="epro-dd-1")
     loaded = design(result.slug)
@@ -750,7 +754,7 @@ def test_a_local_footprint_near_miss_still_differs(host, import_epro, design) ->
             "3": {"name": "GND_3", "tags": []},
         },
     }
-    host.catalog.put_footprint("C2892", footprint)
+    pcb_catalog.put_footprint(host.documents(), "C2892", footprint)
     result = import_epro(_catalog_stream(), slug="epro-dd-2")
     loaded = design(result.slug)
     name = "SOT-23-3_L2.9-W1.3-P0.95"
@@ -761,7 +765,7 @@ def test_a_local_footprint_near_miss_still_differs(host, import_epro, design) ->
     assert abs(pad["y"] - catalog_pad["y"]) == pytest.approx(0.2)
     # and a within-tolerance move still matches
     pads[2]["y"] = -35 * mil + 0.04
-    host.catalog.put_footprint("C2892", footprint)
+    pcb_catalog.put_footprint(host.documents(), "C2892", footprint)
     result = import_epro(_catalog_stream(), slug="epro-dd-3")
     assert name not in {fp["name"] for fp in design(result.slug).board["footprints"]}
 
@@ -1200,8 +1204,10 @@ def test_update_drops_only_a_shared_footprint_with_matching_live_users(
 ):
     slug = "epro-update-dedup"
     data = _catalog_stream()
-    host.catalog.put_footprint(
-        "C1525", {"pads": [{"number": "1", "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}]}
+    pcb_catalog.put_footprint(
+        host.documents(),
+        "C1525",
+        {"pads": [{"number": "1", "x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}]},
     )
     result = import_epro(data, slug=slug)
     edit = import_edit(slug)
@@ -1210,8 +1216,8 @@ def test_update_drops_only_a_shared_footprint_with_matching_live_users(
     assert instances["R1"]["local_fp_diff"] == "pad count 3 vs catalog 1"
     assert instances["U1"]["local_fp_lcsc"] == "uncached"
     name = instances["U1"]["footprint"]
-    host.catalog.put_footprint(
-        "C2892", edit.pcb_local_footprints_for(result.ref_id)[name]
+    pcb_catalog.put_footprint(
+        host.documents(), "C2892", edit.pcb_local_footprints_for(result.ref_id)[name]
     )
     if not old_user_matches:
         with edit_design(host, slug) as loaded:

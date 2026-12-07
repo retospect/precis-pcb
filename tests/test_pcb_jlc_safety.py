@@ -8,12 +8,11 @@ import re
 import httpx
 import pytest
 
-from precis.vendor import jlc_api
-from precis.vendor._http import (
+from precis_pcb import jlc_api, jlc_order
+from precis_pcb._http import (
     VendorError,
     reset_circuit,
 )
-from precis_pcb import jlc_order
 
 
 @pytest.fixture(autouse=True)

@@ -576,9 +576,9 @@ _KNOWN_UNWIRED: dict[str, str] = {
             "component_role_categories": "precis.bom_nudge.pcb_items reads the host's component role declarations",
             "pcb_bom_components": "precis.bom_nudge.pcb_items reads the document design's BOM",
             "pcb_part_design_count": "precis.bom_nudge._usage_count ranks consolidation candidates against other document designs",
-            "parts_by_mpns": "bulk catalogue MPN lookup of the store interface, implemented over Catalog.with_mpn",
-            "parts_in_package": "catalogue package lookup of the store interface, implemented over Catalog.in_package",
-            "part_footprints_many": "bulk catalogue footprint lookup of the store interface, implemented over Catalog.footprint",
+            "parts_by_mpns": "bulk catalogue MPN lookup of the store interface, implemented over catalog.with_mpn",
+            "parts_in_package": "catalogue package lookup of the store interface, implemented over catalog.in_package",
+            "part_footprints_many": "bulk catalogue footprint lookup of the store interface, implemented over catalog.footprint",
             "pcb_drc_findings_latest": "route_state reads the latest findings through the store interface",
             "pcb_drc_run_stale": "route_state reads the freshness verdict through the store interface",
         }.items()
@@ -592,8 +592,6 @@ _KNOWN_UNWIRED: dict[str, str] = {
             "Things.thing",
             "Things.slug_of",
             "Things.search",
-            "Catalog.put_footprint",
-            "Catalog.refresh",
             "Jobs.queue",
         )
     },

@@ -399,11 +399,16 @@ def design_from_batch(slug: str, title: str, batch: dict[str, Any]) -> Design:
 # --- reading and writing ----------------------------------------------------
 
 
+CATALOG_SLUG = "pcb-catalog"
+
+
 def _slug(slug: str) -> str:
     try:
         check_name(slug)
     except ValueError as exc:
         raise DesignError(f"not a design name: {exc}") from None
+    if slug == CATALOG_SLUG:
+        raise DesignError(f"{slug} is reserved for the parts catalogue")
     if "/" in slug:
         raise DesignError(f"a design name is one path segment, got {slug!r}")
     return slug
@@ -444,7 +449,9 @@ def list_designs(store: DocumentStore) -> list[str]:
     return sorted(
         name.split("/")[0]
         for name in store.names()
-        if name.count("/") == 1 and name.endswith("/" + DESIGN)
+        if name.count("/") == 1
+        and name.endswith("/" + DESIGN)
+        and not name.startswith(CATALOG_SLUG + "/")
     )
 
 

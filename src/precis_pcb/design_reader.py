@@ -17,6 +17,7 @@ from typing import Any
 
 from mcp_dispatch_store import canonical_json
 
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import design_ops, generators, geom, local, route_state, rows
 from precis_pcb.capabilities import validate_class_voltage
 from precis_pcb.design_files import (
@@ -466,7 +467,7 @@ class ViewReader(BoardGraphReader):
         self.documents = documents
 
     def _part(self, number: str | None) -> Mapping[str, Any]:
-        return (self.catalog.part(number) or {}) if number else {}
+        return (pcb_catalog.part(number) or {}) if number else {}
 
     def _records(self, method: str) -> Any:
         if self.records is None:
@@ -658,25 +659,25 @@ class ViewReader(BoardGraphReader):
         return events
 
     def part_footprint_get(self, number: str) -> Mapping[str, Any] | None:
-        return self.catalog.footprint(number)
+        return pcb_catalog.footprint(self.documents, number)
 
     def part_ref_id(self, number: str) -> int | None:
         return self.catalog.record(number)
 
     def parts_by_mpns(self, mpns: Iterable[str]) -> dict[str, list[tuple[str, str]]]:
         return {
-            m.lower(): matches for m in mpns if (matches := self.catalog.with_mpn(m))
+            m.lower(): matches for m in mpns if (matches := pcb_catalog.with_mpn(m))
         }
 
     def parts_in_package(self, package: str) -> list[tuple[str, Mapping[str, Any]]]:
-        return self.catalog.in_package(package)
+        return pcb_catalog.in_package(package)
 
     def part_footprints_many(self, numbers: Iterable[str]) -> dict[str, dict[str, Any]]:
         return {
             n: {
                 "pads": fp.get("pads") or [],
                 "pin_map": fp.get("pin_map") or {},
-                "package": (self.catalog.part(n) or {}).get("package"),
+                "package": (pcb_catalog.part(n) or {}).get("package"),
             }
             for n in numbers
             if (fp := self.part_footprint_get(n)) is not None
@@ -736,7 +737,11 @@ class ViewReader(BoardGraphReader):
                     "qty": 1,
                     "supply": inst.get("supply"),
                     "discontinued": bool(part.get("discontinued")),
-                    "refreshed_at": _time(part.get("refreshed_at")),
+                    "refreshed_at": (
+                        _time(part.get("refreshed_at")) or pcb_catalog.download_time()
+                    )
+                    if part
+                    else None,
                 }
             )
         return result

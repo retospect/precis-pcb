@@ -30,6 +30,7 @@ from typing import Any
 
 import pytest
 
+from precis_pcb import catalog as pcb_catalog
 from tests.fixtures.pcb import nano_usb_pd_testboard_r2 as fx
 
 SLUG = "nano-usb-pd-r2-test"
@@ -273,7 +274,7 @@ def test_nano_board_place_drc_baseline(
     # test DB before the put so the catalog parts resolve to real pad
     # geometry. Read-only lookups at apply; no JLC/LCSC calls.
     for lcsc, fp in fx.CATALOG_FOOTPRINTS.items():
-        handler.host.catalog.put_footprint(lcsc, fp)
+        pcb_catalog.put_footprint(handler.host.documents(), lcsc, fp)
 
     created = handler.put(id=SLUG, args=dict(fx.DESIGN))
     assert "created" in created.body

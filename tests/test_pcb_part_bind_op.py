@@ -15,7 +15,7 @@ from __future__ import annotations
 import pytest
 
 from precis.errors import BadInput, NotFound
-from precis.vendor import catalog as pcb_catalog
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import export as pcb_export
 from tests.test_pcb_footprint_op import _fake_footprint
 
@@ -33,9 +33,9 @@ def _bind_footprint() -> dict:
 
 
 def _seed_part(
-    store, lcsc: str, *, package: str = "0402", params: dict | None = None
+    seed_parts, lcsc: str, *, package: str = "0402", params: dict | None = None
 ) -> None:
-    store.parts_import(
+    seed_parts(
         [
             pcb_catalog.normalize_jlcparts_row(
                 {
@@ -97,9 +97,9 @@ def _valued_design(label: str = "R 4.42M 0402 1%", value: str = "4.42M") -> dict
     }
 
 
-def test_op_part_binds_and_stamps_from_catalog(handler, records, component, design):
-    _seed_part(records, "C9001")
-    handler.host.catalog.put_footprint("C9001", _bind_footprint())
+def test_op_part_binds_and_stamps_from_catalog(handler, seed_parts, component, design):
+    _seed_part(seed_parts, "C9001")
+    pcb_catalog.put_footprint(handler.host.documents(), "C9001", _bind_footprint())
     handler.put(id="bind1", args=_generic_design())
 
     resp = handler.put(id="bind1", args={"op": "part", "refdes": "R1", "part": "C9001"})
@@ -115,9 +115,9 @@ def test_op_part_binds_and_stamps_from_catalog(handler, records, component, desi
     assert component("bind1", "R2").get("part") is None
 
 
-def test_op_part_bulk_moves_form(handler, records, component):
-    _seed_part(records, "C9001")
-    _seed_part(records, "C9002")
+def test_op_part_bulk_moves_form(handler, seed_parts, component):
+    _seed_part(seed_parts, "C9001")
+    _seed_part(seed_parts, "C9002")
     handler.put(id="bind2", args=_generic_design())
     resp = handler.put(
         id="bind2",
@@ -134,9 +134,9 @@ def test_op_part_bulk_moves_form(handler, records, component):
     assert component("bind2", "R2")["part"] == "C9002"
 
 
-def test_op_part_rebind_replaces_the_stamp(handler, records, component):
-    _seed_part(records, "C9001", package="0402")
-    _seed_part(records, "C9002", package="0603")
+def test_op_part_rebind_replaces_the_stamp(handler, seed_parts, component):
+    _seed_part(seed_parts, "C9001", package="0402")
+    _seed_part(seed_parts, "C9002", package="0603")
     handler.put(id="bind3", args=_generic_design())
     handler.put(id="bind3", args={"op": "part", "refdes": "R1", "part": "C9001"})
     resp = handler.put(id="bind3", args={"op": "part", "refdes": "R1", "part": "C9002"})
@@ -146,8 +146,8 @@ def test_op_part_rebind_replaces_the_stamp(handler, records, component):
     assert row["footprint"] == "0603"
 
 
-def test_op_part_unknown_refdes_notfound(handler, records):
-    _seed_part(records, "C9001")
+def test_op_part_unknown_refdes_notfound(handler, seed_parts):
+    _seed_part(seed_parts, "C9001")
     handler.put(id="bind4", args=_generic_design())
     with pytest.raises(NotFound):
         handler.put(id="bind4", args={"op": "part", "refdes": "ZZ9", "part": "C9001"})
@@ -164,21 +164,21 @@ def test_op_part_catalog_miss_names_get_first(handler):
 
 
 def test_op_part_judge_refuses_and_rolls_back_on_new_violation(
-    handler, records, component
+    handler, seed_parts, component
 ):
     """A bound footprint whose courtyard overlaps its neighbour's is the
     classic bind risk (the real part is bigger than the synthesized
     bound) — a new courtyard-overlap ERROR; the judge refuses and the
     bind rolls back."""
-    _seed_part(records, "C9001")
-    _seed_part(records, "C9002")
+    _seed_part(seed_parts, "C9001")
+    _seed_part(seed_parts, "C9002")
     # pads drive the checked courtyard (union of pad outlines, offset) —
     # wide pads on R1 reach across the 8 mm gap and overlap R2's.
     wide = _bind_footprint()
     for pad in wide["pads"]:
         pad["w"] = 16.0
-    handler.host.catalog.put_footprint("C9001", wide)
-    handler.host.catalog.put_footprint("C9002", _bind_footprint())
+    pcb_catalog.put_footprint(handler.host.documents(), "C9001", wide)
+    pcb_catalog.put_footprint(handler.host.documents(), "C9002", _bind_footprint())
     handler.put(id="bind7", args=_generic_design())
     handler.put(id="bind7", args={"op": "part", "refdes": "R2", "part": "C9002"})
 
@@ -192,12 +192,12 @@ def test_op_part_judge_refuses_and_rolls_back_on_new_violation(
 # ── gr553735: value + label restamp ──────────────────────────────────
 
 
-def test_op_part_restamps_auto_label_and_value(handler, records, component, design):
+def test_op_part_restamps_auto_label_and_value(handler, seed_parts, component, design):
     """A re-bind to a different-valued part restamps meta.part.value from
     the catalog row and regenerates the value-embedded label in the same
     format — and footprint stamping still applies."""
-    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
-    handler.host.catalog.put_footprint("C9001", _bind_footprint())
+    _seed_part(seed_parts, "C9001", params={"Resistance": "2.7MΩ"})
+    pcb_catalog.put_footprint(handler.host.documents(), "C9001", _bind_footprint())
     handler.put(id="v1", args=_valued_design())
 
     resp = handler.put(id="v1", args={"op": "part", "refdes": "R1", "part": "C9001"})
@@ -219,8 +219,8 @@ def test_op_part_restamps_auto_label_and_value(handler, records, component, desi
     assert "2.7MΩ" in resp.body
 
 
-def test_op_part_explicit_label_and_value_win(handler, records, component):
-    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+def test_op_part_explicit_label_and_value_win(handler, seed_parts, component):
+    _seed_part(seed_parts, "C9001", params={"Resistance": "2.7MΩ"})
     handler.put(id="v2", args=_valued_design())
 
     handler.put(
@@ -238,10 +238,10 @@ def test_op_part_explicit_label_and_value_win(handler, records, component):
     assert row["part_meta"]["value"] == "2.7M"
 
 
-def test_op_part_hand_written_label_kept_with_warning(handler, records, component):
+def test_op_part_hand_written_label_kept_with_warning(handler, seed_parts, component):
     """A label that doesn't embed the old value reads as hand-written:
     kept, and the reply warns it no longer names the bound value."""
-    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+    _seed_part(seed_parts, "C9001", params={"Resistance": "2.7MΩ"})
     handler.put(id="v3", args=_valued_design(label="1/16W pull-up"))
 
     resp = handler.put(id="v3", args={"op": "part", "refdes": "R1", "part": "C9001"})
@@ -252,8 +252,8 @@ def test_op_part_hand_written_label_kept_with_warning(handler, records, componen
     assert "2.7MΩ" in resp.body
 
 
-def test_op_part_moves_form_takes_label_value_per_item(handler, records, component):
-    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+def test_op_part_moves_form_takes_label_value_per_item(handler, seed_parts, component):
+    _seed_part(seed_parts, "C9001", params={"Resistance": "2.7MΩ"})
     handler.put(id="v4", args=_valued_design())
     handler.put(
         id="v4",
@@ -284,12 +284,12 @@ def test_reput_ignored_label_and_value_name_op_part(handler):
 
 
 def test_op_part_stamps_value_on_component_without_part_meta(
-    handler, records, component
+    handler, seed_parts, component
 ):
     """A generic component carries no ``meta.part`` at all — the value
     stamp must CREATE it (``jsonb_set``'s last-key-only create would
     silently store nothing while the reply claimed a value)."""
-    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+    _seed_part(seed_parts, "C9001", params={"Resistance": "2.7MΩ"})
     handler.put(id="v6", args=_generic_design())
 
     resp = handler.put(id="v6", args={"op": "part", "refdes": "R1", "part": "C9001"})
@@ -300,11 +300,11 @@ def test_op_part_stamps_value_on_component_without_part_meta(
     assert "does not name" in resp.body
 
 
-def test_op_part_value_swap_is_token_bounded(handler, records, component):
+def test_op_part_value_swap_is_token_bounded(handler, seed_parts, component):
     """old '1' must not bite inside '100k'/'1%', and old '4.7' must not
     bite inside '4.7k' — no whole token equal to the old value means a
     hand-written label: kept with the mismatch warning."""
-    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+    _seed_part(seed_parts, "C9001", params={"Resistance": "2.7MΩ"})
     handler.put(id="v7", args=_valued_design(label="R 100k 0402 1%", value="1"))
     handler.put(id="v8", args=_valued_design(label="R 4.7k 0402 1%", value="4.7"))
 
@@ -321,11 +321,13 @@ def test_op_part_value_swap_is_token_bounded(handler, records, component):
     assert "hand-written" in resp.body
 
 
-def test_op_part_valueless_catalog_row_warns_stale_label(handler, records, component):
+def test_op_part_valueless_catalog_row_warns_stale_label(
+    handler, seed_parts, component
+):
     """An IC-class row (no value attribute under _CATALOG_VALUE_KEYS)
     keeps the stored value/label and warns the label may now be stale —
     value=/label= is the way to set it."""
-    _seed_part(records, "C9001")  # Height only — no recognised value key
+    _seed_part(seed_parts, "C9001")  # Height only — no recognised value key
     handler.put(id="v9", args=_valued_design())
 
     resp = handler.put(id="v9", args={"op": "part", "refdes": "R1", "part": "C9001"})
@@ -337,8 +339,8 @@ def test_op_part_valueless_catalog_row_warns_stale_label(handler, records, compo
     assert "label=" in resp.body and "value=" in resp.body
 
 
-def test_op_part_refuses_empty_label_and_value(handler, records, component):
-    _seed_part(records, "C9001", params={"Resistance": "2.7MΩ"})
+def test_op_part_refuses_empty_label_and_value(handler, seed_parts, component):
+    _seed_part(seed_parts, "C9001", params={"Resistance": "2.7MΩ"})
     handler.put(id="v10", args=_valued_design())
     with pytest.raises(BadInput):
         handler.put(

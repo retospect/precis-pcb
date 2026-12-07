@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from mcp_dispatch_store import BadName, check_name
 
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.design_files import LOG, Design
 from precis_pcb.design_jobs import ArgumentEdit, selectable_rows
 from precis_pcb.design_reader import EditReader
@@ -180,7 +181,7 @@ class PageEdit(ArgumentEdit):
         tables["part_footprints"] = [
             dict(fp, lcsc=n)
             for n in numbers
-            if (fp := self.catalog.footprint(n)) is not None
+            if (fp := pcb_catalog.footprint(self.documents, n)) is not None
         ]
         tables["parts"] = [dict(self._part(n), lcsc=n) for n in numbers]
         return tables
@@ -219,7 +220,7 @@ class ImportEdit(PageEdit):
                 continue
             fp = local.get(part.get("footprint"))
             if fp is not None:
-                cached = self.catalog.footprint(part["part"])
+                cached = pcb_catalog.footprint(self.documents, part["part"])
                 if cached is None:
                     part["local_fp_lcsc"] = "uncached"
                 elif why := footprint_differ(fp, cached):

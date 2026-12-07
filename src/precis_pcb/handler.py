@@ -146,9 +146,7 @@ from precis.utils.search_merge import (
     scores_are_distances,
 )
 from precis.utils.units import parse_angle_deg
-from precis.vendor import catalog as pcb_catalog
 from precis.vendor import datasheets as pcb_datasheets
-from precis.vendor import jlc_api as pcb_jlc_api
 from precis_pcb import (
     DEFAULT_STACKUP,
     PIN_ETYPES,
@@ -169,6 +167,7 @@ from precis_pcb import (
     ratsnest,
     stackup_preset,
 )
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import connectivity as pcb_connectivity
 from precis_pcb import drc as pcb_drc
 from precis_pcb import easyeda as pcb_easyeda
@@ -181,6 +180,7 @@ from precis_pcb import generators as pcb_generators
 from precis_pcb import geom as pcb_geom
 from precis_pcb import gerber as pcb_gerber
 from precis_pcb import ir as pcb_ir
+from precis_pcb import jlc_api as pcb_jlc_api
 from precis_pcb import jlc_order as pcb_jlc_order
 from precis_pcb import layer_lock as pcb_layer_lock
 from precis_pcb import length_ratio as pcb_length_ratio
@@ -213,6 +213,7 @@ from precis_pcb.design_edits import (
     designs_using_part,
 )
 from precis_pcb.design_files import (
+    CATALOG_SLUG,
     FORM,
     content_hash,
     load_design,
@@ -1547,6 +1548,8 @@ class PcbHandler(PcbKindHooks, Handler):
         args = args or {}
         if "batch_ref" in args:
             id, args = self._batch_ref_args(id, args)
+        if str(id).strip() == CATALOG_SLUG:
+            raise BadInput(f"{CATALOG_SLUG} is reserved for the parts catalogue")
         if args.get("op") is not None or not str(id if id is not None else "").strip():
             return self._put(id, title, args, tags, untags)
         target = copy.copy(self)
@@ -2133,7 +2136,7 @@ class PcbHandler(PcbKindHooks, Handler):
         reader.commit(before, op)
         if op == "footprint":
             for number, fp in reader.pending_footprints.items():
-                cache_footprint(self.host.catalog, number, fp)
+                cache_footprint(reader.documents, number, fp)
         return ref, response
 
     # ── get ──────────────────────────────────────────────────────────
@@ -2884,7 +2887,7 @@ class PcbHandler(PcbKindHooks, Handler):
         the bound catalog row and a generated label follows it. An
         explicitly empty ``label=``/``value=`` refuses — a blank is a
         caller mistake, not a restamp request."""
-        from precis.vendor.catalog import lcsc_id
+        from precis_pcb.catalog import lcsc_id
 
         entries: list[tuple[str, str, str | None, str | None]] = []
         raw = args.get("moves")
@@ -2959,7 +2962,7 @@ class PcbHandler(PcbKindHooks, Handler):
                     )
             canon.append((rd, c, lbl, val))
 
-        known = {c for _, c, _, _ in canon if self.host.catalog.part(c) is not None}
+        known = {c for _, c, _, _ in canon if pcb_catalog.part(c) is not None}
         missing = sorted({c for _, c, _l, _v in canon if c not in known})
         if missing:
             raise BadInput(
@@ -5013,8 +5016,9 @@ class PcbHandler(PcbKindHooks, Handler):
         ``part_footprint_get`` fresh on every call — nothing derived is
         stored on the design itself, so there is no re-derive step here."""
         if ref is None:
-            get_fp = self.host.catalog.footprint
-            put_fp = functools.partial(cache_footprint, self.host.catalog)
+            documents = self.host.documents()
+            get_fp = functools.partial(pcb_catalog.footprint, documents)
+            put_fp = functools.partial(cache_footprint, documents)
         else:
             get_fp = self.store.part_footprint_get
             put_fp = self.store.part_footprint_put
@@ -5088,11 +5092,13 @@ class PcbHandler(PcbKindHooks, Handler):
         for raw in parts:
             lcsc = pcb_catalog.lcsc_id(raw) or raw.upper()
             try:
-                if not force and get_fp(lcsc) is not None:
+                if get_fp(lcsc) is not None and not force:
                     continue
                 pulled = fetch_footprint(lcsc)
                 if pulled is not None:
                     fetched[lcsc] = pulled
+            except pcb_catalog.Unavailable:
+                raise
             except Exception as exc:
                 # Broad on purpose — per-part isolation is the whole point
                 # (gr341532 fix 3's spec: "must NOT raise for the batch"); a
@@ -5347,7 +5353,7 @@ class PcbHandler(PcbKindHooks, Handler):
         preview = dict(create_req)
         preview["fileKey"] = "<uploaded at confirm>"
 
-        client = pcb_jlc_order.JlcOrderClient(store=self.hub.store)
+        client = pcb_jlc_order.JlcOrderClient()
         if self._order_dry_run(args):
             lines = [
                 f"# order {slug} — DRY RUN (nothing created at JLCPCB)",
@@ -5422,8 +5428,7 @@ class PcbHandler(PcbKindHooks, Handler):
         if not client.available:
             raise BadInput(
                 "pcb: JLCPCB credentials do not resolve here "
-                "(JLCPCB_APP_ID/ACCESS_KEY/SECRET_KEY live in the prod "
-                "vault) — nothing was sent",
+                "(set JLCPCB_APP_ID, JLCPCB_ACCESS_KEY and JLCPCB_SECRET_KEY) — nothing was sent",
                 next="run the same call with 'dry_run':True for the payload "
                 "preview, or place the order on jlcpcb.com by hand",
             )
@@ -8188,7 +8193,7 @@ class PcbHandler(PcbKindHooks, Handler):
         outcomes: dict[str, str] = {}
         if stale:
             outcomes = {
-                number: self.host.catalog.refresh(number)
+                number: pcb_catalog.refresh(number)
                 for number in stale[: pcb_jlc_api._LIVE_BATCH_MAX]
             }
             hits = sum(1 for v in outcomes.values() if v == "hit")

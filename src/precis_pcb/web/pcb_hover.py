@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from precis.vendor import catalog
+from precis_pcb import catalog
 from precis_pcb.route_state import route_state
 
 _SI = ((1e-6, "u"), (1e-9, "n"), (1e-12, "p"))

@@ -11,6 +11,18 @@ In 0.4.0 a live design has one readable JSON document, `<slug>/design.json`.
 Its store versions are the undo list. The loader reads this layout. A named
 design in the earlier layout needs conversion before it can be loaded.
 
+## Shared catalogue footprints
+
+The reserved `pcb-catalog` namespace holds one shared document per part.
+For example, `pcb-catalog/footprints/c123.json` holds the footprint for
+`C123`. Document names require lowercase letters. The row preserves the
+C-number, pads, pin map, courtyard, centroid, holes, graphics, raw and
+escape data, KiCad text, 3-D reference, source and fetch time. A footprint
+write checks the previous document revision. The host assigns no design
+record to this namespace. Both `export-files` and `convert-designs`
+skip it because they operate on designs. A design's own pinned footprint
+data travels with its `design.json`.
+
 ## The documents
 
 | Document | What it is | Who writes it |

@@ -17,8 +17,8 @@ import json
 import httpx
 import pytest
 
-from precis.vendor._http import VendorError, reset_circuit
 from precis_pcb import jlc_order
+from precis_pcb._http import VendorError, reset_circuit
 
 _FAKE_SECRET = "test-secret-key"  # obviously fake — never a real credential
 

@@ -30,6 +30,7 @@ import re
 import pytest
 
 from precis_pcb import DEFAULT_STACKUP, drc
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb.capabilities import capability_for
 from tests import test_pcb_ewod_dogfood as dogfood
 from tests.test_pcb_drc import _pad, _square
@@ -161,11 +162,12 @@ def test_courtyard_overlap_a_refdes_absent_from_the_map_defaults_to_top():
 def _seed(handler):
     slug = "ewod-dogfood-1"
     handler.put(id=slug, args=dogfood._design())
-    catalog = handler.host.catalog
-    catalog.put_footprint(
-        dogfood._HV507_LCSC, dogfood._qfp_ring_footprint(dogfood._HV507_PINS)
+    documents = handler.host.documents()
+    pcb_catalog.put_footprint(
+        documents, dogfood._HV507_LCSC, dogfood._qfp_ring_footprint(dogfood._HV507_PINS)
     )
-    catalog.put_footprint(
+    pcb_catalog.put_footprint(
+        documents,
         dogfood._TEMP_SENSOR_LCSC,
         dogfood._grid_footprint(dogfood._TEMP_SENSOR_PINS, cols=3),
     )

@@ -18,6 +18,7 @@ import pytest
 from precis.config import PrecisConfig
 from precis.errors import BadInput
 from precis_pcb import DEFAULT_STACKUP
+from precis_pcb import catalog as pcb_catalog
 from tests.host_fixtures import set_routes
 
 # QFN-32-shaped footprint, trimmed to 3 pads -- enough to exercise SMD
@@ -147,7 +148,7 @@ _DESIGN = {
         {
             "refdes": "J1",
             "label": "THT header",
-            "part": "CTHT1",
+            "part": "C800002",
             "footprint": "THT-1",
             "x": 5.0,
             "y": 5.0,
@@ -179,10 +180,10 @@ def _seed(handler, *, skip: frozenset[str] = frozenset()) -> str:
     for lcsc, fp in (
         ("C2838500", _QFN_FOOTPRINT),
         ("C1525", _CAP_FOOTPRINT),
-        ("CTHT1", _THT_FOOTPRINT),
+        ("C800002", _THT_FOOTPRINT),
     ):
         if lcsc not in skip:
-            handler.host.catalog.put_footprint(lcsc, fp)
+            pcb_catalog.put_footprint(handler.host.documents(), lcsc, fp)
     set_routes(
         handler.host,
         "fabtest",
@@ -348,7 +349,7 @@ def test_export_fab_accepts_a_design_whose_every_part_is_cached(handler, tmp_pat
 
 
 def test_export_fab_refuses_a_mixed_design_with_one_uncached_part(handler, tmp_path):
-    """The opposite side: J1 (THT-1 / CTHT1) has no cached footprint in
+    """The opposite side: J1 (THT-1 / C800002) has no cached footprint in
     this seed, so its pad must come out ``synthesized: True`` and
     ``export_fab`` must still refuse the whole board — a real, cached
     part elsewhere on the SAME board must not launder a synthesized one
@@ -357,13 +358,13 @@ def test_export_fab_refuses_a_mixed_design_with_one_uncached_part(handler, tmp_p
     from the model instead of marked synthesized, so this exact case
     exported successfully with J1's copper simply missing -- the
     naive all-or-nothing failure mode the task brief calls out."""
-    slug = _seed(handler, skip=frozenset({"CTHT1"}))
+    slug = _seed(handler, skip=frozenset({"C800002"}))
     with pytest.raises(BadInput, match="synthesized") as exc_info:
         handler.get(id=slug, view="gerber", args={"dir": str(tmp_path)})
     # gr536876: the refusal names the missing FOOTPRINT and the op that
     # caches it — not just the board's nets.
     text = str(exc_info.value)
-    assert "CTHT1 (J1)" in text and "no cached footprint" in text
+    assert "C800002 (J1)" in text and "no cached footprint" in text
     assert "op='footprint'" in text
 
 
@@ -394,9 +395,9 @@ def test_export_fab_refuses_a_cached_footprint_whose_pin_name_does_not_join(
     for lcsc, fp in (
         ("C2838500", _QFN_FOOTPRINT),
         ("C1525", _CAP_FOOTPRINT),
-        ("CTHT1", _THT_FOOTPRINT),
+        ("C800002", _THT_FOOTPRINT),
     ):
-        handler.host.catalog.put_footprint(lcsc, fp)
+        pcb_catalog.put_footprint(handler.host.documents(), lcsc, fp)
     with pytest.raises(BadInput, match="synthesized") as exc_info:
         handler.get(id="fabtest-misnamed", view="gerber", args={"dir": str(tmp_path)})
     # gr536876: a cached-but-unjoined row is a pin_map defect, and the
@@ -416,7 +417,7 @@ def test_gerber_allow_synthesized_writes_a_preview_zip(handler, tmp_path):
     the preview channel the refusal names. The opt-in writes a
     ``<slug>-preview.zip`` (never the order-upload ``-fab.zip`` name)
     and heads the response PREVIEW with the synthesized-net count."""
-    slug = _seed(handler, skip=frozenset({"CTHT1"}))
+    slug = _seed(handler, skip=frozenset({"C800002"}))
     resp = handler.get(
         id=slug, view="gerber", args={"dir": str(tmp_path), "allow_synthesized": True}
     )
@@ -432,7 +433,7 @@ def test_gerber_synthesized_refusal_names_the_preview_channel(handler, tmp_path)
     """The BadInput must point at the channel that actually takes the
     flag — ``view='gerber'`` args — and say view='fab'/op='order' never
     do (they feed a real order)."""
-    slug = _seed(handler, skip=frozenset({"CTHT1"}))
+    slug = _seed(handler, skip=frozenset({"C800002"}))
     with pytest.raises(BadInput, match="allow_synthesized") as exc_info:
         handler.get(id=slug, view="gerber", args={"dir": str(tmp_path)})
     text = str(exc_info.value)
@@ -443,7 +444,7 @@ def test_gerber_synthesized_refusal_names_the_preview_channel(handler, tmp_path)
 def test_fab_view_still_refuses_synthesized_pads(handler, tmp_path):
     """The preview opt-in is ``view='gerber'``-only: ``view='fab'`` (the
     order package) keeps refusing synthesized pads even when asked."""
-    slug = _seed(handler, skip=frozenset({"CTHT1"}))
+    slug = _seed(handler, skip=frozenset({"C800002"}))
     for args in (
         {"dir": str(tmp_path)},
         {"dir": str(tmp_path), "allow_synthesized": True},
@@ -464,7 +465,7 @@ def test_drc_pads_real_for_cached_parts_synthesized_for_the_rest(handler):
     cache, not of net membership, so that pin must still read
     ``synthesized=False``, which is why this identifies J1's one pad by
     its known placed coordinate rather than by net name."""
-    slug = _seed(handler, skip=frozenset({"CTHT1"}))
+    slug = _seed(handler, skip=frozenset({"C800002"}))
     target, ref = handler._read_target(slug)
     assert ref is not None
     layer_names = [str(layer["name"]) for layer in DEFAULT_STACKUP]
@@ -613,9 +614,9 @@ def test_fab_view_consigned_part_is_sidecar_not_bom_and_not_unassemblable(
     for lcsc, fp in (
         ("C2838500", _QFN_FOOTPRINT),
         ("C1525", _CAP_FOOTPRINT),
-        ("CTHT1", _THT_FOOTPRINT),
+        ("C800002", _THT_FOOTPRINT),
     ):
-        handler.host.catalog.put_footprint(lcsc, fp)
+        pcb_catalog.put_footprint(handler.host.documents(), lcsc, fp)
 
     resp = handler.get(id="fabtest", view="fab", args={"dir": str(tmp_path)})
 

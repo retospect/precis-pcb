@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 
+from precis_pcb import catalog as pcb_catalog
 from precis_pcb import local as kernel
 from precis_pcb import rows as pcb_rows
 from precis_pcb import session as pcb_session
@@ -167,7 +168,7 @@ def test_export_document_round_trips_to_the_same_pads(handler, tmp_path, monkeyp
     shapes mapped, ``pin_map`` completed), so the comparison is against
     the stored row's own normalised form."""
     handler.put(id="cache-rt", args=_batch())
-    handler.host.catalog.put_footprint("CREAL1", _ROW)
+    pcb_catalog.put_footprint(handler.host.documents(), "CREAL1", _ROW)
     doc = json.loads(
         handler.get(id="cache-rt", view="footprints", args={"format": "json"}).body
     )
@@ -198,8 +199,8 @@ def test_cached_parts_report_no_synthesized_lines(
     """A local run with the export on disk logs no ``no cached
     footprint``/``synthesized`` line for the cached parts."""
     handler.put(id="cache-ok", args=_batch())
-    handler.host.catalog.put_footprint("CREAL1", _ROW)
-    handler.host.catalog.put_footprint("CGHOST1", _ROW)
+    pcb_catalog.put_footprint(handler.host.documents(), "CREAL1", _ROW)
+    pcb_catalog.put_footprint(handler.host.documents(), "CGHOST1", _ROW)
     doc = json.loads(
         handler.get(id="cache-ok", view="footprints", args={"format": "json"}).body
     )
@@ -234,7 +235,7 @@ def test_a_partial_hit_warns_only_for_the_missing_parts(
     handler, tmp_path, monkeypatch, caplog
 ):
     handler.put(id="cache-partial", args=_batch())
-    handler.host.catalog.put_footprint("CREAL1", _ROW)
+    pcb_catalog.put_footprint(handler.host.documents(), "CREAL1", _ROW)
     doc = json.loads(
         handler.get(id="cache-partial", view="footprints", args={"format": "json"}).body
     )
