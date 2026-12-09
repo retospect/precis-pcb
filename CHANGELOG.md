@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (9 Dec 2026)
+
+The kind lives on documents only. A design is one `design.json` in the
+host's document store, and the database path, its migration entry point
+and the database driver are gone. Placement and datasheet work go back to
+the coordinator as work items; the design chat and its Apply routes are
+gone. A host hands the kind its documents, models and jobs; what the kind
+needs where it runs is declared in `precis_pcb.needs`.
+
+Breaking: a 0.3.0 directory store is converted with
+`precis pcb convert-designs` before 0.4.0 reads it, and the host's
+catalogue footprints are loaded with `precis pcb load-footprints`
+(`docs/upgrading.md`). Designs still in the database are exported with
+0.3.0 first. The package requires `mcp-dispatch-store` 0.2.
 
 - Each block of `profile.json` and of `view='mechanical'` carries the
   part's resolved keep-out height: `height_mm` (always a number),
@@ -27,7 +40,7 @@
 
 - `design.json` holds the board, placement, script, trace, routes, footprints and parts. History and undo use its store versions. Every store records changes in `log.jsonl`. `precis pcb convert-designs` converts 0.3.0 directory stores.
 
-- The document store is the package `mcp-dispatch-store` (0.1): the
+- The document store is the package `mcp-dispatch-store` (0.2): the
   interface, the memory and directory stores, canonical JSON and the
   contract test `mcp_dispatch_store.testing.check_store`.
   `precis_pcb.docstore` is gone; import from `mcp_dispatch_store`. One
