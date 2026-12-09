@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 
 import precis_geom.pcb as pcb
+import precis_pcb.design_files as design_files
 from precis.cad import dsl as cad_dsl
 from precis_geom.pcb import Board, Footprint, pad, rect
 from precis_geom.pcb_shape import derive_shape
@@ -176,10 +177,11 @@ def test_se_binding_is_the_same_derivation() -> None:
     b.part("U1", footprint="CUSTOM-IC", height_mm=3.0).at(10, 20)
     b.part("C1", footprint="C0603").at(30, 40, side="bottom")
     shape = b.shape()
-    derived = se_board.derive_board(
-        shape.profile,
-        [dict(c) for c in b.to_batch()["components"]],
-    )
+    # se reads the published profile.json alone: the shape's profile with
+    # the form and revision a publish puts around it. Each block carries
+    # its part's resolved height.
+    published = {"form": design_files.FORM, "for": "parity", **shape.profile}
+    derived = se_board.derive_board(published)
     assert derived.ok
     cx, cy = shape.centre_mm
     shift = shape.bottom_extent_mm
