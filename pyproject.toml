@@ -39,8 +39,9 @@ dependencies = [
     # Same range as precis-mcp.
     "mcp-dispatch>=0.3.2,<0.4",
     # The document store: the interface, the memory and directory stores,
-    # canonical JSON and the contract test.
-    "mcp-dispatch-store>=0.1.0,<0.2",
+    # canonical JSON and the contract test. 0.2 keeps every name this
+    # package imports; it deprecates DirectoryStore (removed in 0.3).
+    "mcp-dispatch-store>=0.2.0,<0.3",
     # The geometric kernel: copper, clearance, DRC, planes, the router.
     "shapely>=2.0",
     "numpy>=1.24",
