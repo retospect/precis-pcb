@@ -191,8 +191,8 @@ from enum import Enum
 from typing import Any, NamedTuple
 
 import numpy as np
+from mcp_dispatch import toon
 
-from precis.format import toon
 from precis_pcb import pose
 from precis_pcb import support_groups as pcb_support_groups
 from precis_pcb.capabilities import CapabilityRow

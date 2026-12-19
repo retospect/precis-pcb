@@ -35,9 +35,9 @@ dependencies = [
     # the tests hold it to both.
     # `scripts/ci wheel` fails when the bound is missing.
     "precis-mcp>=9.0.1",
-    # The call-form wrapper (`precis_pcb.mcpd`) is an mcp_dispatch.Plugin.
-    # Same range as precis-mcp.
-    "mcp-dispatch>=0.3.2,<0.4",
+    # The call-form wrapper (`precis_pcb.mcpd`) is an mcp_dispatch.Plugin,
+    # and `precis_pcb.optimize` uses `mcp_dispatch.toon`. Same range as precis-mcp.
+    "mcp-dispatch>=1.2.0,<2",
     # The document store: the interface, the memory and directory stores,
     # canonical JSON and the contract test. 0.2 keeps every name this
     # package imports; it deprecates DirectoryStore (removed in 0.3).
